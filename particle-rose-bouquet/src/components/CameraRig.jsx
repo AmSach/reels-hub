@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
 
 // width × height of the bouquet that must stay in frame (world units)
@@ -8,10 +10,45 @@ const target = new THREE.Vector3()
 const Q = new URLSearchParams(window.location.search)
 const OVERRIDE = Q.has('m') ? Object.fromEntries(['m', 'az', 'el', 'ty'].filter((k) => Q.has(k)).map((k) => [k, Number(Q.get(k))])) : null
 
-/** Places the camera from the timeline's cinematic parameters; continues a slow orbit afterwards. */
+/** Places the camera from the timeline's cinematic parameters, and yields immediately to drag/zoom. */
 export default function CameraRig({ cam, clock }) {
-  const { camera, size } = useThree()
+  const { camera, size, gl } = useThree()
+  const controlsRef = useRef(null)
+  const userControlRef = useRef(false)
+
+  useEffect(() => {
+    const el = gl.domElement
+    const controls = new OrbitControls(camera, el)
+    controls.enableDamping = true
+    controls.dampingFactor = 0.06
+    controls.enableZoom = true
+    controls.enablePan = true
+    controls.minDistance = 3
+    controls.maxDistance = 45
+    controls.target.copy(target)
+    controlsRef.current = controls
+
+    const unlock = () => {
+      if (!userControlRef.current) {
+        userControlRef.current = true
+        controls.target.copy(target)
+        controls.update()
+      }
+    }
+    el.addEventListener('pointerdown', unlock, { passive: true })
+    el.addEventListener('wheel', unlock, { passive: true })
+    return () => {
+      el.removeEventListener('pointerdown', unlock)
+      el.removeEventListener('wheel', unlock)
+      controls.dispose()
+    }
+  }, [camera, gl])
+
   useFrame(() => {
+    if (userControlRef.current) {
+      controlsRef.current?.update()
+      return
+    }
     const aspect = size.width / size.height
     const tv = Math.tan((camera.fov * Math.PI) / 360)
     const fit = Math.max(BOX_H / (2 * tv), BOX_W / (2 * tv * aspect))
@@ -28,5 +65,6 @@ export default function CameraRig({ cam, clock }) {
     camera.position.set(target.x + d * Math.sin(a) * Math.cos(e), target.y + d * Math.sin(e), target.z + d * Math.cos(a) * Math.cos(e))
     camera.lookAt(target)
   })
+
   return null
 }

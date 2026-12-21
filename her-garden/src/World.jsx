@@ -5,6 +5,8 @@ import { Terrain, Grass, SpriteFlowers, LeafSprites, SpriteScale, Sky, Clouds, S
 import { Pollen, DriftingPetals, LightRays } from './world/Atmosphere'
 import Flowers from './flowers/Flowers'
 import PhotoFlowers from './garden/PhotoFlowers'
+import HiddenLetters from './garden/HiddenLetters'
+import GuidingWind from './world/GuidingWind'
 import Butterflies from './creatures/Butterflies'
 import Rabbits from './creatures/Rabbits'
 import CameraDirector from './camera/CameraDirector'
@@ -21,9 +23,9 @@ import { ReelDriver, ReelCamera, updateOverlay } from './night/Reel'
 import * as THREE from 'three'
 
 const QUALITY = {
-  low: { flowers: 0.45, grass: 60000, sprites: 160000, leaves: 90000, butterflies: 14, shadows: 1024, dof: false },
-  medium: { flowers: 0.7, grass: 100000, sprites: 260000, leaves: 160000, butterflies: 18, shadows: 2048, dof: false },
-  high: { flowers: 1, grass: 140000, sprites: 380000, leaves: 240000, butterflies: 24, shadows: 2048, dof: true },
+  low: { flowers: 0.35, grass: 65000, sprites: 110000, leaves: 65000, butterflies: 12, shadows: 1024, dof: false },
+  medium: { flowers: 0.55, grass: 95000, sprites: 165000, leaves: 105000, butterflies: 16, shadows: 1024, dof: false },
+  high: { flowers: 0.85, grass: 125000, sprites: 240000, leaves: 150000, butterflies: 20, shadows: 1024, dof: false },
 }
 
 function Clock() {
@@ -76,9 +78,10 @@ export default function World({ quality = 'high' }) {
       {REEL && !location.search.includes('nog') && <RealGrass />}
       <LeafSprites count={q.leaves} />
       <SpriteFlowers count={q.sprites} />
-      {/* hand-built 3D species are now a supporting cast; the photo library leads */}
-      {!REEL && <Flowers density={q.flowers * 0.5} />}
+      {/* Remove harsh low-poly 3D flowers in foreground; let lush photo blooms lead cleanly */}
       <PhotoFlowers quality={quality} />
+      {!REEL && <HiddenLetters />}
+      {!REEL && <GuidingWind />}
       {!REEL && <Rabbits />}
       {!location.search.includes('nob') && <Butterflies count={q.butterflies} />}
       <Pollen />
@@ -89,10 +92,10 @@ export default function World({ quality = 'high' }) {
       <NightFlowers />
       <Fireflies />
       {REEL && <FireflyHearts />}
-      {FX && <EffectComposer multisampling={4}>
+      {FX && <EffectComposer multisampling={0}>
         {q.dof ? <DepthOfField worldFocusDistance={4.5} worldFocusRange={9} bokehScale={2.2} /> : <></>}
         <NightGrade />
-        <Bloom mipmapBlur luminanceThreshold={0.82} luminanceSmoothing={0.25} intensity={0.45} radius={0.65} />
+        <Bloom mipmapBlur luminanceThreshold={0.85} luminanceSmoothing={0.25} intensity={0.38} radius={0.55} />
         <Vignette eskil={false} offset={0.35} darkness={0.42} />
       </EffectComposer>}
     </>

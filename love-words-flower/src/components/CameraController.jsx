@@ -10,14 +10,27 @@ const DEG = Math.PI / 180
  * Scripted cinematography while the flower grows (values tweened by the master timeline),
  * then hands over to mouse/touch orbit + zoom with a slow auto-orbit.
  */
-export default function CameraController({ cam, uniforms, free }) {
-  const { camera, size } = useThree()
+export default function CameraController({ cam, uniforms, free, onUserTakeControl }) {
+  const { camera, size, gl } = useThree()
   const controls = useRef()
   const target = useRef(new THREE.Vector3(0, 1, 0))
   const curve = useMemo(() => new THREE.CubicBezierCurve3(STEM.P0, STEM.P1, STEM.P2, STEM.P3), [])
   const tmp = useMemo(() => new THREE.Vector3(), [])
 
   const view = useMemo(() => new URLSearchParams(window.location.search).get('view')?.split(',').map(Number), [])
+
+  // Unlock full OrbitControls immediately on first pointer drag or wheel zoom
+  useEffect(() => {
+    if (free || !onUserTakeControl) return
+    const el = gl.domElement
+    const unlock = () => onUserTakeControl()
+    el.addEventListener('pointerdown', unlock, { passive: true })
+    el.addEventListener('wheel', unlock, { passive: true })
+    return () => {
+      el.removeEventListener('pointerdown', unlock)
+      el.removeEventListener('wheel', unlock)
+    }
+  }, [free, gl, onUserTakeControl])
 
   useFrame(() => {
     if (free) return

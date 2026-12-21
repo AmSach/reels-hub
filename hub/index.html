@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Creative Code Reels · Interactive 3D World</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/hub/styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Full-bleed 3D WebGL world: the real camera moves INSIDE this scene -->
+  <canvas id="world" aria-label="Interactive 3D reel showcase world"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- Minimal Floating Dynamic Island Nav -->
+  <header class="island-wrap">
+    <nav class="island" aria-label="Primary controls">
+      <div class="brand">
+        <span class="pulse-dot"></span>
+        <span>Creative Code <em>Reels</em></span>
+      </div>
+      <div class="island-divider"></div>
+      <span class="mono meta-count" id="counterLabel">01 / 07</span>
+      <span class="chip" id="engineChip">Three.js · GLSL</span>
+      <div class="island-divider"></div>
+      <button class="pill-btn" id="autopilotBtn" type="button" title="Toggle smooth camera flight (M)">
+        <span class="btn-dot active" id="autopilotDot"></span>
+        <span>Camera Flight</span>
+      </button>
+      <a class="pill-btn primary" id="topLaunchBtn" href="/code-sakura/code-sakura.html">
+        <span>Open Reel</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </nav>
+  </header>
+
+  <!-- Minimal Floating Hero Copy (sits cleanly inside the 3D world, zero box/card bezel) -->
+  <section class="hero-copy" aria-live="polite">
+    <div class="kicker">
+      <span class="mono" id="hudIndex">REEL 01</span>
+      <span class="sep">/</span>
+      <span class="mono" id="hudTag">GENERATIVE BOTANY</span>
+    </div>
+    <h1 class="title" id="hudTitle">Code Sakura</h1>
+    <p class="desc" id="hudDesc">
+      A 3D cherry-blossom tree growing out of code: glowing skeleton, living bark, pink canopy, and drifting petals.
+    </p>
+    <div class="hero-actions">
+      <a class="launch-btn" id="launchBtn" href="/code-sakura/code-sakura.html">
+        <span>Launch Full Page</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <span class="drag-hint mono">Drag sky to fly camera · Click any card to open</span>
+    </div>
+  </section>
+
+  <!-- Bottom Filmstrip Preview Scroller (clicking any card opens that reel page directly) -->
+  <section class="scroller-dock" aria-label="Reel preview selector">
+    <div class="scroller-head">
+      <div class="scroller-label">
+        <span class="mono">SELECT A REEL</span>
+        <span class="progress-track"><span class="progress-fill" id="progressFill"></span></span>
+      </div>
+      <div class="scroller-right">
+        <span class="shortcuts mono"><kbd>←</kbd> <kbd>→</kbd> Preview · <kbd>Enter</kbd> Open</span>
+        <button class="arrow-btn" id="prevBtn" type="button" aria-label="Previous preview">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <button class="arrow-btn" id="nextBtn" type="button" aria-label="Next preview">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="scroller-track" id="scrollerTrack" role="listbox" aria-label="Creative code reels"></div>
+  </section>
+
+  <script type="module" src="/hub/app.js"></script>
+</body>
+</html>

@@ -163,12 +163,12 @@ const cardFrag = /* glsl */ `
   varying vec2 vUv; varying float vFog; varying float vShade; varying float vBack;
   void main() {
     vec4 t = texture2D(uMap, vUv);
-    if (t.a < 0.12) discard;
-    // crisp, anti-aliased cut-out edges (alpha-to-coverage with the composer's MSAA)
-    float a = clamp((t.a - 0.5) / max(fwidth(t.a), 1e-4) + 0.5, 0.0, 1.0);
-    vec3 c = t.rgb * uLight * vShade;
+    // Crisp cutout threshold removes white alpha-matte sticker halos without requiring MSAA
+    if (t.a < 0.68) discard;
+    float edgeMask = smoothstep(0.68, 0.94, t.a);
+    vec3 c = t.rgb * uLight * vShade * mix(0.88, 1.0, edgeMask);
     c += t.rgb * uGlow * vBack;  // light shining through petals and leaves toward the sun
-    gl_FragColor = vec4(mix(c, uFog, vFog), a);
+    gl_FragColor = vec4(mix(c, uFog, vFog), 1.0);
   }
 `
 const stemVert = /* glsl */ `
@@ -231,7 +231,7 @@ function cardMesh(cards, tex, uniforms) {
     vertexShader: cardVert, fragmentShader: cardFrag, side: THREE.DoubleSide,
     uniforms: { ...windUniforms, ...uniforms, uMap: { value: tex } },
   })
-  m.alphaToCoverage = true
+  m.alphaToCoverage = false
   const mesh = new THREE.Mesh(g, m)
   mesh.frustumCulled = false
   return mesh
@@ -264,7 +264,7 @@ function stemMesh(stems, uniforms) {
 }
 
 export default function PhotoFlowers({ quality = 'high' }) {
-  const tex = useLoader(THREE.TextureLoader, '/garden/atlas.webp')
+  const tex = useLoader(THREE.TextureLoader, './garden/atlas.webp')
   const { cards, stems } = useMemo(() => {
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 4

@@ -19,7 +19,7 @@ const KINDS = [
 /** the night garden: moonflowers and Brahma Kamal open from their buds after sunset,
  *  Raat ki Rani glows softly and the bioluminescent flowers light up */
 export default function NightFlowers({ count = 520, from = 0.185, to = 0.4 }) {
-  const tex = useLoader(THREE.TextureLoader, '/night/night-atlas.png')
+  const tex = useLoader(THREE.TextureLoader, './night/night-atlas.png')
   const mesh = useMemo(() => {
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 8
@@ -78,13 +78,16 @@ export default function NightFlowers({ count = 520, from = 0.185, to = 0.4 }) {
         uniform sampler2D uMap; uniform float uNight, uDusk;
         varying vec2 vA, vB; varying float vOpen, vGlow, vLight;
         void main(){
+          // Only reveal glowing night blooms once dusk/night arrives
+          if (uNight < 0.08 && uDusk < 0.35) discard;
           vec4 ca = texture2D(uMap, vA), cb = texture2D(uMap, vB);
           vec4 c = mix(ca, cb, vOpen);
-          if (c.a < 0.03) discard;
+          if (c.a < 0.18) discard;
+          float dayFade = smoothstep(0.05, 0.3, max(uNight, uDusk * 0.6));
           vec3 col = c.rgb * mix(1.0, 0.8, uDusk);
           // at night the petals glow: white flowers softly, the bioluminescent ones strongly
           col *= 1.0 + uNight * vGlow * (0.35 + 0.65 * vOpen);
-          gl_FragColor = vec4(col, c.a);
+          gl_FragColor = vec4(col, c.a * dayFade);
         }`,
     })
     const o = new THREE.Mesh(g, m)

@@ -7,8 +7,8 @@ import { REEL, CODE, SCENE_H } from './night/tod'
 import { CodeEditor } from './night/CodeEditor'
 import { ReelOverlay } from './night/Reel'
 
-// ?q=low | medium | high (default high). Lower it on laptops with integrated graphics.
-const quality = new URLSearchParams(window.location.search).get('q') || 'high'
+// ?q=low | medium | high (default medium for smooth 60fps on laptops).
+const quality = new URLSearchParams(window.location.search).get('q') || 'medium'
 
 export default function App() {
   return (
@@ -17,7 +17,7 @@ export default function App() {
       <Canvas
         frameloop={REEL ? 'never' : 'always'}
         shadows
-        dpr={[1, quality === 'low' ? 1.25 : 1.75]}
+        dpr={[1, quality === 'low' ? 1.0 : quality === 'high' ? 1.5 : 1.25]}
         gl={{ preserveDrawingBuffer: REEL, antialias: false, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
         camera={{ fov: CODE ? 48 : 55, near: 0.05, far: 2000, position: [26, 46, 118] }}
       >

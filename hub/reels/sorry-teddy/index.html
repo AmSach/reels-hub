@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sorry Teddy · For You · Web Canvas Port</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #06030a;
+      color: #fff2e2;
+      font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #wrap {
+      position: relative;
+      width: min(94vmin, 900px);
+      height: min(94vmin, 900px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      box-shadow: 0 30px 90px rgba(122, 76, 194, 0.22), inset 0 0 0 1px rgba(217, 196, 255, 0.14);
+      background: #08040e;
+    }
+    #controls {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(14, 9, 22, 0.78);
+      border: 1px solid rgba(217, 196, 255, 0.2);
+      backdrop-filter: blur(14px);
+      z-index: 10;
+    }
+    button {
+      background: rgba(217, 196, 255, 0.12);
+      color: #fff2e2;
+      border: 1px solid rgba(217, 196, 255, 0.25);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font: 600 12px/1 system-ui, sans-serif;
+      cursor: pointer;
+      transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s;
+    }
+    button:hover { background: rgba(217, 196, 255, 0.24); }
+    button:active { transform: scale(0.96); }
+    #phase {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #d9c4ff;
+      min-width: 112px;
+      text-align: center;
+    }
+    #credit {
+      position: fixed;
+      right: 16px;
+      bottom: 14px;
+      font-size: 11px;
+      color: rgba(255, 242, 226, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="stage" width="900" height="900"></canvas>
+  </div>
+  <div id="controls">
+    <span id="phase">Typing Letter</span>
+    <button id="replayBtn" type="button">Replay (R)</button>
+    <button id="pauseBtn" type="button">Pause</button>
+  </div>
+  <div id="credit">Port of sorry_teddy.py by @arpita_techai</div>
+
+  <script>
+    // Step 1: Constants matching E:\creative-code-reels\sorry-teddy\sorry_teddy.py
+    const STAGE_WIDTH = 900;
+    const STAGE_HEIGHT = 900;
+    const CELL_WIDTH = 9;
+    const CELL_HEIGHT = 18;
+    const GRID_COLS = Math.floor(STAGE_WIDTH / CELL_WIDTH);
+    const GRID_ROWS = Math.floor(STAGE_HEIGHT / CELL_HEIGHT);
+
+    const SORRY_PHRASES = [
+      "I'm sorry", "maaf kar do", "Sorry yaar", "lo siento", "je suis désolé",
+      "es tut mir leid", "mi dispiace", "desculpa", "прости меня", "przepraszam",
+      "özür dilerim", "maafkan aku", "patawad", "xin lỗi", "kshama karo",
+      "mannichidu", "kshamisu", "amake khoma koro", "mala maaf kar",
+      "mane maaf karje", "mainu maaf kar de", "aroha mai", "anteeksi", "förlåt",
+      "undskyld", "signome", "slicha", "ana asif", "pardon", "het spijt me",
+      "@arpita_techai"
+    ];
+
+    const stageCanvas = document.getElementById("stage");
+    const stageCtx = stageCanvas.getContext("2d");
+    const phaseLabel = document.getElementById("phase");
+    const replayBtn = document.getElementById("replayBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+
+    // Step 2: Offscreen buffers for the coloured scene and scrolling text mask
+    const sceneCanvas = document.createElement("canvas");
+    sceneCanvas.width = STAGE_WIDTH;
+    sceneCanvas.height = STAGE_HEIGHT;
+    const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
+
+    const slideCanvas = document.createElement("canvas");
+    slideCanvas.width = STAGE_WIDTH;
+    slideCanvas.height = STAGE_HEIGHT;
+    const slideCtx = slideCanvas.getContext("2d", { willReadFrequently: true });
+
+    const textCanvas = document.createElement("canvas");
+    textCanvas.width = STAGE_WIDTH;
+    textCanvas.height = STAGE_HEIGHT;
+    const textCtx = textCanvas.getContext("2d", { willReadFrequently: true });
+
+    // Pre-build drifting text rows matching build_rows()
+    const driftingRows = Array.from({ length: GRID_ROWS }, (_, rowIndex) => {
+      let line = "";
+      while (line.length < 280) {
+        line += SORRY_PHRASES[Math.floor(Math.random() * SORRY_PHRASES.length)] + " · ";
+      }
+      const direction = Math.random() < 0.5 ? -1 : 1;
+      const speedPxPerSec = direction * (10 + Math.random() * 14);
+      const offsetPx = Math.random() * 600;
+      return { rowIndex, line, speedPxPerSec, offsetPx };
+    });
+
+    function smoothStep(value) {
+      const clamped = Math.max(0, Math.min(1, value));
+      return clamped * clamped * (3 - 2 * clamped);
+    }
+
+    function drawHeartPath(ctx, centerX, centerY, scale) {
+      ctx.beginPath();
+      const steps = 80;
+      for (let step = 0; step <= steps; step++) {
+        const angle = (step / steps) * Math.PI * 2;
+        const heartX = 16 * Math.pow(Math.sin(angle), 3);
+        const heartY =
+          13 * Math.cos(angle) -
+          5 * Math.cos(2 * angle) -
+          2 * Math.cos(3 * angle) -
+          Math.cos(4 * angle);
+        const drawX = centerX + heartX * scale;
+        const drawY = centerY - heartY * scale;
+        if (step === 0) ctx.moveTo(drawX, drawY);
+        else ctx.lineTo(drawX, drawY);
+      }
+      ctx.closePath();
+    }
+
+    function drawEnvelopeScene(ctx, elapsedSec) {
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+
+      const boxX = 120;
+      const boxY = 230;
+      const boxW = 660;
+      const boxH = 430;
+
+      ctx.fillStyle = "rgb(122, 76, 194)";
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+
+      ctx.strokeStyle = "rgb(217, 196, 255)";
+      ctx.lineWidth = 14;
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(boxX, boxY);
+      ctx.lineTo(boxX + boxW / 2, boxY + boxH * 0.55);
+      ctx.lineTo(boxX + boxW, boxY);
+      ctx.moveTo(boxX, boxY + boxH);
+      ctx.lineTo(boxX + boxW / 2, boxY + boxH * 0.45);
+      ctx.lineTo(boxX + boxW, boxY + boxH);
+      ctx.stroke();
+
+      // Exact heartbeat pulse formula from sorry_teddy.py line 69
+      const pulseA = Math.exp(-Math.pow((elapsedSec - 2.8) / 0.12, 2));
+      const pulseB = Math.exp(-Math.pow((elapsedSec - 3.25) / 0.12, 2));
+      const pulseScale = 1 + 0.15 * Math.max(pulseA, pulseB);
+
+      ctx.fillStyle = "rgb(225, 168, 255)";
+      drawHeartPath(ctx, boxX + boxW / 2, boxY + boxH * 0.55, 2.4 * pulseScale);
+      ctx.fill();
+
+      ctx.font = "900 116px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const labelY = boxY + boxH - 84;
+      ctx.fillStyle = "rgb(10, 4, 20)";
+      for (const offsetX of [-6, 0, 6]) {
+        for (const offsetY of [-6, 0, 6]) {
+          ctx.fillText("FOR YOU", boxX + boxW / 2 + offsetX, labelY + offsetY);
+        }
+      }
+      ctx.fillStyle = "rgb(255, 242, 226)";
+      ctx.fillText("FOR YOU", boxX + boxW / 2, labelY);
+    }
+
+    function drawTeddyScene(ctx, elapsedSec) {
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+
+      const centerX = 450;
+      const centerY = 300;
+      const cycleSec = elapsedSec % 1.15;
+      const beatScale =
+        1 +
+        0.06 * Math.exp(-Math.pow(cycleSec / 0.07, 2)) +
+        0.04 * Math.exp(-Math.pow((cycleSec - 0.22) / 0.07, 2));
+
+      const drawEllipse = (x, y, rx, ry, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      // Feet and ears
+      for (const side of [-1, 1]) {
+        drawEllipse(centerX + side * 80, centerY + 372, 65, 42, "rgb(168, 111, 69)");
+        drawEllipse(centerX + side * 105, centerY - 100, 58, 58, "rgb(168, 111, 69)");
+        drawEllipse(centerX + side * 105, centerY - 97, 32, 32, "rgb(242, 214, 179)");
+      }
+      // Body & head
+      drawEllipse(centerX, centerY + 235, 150, 155, "rgb(168, 111, 69)");
+      drawEllipse(centerX, centerY, 155, 140, "rgb(224, 173, 124)");
+      drawEllipse(centerX, centerY + 5, 150, 135, "rgb(168, 111, 69)");
+      // Muzzle & nose
+      drawEllipse(centerX, centerY + 48, 75, 58, "rgb(242, 214, 179)");
+      drawEllipse(centerX, centerY + 25, 26, 20, "rgb(42, 22, 12)");
+      // Eyes
+      for (const side of [-1, 1]) {
+        drawEllipse(centerX + side * 58, centerY - 24, 26, 32, "rgb(42, 22, 12)");
+        drawEllipse(centerX + side * 58 - 8, centerY - 40, 10, 10, "#ffffff");
+      }
+      // Pink beating heart
+      ctx.fillStyle = "rgb(246, 150, 220)";
+      drawHeartPath(ctx, centerX, centerY + 250, 11.5 * beatScale);
+      ctx.fill();
+      // Paws holding heart
+      for (const side of [-1, 1]) {
+        drawEllipse(centerX + side * 185, centerY + 250, 44, 44, "rgb(168, 111, 69)");
+        drawEllipse(centerX + side * 185, centerY + 253, 22, 22, "rgb(242, 214, 179)");
+      }
+    }
+
+    function applyRowSlide(sourceCanvas, elapsedSec, startSec, goingOut) {
+      slideCtx.fillStyle = "#000000";
+      slideCtx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      for (let row = 0; row < GRID_ROWS; row++) {
+        const order = goingOut ? row : GRID_ROWS - 1 - row;
+        const progress = smoothStep((elapsedSec - startSec - (order / GRID_ROWS) * 1.6) / 0.8);
+        const dir = row % 2 === 0 ? -1 : 1;
+        const factor = goingOut ? progress : 1 - progress;
+        const shiftX = dir * factor * factor * STAGE_WIDTH * 1.3;
+        slideCtx.drawImage(
+          sourceCanvas,
+          0, row * CELL_HEIGHT, STAGE_WIDTH, CELL_HEIGHT,
+          shiftX, row * CELL_HEIGHT, STAGE_WIDTH, CELL_HEIGHT
+        );
+      }
+      return slideCanvas;
+    }
+
+    // Step 3: Render coloured text mask with ASCII edge outline
+    function drawSorryFrame(elapsedSec) {
+      let activeSceneCanvas = sceneCanvas;
+      if (elapsedSec < 6.2) {
+        drawEnvelopeScene(sceneCtx, elapsedSec);
+        if (elapsedSec > 4.0) {
+          activeSceneCanvas = applyRowSlide(sceneCanvas, elapsedSec, 4.0, true);
+          phaseLabel.textContent = "Unraveling";
+        } else {
+          phaseLabel.textContent = elapsedSec < 2.4 ? "Typing Letter" : "For You";
+        }
+      } else {
+        drawTeddyScene(sceneCtx, elapsedSec);
+        if (elapsedSec < 8.6) {
+          activeSceneCanvas = applyRowSlide(sceneCanvas, elapsedSec, 6.2, false);
+          phaseLabel.textContent = "Knitting Teddy";
+        } else {
+          phaseLabel.textContent = "Glowing Heart";
+        }
+      }
+
+      if (elapsedSec < 2.4) {
+        const revealedHeight = Math.floor((elapsedSec / 2.4) * STAGE_HEIGHT);
+        sceneCtx.fillStyle = "#000000";
+        sceneCtx.fillRect(0, revealedHeight, STAGE_WIDTH, STAGE_HEIGHT - revealedHeight);
+      }
+
+      // Draw scrolling text rows
+      textCtx.fillStyle = "#000000";
+      textCtx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      textCtx.font = "700 13px Consolas, 'Courier New', monospace";
+      textCtx.fillStyle = "#ffffff";
+      textCtx.textBaseline = "top";
+      for (const row of driftingRows) {
+        const wrapShift = ((row.offsetPx + row.speedPxPerSec * elapsedSec) % 600 + 600) % 600;
+        textCtx.fillText(row.line, -wrapShift - 180, row.rowIndex * CELL_HEIGHT + 2);
+      }
+
+      // Composite scene colour onto the sorry words
+      stageCtx.fillStyle = "#06030a";
+      stageCtx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+
+      // Subtle ambient dim background text so dark voids feel alive
+      stageCtx.save();
+      stageCtx.globalAlpha = 0.08;
+      stageCtx.drawImage(textCanvas, 0, 0);
+      stageCtx.restore();
+
+      // Multiply scene color through the text mask
+      stageCtx.save();
+      stageCtx.drawImage(textCanvas, 0, 0);
+      stageCtx.globalCompositeOperation = "multiply";
+      stageCtx.drawImage(activeSceneCanvas, 0, 0);
+      stageCtx.restore();
+
+      // Add a soft bright bloom layer on top of lit words
+      stageCtx.save();
+      stageCtx.globalCompositeOperation = "lighter";
+      stageCtx.globalAlpha = 0.42;
+      stageCtx.drawImage(activeSceneCanvas, 0, 0);
+      stageCtx.globalCompositeOperation = "destination-over";
+      stageCtx.restore();
+
+      // Re-draw glowing text cleanly with crisp clipping
+      stageCtx.save();
+      stageCtx.globalCompositeOperation = "source-over";
+      stageCtx.fillStyle = "#07030c";
+      stageCtx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      // Use text as alpha mask via slide/scene trick on stage
+      stageCtx.drawImage(activeSceneCanvas, 0, 0);
+      stageCtx.globalCompositeOperation = "destination-in";
+      stageCtx.drawImage(textCanvas, 0, 0);
+      stageCtx.restore();
+
+      // Put deep dim violet backdrop + faint ambient sorrys behind masked words
+      stageCtx.save();
+      stageCtx.globalCompositeOperation = "destination-over";
+      stageCtx.globalAlpha = 0.14;
+      stageCtx.drawImage(textCanvas, 0, 0);
+      stageCtx.globalAlpha = 1;
+      stageCtx.fillStyle = "#06030a";
+      stageCtx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      stageCtx.restore();
+
+      // Glow sorry badges inside the beating heart once knitted
+      if (elapsedSec > 8.5) {
+        if (!glowQueue.length || elapsedSec - glowQueue[glowQueue.length - 1].bornSec > 0.95) {
+          const angle = Math.random() * Math.PI * 2;
+          const radius = Math.random() * 72;
+          glowQueue.push({
+            phrase: SORRY_PHRASES[Math.floor(Math.random() * (SORRY_PHRASES.length - 1))],
+            posX: 450 + Math.cos(angle) * radius * 1.6,
+            posY: 525 + Math.sin(angle) * radius,
+            bornSec: elapsedSec
+          });
+          if (glowQueue.length > 5) glowQueue.shift();
+        }
+        stageCtx.font = "700 24px Consolas, 'Courier New', monospace";
+        stageCtx.textAlign = "center";
+        stageCtx.textBaseline = "middle";
+        for (const item of glowQueue) {
+          const age = elapsedSec - item.bornSec;
+          if (age > 0.92) continue;
+          if (age > 0.1 && age < 0.18) continue;
+          const liftY = item.posY - 22 * smoothStep(age / 0.3);
+          const textW = stageCtx.measureText(item.phrase).width;
+          const pillW = textW + 28;
+          const pillH = 40;
+          stageCtx.fillStyle = "rgba(18, 9, 30, 0.92)";
+          stageCtx.strokeStyle = "rgba(255, 214, 140, 0.5)";
+          stageCtx.lineWidth = 1.5;
+          stageCtx.beginPath();
+          stageCtx.roundRect(item.posX - pillW / 2, liftY - pillH / 2, pillW, pillH, 12);
+          stageCtx.fill();
+          stageCtx.stroke();
+          stageCtx.fillStyle = "rgb(255, 214, 140)";
+          stageCtx.fillText(item.phrase, item.posX, liftY);
+        }
+      }
+    }
+
+    let startMs = performance.now();
+    let paused = false;
+    let pausedAtSec = 0;
+    let glowQueue = [];
+
+    function resetAnimation() {
+      startMs = performance.now();
+      paused = false;
+      pausedAtSec = 0;
+      glowQueue = [];
+      pauseBtn.textContent = "Pause";
+    }
+
+    function tick() {
+      const elapsedSec = paused ? pausedAtSec : (performance.now() - startMs) / 1000;
+      drawSorryFrame(elapsedSec);
+      requestAnimationFrame(tick);
+    }
+
+    replayBtn.addEventListener("click", resetAnimation);
+    pauseBtn.addEventListener("click", () => {
+      if (!paused) {
+        pausedAtSec = (performance.now() - startMs) / 1000;
+        paused = true;
+        pauseBtn.textContent = "Resume";
+      } else {
+        startMs = performance.now() - pausedAtSec * 1000;
+        paused = false;
+        pauseBtn.textContent = "Pause";
+      }
+    });
+    window.addEventListener("keydown", (event) => {
+      if (event.key.toLowerCase() === "r") resetAnimation();
+    });
+
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

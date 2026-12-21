@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Krishna · Beat-Synced Reel Showcase</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050408;
+      color: #f6e7c8;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #backdrop {
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(255, 190, 74, 0.16), transparent 48%),
+        radial-gradient(circle at 20% 80%, rgba(255, 115, 36, 0.1), transparent 42%),
+        #050408;
+    }
+    #embers {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #stage {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
+      gap: 20px;
+      padding: 28px 34px;
+      align-items: center;
+    }
+    .hero-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #09070d;
+      border: 1px solid rgba(255, 204, 102, 0.24);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.65), 0 0 80px rgba(255, 180, 50, 0.1);
+    }
+    .hero-frame video,
+    .hero-frame img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .hero-frame .hidden { opacity: 0; pointer-events: none; }
+    .side {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font: 600 11px/1 "JetBrains Mono", Consolas, monospace;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #ffd073;
+      background: rgba(255, 196, 77, 0.1);
+      border: 1px solid rgba(255, 196, 77, 0.28);
+    }
+    h1 {
+      font-size: clamp(26px, 3vw, 38px);
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      color: #fff6e6;
+    }
+    p {
+      font-size: 13px;
+      line-height: 1.6;
+      color: rgba(246, 231, 200, 0.72);
+    }
+    .thumbs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .thumb {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #120d17;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s;
+    }
+    .thumb:hover { transform: translateY(-2px); border-color: rgba(255, 208, 115, 0.55); }
+    .thumb.active { border-color: #ffd073; box-shadow: 0 0 0 1px rgba(255, 208, 115, 0.45); }
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .thumb span {
+      position: absolute;
+      left: 6px;
+      bottom: 5px;
+      font: 600 9px/1 monospace;
+      color: #fff;
+      padding: 3px 6px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.65);
+      letter-spacing: 0.08em;
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .link-btn {
+      text-decoration: none;
+      font: 600 11px/1 system-ui, sans-serif;
+      color: #fff3da;
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: background 0.18s;
+    }
+    .link-btn:hover { background: rgba(255, 204, 102, 0.18); border-color: rgba(255, 204, 102, 0.4); }
+    @media (max-width: 820px) {
+      #stage { grid-template-columns: 1fr; padding: 18px; overflow-y: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div id="backdrop"></div>
+  <canvas id="embers"></canvas>
+  <main id="stage">
+    <div class="hero-frame">
+      <video id="viewVideo" src="../../../krishna-beats/src/kling.mp4" autoplay loop muted playsinline controls></video>
+      <img id="viewOpen" class="hidden" src="../../../krishna-beats/src/krishna_open.png" alt="Krishna glowing eyes open">
+      <img id="viewSil" class="hidden" src="../../../krishna-beats/src/silhouette.png" alt="Krishna silhouette with golden halo">
+    </div>
+    <aside class="side">
+      <div class="badge">Beat-Synced Reel · Kling + Python</div>
+      <h1>Krishna · Golden Embers</h1>
+      <p>
+        Three AI plates and a 5-second Kling clip driven by Python OpenCV, Pillow, and NumPy:
+        1,800 golden embers, beat-pinned shockwaves, and Devanagari particle typography.
+      </p>
+      <div class="thumbs">
+        <button class="thumb active" type="button" data-mode="video">
+          <img src="../../../krishna-beats/src/krishna_open.png" alt="Kling clip">
+          <span>CLIP</span>
+        </button>
+        <button class="thumb" type="button" data-mode="open">
+          <img src="../../../krishna-beats/src/krishna_open.png" alt="Eyes Open">
+          <span>EYES</span>
+        </button>
+        <button class="thumb" type="button" data-mode="sil">
+          <img src="../../../krishna-beats/src/silhouette.png" alt="Silhouette">
+          <span>HALO</span>
+        </button>
+      </div>
+      <div class="links">
+        <a class="link-btn" href="../../../krishna-beats/Krishna_Reel_Prompts_and_Code.pdf" target="_blank">Prompts &amp; Guide PDF</a>
+        <a class="link-btn" href="../../../krishna-beats/krishna_beats.py" target="_blank">krishna_beats.py</a>
+        <a class="link-btn" href="../../../krishna-beats/krishna_code.py" target="_blank">krishna_code.py</a>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const viewVideo = document.getElementById("viewVideo");
+    const viewOpen = document.getElementById("viewOpen");
+    const viewSil = document.getElementById("viewSil");
+    const thumbButtons = document.querySelectorAll(".thumb");
+
+    thumbButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        thumbButtons.forEach((other) => other.classList.remove("active"));
+        btn.classList.add("active");
+        const mode = btn.dataset.mode;
+        viewVideo.classList.toggle("hidden", mode !== "video");
+        viewOpen.classList.toggle("hidden", mode !== "open");
+        viewSil.classList.toggle("hidden", mode !== "sil");
+        if (mode === "video") viewVideo.play().catch(() => {});
+      });
+    });
+
+    // Subtle floating golden embers overlay
+    const emberCanvas = document.getElementById("embers");
+    const emberCtx = emberCanvas.getContext("2d");
+    const embers = Array.from({ length: 90 }, () => ({
+      posX: Math.random(),
+      posY: Math.random(),
+      radius: 0.9 + Math.random() * 2.2,
+      speedY: 0.00045 + Math.random() * 0.0014,
+      driftPhase: Math.random() * Math.PI * 2,
+      alpha: 0.25 + Math.random() * 0.65
+    }));
+
+    function resizeEmbers() {
+      emberCanvas.width = window.innerWidth;
+      emberCanvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeEmbers);
+    resizeEmbers();
+
+    function animateEmbers(nowMs) {
+      emberCtx.clearRect(0, 0, emberCanvas.width, emberCanvas.height);
+      const t = nowMs / 1000;
+      for (const ember of embers) {
+        ember.posY -= ember.speedY;
+        if (ember.posY < -0.05) {
+          ember.posY = 1.05;
+          ember.posX = Math.random();
+        }
+        const drawX = (ember.posX + Math.sin(t * 0.9 + ember.driftPhase) * 0.015) * emberCanvas.width;
+        const drawY = ember.posY * emberCanvas.height;
+        emberCtx.beginPath();
+        emberCtx.arc(drawX, drawY, ember.radius, 0, Math.PI * 2);
+        emberCtx.fillStyle = `rgba(255, 206, 102, ${ember.alpha * (0.6 + 0.4 * Math.sin(t * 3 + ember.driftPhase))})`;
+        emberCtx.fill();
+      }
+      requestAnimationFrame(animateEmbers);
+    }
+    requestAnimationFrame(animateEmbers);
+  </script>
+</body>
+</html>

@@ -57,9 +57,16 @@ export default function CameraDirector() {
     const leaveFocus = () => useValley.getState().focus && useValley.getState().set({ focus: null })
     const onWheel = (e) => {
       e.preventDefault()
-      if (s.intro < 0.98) return
+      if (s.intro < 0.98) {
+        gsap.killTweensOf(s, 'intro')
+        s.intro = 1
+        useValley.getState().set({ started: true })
+      }
       leaveFocus()
-      s.pT = THREE.MathUtils.clamp(s.pT + e.deltaY * 0.00014, 0, 1)
+      // Limit how fast each wheel tick can push the camera along the path
+      const clampedDelta = THREE.MathUtils.clamp(e.deltaY, -90, 90)
+      const nextTarget = s.pT + clampedDelta * 0.00012
+      s.pT = THREE.MathUtils.clamp(nextTarget, Math.max(0, s.p - 0.055), Math.min(1, s.p + 0.055))
       s.lastInput = live.time
     }
     const pointerToRay = (e) => {
@@ -90,8 +97,9 @@ export default function CameraDirector() {
       if (s.drag) {
         const dx = e.clientX - s.drag.x, dy = e.clientY - s.drag.y
         s.moved = Math.max(s.moved, Math.hypot(dx, dy))
-        s.yawT = s.drag.yaw - dx * 0.004
-        s.pitchT = THREE.MathUtils.clamp(s.drag.pitch - dy * 0.003, -0.5, 0.45)
+        // Inverted look controls: drag right looks right, drag up looks up
+        s.yawT = s.drag.yaw + dx * 0.004
+        s.pitchT = THREE.MathUtils.clamp(s.drag.pitch + dy * 0.003, -0.5, 0.45)
         s.lastInput = live.time
         el.style.cursor = 'grabbing'
         return
@@ -110,18 +118,24 @@ export default function CameraDirector() {
       const wasClick = s.drag && s.moved < 6
       s.drag = null
       el.style.cursor = 'grab'
-      if (!wasClick || s.intro < 0.98) return
+      if (!wasClick) return
+      if (s.intro < 0.98) {
+        gsap.killTweensOf(s, 'intro')
+        s.intro = 1
+        useValley.getState().set({ started: true })
+      }
       const h = nearestFlower(pointerToRay(e))
       if (h) {
         const sp = SPECIES[h.type]
+        useValley.getState().incrementFlowerTouch()
         useValley.getState().set({ focus: { name: sp.name, latin: sp.latin, position: { x: h.x, y: h.y, z: h.z }, id: Math.random() } })
       } else leaveFocus()
     }
     const onKey = (e) => {
       if (e.key === 'Escape') leaveFocus()
       if (s.intro < 0.98) return
-      if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') { s.pT = Math.min(1, s.pT + 0.04); leaveFocus() }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') { s.pT = Math.max(0, s.pT - 0.04); leaveFocus() }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') { s.pT = Math.min(1, Math.min(s.p + 0.055, s.pT + 0.022)); leaveFocus() }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') { s.pT = Math.max(0, Math.max(s.p - 0.055, s.pT - 0.022)); leaveFocus() }
       s.lastInput = live.time
     }
     let touchY = null
@@ -171,12 +185,16 @@ export default function CameraDirector() {
       s.pitchT = damp(s.pitchT, -0.04 + Math.sin(t * 0.07) * 0.03, 0.4, dt)
       if (s.intro >= 1 && !useValley.getState().focus) s.pT = Math.min(1, s.pT + dt * 0.0016)
     }
-    s.p = damp(s.p, s.pT, 1.6, dt)
+    // Smoothly advance along path with a hard speed cap so every note can be savored
+    const dampedP = damp(s.p, s.pT, 1.35, dt)
+    const maxStep = 0.026 * dt
+    s.p += THREE.MathUtils.clamp(dampedP - s.p, -maxStep, maxStep)
     // the view follows the cursor slightly, on top of any drag-look
     s.cxS = damp(s.cxS, s.cx, 2, dt)
     s.cyS = damp(s.cyS, s.cy, 2, dt)
-    s.yaw = damp(s.yaw, s.yawT - s.cxS * 0.22, 5, dt)
-    s.pitch = damp(s.pitch, s.pitchT + s.cyS * 0.1, 5, dt)
+    // Move mouse toward an edge to gently look toward it (no longer fights edge letter clicks)
+    s.yaw = damp(s.yaw, s.yawT + s.cxS * 0.14, 5, dt)
+    s.pitch = damp(s.pitch, s.pitchT + s.cyS * 0.08, 5, dt)
     windUniforms.uPointerOn.value = damp(windUniforms.uPointerOn.value, t - s.pointerT < 1.5 ? 1 : 0, 3, dt)
 
     // path pose
@@ -194,6 +212,8 @@ export default function CameraDirector() {
     const e = s.intro
     s.pos.set(THREE.MathUtils.lerp(a.x + 3, a.x, e), THREE.MathUtils.lerp(a.y + 4.2, a.y, e), THREE.MathUtils.lerp(a.z + 16, a.z, e))
     s.look.set(THREE.MathUtils.lerp(a.x - 1, lookPath.x, e), THREE.MathUtils.lerp(a.y - 1.2, lookPath.y, e), THREE.MathUtils.lerp(a.z - 14, lookPath.z, e))
+    // Update camera-body position in shared wind uniform so flowers part as you walk through them
+    windUniforms.uCamPos.value.copy(s.pos)
     // exploring a flower
     if (s.f > 0) {
       s.pos.lerp(s.focusPos, s.f)

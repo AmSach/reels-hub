@@ -5,12 +5,13 @@ export const windUniforms = {
   uTime: { value: 0 },
   uPointer: { value: new THREE.Vector3(0, -100, 0) },
   uPointerOn: { value: 0 },
+  uCamPos: { value: new THREE.Vector3(0, 1, 34) },
   uWindStrength: { value: 1 },
 }
 
 export const windGLSL = /* glsl */ `
   uniform float uTime, uPointerOn, uWindStrength;
-  uniform vec3 uPointer;
+  uniform vec3 uPointer, uCamPos;
   float gustAt(vec2 p, float t) {
     return 0.6 + 0.4 * sin(t * 0.21 + p.x * 0.013) + 0.55 * pow(max(0.5 + 0.5 * sin(t * 0.37 - p.x * 0.05 - p.y * 0.035), 0.0), 6.0);
   }
@@ -22,9 +23,18 @@ export const windGLSL = /* glsl */ `
     return d * flex * k * k;
   }
   vec2 pointerPush(vec2 p, float k, float flex) {
+    // 1. Cursor brush push
     vec2 dv = p - uPointer.xz;
     float d = length(dv);
-    float f = uPointerOn * smoothstep(2.6, 0.0, d);
-    return (d > 1e-3 ? dv / d : vec2(0.0)) * f * 0.55 * k * k * flex;
+    float f = uPointerOn * smoothstep(3.2, 0.0, d);
+    vec2 push = (d > 1e-3 ? dv / d : vec2(0.0)) * f * 0.85;
+
+    // 2. Physical camera-body parting push (flowers & grass sway aside as you walk through them)
+    vec2 cv = p - uCamPos.xz;
+    float cd = length(cv);
+    float cf = smoothstep(2.9, 0.15, cd);
+    push += (cd > 1e-3 ? cv / cd : vec2(1.0, 0.0)) * cf * 1.15;
+
+    return push * k * k * flex;
   }
 `
