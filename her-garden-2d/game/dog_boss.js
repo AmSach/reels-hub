@@ -681,19 +681,19 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   if (dog.heroWindedTimer > 0) {
     dog.heroWindedTimer = Math.max(0, dog.heroWindedTimer - dt);
     dog.heroMoving = false;
-    // Poppy runs close to R. to rally him back onto his feet immediately!
-    if (Math.abs(player.x - dog.heroX) < 34 && dog.heroWindedTimer < 2.95) {
+    // Poppy must actually step close (within 22px) to rally downed R. - never auto-rally standing still!
+    if (Math.abs(player.x - dog.heroX) < 22 && dog.heroWindedTimer < 2.85) {
       dog.heroWindedTimer = 0;
       dog.heroGuard = DOG_ARENA.maxGuard;
       dog.heroLine = "Got my breath back - thank you! Line him up!";
       addShockRing(dog, dog.heroX, DOG_ARENA.groundY - 20, 28, "#fad672");
-      addPopup(dog, dog.heroX, DOG_ARENA.groundY - 54, "RALLIED!", "#fad672");
+      addPopup(dog, dog.heroX, DOG_ARENA.groundY - 40, "RALLIED!", "#fad672");
       audio.playTaskUnlock?.();
       helpers.buzz([14, 18]);
     } else if (dog.heroWindedTimer <= 0) {
       dog.heroGuard = DOG_ARENA.maxGuard;
       dog.heroLine = "Back on my feet! Broom wall ready!";
-      addPopup(dog, dog.heroX, DOG_ARENA.groundY - 50, "GUARD UP!", "#fad672");
+      addPopup(dog, dog.heroX, DOG_ARENA.groundY - 40, "GUARD UP!", "#fad672");
     }
   } else if (dog.heroGuard < DOG_ARENA.maxGuard) {
     dog.heroGuardRegen += dt;
@@ -916,9 +916,11 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       spawnSnowBurst(dog, dog.blockSparkX, DOG_ARENA.groundY - 22, 12, true, "snow");
       addPopup(dog, dog.blockSparkX, DOG_ARENA.groundY - 50, parryKind === "thrust" ? "PARRY! 2X!" : "SWEEP! 2X!", "#fad672");
       if (dog.heroGuard <= 0) {
-        dog.heroWindedTimer = 3.4;
-        dog.heroLine = "Guard cracked! Help me up [walk close] or interrupt him!";
-        addPopup(dog, dog.heroX, DOG_ARENA.groundY - 58, "SAVE R.!", "#f26b4a");
+        dog.heroWindedTimer = 3.6;
+        // Knock R. gently forward onto one knee so Poppy must actually run close to rally him!
+        dog.heroX = Math.max(DOG_ARENA.x0 + 28, Math.min(DOG_ARENA.x1 - 28, dog.heroX + pushDir * 14));
+        dog.heroLine = "Guard cracked! Run close to help me up or interrupt him!";
+        addPopup(dog, dog.heroX, DOG_ARENA.groundY - 42, "SAVE R.!", "#f26b4a");
       } else {
         dog.heroLine = "Blocked! Throw now for 2x!";
       }
@@ -1391,8 +1393,8 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.fillStyle = "#fff4e2"; ctx.fillRect(wx - 2, wy - 11, 4, 2);
   }
 
-  // Fierce Courtyard Guard Hound (hidden only during calm start of ambush before his dramatic leap!).
-  const showDog = (!dog.defeated && !(dog.dogState === "ambush" && dog.ambushT < 2.1)) || dog.fleeTimer > 0;
+  // Fierce Courtyard Guard Hound (hidden in the willow trees until he leaps out during ambush!).
+  const showDog = (dog.active && !dog.defeated && !(dog.dogState === "ambush" && dog.ambushT < 2.1)) || dog.fleeTimer > 0;
   if (showDog) {
     const dx = Math.round(dog.dogX - camX);
     if (dx > -84 && dx < virtualW + 84) {
@@ -1665,7 +1667,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
         name: heroName || "R.",
         text: dog.heroLine,
         screenX: hx,
-        headY: dog.injuryState === "waiting" ? hy - 84 : hy - 70,
+        headY: dog.injuryState === "waiting" ? hy - 84 : hy - 80,
         dist: 0,
         priority: -2,
       });

@@ -128,6 +128,13 @@ import {
   stepPassiveBoss,
 } from "./passive_boss.js";
 import {
+  COOP_ARENA,
+  createChickenCoop,
+  drawChickenCoop,
+  interactChickenCoop,
+  stepChickenCoop,
+} from "./chicken_coop.js";
+import {
   DOG_ARENA,
   createDogBoss,
   drawDogBoss,
@@ -374,6 +381,10 @@ const ASSET_MANIFEST = {
   emotes: "./assets/world/poppy_emotes.png",
   companion: "./assets/world/companion_sheet.png",
   companionAction: "./assets/world/companion_action_sheet.png",
+  chicken: "./assets/world/chicken_sheet.png",
+  barnHouse: "./assets/world/barn_house.png",
+  coopPen: "./assets/world/coop_pen.png",
+  hayBale: "./assets/world/hay_bale.png",
   giantCat: "./assets/world/giant_cat.png",
   dogBoss: "./assets/world/dog_boss_sheet.png",
   umbrella: "./assets/world/red_umbrella.png",
@@ -615,7 +626,8 @@ const runtime = {
   raccoonTimer: 0,
   mountainEyeTimer: 0,
   spyglassView: null,
-  noteEscape: null, // null | { active, x, y, phase }
+  noteEscape: null, // null | { active, x, y, teasesLeft, ... }
+  chickenCoop: createChickenCoop(),
   noiseLevel: 0,
   scatterRef: SCATTER,
   callbackStep: 0,
@@ -1855,6 +1867,15 @@ function finishOpeningConversation() {
       vy: 0,
       rot: 0,
       scaleX: 1,
+      teasesLeft: 2,
+      dodgeCd: 0,
+      dodgeAnim: 0,
+      dodgeFromX: startX,
+      dodgeFromY: startY,
+      dodgeToX: startX,
+      dodgeToY: startY,
+      hoverX: startX + 124,
+      hoverY: 162,
       trail: [{ x: startX, y: startY }],
     };
   }
@@ -1898,6 +1919,7 @@ function resetWalk(withOpening = true) {
   runtime.umbrellaSockets = UMBRELLA_SOCKETS.map((s) => ({ ...s }));
   runtime.rainNotes = createRainNotes();
   runtime.noteEscape = null;
+  runtime.chickenCoop = createChickenCoop();
   runtime.raccoonTimer = 0;
   runtime.mountainEyeTimer = 0;
   runtime.spyglassView = null;
@@ -2530,37 +2552,46 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 4) Wishing Well -> toss a spinning coin, magical cleanse starburst, heal 1 heart & wish bubble!
+  // 4) Wishing Well -> strictly 3 special wishes (with 1.6s pause) so coins & lanterns stay magical!
   for (const well of WISHING_WELLS) {
     if (allow("E WISH") && Math.abs(rx - (well.x + 20)) < 54 && Math.abs(ry - (well.y - 20)) < 44) {
+      if ((runtime.wellWishCount || 0) >= 3) {
+        runtime.signBubble = {
+          name: "Wishing Well (3/3 Full)",
+          x: well.x + 20,
+          y: well.y - 44,
+          text: "All three wishes are glowing safely down below. Luck's already with you!",
+          timer: 3.4,
+        };
+        return;
+      }
+      if ((runtime.autoCooldowns["well-cd"] || 0) > 0) return;
+      runtime.autoCooldowns["well-cd"] = 1.6;
       audio.playWellPlop();
       runtime.wishCoins.push({ x: runtime.player.x, y: runtime.player.y - 24, tx: well.x + 20, ty: well.y - 14, t: 0 });
       runtime.wellWishCount = (runtime.wellWishCount || 0) + 1;
-      const step = runtime.wellWishCount % 3;
+      const step = runtime.wellWishCount;
       runtime.player.hearts = maxHeartsFor(runtime.stats);
       if (step === 1) {
-        // Real Wish 1: Full heal + Guiding Songbird + exact meter clue to next unread note!
         const target = nearestUnopenedLetter();
         if (target) summonGuideBird(target);
         const distM = target ? Math.max(10, Math.round(Math.abs(target.x - well.x) / 16)) : 0;
         const clue = target
-          ? `Full heal + bird sent! Unread Note ${String(target.index).padStart(2, "0")} waits ${distM}m ${target.x >= well.x ? "east" : "west"}.`
-          : "Full heal! Every note is yours. Keep heading east to the pier!";
-        triggerMagicCleanse(runtime.player.x, runtime.player.y, "GUIDING WISH!", true);
-        runtime.signBubble = { name: "Wishing Well (Clue)", x: well.x + 20, y: well.y - 44, text: clue, timer: 5.2 };
+          ? `Wish 1/3: Full heal + bird sent! Note ${String(target.index).padStart(2, "0")} waits ${distM}m ${target.x >= well.x ? "east" : "west"}.`
+          : "Wish 1/3: Full heal! Every note is yours. Head east to the pier!";
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "WISH 1/3 - GUIDE!", true);
+        runtime.signBubble = { name: "Wishing Well (1/3)", x: well.x + 20, y: well.y - 44, text: clue, timer: 5.2 };
       } else if (step === 2) {
-        // Real Wish 2: 35s Feather-Foot speed & golden boot sparkle blessing!
         runtime.wellBlessTimer = 35.0;
-        triggerMagicCleanse(runtime.player.x, runtime.player.y, "FEATHER-FOOT 35S!", true);
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "WISH 2/3 - SPEED!", true);
         runtime.signBubble = {
-          name: "Wishing Well (Blessing)",
+          name: "Wishing Well (2/3)",
           x: well.x + 20,
           y: well.y - 44,
-          text: "Feather-Foot granted for 35s! Faster sprint and golden boot sparkles.",
+          text: "Wish 2/3: Feather-Foot granted for 35s! Faster sprint and golden sparkles.",
           timer: 4.8,
         };
       } else {
-        // Real Wish 3: Launch 5 rising sky-lanterns from the well + real secret tip!
         for (let li = 0; li < 5; li++) {
           runtime.skyLanterns.push({
             x: well.x + 12 + li * 4,
@@ -2571,12 +2602,12 @@ function handleInteract(worldX = null, worldY = null) {
         }
         audio.playFirework?.();
         const tip = !runtime.stats.secretsFound.has("rainy-bench")
-          ? "5 lanterns lit! Secret tip: crouch calmly beside the willow in Act V rain."
+          ? "Wish 3/3: 5 lanterns lit! Secret tip: crouch calmly by the willow in Act V rain."
           : !runtime.stats.secretsFound.has("firefly-parade")
-            ? "5 lanterns lit! Secret tip: catch the golden firefly swarm in Act IV pool."
-            : "5 lanterns lit! Head to the snowy overlook to team up against Barkus!";
-        triggerMagicCleanse(runtime.player.x, runtime.player.y, "5 LANTERNS LIT!", true);
-        runtime.signBubble = { name: "Wishing Well (Secret)", x: well.x + 20, y: well.y - 44, text: tip, timer: 5.4 };
+            ? "Wish 3/3: 5 lanterns lit! Secret tip: catch the golden firefly swarm in Act IV."
+            : "Wish 3/3: 5 lanterns lit! Watch the snowy overlook ahead and the barn road east.";
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "WISH 3/3 - FINAL!", true);
+        runtime.signBubble = { name: "Wishing Well (3/3)", x: well.x + 20, y: well.y - 44, text: tip, timer: 5.4 };
       }
       return;
     }
@@ -2716,6 +2747,19 @@ function handleInteract(worldX = null, worldY = null) {
     spawnBurstPetals(GRAFTED_TREE_SPOT.x - runtime.camX, GRAFTED_TREE_SPOT.y - 44, 14);
     showToast(`Grafted branch shifted to ${labels[runtime.stats.memory.graftMode]}!`, 2.4);
     saveProgress();
+    return;
+  }
+  // Barn Chicken Coop Race with R. ([E] or Click starts, catches hens, and latches West Coop!)
+  if (interactChickenCoop(runtime.chickenCoop, runtime.player, audio, {
+    addShake,
+    buzz,
+    showWhisper,
+    triggerMagicCleanse,
+    onWinCoop: () => {
+      awardItem("barn_ribbon", 1, "Won the Barn Coop Race! Earned the Barn Ribbon keepsake.");
+      saveProgress();
+    },
+  })) {
     return;
   }
   // 2-Person Team Dog Boss: [E] scoops snow at drifts (when highlighted), otherwise throws!
@@ -3072,6 +3116,9 @@ function launchSkipStone(spot, stoneIdx, power, angleDeg) {
   }
   const rad = (angleDeg * Math.PI) / 180;
   const launchSpd = (78 + power * 108) * stone.speed;
+  const wz = WATER_ZONES.find((w) => spot.waterX >= w.x0 && spot.waterX <= w.x1);
+  const waterX0 = wz ? wz.x0 + 6 : spot.waterX - 80;
+  const waterX1 = wz ? wz.x1 - 6 : spot.waterX + 80;
   runtime.skippingPebbles.push({
     spotId: spot.id,
     x: spot.waterX,
@@ -3084,6 +3131,8 @@ function launchSkipStone(spot, stoneIdx, power, angleDeg) {
     stone,
     spin: 0,
     surfaceY: spot.waterY,
+    waterX0,
+    waterX1,
     trail: [{ x: spot.waterX, y: spot.y - 18 }],
   });
   audio.playPebbleSkip();
@@ -3281,11 +3330,37 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  audio.unlock();
+  if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.modalOpen && !runtime.drawerOpen) {
+    if (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady) {
+      runtime.dogBoss.charging = true;
+      runtime.dogBoss.chargeTime = 0;
+    } else {
+      scoopFromDrift(runtime.dogBoss, runtime.player, audio);
+    }
+  }
+});
+
+canvas.addEventListener("pointerup", (event) => {
+  if (event.button !== 0) return;
+  if (runtime.dogBoss && runtime.dogBoss.charging && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush") {
+    const charge = runtime.dogBoss.chargeTime || 0;
+    runtime.dogBoss.charging = false;
+    runtime.dogBoss.chargeTime = 0;
+    throwPlayerSnowball(runtime.dogBoss, runtime.player, audio, charge);
+  }
+});
+
 canvas.addEventListener("click", (event) => {
   audio.unlock();
   const rect = canvas.getBoundingClientRect();
   const vx = ((event.clientX - rect.left) / rect.width) * VIRTUAL_W;
   const vy = ((event.clientY - rect.top) / rect.height) * VIRTUAL_H;
+  if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush") {
+    return; // Handled smoothly by pointerdown/pointerup snowball charge & throw!
+  }
   handleInteract(vx + runtime.camX, vy);
 });
 
@@ -4003,8 +4078,17 @@ function physicsStep(dt) {
       const pips = `${"●".repeat(db.ammo)}${"○".repeat(Math.max(0, DOG_ARENA.maxAmmo - db.ammo))}`;
       const megaTag = db.megaReady ? " | ★ MEGA" : "";
       const alertTag = db.heroWindedTimer > 0 ? " | SAVE R.!" : "";
-      document.getElementById("chaseHudTitle").textContent = `BARKUS ${db.bravery}/${DOG_ARENA.maxBravery} | SNOW ${pips}${megaTag}${alertTag}`;
+      document.getElementById("chaseHudTitle").textContent = `BARKUS ${db.bravery}/${DOG_ARENA.maxBravery} | SNOW ${pips}${megaTag}${alertTag} | [F/CLICK] THROW`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, (db.bravery / DOG_ARENA.maxBravery) * 100)}%`;
+    } else if (runtime.chickenCoop && (runtime.chickenCoop.phase === "play" || runtime.chickenCoop.phase === "mishap") && !runtime.deathSeq) {
+      chaseHud.hidden = false;
+      document.getElementById("whisperBar")?.classList.remove("on");
+      const cc = runtime.chickenCoop;
+      const carryTag = cc.poppyCarryId ? " | BRING TO WEST COOP!" : " | [E/CLICK] CATCH";
+      document.getElementById("chaseHudTitle").textContent = cc.phase === "mishap"
+        ? "UH-OH! R.'S CRATE BURST OPEN!"
+        : `COOP ${Math.ceil(cc.timer)}s | YOU ${cc.poppyScore} - ${cc.heroScore} R.${carryTag}`;
+      document.getElementById("chaseFill").style.width = `${Math.max(0, (cc.timer / COOP_ARENA.roundDuration) * 100)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
@@ -4031,7 +4115,20 @@ function physicsStep(dt) {
       },
     });
   }
-  // Shy Storm Lantern passive cozy encounter in Act VII Starlight Ruins!
+  // Barn Chicken Coop Race with R. (catch -> carry -> lock-in + creative loss mishaps!)
+  if (!runtime.deathSeq) {
+    stepChickenCoop(runtime.chickenCoop, dt, runtime.player, audio, {
+      addShake,
+      buzz,
+      showWhisper,
+      triggerMagicCleanse,
+      onWinCoop: () => {
+        awardItem("barn_ribbon", 1, "Won the Barn Coop Race! Earned the Barn Ribbon keepsake.");
+        saveProgress();
+      },
+    });
+  }
+  // Shy Storm Lantern Passive Boss comfort ending in Act VII Starlight Ruins!
   stepPassiveBoss(runtime.boss, dt, runtime.player, audio, {
     addShake,
     buzz,
@@ -4120,6 +4217,35 @@ function physicsStep(dt) {
     pb.trail = pb.trail || [];
     pb.trail.push({ x: pb.x, y: pb.y });
     if (pb.trail.length > 9) pb.trail.shift();
+    // Never let a skipping stone keep bouncing across grass/dirt past the pond bank!
+    const outsideWater = pb.x <= (pb.waterX0 ?? -Infinity) || pb.x >= (pb.waterX1 ?? Infinity);
+    if (outsideWater && pb.y >= pb.surfaceY - 4) {
+      spawnDust(Math.max(pb.waterX0 ?? pb.x, Math.min(pb.waterX1 ?? pb.x, pb.x)), pb.surfaceY - 2, 5, "#864f3b");
+      runtime.magicPopups.push({
+        x: Math.max(pb.waterX0 ?? pb.x, Math.min(pb.waterX1 ?? pb.x, pb.x)),
+        y: pb.surfaceY - 12,
+        text: "THUD!",
+        timer: 0.65,
+        maxLife: 0.65,
+        color: PAL.creamPaper,
+      });
+      const finalHops = Math.max(1, pb.hops);
+      runtime.stats.skipsDone += 1;
+      const prevBest = Number(runtime.stats.memory.skipBest[pb.spotId] || 0);
+      if (finalHops > prevBest && pb.spotId) {
+        runtime.stats.memory.skipBest[pb.spotId] = finalHops;
+        runtime.meta.bestSkipGlobal = Math.max(runtime.meta.bestSkipGlobal || 0, finalHops);
+        saveMetaState(runtime.meta);
+      }
+      showToast(`Hit the bank after ${finalHops} hop${finalHops === 1 ? "" : "s"}! Aim flatter for more skips.`, 2.2);
+      if (runtime.stats.skipsDone >= 3 && !runtime.stats.sidequestsDone.has("sq-fish")) {
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "FAST SWIM + BOATS!", false);
+        completeSidequest("sq-fish", "Paper Boat Fleet (Fast Swim!)");
+      }
+      saveProgress();
+      runtime.skippingPebbles.splice(i, 1);
+      continue;
+    }
     if (pb.y >= pb.surfaceY) {
       pb.y = pb.surfaceY;
       pb.hops += 1;
@@ -5443,23 +5569,63 @@ function physicsStep(dt) {
         ne.rot = Math.sin(loopAng) * 0.48;
         ne.scaleX = Math.max(0.36, Math.abs(Math.cos((ne.t - 1.15) * 4.2)));
       } else {
-        // Act 4 (5.10s+): Gentle settling figure-8 hover waiting patiently above the mirror!
-        const u = ne.t - 5.10;
-        ne.x = (ne.startX + 120) + Math.sin(u * 0.72) * 28;
-        ne.y = 166 + Math.sin(u * 1.44) * 14;
-        ne.rot = Math.atan2(ne.y - prevY, Math.max(0.01, Math.abs(ne.x - prevX))) * 0.35 * (ne.x >= prevX ? 1 : -1);
-        ne.scaleX = 0.88 + Math.cos(u * 2.1) * 0.12;
+        // Act 4 (5.10s+): Playful wind-tease hovering + 2 cheeky wind dodges!
+        // Walking blindly triggers a swirl lifting it up/east; jump [Space] or dash [Shift] to catch it!
+        ne.dodgeCd = Math.max(0, (ne.dodgeCd || 0) - dt);
+        if (ne.dodgeAnim > 0) {
+          ne.dodgeAnim = Math.max(0, ne.dodgeAnim - dt);
+          const u = 1 - ne.dodgeAnim / 0.65;
+          const e = u * u * (3 - 2 * u);
+          ne.x = ne.dodgeFromX + (ne.dodgeToX - ne.dodgeFromX) * e;
+          ne.y = ne.dodgeFromY + (ne.dodgeToY - ne.dodgeFromY) * e - Math.sin(u * Math.PI) * 34;
+          ne.rot = Math.sin(u * Math.PI * 3) * 0.72;
+          ne.scaleX = Math.max(0.28, Math.abs(Math.cos(u * Math.PI * 2.5)));
+        } else {
+          const u = ne.t - 5.10;
+          const hx = ne.hoverX ?? (ne.startX + 124);
+          const hy = ne.hoverY ?? 156;
+          ne.x = hx + Math.sin(u * 1.1) * 20;
+          ne.y = hy + Math.sin(u * 2.2) * 10;
+          ne.rot = Math.sin(u * 2.8) * 0.28;
+          ne.scaleX = 0.85 + Math.cos(u * 3.1) * 0.15;
+          // Cheeky wind dodge when walking casually right underneath it!
+          const airCatch = !p.onGround || p.dashTimer > 0;
+          if (!airCatch && (ne.teasesLeft || 0) > 0 && ne.dodgeCd <= 0 && Math.hypot(p.x - ne.x, p.y - 16 - ne.y) < 46) {
+            ne.teasesLeft -= 1;
+            ne.dodgeCd = 0.85;
+            ne.dodgeAnim = 0.65;
+            ne.dodgeFromX = ne.x;
+            ne.dodgeFromY = ne.y;
+            const nextDir = ne.x > 330 ? -1 : 1;
+            ne.hoverX = Math.max(150, Math.min(370, ne.x + nextDir * 56));
+            ne.hoverY = ne.teasesLeft === 1 ? 142 : 158;
+            ne.dodgeToX = ne.hoverX;
+            ne.dodgeToY = ne.hoverY;
+            audio.playWind?.();
+            spawnRing(ne.x, ne.y, PAL.creamPaper, 22);
+            spawnBurstPetals(ne.x - runtime.camX, ne.y, 10);
+            runtime.magicPopups.push({
+              x: ne.x,
+              y: ne.y - 18,
+              text: ne.teasesLeft === 1 ? "WHOOSH! JUMP!" : "DASH! [SHIFT]",
+              timer: 1.0,
+              maxLife: 1.0,
+              color: PAL.goldGlow,
+            });
+          }
+        }
       }
       ne.vx = (ne.x - prevX) / Math.max(0.001, dt);
       ne.vy = (ne.y - prevY) / Math.max(0.001, dt);
       const lastPt = ne.trail[ne.trail.length - 1];
       if (!lastPt || Math.hypot(ne.x - lastPt.x, ne.y - lastPt.y) > 4.0) {
         ne.trail.push({ x: ne.x, y: ne.y });
-        if (ne.trail.length > 48) ne.trail.shift();
+        if (ne.trail.length > 34) ne.trail.shift();
       }
-      if (ne.t > 1.15 && Math.random() < 0.28) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
-      // Catchable early anytime after lift-off (t > 1.75s) if she chases straight after it!
-      if (ne.t > 1.75 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 34) {
+      if (ne.t > 1.15 && Math.random() < 0.34) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
+      // Generous mid-air / dash catch; calm walking catch opens after the 2 cheeky dodges!
+      const canGrab = !p.onGround || p.dashTimer > 0 || (ne.teasesLeft || 0) <= 0;
+      if (ne.t > 1.75 && canGrab && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 34) {
         ne.active = false;
         ne.caughtOpenTimer = 0.42;
         runtime.hitstop = 0.05;
@@ -7283,45 +7449,59 @@ function render() {
   }
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.");
   drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
+  drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText);
+  // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
+  if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
+    const px = Math.round(runtime.player.x - camX + runtime.player.facing * 9);
+    const py = Math.round(runtime.player.y - (runtime.player.crouch ? 12 : 16));
+    const mega = runtime.dogBoss.megaReady;
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(px - (mega ? 4 : 3), py - (mega ? 4 : 3), mega ? 8 : 6, mega ? 8 : 6);
+    ctx.fillStyle = mega ? PAL.goldGlow : "#fff4e2";
+    ctx.fillRect(px - (mega ? 3 : 2), py - (mega ? 3 : 2), mega ? 6 : 4, mega ? 6 : 4);
+  }
   if (runtime.noteEscape?.active) {
     const ne = runtime.noteEscape;
-    // Draw live fading curved wind-path trail graph from R.'s hand all the way into the loop-de-loop!
-    if (ne.trail && ne.trail.length > 1) {
+    // Sleek swirling ribbon trail & fluttering sakura petals (replaced clunky boxy ghost envelopes!).
+    if (ne.trail && ne.trail.length > 2) {
       for (let i = 1; i < ne.trail.length; i++) {
         const a = ne.trail[i - 1];
         const b = ne.trail[i];
         const f = i / ne.trail.length;
-        ctx.strokeStyle = `rgba(255, 240, 190, ${(f * 0.72).toFixed(2)})`;
-        ctx.lineWidth = Math.max(1, f * 2.2);
+        ctx.strokeStyle = i % 2 === 0
+          ? `rgba(250, 214, 114, ${(f * 0.72).toFixed(2)})`
+          : `rgba(255, 244, 226, ${(f * 0.56).toFixed(2)})`;
+        ctx.lineWidth = Math.max(1, f * 1.8);
+        const wave = Math.sin(runtime.time * 9 + i * 0.5) * 2.2 * (1 - f * 0.5);
         ctx.beginPath();
-        ctx.moveTo(Math.round(a.x - camX), Math.round(a.y));
-        ctx.lineTo(Math.round(b.x - camX), Math.round(b.y));
+        ctx.moveTo(Math.round(a.x - camX), Math.round(a.y + wave));
+        ctx.lineTo(Math.round(b.x - camX), Math.round(b.y - wave * 0.4));
         ctx.stroke();
       }
-      // Four soft ghostly echo envelopes trailing along the curved arc!
-      for (const offset of [6, 12, 19, 27]) {
-        const idx = ne.trail.length - 1 - offset;
-        if (idx >= 0) {
-          const gp = ne.trail[idx];
-          ctx.save();
-          ctx.globalAlpha = offset === 6 ? 0.36 : offset === 12 ? 0.24 : offset === 19 ? 0.14 : 0.08;
-          ctx.drawImage(imgs.envelope, Math.round(gp.x - camX) - 10, Math.round(gp.y) - 8);
-          ctx.restore();
-        }
+      for (let pi = 0; pi < 5; pi++) {
+        const idx = Math.max(0, ne.trail.length - 1 - pi * 6);
+        const gp = ne.trail[idx];
+        ctx.fillStyle = pi % 2 === 0 ? PAL.sakuraLit : PAL.goldGlow;
+        ctx.fillRect(
+          Math.round(gp.x - camX + Math.sin(runtime.time * 8 + pi * 1.7) * 5),
+          Math.round(gp.y + Math.cos(runtime.time * 6 + pi * 2.1) * 4),
+          2, 2
+        );
       }
     }
     const nx = Math.round(ne.x - camX);
     const ny = Math.round(ne.y);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
-    ctx.beginPath(); ctx.arc(nx, ny, 14, 0, Math.PI * 2); ctx.fill();
-    // Tumbling tilted aerodynamic envelope!
+    ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
+    ctx.beginPath(); ctx.arc(nx, ny, 13, 0, Math.PI * 2); ctx.fill();
+    // Crisp 3D-feel paper flip between cream front & red wax-seal back!
     ctx.save();
     ctx.translate(nx, ny);
     ctx.rotate(ne.rot || 0);
-    ctx.scale(ne.scaleX || 1, 1);
+    const flip = Math.max(0.24, Math.abs(ne.scaleX || 1));
+    ctx.scale(flip, 1 + (1 - flip) * 0.14);
     ctx.drawImage(imgs.envelope, -10, -8);
     ctx.restore();
-    drawWorldPrompt(ne.x, ne.y - 18, "CATCH!", 5);
+    drawWorldPrompt(ne.x, ne.y - 18, ne.teasesLeft > 0 ? "JUMP / SHIFT!" : "CATCH!", 5);
   }
   const pxNow = runtime.player.x;
   if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK", 2);
@@ -7339,7 +7519,7 @@ function render() {
   for (const fj of FIREFLY_JARS) if (!runtime.stats.jarsOpen.has(fj.id) && !(runtime.dogBoss?.active && !runtime.dogBoss?.defeated) && Math.abs(pxNow - (fj.x + 16)) < 48) drawWorldPrompt(fj.x + 16, fj.y - 32, "E POP JAR", 1);
   for (const ep of ECHO_PEDESTALS) if (!runtime.stats.pedestalsLit.has(ep.id) && Math.abs(pxNow - (ep.x + 16)) < 48) drawWorldPrompt(ep.x + 16, ep.y - 32, "E RING", 2);
   // (Silent scenic moss cairns - zero busy E STACK STONE box blocking umbrellas.)
-  for (const wl of WISHING_WELLS) if (Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
+  for (const wl of WISHING_WELLS) if ((runtime.wellWishCount || 0) < 3 && Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
   for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP", 2);
   for (const at of runtime.appleTrees) if (at.applesLeft > 0 && Math.abs(pxNow - (at.x + 48)) < 54) drawWorldPrompt(at.x + 48, at.y - 68, "E SHAKE", 1);
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
@@ -7516,6 +7696,7 @@ function render() {
   const exclusiveHeroScene = Boolean(
     runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment
     || runtime.cutscene || runtime.dogBoss?.active || runtime.dogBoss?.defeated
+    || runtime.chickenCoop?.active
     || (runtime.boss?.active && !runtime.boss?.defeated)
   );
   for (const c of runtime.cameos) {
@@ -8377,7 +8558,9 @@ function render() {
     !runtime.noteEscape &&
     !runtime.indoor &&
     !runtime.spyglassView &&
-    !runtime.modalOpen
+    !runtime.modalOpen &&
+    !runtime.deathSeq &&
+    runtime.dogBoss?.dogState !== "ambush"
   ) {
     const p = runtime.player;
     const facing = p.facing >= 0 ? 1 : -1;

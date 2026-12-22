@@ -129,6 +129,7 @@ export const ITEM_CATALOG = {
   bunny_charm: { label: "Bunny Ribbon Charm", target: 1, hint: "Befriend a bunny [E]" },
   waterfall_mist: { label: "Mist-Washed Seal", target: 1, hint: "Stand in Act II waterfall mist" },
   wind_bells: { label: "Bamboo Wind-Bells", target: 3, hint: "Jump through 3 iron bells" },
+  barn_ribbon: { label: "Barn Ribbon Keepsake", target: 1, hint: "Beat R. in the Barn Coop Race [E]" },
   firefly_jar: { label: "Firefly Lantern Jar", target: 1, hint: "Outrun the Jade Pool swarm" },
   umbrella_charm: { label: "Paper Umbrella Charm", target: 1, hint: "Meet him under Act V rain willow" },
   pond_calm: { label: "Lotus Ripple Seal", target: 3, hint: "Ripple the pond 3x or sit by a frog" },
