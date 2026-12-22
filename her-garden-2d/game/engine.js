@@ -88,6 +88,7 @@ import {
   MARKET_ARCHES,
   MARKET_STALLS,
   VILLAGERS,
+  VILLAGE_BACKROW,
   VILLAGE_HOUSES,
 } from "./market.js";
 import {
@@ -339,6 +340,8 @@ const ASSET_MANIFEST = {
   collectPoppy: "./assets/world/collect_poppy.png",
   collectCrystal: "./assets/world/collect_crystal.png",
   villageHouses: "./assets/world/village_houses.png",
+  villageHousesExt: "./assets/world/village_houses_ext.png",
+  villageBackrow: "./assets/world/village_backrow.png",
   bgOrchard: "./assets/world/bg_orchard.png",
   bgBamboo: "./assets/world/bg_bamboo.png",
   bgLotus: "./assets/world/bg_lotus.png",
@@ -4881,14 +4884,43 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(mx, my, 1, 1);
   }
-  // Cozy Ghibli village cottages, tea houses & bakeries behind every market street (+ rising chimney smoke!).
+  // Step 1: Atmospheric back-row village depth (hillside cottages first, then stair-alleys & garden gates in front!).
+  // Mountain peaks and distant hills shine cleanly between irregular front building gaps.
+  for (const pass of [0, 1]) {
+    for (const vb of VILLAGE_BACKROW) {
+      const isHillHouse = vb.cell === 1 || vb.cell === 2;
+      if ((pass === 0) !== isHillHouse) continue;
+      const drawW = Math.round(128 * vb.scale);
+      const drawH = Math.round(112 * vb.scale);
+      const vx = Math.round(vb.x - camX);
+      if (vx < -drawW - 16 || vx > VIRTUAL_W + 16) continue;
+      const bottomY = Math.round(vb.y + (vb.offsetY || 0));
+      const vy = bottomY - drawH;
+      // Ground raised hillside cottages on a subtle stone slope wall reaching down to street level.
+      if (isHillHouse && bottomY < vb.y) {
+        const wallX = vx + Math.round(18 * vb.scale);
+        const wallW = Math.round(92 * vb.scale);
+        ctx.fillStyle = "rgba(62, 56, 82, 0.88)";
+        ctx.fillRect(wallX, bottomY - 2, wallW, vb.y - bottomY + 4);
+      }
+      ctx.globalAlpha = vb.alpha ?? 0.92;
+      ctx.drawImage(imgs.villageBackrow, vb.cell * 128, 0, 128, 112, vx, vy, drawW, drawH);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Step 2: Front-row Ghibli village buildings (5 distinct silhouettes across base 128x112 + ext 128x128 sheets + chimney smoke).
   for (const vh of VILLAGE_HOUSES) {
     const hx = Math.round(vh.x - camX);
     if (hx < -136 || hx > VIRTUAL_W + 16) continue;
-    ctx.drawImage(imgs.villageHouses, vh.cell * 128, 0, 128, 112, hx, vh.y - 110, 128, 112);
-    if (vh.cell === 0 || vh.cell === 2) {
-      const chX = vh.cell === 0 ? hx + 92 : hx + 30;
-      const chTop = vh.cell === 0 ? vh.y - 96 : vh.y - 104;
+    const isExt = vh.sheet === "ext";
+    const spriteH = isExt ? 128 : 112;
+    const imgSheet = isExt ? imgs.villageHousesExt : imgs.villageHouses;
+    ctx.drawImage(imgSheet, vh.cell * 128, 0, 128, spriteH, hx, vh.y - (spriteH - 2), 128, spriteH);
+    const hasChimney = (!isExt && (vh.cell === 0 || vh.cell === 2)) || (isExt && vh.cell === 1);
+    if (hasChimney) {
+      const chX = isExt ? hx + 98 : vh.cell === 0 ? hx + 92 : hx + 30;
+      const chTop = isExt ? vh.y - 106 : vh.cell === 0 ? vh.y - 96 : vh.y - 104;
       for (let si = 0; si < 2; si++) {
         const sy = chTop - ((runtime.time * 12 + si * 10) % 20);
         ctx.globalAlpha = Math.max(0, 0.55 - ((chTop - sy) / 20) * 0.45);

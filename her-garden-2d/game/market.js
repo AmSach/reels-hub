@@ -9,29 +9,50 @@
 //   Couple 2: Lantern-Maker Jiya & Street Violinist Dev
 
 export const VILLAGE_HOUSES = [
-  // Orchard Village Square: dense tightly packed multi-story Ghibli street (zero empty gaps!)
-  { id: "vh-orch-0", x: 4688, y: 208, cell: 1 }, // West corner tea house
-  { id: "vh-orch-1", x: 4786, y: 208, cell: 0 }, // Terracotta plaster cottage
-  { id: "vh-orch-2", x: 4888, y: 208, cell: 2 }, // Two-story bakery & post house
-  { id: "vh-orch-3", x: 5000, y: 208, cell: 0 }, // Florist upper-floor townhouse
-  { id: "vh-orch-4", x: 5118, y: 208, cell: 2 }, // Corner bookshop & attic dormer
-  { id: "vh-orch-5", x: 5232, y: 208, cell: 1 }, // East blue-slate tea house
-  // Bamboo Lantern Lane (tightly layered alley)
-  { id: "vh-bamb-1", x: 6684, y: 192, cell: 1 },
-  { id: "vh-bamb-2", x: 6802, y: 192, cell: 0 },
-  { id: "vh-bamb-3", x: 6916, y: 192, cell: 2 },
-  { id: "vh-bamb-4", x: 7026, y: 192, cell: 1 },
-  // Glasshouse Evening Market (dense evening terrace!)
-  { id: "vh-glas-1", x: 9328, y: 208, cell: 2 },
-  { id: "vh-glas-2", x: 9444, y: 208, cell: 0 },
-  { id: "vh-glas-3", x: 9560, y: 208, cell: 1 },
-  { id: "vh-glas-4", x: 9672, y: 208, cell: 2 },
+  // Orchard Village Square: staggered clusters w/ open mountain alleys & zero adjacent repeats!
+  { id: "vh-orch-0", x: 4690, y: 208, sheet: "ext", cell: 0 }, // Tall 3-story Clock Apothecary
+  { id: "vh-orch-1", x: 4866, y: 208, sheet: "ext", cell: 1 }, // Sage Bookshop (door aligns x=4952!)
+  { id: "vh-orch-2", x: 5052, y: 208, sheet: "base", cell: 0 }, // Terracotta plaster cottage
+  { id: "vh-orch-3", x: 5232, y: 208, sheet: "base", cell: 1 }, // Blue-slate tea house
+  // Bamboo Lantern Lane: wide lush mountain vistas between distinct cottages
+  { id: "vh-bamb-1", x: 6606, y: 192, sheet: "base", cell: 1 }, // Blue-slate tea house
+  { id: "vh-bamb-2", x: 6818, y: 192, sheet: "ext", cell: 0 }, // Tall Clock Apothecary
+  { id: "vh-bamb-3", x: 7020, y: 192, sheet: "base", cell: 2 }, // Bakery & Post House
+  // Glasshouse Evening Market: varied alpine town skyline exposing snowy peaks between roofs!
+  { id: "vh-glas-1", x: 9244, y: 208, sheet: "base", cell: 2 }, // Bakery & Post House
+  { id: "vh-glas-2", x: 9446, y: 208, sheet: "ext", cell: 0 }, // Tall Clock Apothecary
+  { id: "vh-glas-3", x: 9604, y: 208, sheet: "ext", cell: 1 }, // Sage Bookshop
+  { id: "vh-glas-4", x: 9754, y: 208, sheet: "base", cell: 0 }, // Terracotta east corner cottage
+];
+
+// Atmospheric back-row depth peeking through village alleys:
+//   cell 0 = stair-alley w/ fairy lanterns, cell 1 = terracotta hillside cottage,
+//   cell 2 = slate gable hillside house, cell 3 = mossy garden gate lane.
+// Drawn before VILLAGE_HOUSES (hillside houses first, then alleys in front of them!).
+export const VILLAGE_BACKROW = [
+  // Orchard Village alleys & perched hillside cottages
+  { id: "vb-orch-hill1", x: 4796, y: 208, cell: 1, scale: 0.68, offsetY: -22, alpha: 0.90 },
+  { id: "vb-orch-alley1", x: 4784, y: 208, cell: 0, scale: 0.88, offsetY: 0, alpha: 0.96 },
+  { id: "vb-orch-hill2", x: 4982, y: 208, cell: 2, scale: 0.64, offsetY: -24, alpha: 0.88 },
+  { id: "vb-orch-moss", x: 4970, y: 208, cell: 3, scale: 0.90, offsetY: 0, alpha: 0.96 },
+  { id: "vb-orch-alley2", x: 5146, y: 208, cell: 0, scale: 0.84, offsetY: 0, alpha: 0.95 },
+  // Bamboo Lantern Lane misty gaps
+  { id: "vb-bamb-hill1", x: 6732, y: 192, cell: 2, scale: 0.66, offsetY: -22, alpha: 0.88 },
+  { id: "vb-bamb-moss", x: 6716, y: 192, cell: 3, scale: 0.92, offsetY: 0, alpha: 0.95 },
+  { id: "vb-bamb-hill2", x: 6936, y: 192, cell: 1, scale: 0.62, offsetY: -26, alpha: 0.86 },
+  { id: "vb-bamb-alley", x: 6920, y: 192, cell: 0, scale: 0.88, offsetY: 0, alpha: 0.96 },
+  // Glasshouse alpine mountain alleys & terraced hillside cottages
+  { id: "vb-glas-hill1", x: 9370, y: 208, cell: 2, scale: 0.66, offsetY: -26, alpha: 0.88 },
+  { id: "vb-glas-alley1", x: 9354, y: 208, cell: 0, scale: 0.90, offsetY: 0, alpha: 0.96 },
+  { id: "vb-glas-hill2", x: 9546, y: 208, cell: 1, scale: 0.60, offsetY: -24, alpha: 0.86 },
+  { id: "vb-glas-moss", x: 9532, y: 208, cell: 3, scale: 0.86, offsetY: 0, alpha: 0.95 },
+  { id: "vb-glas-alley2", x: 9694, y: 208, cell: 0, scale: 0.78, offsetY: 0, alpha: 0.94 },
 ];
 
 // Climbable wooden ladders connecting street plazas straight up to upper balcony perches!
 export const LADDERS = [
   { id: "lad-orch-1", x: 5024, topY: 162, bottomY: 208 },
-  { id: "lad-bamb-1", x: 6908, topY: 168, bottomY: 192 },
+  { id: "lad-bamb-1", x: 6884, topY: 168, bottomY: 192 },
   { id: "lad-glas-1", x: 9472, topY: 160, bottomY: 208 },
 ];
 
