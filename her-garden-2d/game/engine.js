@@ -1447,7 +1447,7 @@ function handleInteract(worldX = null, worldY = null) {
   const rx = worldX !== null ? worldX : runtime.player.x;
   const ry = worldY !== null ? worldY : runtime.player.y - 20;
 
-  // Polaroid photo shrine pickups (press E/click near or walk straight through — never blocks flow!).
+  // Polaroid photo shrine pickups (press E/click near or walk straight through - never blocks flow!).
   for (const slot of POLAROID_PICKUPS) {
     if (Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 34) {
       if (!runtime.stats.polaroidIds.has(slot.id)) collectPolaroidQuietly(slot);
