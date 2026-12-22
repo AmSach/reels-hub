@@ -2777,67 +2777,7 @@ function physicsStep(dt) {
       }
       return false;
     };
-    // Catenary glowing warm festival lantern garlands strung between key landmarks!
-  for (const ls of LANTERN_STRINGS) {
-    const sx0 = ls.x0 - camX;
-    const sx1 = ls.x1 - camX;
-    if (sx1 < -20 || sx0 > VIRTUAL_W + 20) continue;
-    ctx.strokeStyle = "rgba(44, 27, 51, 0.72)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let i = 0; i <= 10; i++) {
-      const t = i / 10;
-      const x = sx0 + (sx1 - sx0) * t;
-      const sag = Math.sin(t * Math.PI) * 16 + Math.sin(runtime.time * 1.8 + ls.x0 * 0.01) * Math.sin(t * Math.PI) * 1.5;
-      const y = ls.y0 + (ls.y1 - ls.y0) * t + sag;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    for (let i = 1; i < ls.count; i++) {
-      const t = i / ls.count;
-      const lx = Math.round(sx0 + (sx1 - sx0) * t);
-      const sag = Math.sin(t * Math.PI) * 16 + Math.sin(runtime.time * 1.8 + ls.x0 * 0.01) * Math.sin(t * Math.PI) * 1.5;
-      const ly = Math.round(ls.y0 + (ls.y1 - ls.y0) * t + sag);
-      ctx.fillStyle = i % 2 === 0 ? "rgba(250, 214, 114, 0.30)" : "rgba(248, 188, 200, 0.25)";
-      ctx.fillRect(lx - 4, ly - 1, 9, 9);
-      ctx.fillStyle = i % 2 === 0 ? PAL.goldGlow : PAL.sakuraLit;
-      ctx.fillRect(lx - 2, ly + 1, 4, 4);
-      ctx.fillStyle = PAL.cloudLit;
-      ctx.fillRect(lx - 1, ly + 2, 2, 2);
-    }
-  }
-  // Swirling Vertical Updraft Wind Thermals (step/jump inside to SOAR!).
-  for (const up of UPDRAFTS) {
-    const ux = Math.round(up.x - camX);
-    if (ux + up.w < -16 || ux > VIRTUAL_W + 16) continue;
-    const col = up.tint === "gold" ? "rgba(250, 214, 114, 0.14)" : up.tint === "jade" ? "rgba(140, 224, 210, 0.14)" : "rgba(252, 244, 226, 0.13)";
-    ctx.fillStyle = col;
-    ctx.fillRect(ux, up.topY, up.w, up.baseY - up.topY);
-    for (let i = 0; i < 6; i++) {
-      const py = up.baseY - (((runtime.time * 84 + i * 24) % (up.baseY - up.topY)));
-      const px = ux + 4 + ((i * 7 + Math.round(Math.sin(runtime.time * 5 + i) * 5)) % Math.max(8, up.w - 8));
-      ctx.fillStyle = up.tint === "gold" ? PAL.goldGlow : PAL.cloudLit;
-      ctx.fillRect(px, Math.round(py), 2, 7);
-    }
-  }
-  // Glowing Chain-Bounce Floating Paper Lanterns over ponds & moats!
-  for (const bl of runtime.bounceLanterns) {
-    const bx = Math.round(bl.x - camX);
-    if (bx < -24 || bx > VIRTUAL_W + 24) continue;
-    const by = Math.round(bl.y + Math.sin(runtime.time * 2.8 + bl.x * 0.05) * 3 + bl.squash * 4);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
-    ctx.fillRect(bx - 10, by - 9, 20, 18);
-    ctx.fillStyle = PAL.inkDeep;
-    ctx.fillRect(bx - 7, by - 6, 14, 12);
-    ctx.fillStyle = PAL.poppyRed;
-    ctx.fillRect(bx - 6, by - 5, 12, 10);
-    ctx.fillStyle = PAL.goldGlow;
-    ctx.fillRect(bx - 4, by - 3, 8, 6);
-    ctx.fillStyle = PAL.cloudLit;
-    ctx.fillRect(bx - 2, by - 1, 4, 2);
-  }
-
-  for (const sp of STATIC_PLATFORMS) {
+    for (const sp of STATIC_PLATFORMS) {
       if (p.x >= sp.x - 6 && p.x <= sp.x + sp.w + 6 && tryLand(sp.y)) break;
     }
     if (!p.onGround) {
@@ -3027,7 +2967,7 @@ function physicsStep(dt) {
       c.facing = c.exitDir || 1;
       c.curX += c.facing * 44 * dt;
       // Only retire once cleanly offscreen (zero ghost pop-out disappearance!).
-      if (c.curX - camX > VIRTUAL_W + 72 || c.curX - camX < -72) {
+      if (c.curX - runtime.camX > VIRTUAL_W + 72 || c.curX - runtime.camX < -72) {
         c.active = false;
         c.done = true;
       }
