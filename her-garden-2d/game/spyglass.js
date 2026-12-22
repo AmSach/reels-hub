@@ -19,6 +19,19 @@ const SCOPE_LANDMARKS = [
   { x: 14312, label: "FOREVER PIER", color: "#fff2cc" },
 ];
 
+// Faint pixelated horizon memory slots shimmering beyond the distant mountain ridge.
+// Drop real photos into assets/photos/photo_01..04.png and set photoFile to auto-pixelate them!
+export const HORIZON_MEMORIES = [
+  { id: "mem-1", tag: "MEMORY 01", label: "FIRST STOP", panAnchor: 210, tint: "#fad672", photoFile: null, kind: "lantern_pair" },
+  { id: "mem-2", tag: "MEMORY 02", label: "GOLDEN ORCHARD", panAnchor: 660, tint: "#f29d38", photoFile: null, kind: "autumn_breeze" },
+  { id: "mem-3", tag: "MEMORY 03", label: "RAINY POND", panAnchor: 1140, tint: "#a8c7ff", photoFile: null, kind: "umbrella_pond" },
+  { id: "mem-4", tag: "MEMORY 04", label: "WISHING TREE", panAnchor: 1580, tint: "#f8bcc8", photoFile: null, kind: "moon_tree" },
+];
+
+const MEMORY_W = 48;
+const MEMORY_H = 32;
+const memoryCanvases = new Map();
+
 let rawVistaCanvas = null;
 let rawVistaCtx = null;
 let lensCanvas = null;
@@ -64,16 +77,190 @@ function ensureBuffers(virtualW, virtualH) {
   }
 }
 
+// Build a dreamy feathered 48x32 pixelated vignette (or auto-pixelate a real photo when photoFile is set).
+function buildPixelMemoryCanvas(mem) {
+  const c = document.createElement("canvas");
+  c.width = MEMORY_W;
+  c.height = MEMORY_H;
+  const mctx = c.getContext("2d");
+  mctx.imageSmoothingEnabled = false;
+
+  // Step 1: Soft dusk sky wash inside the tiny 48x32 memory canvas.
+  const grad = mctx.createLinearGradient(0, 0, 0, MEMORY_H);
+  if (mem.kind === "lantern_pair") {
+    grad.addColorStop(0, "#3b2c52");
+    grad.addColorStop(1, "#a66d68");
+  } else if (mem.kind === "autumn_breeze") {
+    grad.addColorStop(0, "#5c3340");
+    grad.addColorStop(1, "#e09d52");
+  } else if (mem.kind === "umbrella_pond") {
+    grad.addColorStop(0, "#243554");
+    grad.addColorStop(1, "#5c7ca3");
+  } else {
+    grad.addColorStop(0, "#1c1f40");
+    grad.addColorStop(1, "#6b4770");
+  }
+  mctx.fillStyle = grad;
+  mctx.fillRect(0, 0, MEMORY_W, MEMORY_H);
+
+  // Step 2: Handcrafted miniature silhouette scene so every memory reads warmly even before real photos are added.
+  if (mem.kind === "lantern_pair") {
+    mctx.fillStyle = "#fce094";
+    mctx.fillRect(22, 6, 4, 5);
+    mctx.fillStyle = "rgba(252, 224, 148, 0.35)";
+    mctx.fillRect(19, 4, 10, 9);
+    // Low horizon ground and two quiet silhouettes facing each other.
+    mctx.fillStyle = "#2b1b2e";
+    mctx.fillRect(0, 25, MEMORY_W, 7);
+    mctx.fillRect(16, 17, 4, 8);
+    mctx.fillRect(17, 14, 2, 3);
+    mctx.fillRect(28, 18, 4, 7);
+    mctx.fillRect(29, 15, 2, 3);
+    mctx.fillStyle = "#f2b8c4";
+    mctx.fillRect(12, 12, 1, 1);
+    mctx.fillRect(34, 9, 1, 1);
+    mctx.fillRect(25, 13, 1, 1);
+  } else if (mem.kind === "autumn_breeze") {
+    mctx.fillStyle = "#f9d678";
+    mctx.fillRect(18, 12, 12, 12);
+    mctx.fillStyle = "#4d2724";
+    mctx.fillRect(0, 25, MEMORY_W, 7);
+    mctx.fillRect(8, 13, 3, 12);
+    mctx.fillStyle = "#c95b3b";
+    mctx.fillRect(3, 8, 13, 7);
+    mctx.fillStyle = "#f29d38";
+    mctx.fillRect(5, 6, 9, 4);
+    // Drifting leaves across the warm sun.
+    mctx.fillStyle = "#ffe6a6";
+    mctx.fillRect(24, 10, 2, 1);
+    mctx.fillRect(31, 15, 2, 1);
+    mctx.fillRect(37, 11, 1, 1);
+    mctx.fillRect(19, 19, 2, 1);
+  } else if (mem.kind === "umbrella_pond") {
+    mctx.fillStyle = "#19263d";
+    mctx.fillRect(0, 22, MEMORY_W, 10);
+    // Glowing red lacquer umbrella arching over two tiny figures.
+    mctx.fillStyle = "#c94245";
+    mctx.fillRect(17, 11, 14, 3);
+    mctx.fillRect(19, 9, 10, 2);
+    mctx.fillRect(21, 8, 6, 1);
+    mctx.fillStyle = "#e8d2ae";
+    mctx.fillRect(23, 14, 1, 6);
+    mctx.fillStyle = "#1d1a2c";
+    mctx.fillRect(20, 16, 3, 6);
+    mctx.fillRect(25, 16, 3, 6);
+    // Soft pond reflections and rain ticks.
+    mctx.fillStyle = "rgba(250, 214, 114, 0.55)";
+    mctx.fillRect(18, 25, 12, 1);
+    mctx.fillRect(21, 28, 6, 1);
+    mctx.fillStyle = "rgba(220, 236, 255, 0.5)";
+    mctx.fillRect(9, 7, 1, 3);
+    mctx.fillRect(36, 12, 1, 3);
+    mctx.fillRect(14, 16, 1, 3);
+  } else {
+    // Moonlit pink wishing tree + ascending golden sky lanterns.
+    mctx.fillStyle = "#fff1cc";
+    mctx.fillRect(32, 4, 6, 6);
+    mctx.fillStyle = "#261b33";
+    mctx.fillRect(34, 4, 4, 4);
+    mctx.fillStyle = "#2b1c2e";
+    mctx.fillRect(0, 26, MEMORY_W, 6);
+    mctx.fillRect(21, 18, 5, 8);
+    mctx.fillStyle = "#cc7892";
+    mctx.fillRect(12, 10, 22, 9);
+    mctx.fillStyle = "#f2b8c4";
+    mctx.fillRect(15, 7, 16, 5);
+    mctx.fillStyle = "#fad672";
+    mctx.fillRect(9, 14, 2, 2);
+    mctx.fillRect(38, 13, 2, 2);
+    mctx.fillRect(27, 6, 1, 2);
+  }
+
+  // Step 3: If a real photo is configured later, downsample it sharply into the 48x32 frame!
+  if (mem.photoFile) {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      mctx.clearRect(0, 0, MEMORY_W, MEMORY_H);
+      mctx.imageSmoothingEnabled = true;
+      mctx.drawImage(img, 0, 0, MEMORY_W, MEMORY_H);
+      applyMemoryFeatherMask(mctx);
+    };
+    img.src = mem.photoFile;
+  }
+
+  applyMemoryFeatherMask(mctx);
+  return c;
+}
+
+function applyMemoryFeatherMask(mctx) {
+  // Soft oval edge dissolve so the memory blends seamlessly into the distant sky horizon.
+  mctx.save();
+  mctx.globalCompositeOperation = "destination-in";
+  const mask = mctx.createRadialGradient(MEMORY_W * 0.5, MEMORY_H * 0.5, 6, MEMORY_W * 0.5, MEMORY_H * 0.5, MEMORY_W * 0.52);
+  mask.addColorStop(0, "rgba(255,255,255,1)");
+  mask.addColorStop(0.58, "rgba(255,255,255,0.82)");
+  mask.addColorStop(1, "rgba(255,255,255,0)");
+  mctx.fillStyle = mask;
+  mctx.fillRect(0, 0, MEMORY_W, MEMORY_H);
+  mctx.restore();
+}
+
+function getMemoryCanvas(mem) {
+  if (!memoryCanvases.has(mem.id)) {
+    memoryCanvases.set(mem.id, buildPixelMemoryCanvas(mem));
+  }
+  return memoryCanvases.get(mem.id);
+}
+
+function drawHorizonMemories(targetCtx, view, time, virtualW) {
+  // Draw each memory as a faint, gently bobbing pixelated mirage beyond the mountain ridge.
+  const cx = Math.round(virtualW * 0.5);
+  let activeMem = null;
+  let bestDist = Infinity;
+  for (const mem of HORIZON_MEMORIES) {
+    const delta = mem.panAnchor - view.panOffset;
+    const dist = Math.abs(delta);
+    if (dist < bestDist) {
+      bestDist = dist;
+      activeMem = mem;
+    }
+    if (dist > 360) continue;
+    const vis = Math.max(0, 1 - dist / 340);
+    const smooth = vis * vis * (3 - 2 * vis);
+    const bob = Math.sin(time * 0.8 + mem.panAnchor * 0.01) * 2.5;
+    const drawW = 138;
+    const drawH = 92;
+    const drawX = Math.round(cx + delta * 0.24 - drawW * 0.5);
+    const drawY = Math.round(64 + bob);
+    const mc = getMemoryCanvas(mem);
+
+    targetCtx.save();
+    targetCtx.imageSmoothingEnabled = false;
+    // Soft glowing mist halo behind the faint mirage.
+    targetCtx.globalAlpha = smooth * 0.14;
+    targetCtx.fillStyle = mem.tint;
+    targetCtx.beginPath();
+    targetCtx.ellipse(drawX + drawW * 0.5, drawY + drawH * 0.5, drawW * 0.44, drawH * 0.4, 0, 0, Math.PI * 2);
+    targetCtx.fill();
+    // Crisp chunky pixelated memory mirage blended softly into the far twilight sky.
+    targetCtx.globalAlpha = smooth * (0.34 + 0.08 * Math.sin(time * 1.1));
+    targetCtx.drawImage(mc, drawX, drawY, drawW, drawH);
+    targetCtx.restore();
+  }
+  return bestDist < 220 ? activeMem : null;
+}
+
 export function createSpyglassView(spyglass, hasSeenMountainEye) {
-  // Step 1: Choose an inviting eastern vista target offset for each lookout.
+  // Step 1: Frame a different shimmering horizon memory right ahead from each lookout!
   const isGlassOrPier = spyglass.id === "sg-glass" || spyglass.id === "sg-pier";
-  const initialPan = spyglass.id === "sg-cliff" ? 210 : spyglass.id === "sg-glass" ? 260 : 120;
+  const initialPan = spyglass.id === "sg-cliff" ? 210 : spyglass.id === "sg-glass" ? 660 : 1580;
   const triggerEye = isGlassOrPier && !hasSeenMountainEye;
   return {
     id: spyglass.id,
     baseX: spyglass.x + 16,
     vista: spyglass.vista,
-    panOffset: initialPan - 90,
+    panOffset: initialPan - 70,
     targetPan: initialPan,
     panVelocity: 0,
     manualControl: false,
@@ -187,7 +374,7 @@ function drawMountainEye(targetCtx, view, time, virtualW) {
           ? (u - 0.78) / 0.12
           : 1 - (u - 0.90) / 0.10;
   const eyeX = Math.round(virtualW * 0.5 + 8);
-  const eyeY = 142;
+  const eyeY = 154;
   const halfW = 19;
   const halfH = Math.max(1, Math.round(openAmt * 9));
 
@@ -234,9 +421,10 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
   const radius = Math.max(8, Math.round(SCOPE_RADIUS * eased));
   const scopeCamX = view.baseX + view.panOffset;
 
-  // Step 2: Render the real live distant biome backdrop + landmarks into rawVistaCanvas.
+  // Step 2: Render the real live distant biome backdrop + faint pixelated horizon memories + landmarks!
   rawVistaCtx.clearRect(0, 0, virtualW, virtualH);
   drawBackdropFn(rawVistaCtx, scopeCamX);
+  const activeHorizonMemory = drawHorizonMemories(rawVistaCtx, view, time, virtualW);
   drawDistantSilhouettes(rawVistaCtx, scopeCamX, worldWidth, time, virtualW);
   drawMountainEye(rawVistaCtx, view, time, virtualW);
 
@@ -358,26 +546,36 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
     ctx.fillRect(mx, my, 1, 1);
   }
 
-  // Highlight nearest landmark right inside the scope reticle!
-  let closestLandmark = null;
-  let closestDist = Infinity;
-  for (const landmark of SCOPE_LANDMARKS) {
-    const d = Math.abs(landmark.x - scopeCamX);
-    if (d < closestDist) {
-      closestDist = d;
-      closestLandmark = landmark;
+  // Highlight the shimmering horizon memory (or nearest landmark) inside the scope reticle!
+  if (activeHorizonMemory) {
+    const labelText = `${activeHorizonMemory.tag} - ${activeHorizonMemory.label}`;
+    const lw = labelText.length * 4;
+    ctx.fillStyle = "rgba(18, 12, 28, 0.78)";
+    ctx.fillRect(centerX - Math.round(lw * 0.5) - 4, centerY + 34, lw + 8, 9);
+    drawPixelText(ctx, centerX - Math.round(lw * 0.5), centerY + 36, labelText, activeHorizonMemory.tint, "#140c1e");
+  } else {
+    let closestLandmark = null;
+    let closestDist = Infinity;
+    for (const landmark of SCOPE_LANDMARKS) {
+      const d = Math.abs(landmark.x - scopeCamX);
+      if (d < closestDist) {
+        closestDist = d;
+        closestLandmark = landmark;
+      }
+    }
+    if (closestLandmark && closestDist < 360) {
+      const lw = closestLandmark.label.length * 4;
+      ctx.fillStyle = "rgba(18, 12, 28, 0.78)";
+      ctx.fillRect(centerX - Math.round(lw * 0.5) - 4, centerY + 34, lw + 8, 9);
+      drawPixelText(ctx, centerX - Math.round(lw * 0.5), centerY + 36, closestLandmark.label, closestLandmark.color, "#140c1e");
     }
   }
-  if (closestLandmark && closestDist < 360) {
-    const lw = closestLandmark.label.length * 4;
-    ctx.fillStyle = "rgba(18, 12, 28, 0.78)";
-    ctx.fillRect(centerX - Math.round(lw * 0.5) - 4, centerY - 26, lw + 8, 9);
-    drawPixelText(ctx, centerX - Math.round(lw * 0.5), centerY - 24, closestLandmark.label, closestLandmark.color, "#140c1e");
-  }
 
-  // Bearing meter inside upper inner glass arc.
+  // Quiet sky bearing readout inside upper inner glass arc.
   const deltaM = Math.round(view.panOffset);
-  const bearingLabel = deltaM >= 0 ? `EAST +${deltaM}M` : `WEST ${deltaM}M`;
+  const bearingLabel = activeHorizonMemory
+    ? activeHorizonMemory.label
+    : deltaM >= 0 ? `EAST +${deltaM}M` : `WEST ${deltaM}M`;
   drawPixelText(ctx, centerX - Math.round(bearingLabel.length * 2), centerY - radius + 14, bearingLabel, "#fae078", "#140c1e");
   ctx.restore();
 

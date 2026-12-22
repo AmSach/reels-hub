@@ -6576,6 +6576,8 @@ function render() {
   // Rare brief Companion NPC cameos (real walk-in -> faces Poppy -> solid-ground safe fade/walk-out!).
   for (const c of runtime.cameos) {
     if (!c.active) continue;
+    // Hide the static Lotus Sanctuary cameo while the shared umbrella moment takes over!
+    if (c.id === "c-rain" && runtime.rainMoment) continue;
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
     const walking = c.phase === "enter" || (c.phase === "exit" && (c.edgeFade ?? 1) >= 0.99);
