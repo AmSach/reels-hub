@@ -529,10 +529,10 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     drawScorePill(COOP_ARENA.heroCoopX - camX, COOP_ARENA.groundY - 58, `R.:${coop.heroScore}`, "#f26b4a");
   }
 
-  // 5) Friendly Barn Keeper Govind waving right beside the barn!
+  // 5) Friendly Barn Keeper Govind waving right beside the barn (48x48 villager cell!).
   if (imgs.villagers) {
     const vx = Math.round(COOP_ARENA.keeperX - camX);
-    ctx.drawImage(imgs.villagers, 2 * 32, 1 * 40, 32, 40, vx - 16, COOP_ARENA.groundY - 38, 32, 40);
+    ctx.drawImage(imgs.villagers, 2 * 48, 1 * 48, 48, 48, vx - 24, COOP_ARENA.groundY - 44, 48, 48);
     if ((coop.phase === "idle" || coop.phase === "won") && Math.abs(player.x - COOP_ARENA.keeperX) < 56) {
       drawWorldPrompt(COOP_ARENA.keeperX, COOP_ARENA.groundY - 48, coop.phase === "won" ? "E REMATCH" : "E COOP RACE", 4);
       if (activeBubbles && coop.keeperLine) {

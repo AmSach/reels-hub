@@ -798,6 +798,10 @@ const runtime = {
   afterimageCd: 0,
   ripples: [],
   skyLanterns: [],
+  djFireflies: [],
+  gramoNoteTimer: 0,
+  gramoBanner: "",
+  gramoBannerTimer: 0,
   windRibbons: [],
   confetti: [],
   bubbleTimer: 0,
@@ -2010,6 +2014,9 @@ function resetWalk(withOpening = true) {
   audio.setRainLevel(0);
   runtime.camX = 0;
   runtime.skyLanterns = [];
+  runtime.djFireflies = [];
+  runtime.gramoNoteTimer = 0;
+  runtime.gramoBannerTimer = 0;
   runtime.confetti = [];
   runtime.footprints = [];
   runtime.puddleRipples = [];
@@ -2637,13 +2644,21 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 6) Music-Box Gramophones (cycle 4 procedural cozy melody moods!).
+  // 6) Music-Box Gramophones (cycle 4 moods with immediate audible arpeggio + floating notes!).
   for (const gm of GRAMOPHONES) {
     if (allow("E MUSIC") && Math.abs(rx - (gm.x + 16)) < 52 && Math.abs(ry - (gm.y - 16)) < 40) {
       runtime.stats.musicModeIdx = (runtime.stats.musicModeIdx + 1) % MUSIC_BOX_MOODS.length;
-      audio.playPedestal(runtime.stats.musicModeIdx);
+      const chosen = MUSIC_BOX_MOODS[runtime.stats.musicModeIdx];
+      const previewKey = chosen.id === "auto" ? biomeAt(runtime.player.x).music : chosen.id;
+      audio.playGramophoneSwitch?.(previewKey);
+      runtime.gramoNoteTimer = 4.2;
+      runtime.gramoBanner = `NOW: ${chosen.label.toUpperCase()}`;
+      runtime.gramoBannerTimer = 3.2;
+      spawnRing(gm.x + 16, gm.y - 24, PAL.goldGlow, 28);
+      spawnDust(gm.x + 16, gm.y - 24, 10, PAL.goldGlow, "spark", 1.8);
+      buzz(16);
       saveProgress();
-      showToast(`Gramophone: ${MUSIC_BOX_MOODS[runtime.stats.musicModeIdx].label}`, 2.4);
+      showToast(`Gramophone: ${chosen.label}`, 2.6);
       return;
     }
   }
@@ -2809,18 +2824,34 @@ function handleInteract(worldX = null, worldY = null) {
     }
   }
   // 12) Live in-world moments (ZERO boring popup quizzes!):
-  // - Glasshouse Firefly Crate: pops all 3 colored jars right into the night sky with ascending chime!
+  // - Glasshouse Firefly Crate: unleashes 32 glowing Gold/Jade/Rose rising fireflies + refills hearts & speed!
   if (allow("E RELEASE") && Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 52) {
     runtime.stats.memory.fireflyDjDone = true;
-    [0, 1, 2].forEach((idx) => setTimeout(() => audio.playPedestal?.(idx + 1), idx * 140));
-    spawnBurstPetals(FIREFLY_DJ_SPOT.x - runtime.camX, FIREFLY_DJ_SPOT.y - 24, 20);
+    runtime.player.hearts = maxHeartsFor(runtime.stats);
+    runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 35.0);
+    const colors = [PAL.goldGlow, "#8ce0d2", PAL.sakuraLit];
+    for (let fi = 0; fi < 32; fi++) {
+      runtime.djFireflies.push({
+        x: FIREFLY_DJ_SPOT.x + (Math.random() - 0.5) * 28,
+        y: FIREFLY_DJ_SPOT.y - 12 - Math.random() * 14,
+        vx: (Math.random() - 0.5) * 34,
+        vy: 18 + Math.random() * 32,
+        ph: Math.random() * Math.PI * 2,
+        color: colors[fi % 3],
+        life: 0,
+        maxLife: 4.5 + Math.random() * 3.5,
+      });
+    }
+    [0, 1, 2, 3].forEach((idx) => setTimeout(() => audio.playPedestal?.(idx), idx * 130));
+    spawnRing(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 20, PAL.goldGlow, 38);
+    spawnRing(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 20, "#8ce0d2", 26);
     triggerMagicCleanse(runtime.player.x, runtime.player.y, "FIREFLY SYMPHONY!", true);
     runtime.signBubble = {
       name: "Glasshouse Jars",
       x: FIREFLY_DJ_SPOT.x,
       y: FIREFLY_DJ_SPOT.y - 42,
-      text: "Gold, jade, and rose fireflies drifted straight up into the glass roof.",
-      timer: 4.0,
+      text: "Gold, jade, and rose fireflies lit the sky! Full hearts + 35s swift steps.",
+      timer: 4.6,
     };
     saveProgress();
     return;
@@ -4319,6 +4350,16 @@ function physicsStep(dt) {
     const panLeft = keys.has("KeyA") || keys.has("ArrowLeft");
     const panRight = keys.has("KeyD") || keys.has("ArrowRight");
     runtime.spyglassView = stepSpyglassView(runtime.spyglassView, dt, panLeft, panRight);
+  }
+  runtime.gramoNoteTimer = Math.max(0, (runtime.gramoNoteTimer || 0) - dt);
+  runtime.gramoBannerTimer = Math.max(0, (runtime.gramoBannerTimer || 0) - dt);
+  for (let i = runtime.djFireflies.length - 1; i >= 0; i--) {
+    const df = runtime.djFireflies[i];
+    df.life += dt;
+    df.ph += dt * 4.2;
+    df.x += (df.vx + Math.sin(df.ph) * 22) * dt;
+    df.y -= df.vy * dt;
+    if (df.life >= df.maxLife || df.y < 14) runtime.djFireflies.splice(i, 1);
   }
   runtime.lockNoticeCd = Math.max(0, runtime.lockNoticeCd - dt);
   runtime.ciderWarmTimer = Math.max(0, runtime.ciderWarmTimer - dt);
@@ -7102,10 +7143,62 @@ function render() {
     const sx = Math.round(gm.x - camX);
     if (sx > -32 && sx < VIRTUAL_W + 16) {
       ctx.drawImage(imgs.worldProps, 64, 0, 32, 32, sx, gm.y - 30, 32, 32);
-      if (runtime.stats.musicModeIdx > 0 && Math.sin(runtime.time * 5 + gm.x) > 0.2) {
-        ctx.fillStyle = PAL.goldGlow;
-        ctx.fillRect(sx + 24, gm.y - 30 - Math.floor((runtime.time * 10) % 8), 2, 2);
+      if ((runtime.stats.musicModeIdx || 0) > 0 || (runtime.gramoNoteTimer || 0) > 0) {
+        const activePulse = (runtime.gramoNoteTimer || 0) > 0 ? 1.0 : 0.72;
+        ctx.globalAlpha = activePulse;
+        for (let ni = 0; ni < 3; ni++) {
+          const prog = (runtime.time * 0.85 + ni * 0.33) % 1;
+          const nx = Math.round(sx + 16 + Math.sin(runtime.time * 4 + ni * 2.1) * 9 + prog * 6);
+          const ny = Math.round(gm.y - 26 - prog * 26);
+          ctx.fillStyle = PAL.inkDeep;
+          ctx.fillRect(nx - 1, ny - 1, 5, 5);
+          ctx.fillStyle = ni % 2 === 0 ? PAL.goldGlow : PAL.sakuraLit;
+          ctx.fillRect(nx, ny, 2, 2);
+          ctx.fillRect(nx + 2, ny - 3, 1, 4);
+        }
+        ctx.globalAlpha = 1;
       }
+      if ((runtime.gramoBannerTimer || 0) > 0 && runtime.gramoBanner && Math.abs(runtime.player.x - (gm.x + 16)) < 120) {
+        const bw = runtime.gramoBanner.length * 4 + 8;
+        ctx.fillStyle = PAL.inkDeep;
+        ctx.fillRect(Math.round(sx + 16 - bw * 0.5), gm.y - 50, bw, 9);
+        ctx.strokeStyle = PAL.goldGlow;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(sx + 16 - bw * 0.5) + 0.5, gm.y - 49.5, bw - 1, 8);
+        drawPixelText(ctx, Math.round(sx + 16 - bw * 0.5) + 4, gm.y - 48, runtime.gramoBanner, PAL.goldGlow, PAL.inkDeep);
+      }
+    }
+  }
+  // Rising Gold, Jade & Rose Firefly Symphony orbs + permanent glowing Glasshouse canopy!
+  if (runtime.djFireflies && runtime.djFireflies.length > 0) {
+    for (const df of runtime.djFireflies) {
+      const fx = Math.round(df.x - camX);
+      if (fx < -20 || fx > VIRTUAL_W + 20) continue;
+      const a = Math.max(0, 1 - df.life / df.maxLife);
+      ctx.globalAlpha = a * 0.45;
+      ctx.fillStyle = df.color;
+      ctx.beginPath(); ctx.arc(fx, Math.round(df.y), 7, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = a;
+      ctx.fillRect(fx - 1, Math.round(df.y) - 1, 3, 3);
+      ctx.fillStyle = "#fff9ee";
+      ctx.fillRect(fx, Math.round(df.y), 1, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+  if (runtime.stats.memory?.fireflyDjDone) {
+    const colors = [PAL.goldGlow, "#8ce0d2", PAL.sakuraLit];
+    for (let pi = 0; pi < 14; pi++) {
+      const wx = FIREFLY_DJ_SPOT.x - 160 + pi * 26 + Math.sin(runtime.time * 1.4 + pi) * 14;
+      const fx = Math.round(wx - camX);
+      if (fx < -12 || fx > VIRTUAL_W + 12) continue;
+      const fy = Math.round(62 + (pi % 4) * 18 + Math.cos(runtime.time * 2.1 + pi * 1.3) * 7);
+      const twinkle = 0.5 + 0.45 * Math.sin(runtime.time * 3.8 + pi * 2);
+      ctx.globalAlpha = twinkle * 0.35;
+      ctx.fillStyle = colors[pi % 3];
+      ctx.beginPath(); ctx.arc(fx, fy, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = twinkle;
+      ctx.fillRect(fx - 1, fy - 1, 2, 2);
+      ctx.globalAlpha = 1;
     }
   }
   for (const fj of FIREFLY_JARS) {

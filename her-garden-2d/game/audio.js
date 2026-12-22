@@ -406,6 +406,22 @@ export class GardenAudio {
     }
   }
 
+  playGramophoneSwitch(musicKey = "meadow") {
+    // Immediate audible chord arpeggio so switching gramophone moods feels unmistakable!
+    if (this.muted || !this.ctx) return;
+    this.unlock();
+    const key = BIOME_PROGRESSIONS[musicKey] ? musicKey : "meadow";
+    const chord = BIOME_PROGRESSIONS[key][0];
+    this.lastMusicKey = key;
+    this.chordIdx = 0;
+    this.padTimer = 4.8;
+    this.musicTimer = 0.55;
+    this._warmPad(chord.pad, 4.4, 0.032);
+    for (let i = 0; i < Math.min(4, chord.melody.length); i++) {
+      this._feltPiano(chord.melody[i], 2.2, 0.056, i * 0.11);
+    }
+  }
+
   playJump() {
     this._tone(240, 410, 0.12, "triangle", 0.032);
   }
