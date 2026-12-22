@@ -372,6 +372,7 @@ const ASSET_MANIFEST = {
   emotes: "./assets/world/poppy_emotes.png",
   companion: "./assets/world/companion_sheet.png",
   giantCat: "./assets/world/giant_cat.png",
+  dogBoss: "./assets/world/dog_boss_sheet.png",
   umbrella: "./assets/world/red_umbrella.png",
   umbrellaSheet: "./assets/world/umbrella_sheet.png",
   windBell: "./assets/world/wind_bell.png",
@@ -5719,12 +5720,40 @@ function drawBackdrop(targetCtx, camX) {
     targetCtx.fillRect(Math.round(ss.x + 10), Math.round(ss.y - 3), 6, 1);
     targetCtx.globalAlpha = 1;
   }
+  // Crisp pixel-snapped twinkling diamond cross-stars across dusk/night skies (with sky parallax)!
+  const skyNightWeight = Math.max(0, Math.min(1, (camX - 7400) / 2600));
+  if (skyNightWeight > 0.08) {
+    const starSpan = Math.max(120, VIRTUAL_W);
+    for (let si = 0; si < 9; si++) {
+      const tw = Math.sin(runtime.time * (1.8 + (si % 3) * 0.7) + si * 2.1);
+      if (tw < 0.15) continue;
+      const stX = Math.round((((si * 67 + 22 - camX * 0.05) % starSpan) + starSpan) % starSpan);
+      const stY = Math.round(18 + ((si * 29) % 68));
+      targetCtx.globalAlpha = skyNightWeight * (0.45 + tw * 0.5);
+      targetCtx.fillStyle = si % 3 === 0 ? PAL.goldGlow : PAL.cloudLit;
+      targetCtx.fillRect(stX, stY, 1, 1);
+      if (tw > 0.62) {
+        targetCtx.fillRect(stX - 1, stY, 3, 1);
+        targetCtx.fillRect(stX, stY - 1, 1, 3);
+      }
+    }
+    targetCtx.globalAlpha = 1;
+  }
   const bladeFrame = Math.floor(runtime.time * 6.5) % 8;
   for (const lm of LANDMARKS) {
     const sx = lm.x - camX;
     if (sx < -170 || sx > VIRTUAL_W + 40) continue;
-    if (lm.type === "sakura") targetCtx.drawImage(imgs.sakura, sx, lm.y - 108);
-    else if (lm.type === "windmill") {
+    if (lm.type === "sakura") {
+      targetCtx.drawImage(imgs.sakura, sx, lm.y - 108);
+      // Soft falling 2x2 pixel sakura petals drifting from canopy!
+      for (let pi = 0; pi < 3; pi++) {
+        const prog = (runtime.time * (0.28 + pi * 0.06) + lm.x * 0.01 + pi * 0.33) % 1;
+        const pxP = Math.round(sx + 26 + ((pi * 24) % 52) + Math.sin(runtime.time * 1.9 + pi * 2) * 6);
+        const pyP = Math.round(lm.y - 76 + prog * 74);
+        targetCtx.fillStyle = pi % 2 === 0 ? PAL.sakuraLit : PAL.cloudLit;
+        targetCtx.fillRect(pxP, pyP, 2, 2);
+      }
+    } else if (lm.type === "windmill") {
       targetCtx.drawImage(imgs.windmill, sx, lm.y - 94);
       targetCtx.drawImage(imgs.windmillBlades8, bladeFrame * 88, 0, 88, 88, sx - 8, lm.y - 112, 88, 88);
     } else if (lm.type === "torii") targetCtx.drawImage(imgs.torii, sx, lm.y - 90);
@@ -5732,19 +5761,56 @@ function drawBackdrop(targetCtx, camX) {
     else if (lm.type === "bamboo") targetCtx.drawImage(imgs.bamboo, sx, lm.y - 132);
     else if (lm.type === "ruin_arch") targetCtx.drawImage(imgs.ruinArch, sx, lm.y - 82);
     else if (lm.type === "shrine_arch") targetCtx.drawImage(imgs.shrineArch, sx, lm.y - 100);
-    else if (lm.type === "wishing_tree") targetCtx.drawImage(imgs.wishingTree, sx, lm.y - 142);
-    else if (lm.type === "apple_tree") {
+    else if (lm.type === "wishing_tree") {
+      targetCtx.drawImage(imgs.wishingTree, sx, lm.y - 142);
+      // Fluttering crimson & gold wish ribbons swaying together in the valley breeze!
+      for (let ri = 0; ri < 5; ri++) {
+        const rx = Math.round(sx + 22 + ri * 20);
+        const ry = lm.y - 76 + (ri % 2) * 8;
+        const sway = Math.round(Math.sin(runtime.time * 2.1 + ri * 1.1) * 2);
+        targetCtx.fillStyle = ri % 2 === 0 ? PAL.poppyRed : PAL.goldGlow;
+        targetCtx.fillRect(rx, ry, 2, 5);
+        targetCtx.fillRect(rx + sway, ry + 5, 2, 4);
+      }
+      // Drifting blossom petals descending softly around the Wishing Tree trunk!
+      for (let pi = 0; pi < 5; pi++) {
+        const prog = (runtime.time * (0.24 + (pi % 3) * 0.05) + pi * 0.21) % 1;
+        const pxP = Math.round(sx + 16 + pi * 24 + Math.sin(runtime.time * 1.9 + pi * 1.7) * 8);
+        const pyP = Math.round(lm.y - 88 + prog * 86);
+        targetCtx.fillStyle = pi % 3 === 0 ? PAL.goldGlow : PAL.sakuraLit;
+        targetCtx.fillRect(pxP, pyP, 2, 2);
+      }
+    } else if (lm.type === "apple_tree") {
       const treeState = runtime.appleTrees.find((t) => t.x === lm.x);
       const jx = treeState && treeState.shake > 0 ? Math.round(Math.sin(runtime.time * 55) * 2) : 0;
       targetCtx.drawImage(imgs.appleTree, sx + jx, lm.y - 106);
-    } else if (lm.type === "glasshouse") targetCtx.drawImage(imgs.glasshouse, sx, lm.y - 108);
-    else if (lm.type === "tea_stall") {
+    } else if (lm.type === "glasshouse") {
+      targetCtx.drawImage(imgs.glasshouse, sx, lm.y - 108);
+      // Warm pixel fireflies rising softly inside the glasshouse dome!
+      for (let fi = 0; fi < 3; fi++) {
+        const fx = Math.round(sx + 26 + fi * 18 + Math.sin(runtime.time * 1.8 + fi * 2.3) * 5);
+        const fy = Math.round(lm.y - 26 - ((runtime.time * 10 + fi * 18) % 44));
+        targetCtx.fillStyle = PAL.goldGlow;
+        targetCtx.fillRect(fx, fy, 2, 2);
+      }
+    } else if (lm.type === "tea_stall") {
       targetCtx.drawImage(imgs.teaStall, sx, lm.y - 62);
-      // Warm gentle kettle steam curl!
-      const stY = lm.y - 38 - Math.floor((runtime.time * 12) % 10);
-      targetCtx.fillStyle = "rgba(255, 244, 226, 0.55)";
-      targetCtx.fillRect(sx + 28 + Math.round(Math.sin(runtime.time * 3 + sx) * 2), stY, 3, 2);
-    } else if (lm.type === "wishing_well") targetCtx.drawImage(imgs.wishingWell, sx, lm.y - 46);
+      // Warm twin curling kettle steam wisps!
+      for (let si = 0; si < 2; si++) {
+        const stY = lm.y - 38 - Math.floor((runtime.time * 12 + si * 6) % 12);
+        targetCtx.fillStyle = "rgba(255, 244, 226, 0.55)";
+        targetCtx.fillRect(Math.round(sx + 28 + si * 4 + Math.sin(runtime.time * 3 + sx + si) * 2), stY, 3, 2);
+      }
+    } else if (lm.type === "wishing_well") {
+      targetCtx.drawImage(imgs.wishingWell, sx, lm.y - 46);
+      // Subtle pixel magic sparkles rising gently above the Wishing Well stone rim!
+      for (let wi = 0; wi < 2; wi++) {
+        const wy = Math.round(lm.y - 18 - ((runtime.time * 14 + wi * 12) % 24));
+        const wx = Math.round(sx + 14 + wi * 10 + Math.sin(runtime.time * 2.6 + wi * 2) * 3);
+        targetCtx.fillStyle = wi === 0 ? PAL.goldGlow : PAL.waterFoam;
+        targetCtx.fillRect(wx, wy, 2, 2);
+      }
+    }
   }
 }
 
@@ -6387,11 +6453,15 @@ function render() {
 
   for (let i = 0; i < SCATTER.length; i++) {
     const [sxWorld, sy, kind, variant] = SCATTER[i];
-    const sx = Math.round(sxWorld - camX + runtime.scatterBend[i]);
+    // Unified gentle valley breeze wave so every flower/reed sways together coherently!
+    const breeze = (kind === "flower" || kind === "reed" || kind === "nightflower")
+      ? Math.round(Math.sin(runtime.time * 1.9 + sxWorld * 0.03))
+      : 0;
+    const sx = Math.round(sxWorld - camX + runtime.scatterBend[i] + breeze);
     if (sx < -24 || sx > VIRTUAL_W + 24) continue;
     if (kind === "flower") ctx.drawImage(imgs.tiles, (5 + variant) * TILE, 48, TILE, TILE, sx, sy - 12, TILE, TILE);
     else if (kind === "reed") ctx.drawImage(imgs.tiles, 13 * TILE, 64, TILE, TILE, sx, sy - 14, TILE, TILE);
-    else if (kind === "lotus") ctx.drawImage(imgs.tiles, 12 * TILE, 64, TILE, TILE, sx, sy - 10, TILE, TILE);
+    else if (kind === "lotus") ctx.drawImage(imgs.tiles, 12 * TILE, 64, TILE, TILE, sx, sy - 10 + Math.round(Math.sin(runtime.time * 2.0 + sxWorld * 0.05)), TILE, TILE);
     else if (kind === "nightflower") ctx.drawImage(imgs.tiles, (8 + variant) * TILE, 80, TILE, TILE, sx, sy - 12, TILE, TILE);
     else if (kind === "petals") ctx.drawImage(imgs.tiles, (14 + variant) * TILE, 80, TILE, TILE, sx, sy - 14, TILE, TILE);
     else if (kind === "bench") {
@@ -6407,6 +6477,10 @@ function render() {
       ctx.drawImage(imgs.worldProps, (3 + frame) * 32, 32, 32, 32, sx, sy - 30, 32, 32);
     } else if (kind === "pier_lamp") {
       ctx.drawImage(imgs.worldProps, 7 * 32, 32, 32, 32, sx, sy - 30, 32, 32);
+      // Warm breathing pixel halo matching stone lanterns!
+      const glowA = (0.16 + 0.06 * Math.sin(runtime.time * 2.4 + sxWorld * 0.02)).toFixed(2);
+      ctx.fillStyle = `rgba(250, 214, 114, ${glowA})`;
+      ctx.fillRect(sx + 9, sy - 27, 14, 12);
     }
   }
   // Interactive world toys: signposts, spyglasses, gramophones, firefly jars, pedestals, cairns, sidequest pickups, falling apples & skipping pebbles!
@@ -6652,11 +6726,17 @@ function render() {
       drawWorldPrompt(runtime.chase.x, runtime.chase.y - 20, "CATCH SWARM ->", 6);
     }
   }
-  // Sleepy Giant Calico Cat!
+  // Sleepy Giant Calico Cat with crisp 1:1 pixel breathing (paws stay grounded!).
   const catX = Math.round(runtime.cat.x - camX);
   if (catX > -56 && catX < VIRTUAL_W + 40) {
     const cf = runtime.cat.awake ? (runtime.cat.wakeTimer > 0.4 ? 2 : 3) : (Math.floor(runtime.time * 1.4) % 2);
-    ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, catX, runtime.cat.y - 44, 48, 48);
+    const breathLift = runtime.cat.awake ? 0 : (Math.sin(runtime.time * 1.9) > 0.3 ? -1 : 0);
+    if (breathLift !== 0) {
+      ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 28, catX, runtime.cat.y - 44 + breathLift, 48, 28);
+      ctx.drawImage(imgs.giantCat, cf * 48, 27, 48, 21, catX, runtime.cat.y - 17, 48, 21);
+    } else {
+      ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, catX, runtime.cat.y - 44, 48, 48);
+    }
     if (!runtime.cat.awake) drawPixelText(ctx, catX + 18, runtime.cat.y - 42 - Math.round(Math.sin(runtime.time * 2) * 2), "ZZZ", PAL.skyCream, PAL.inkPlum);
     else if (!runtime.stats.bonusCatRead) drawPixelText(ctx, catX + 16, runtime.cat.y - 46, "E", PAL.goldGlow, PAL.inkPlum);
   }
@@ -6673,7 +6753,14 @@ function render() {
   }
   for (const lantern of runtime.lanterns) {
     const sx = lantern.x - camX;
-    if (sx >= -32 && sx <= VIRTUAL_W + 32) ctx.drawImage(imgs.lantern, lantern.lit ? 24 : 0, 0, 24, 44, sx, lantern.y - 40, 24, 44);
+    if (sx >= -32 && sx <= VIRTUAL_W + 32) {
+      if (lantern.lit) {
+        const lBreath = (0.14 + 0.06 * Math.sin(runtime.time * 2.5 + lantern.x * 0.02)).toFixed(2);
+        ctx.fillStyle = `rgba(250, 214, 114, ${lBreath})`;
+        ctx.fillRect(Math.round(sx + 1), lantern.y - 34, 22, 18);
+      }
+      ctx.drawImage(imgs.lantern, lantern.lit ? 24 : 0, 0, 24, 44, sx, lantern.y - 40, 24, 44);
+    }
   }
   for (const k of runtime.koiFish) {
     if (!k.active) continue;
@@ -6961,6 +7048,16 @@ function render() {
   // Proximity [E] prompts for ALL interactive toys & landmarks!
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
+  // Subtle warm pixel pollen/firefly dust motes breathing gently across the valley!
+  for (let ai = 0; ai < 12; ai++) {
+    const mx = Math.round(((ai * 53 + runtime.time * (5 + (ai % 3) * 2) - camX * 0.3) % (VIRTUAL_W + 40) + (VIRTUAL_W + 40)) % (VIRTUAL_W + 40) - 20);
+    const my = Math.round(74 + ((ai * 27) % 124) + Math.sin(runtime.time * 1.9 + ai * 1.5) * 5);
+    const vis = Math.sin(runtime.time * 2.1 + ai * 2.4);
+    if (vis > -0.1) {
+      ctx.fillStyle = ai % 3 === 0 ? "rgba(250, 214, 114, 0.52)" : "rgba(255, 244, 226, 0.44)";
+      ctx.fillRect(mx, my, vis > 0.65 ? 2 : 1, vis > 0.65 ? 2 : 1);
+    }
+  }
   const activeBubbles = [];
   // Quiet "R. was just here" environmental traces (preserves solo wonder while keeping him felt in every act!).
   // Act II: fluttering crimson ribbon tied to Windmill Crank handle (x=2196)

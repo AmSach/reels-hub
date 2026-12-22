@@ -210,9 +210,25 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   ctx.fillStyle = "#fad672";
   ctx.fillRect(78, 168, 4, 4);
 
-  // Indoor Gilded Style Mirror (+ sparkle when styling!).
+  // Soft moonbeam window dust motes drifting calmly across the warm room!
+  for (let di = 0; di < 8; di++) {
+    const mx = Math.round(64 + ((di * 52 + time * (4 + (di % 3) * 1.5)) % 340));
+    const my = Math.round(78 + ((di * 31) % 98) + Math.sin(time * 1.4 + di) * 4);
+    ctx.fillStyle = di % 2 === 0 ? "rgba(255, 244, 226, 0.52)" : "rgba(250, 214, 114, 0.42)";
+    ctx.fillRect(mx, my, 1, 1);
+  }
+
+  // Indoor Gilded Style Mirror (+ gentle breathing rim sparkle!).
   if (imgs.wardrobeMirror) {
     ctx.drawImage(imgs.wardrobeMirror, 122, 164);
+    const msPhase = (time * 1.6) % 1;
+    const sparkX = Math.round(126 + (msPhase > 0.5 ? 20 : 2));
+    const sparkY = Math.round(170 + (msPhase > 0.5 ? 16 : 4));
+    if (Math.sin(time * 4.2) > 0.35) {
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(sparkX, sparkY - 1, 1, 3);
+      ctx.fillRect(sparkX - 1, sparkY, 3, 1);
+    }
     if (runtime.stats?.memory?.muddyMirrorFogged) {
       ctx.fillStyle = "rgba(182, 168, 158, 0.34)";
       ctx.fillRect(130, 174, 15, 16);
@@ -241,6 +257,12 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
       ctx.fillRect(nx, ny, 3, 2);
       ctx.fillRect(nx + 2, ny - 4, 1, 5);
     }
+    // Crisp stepped pixel soundwave arc pulsing out from the vinyl horn!
+    const waveR = 4 + Math.floor((time * 16) % 10);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.65)";
+    ctx.fillRect(198 + waveR, 150, 1, 3);
+    ctx.fillRect(197 + waveR, 149, 1, 1);
+    ctx.fillRect(197 + waveR, 153, 1, 1);
   }
 
   // Cozy Tea Counter with steaming brass kettle & two ceramic mugs!
@@ -294,6 +316,14 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   ctx.fillRect(411, Math.round(186 - flk * 0.6), 12, 14);
   ctx.fillStyle = "#fad672";
   ctx.fillRect(414, 190, 6, 9);
+  // Dancing crackling pixel hearth sparks rising up the fireplace flue!
+  for (let si = 0; si < 4; si++) {
+    const prog = (time * (0.9 + (si % 2) * 0.4) + si * 0.27) % 1;
+    const spX = Math.round(411 + ((si * 7) % 14) + Math.sin(time * 6 + si) * 2);
+    const spY = Math.round(184 - prog * 20);
+    ctx.fillStyle = prog < 0.5 ? "#fad672" : "#f26b4a";
+    ctx.fillRect(spX, spY, 1, 1);
+  }
 
   // Warm plank floor + plush woven crimson rug.
   ctx.fillStyle = "#4f2e2b";
@@ -307,6 +337,11 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   ctx.fillStyle = "#fad672";
   ctx.fillRect(144, ROOM_FLOOR_Y + 2, 216, 1);
   ctx.fillRect(144, ROOM_FLOOR_Y + 7, 216, 1);
+  // Breathing warm firelight strip painted over planks & right edge of rug so it actually glows!
+  ctx.fillStyle = `rgba(229, 150, 56, ${(0.12 + 0.05 * Math.sin(time * 8)).toFixed(2)})`;
+  ctx.fillRect(354, ROOM_FLOOR_Y, 88, 10);
+  ctx.fillStyle = `rgba(250, 214, 114, ${(0.08 + 0.04 * Math.sin(time * 8)).toFixed(2)})`;
+  ctx.fillRect(382, ROOM_FLOOR_Y + 1, 52, 6);
 
   // Pettable calico cat basking by the fireplace! (Wakes up happily when petted!)
   if (imgs.giantCat) {
@@ -327,19 +362,23 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     }
   }
 
-  // Hanging warm pendant paper lamps casting cozy cones across the room.
-  for (const lx of [158, 268]) {
+  // Slowly swinging warm pendant paper lamps casting gently breathing light cones.
+  for (let li = 0; li < 2; li++) {
+    const lx = li === 0 ? 158 : 268;
+    const sway = Math.round(Math.sin(time * 1.5 + li * 1.4));
+    const breath = 0.23 + 0.04 * Math.sin(time * 2.2 + li);
     ctx.fillStyle = "#2c1b33";
-    ctx.fillRect(lx, 36, 2, 26);
-    const gr = ctx.createRadialGradient(lx + 1, 68, 4, lx + 1, 68, 76);
-    gr.addColorStop(0, "rgba(250, 214, 114, 0.25)");
+    ctx.fillRect(lx, 36, 2, 13);
+    ctx.fillRect(lx + sway, 49, 2, 13);
+    const gr = ctx.createRadialGradient(lx + sway + 1, 68, 4, lx + sway + 1, 68, 76);
+    gr.addColorStop(0, `rgba(250, 214, 114, ${breath.toFixed(2)})`);
     gr.addColorStop(1, "rgba(250, 214, 114, 0)");
     ctx.fillStyle = gr;
-    ctx.fillRect(lx - 76, 30, 152, 174);
+    ctx.fillRect(lx - 76 + sway, 30, 152, 174);
     ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(lx - 5, 62, 12, 10);
+    ctx.fillRect(lx - 5 + sway, 62, 12, 10);
     ctx.fillStyle = "#fad672";
-    ctx.fillRect(lx - 4, 63, 10, 8);
+    ctx.fillRect(lx - 4 + sway, 63, 10, 8);
   }
 
   // Golden radial aura blooming around Poppy during her magical tea sip!
