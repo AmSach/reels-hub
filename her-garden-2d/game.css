@@ -1033,8 +1033,23 @@ kbd {
   justify-content: center;
   align-items: center;
   gap: 10px;
+  min-height: 46px;
   margin-top: 14px;
   flex-wrap: wrap;
+}
+
+#finaleModal .letter-sheet {
+  text-align: center;
+}
+
+#finaleModal .letter-sign {
+  text-align: center;
+  margin-top: 8px;
+}
+
+#finaleModal .secret-letter-box,
+#finaleModal .secret-letter-box .letter-paragraphs {
+  text-align: left;
 }
 
 .paper-btn {
@@ -1047,6 +1062,14 @@ kbd {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition: transform 160ms ease, font-size 180ms ease, padding 180ms ease, opacity 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.paper-btn.yes-grow {
+  background: #4e2230;
+  border-color: #c89442;
+  color: #fff6e8;
+  box-shadow: 0 4px 14px rgba(146, 56, 76, 0.34);
 }
 
 .paper-btn.primary {

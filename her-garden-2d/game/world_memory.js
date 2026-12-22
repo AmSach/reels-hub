@@ -168,43 +168,34 @@ export function getMemoryVillagerLine(villagerId, memory, fallbackLines, lineIdx
   return fallbackLines[lineIdx % fallbackLines.length] || "";
 }
 
-// Build playful Act VIII callback quiz dynamically from what Poppy actually did!
-export function buildCallbackQuestions(memory, stats) {
-  const namedMush = memory.namedSpots["name-cloud"];
-  const firstNoteAnswer = "My phone hit 8%";
-  const secondPrompt = namedMush
-    ? "Quick check: what did you carve onto the cliff mushroom?"
-    : "Quick check: what started the gossip in Orchard Square?";
-  const secondOptions = namedMush
-    ? [
-        { text: namedMush, correct: true },
-        { text: "Totally Normal Fungus", wrongLine: "Nope, you definitely wrote something weirder than that." },
-        { text: "Mayor's Hat", wrongLine: "Close vibe, wrong mushroom plaque. Try again." },
-      ]
-    : [
-        { text: "Borrowed charger + momos", correct: true },
-        { text: "A stolen speedboat", wrongLine: "Would be way cooler, still definitely the charger. Try again." },
-        { text: "Competitive baking", wrongLine: "Kabir wishes. Try again." },
-      ];
-  const thirdPrompt = memory.fogDoodleLabel
-    ? `Wait: you fogged a ${memory.fogDoodleLabel} on the Glasshouse glass. Keep going to the pier?`
-    : stats.sidequestsDone?.has("sq-tea")
-      ? "You brewed Midnight Tea for a giant cat. One last walk under the tree?"
-      : "Last test: what song keeps following us down this valley?";
-  const thirdOptions = [
-    { text: memory.fogDoodleLabel ? "Obviously, walk with me" : "Flat E-string + rain bells", correct: true },
-    { text: "Elevator hold music", wrongLine: "Okay rude to Dev's violin. One more shot." },
-  ];
+// Playful Act VIII inside-joke warm-up right before the Wishing Tree question.
+// Neither option starts highlighted; wrong answers shrink instead of showing a retry screen.
+export const NO_ROAST_LINES = [
+  "Fair hit, I deserved that for building a whole valley instead of just texting you.",
+  "Still clicking it? Look, that button is shrinking out of pure embarrassment for me.",
+  "I'm humble enough to laugh at myself, just not humble enough to let that button stay full-sized.",
+  "That poor option is hanging on by two pixels now. At least roast me in person too.",
+  "Alright, I quietly retired the No button myself. I owe you momos and a proper ask anyway.",
+];
+
+export function buildCallbackQuestions() {
   return [
     {
-      prompt: "Callback 1/3: Why did I supposedly hide twelve notes?",
+      prompt: "One quick check before the real question: what song followed us down this valley?",
       options: [
-        { text: firstNoteAnswer, correct: true },
-        { text: "Lost a bet with ducks", wrongLine: "Funny, but no, literally 8% battery. Try again." },
-        { text: "Carrier pigeon strike", wrongLine: "Respectable excuse. Still my charger. Try again." },
+        { text: "Flat E-string + rain bells", correct: true },
+        {
+          text: "Elevator hold music",
+          correct: false,
+          roastLines: [
+            "Elevator hold music? Bold choice. Dev is quietly putting his violin back in the case.",
+            "Twice? Look how shy that button is getting now.",
+            "I respect the dedication to chaos. That option is basically a bread crumb now.",
+            "Hours spent tuning rain bells and you picked lobby jazz. Fair roast, keep going.",
+            "Okay, I tucked elevator hold music out of sight before it turned into a single pixel.",
+          ],
+        },
       ],
     },
-    { prompt: secondPrompt, options: secondOptions },
-    { prompt: thirdPrompt, options: thirdOptions },
   ];
 }

@@ -129,6 +129,7 @@ import {
 } from "./passive_boss.js";
 import {
   NAMEABLE_SPOTS,
+  NO_ROAST_LINES,
   buildCallbackQuestions,
   getMemoryVillagerLine,
   hydrateMemory,
@@ -604,6 +605,10 @@ const runtime = {
   scatterRef: SCATTER,
   callbackStep: 0,
   callbackFeedback: "",
+  callbackWrongClicks: {},
+  callbackDone: false,
+  askNoClicks: 0,
+  askRoast: "",
   signBubble: null,
   activePrompt: null,
   wishCoins: [],
@@ -1503,20 +1508,49 @@ function renderClimaxStage(stage) {
     return b;
   };
 
+  // Shrink helper: scales button font/padding down gently so flexbox stays dead-center!
+  const applyShrinkStyle = (btn, clicks) => {
+    const fontSize = Math.max(7.4, 12 - clicks * 1.15);
+    const padY = Math.max(2, 7 - clicks * 1.2);
+    const padX = Math.max(6, 14 - clicks * 2.0);
+    const opacity = Math.max(0.45, 1 - clicks * 0.13);
+    btn.style.fontSize = `${fontSize.toFixed(1)}px`;
+    btn.style.padding = `${padY.toFixed(1)}px ${padX.toFixed(1)}px`;
+    btn.style.opacity = `${opacity.toFixed(2)}`;
+  };
+  // Grow helper: gently warms and enlarges the loving option each time she pokes the wrong/No button.
+  const applyGrowStyle = (btn, totalWrong) => {
+    if (totalWrong <= 0) return;
+    const fontSize = Math.min(15.2, 12 + totalWrong * 0.72);
+    const padY = Math.min(11, 7 + totalWrong * 0.85);
+    const padX = Math.min(24, 14 + totalWrong * 2.1);
+    btn.style.fontSize = `${fontSize.toFixed(1)}px`;
+    btn.style.padding = `${padY.toFixed(1)}px ${padX.toFixed(1)}px`;
+    btn.classList.add("yes-grow");
+  };
+
   // Show unread letters link right inside climax ask if she zipped past any!
   if (stage === "callback") {
-    const qs = buildCallbackQuestions(runtime.stats.memory, runtime.stats);
+    const qs = buildCallbackQuestions();
     const curQ = qs[runtime.callbackStep] || qs[0];
-    drawPortrait(climaxPortraitCtx, "happy");
-    document.getElementById("climaxEyebrow").textContent = "CEREMONY CALLBACK";
+    const totalWrong = Object.values(runtime.callbackWrongClicks).reduce((sum, val) => sum + val, 0);
+    drawPortrait(climaxPortraitCtx, totalWrong > 0 ? "blush" : "happy");
+    document.getElementById("climaxEyebrow").textContent = "QUICK SOUNDCHECK";
     document.getElementById("climaxTitle").textContent = curQ.prompt;
-    document.getElementById("climaxBody").textContent = runtime.callbackFeedback || "Answer from your walk. Wrong guesses only earn a blush.";
-    document.getElementById("climaxExtra").textContent = `Question ${runtime.callbackStep + 1} of ${qs.length}`;
-    for (const opt of curQ.options) {
-      acts.appendChild(mkBtn(opt.text, opt.correct ? "primary" : "", () => {
+    document.getElementById("climaxBody").textContent =
+      runtime.callbackFeedback || "Pick carefully. Neither answer is highlighted on purpose.";
+    document.getElementById("climaxExtra").textContent =
+      totalWrong > 0 ? "No retry screen here, just watching buttons get shy." : "Inside joke check before the real question.";
+    curQ.options.forEach((opt, optIdx) => {
+      const clickKey = `${runtime.callbackStep}:${optIdx}`;
+      const wrongCount = runtime.callbackWrongClicks[clickKey] || 0;
+      if (!opt.correct && wrongCount >= 5) return;
+      // Zero pre-highlight on the right option so we never spoil the answer beforehand!
+      const btn = mkBtn(opt.text, "", () => {
         if (opt.correct) {
           audio.playPedestal?.(runtime.callbackStep + 1);
           runtime.callbackFeedback = "";
+          runtime.callbackDone = true;
           if (runtime.callbackStep + 1 >= qs.length) {
             renderClimaxStage("ask");
           } else {
@@ -1524,29 +1558,42 @@ function renderClimaxStage(stage) {
             renderClimaxStage("callback");
           }
         } else {
+          const nextCount = wrongCount + 1;
+          runtime.callbackWrongClicks[clickKey] = nextCount;
           audio.playStoneClack?.(0);
-          runtime.callbackFeedback = opt.wrongLine || "Close! Try again.";
+          const roasts = opt.roastLines || [];
+          runtime.callbackFeedback = roasts[Math.min(nextCount - 1, roasts.length - 1)] || "Bold pick. That button looks smaller already.";
+          setPoppyMood("surprised", 0, 1.2);
           renderClimaxStage("callback");
         }
-      }));
-    }
+      });
+      if (opt.correct) {
+        applyGrowStyle(btn, totalWrong);
+      } else if (wrongCount > 0) {
+        applyShrinkStyle(btn, wrongCount);
+      }
+      acts.appendChild(btn);
+    });
     return;
   }
   if (stage === "ask") {
-    drawPortrait(climaxPortraitCtx, "blush");
+    const noClicks = runtime.askNoClicks || 0;
+    drawPortrait(climaxPortraitCtx, noClicks > 0 ? "happy" : "blush");
     document.getElementById("climaxTitle").textContent = payload.question;
-    document.getElementById("climaxBody").textContent = payload.lead;
+    document.getElementById("climaxBody").textContent = runtime.askRoast || payload.lead;
     const unread = LETTERS.filter((l) => !runtime.stats.foundIds.has(l.id));
     document.getElementById("climaxExtra").textContent =
       unread.length > 0
         ? `${runtime.stats.foundIds.size} of ${LETTERS.length} envelopes read so far. Read the rest anytime before answering.`
         : "You opened all twelve notes before walking under the branches.";
-    acts.appendChild(mkBtn("Yes!", "primary yes-btn", () => {
+    const yesBtn = mkBtn("Yes!", "primary yes-btn", () => {
       runtime.stats.answer = "yes";
       saveProgress();
       launchCelebration();
       renderClimaxStage("yes");
-    }));
+    });
+    applyGrowStyle(yesBtn, noClicks);
+    acts.appendChild(yesBtn);
     acts.appendChild(mkBtn("Tell me one more thing", "", () => renderClimaxStage("oneMore")));
     if (unread.length > 0) {
       acts.appendChild(mkBtn(`Read ${unread.length} unread note${unread.length === 1 ? "" : "s"}`, "", () => {
@@ -1555,12 +1602,18 @@ function renderClimaxStage(stage) {
         openLetter(unread[0]);
       }));
     }
-    acts.appendChild(mkBtn("Let us talk in person", "", () => {
-      runtime.stats.answer = "talk";
-      setPoppyMood("thoughtful", 0, 3.0);
-      saveProgress();
-      renderClimaxStage("talk");
-    }));
+    if (noClicks < 5) {
+      const noBtn = mkBtn("No", "", () => {
+        const nextNo = noClicks + 1;
+        runtime.askNoClicks = nextNo;
+        runtime.askRoast = NO_ROAST_LINES[Math.min(nextNo - 1, NO_ROAST_LINES.length - 1)];
+        audio.playStoneClack?.(0);
+        setPoppyMood("blush", 0, 1.8);
+        renderClimaxStage("ask");
+      });
+      if (noClicks > 0) applyShrinkStyle(noBtn, noClicks);
+      acts.appendChild(noBtn);
+    }
   } else if (stage === "oneMore") {
     drawPortrait(climaxPortraitCtx, "hug_letter");
     document.getElementById("climaxTitle").textContent = "Just one honest thing before you answer,";
@@ -1625,6 +1678,10 @@ function startEndingCutscene() {
   }
   runtime.callbackStep = 0;
   runtime.callbackFeedback = "";
+  runtime.callbackWrongClicks = {};
+  runtime.callbackDone = false;
+  runtime.askNoClicks = 0;
+  runtime.askRoast = "";
   const compStart = Math.max(runtime.player.x + 114, 13800);
   runtime.cutscene = { t: 0, companionX: compStart, shownModal: false, letterbox: 0 };
   runtime.whisperTimer = 0;
@@ -1648,8 +1705,14 @@ function startEndingCutscene() {
 function openFinale() {
   runtime.modalOpen = true;
   setPoppyMood("blush", 0, 5.0);
-  // Go straight into the genuine heartfelt finale ask (no duck/pigeon trivia quiz breaking the mood!).
-  renderClimaxStage(runtime.stats.answer === "yes" ? "yes" : "ask");
+  // Start with the single un-spoiled Elevator hold music inside-joke warm-up before the real ask!
+  if (runtime.stats.answer === "yes") {
+    renderClimaxStage("yes");
+  } else if (!runtime.callbackDone) {
+    renderClimaxStage("callback");
+  } else {
+    renderClimaxStage("ask");
+  }
   document.getElementById("finaleModal").classList.add("open");
 }
 
@@ -1802,6 +1865,12 @@ function resetWalk(withOpening = true) {
   runtime.chaseIntro = null;
   runtime.rainMoment = null;
   runtime.boss = createPassiveBoss();
+  runtime.callbackStep = 0;
+  runtime.callbackFeedback = "";
+  runtime.callbackWrongClicks = {};
+  runtime.callbackDone = false;
+  runtime.askNoClicks = 0;
+  runtime.askRoast = "";
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
     x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
