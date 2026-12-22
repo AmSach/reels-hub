@@ -31,22 +31,22 @@ export const VILLAGE_HOUSES = [
 // Drawn before VILLAGE_HOUSES (hillside houses first, then alleys in front of them!).
 export const VILLAGE_BACKROW = [
   // Orchard Village alleys & perched hillside cottages
-  { id: "vb-orch-hill1", x: 4796, y: 208, cell: 1, scale: 0.68, offsetY: -22, alpha: 0.90 },
-  { id: "vb-orch-alley1", x: 4784, y: 208, cell: 0, scale: 0.88, offsetY: 0, alpha: 0.96 },
-  { id: "vb-orch-hill2", x: 4982, y: 208, cell: 2, scale: 0.64, offsetY: -24, alpha: 0.88 },
-  { id: "vb-orch-moss", x: 4970, y: 208, cell: 3, scale: 0.90, offsetY: 0, alpha: 0.96 },
-  { id: "vb-orch-alley2", x: 5146, y: 208, cell: 0, scale: 0.84, offsetY: 0, alpha: 0.95 },
+  { id: "vb-orch-hill1", x: 4796, y: 208, cell: 1, scale: 0.68, offsetY: -22, alpha: 0.96 },
+  { id: "vb-orch-alley1", x: 4784, y: 208, cell: 0, scale: 0.88, offsetY: 0, alpha: 1.0 },
+  { id: "vb-orch-hill2", x: 4982, y: 208, cell: 2, scale: 0.64, offsetY: -24, alpha: 0.96 },
+  { id: "vb-orch-moss", x: 4970, y: 208, cell: 3, scale: 0.90, offsetY: 0, alpha: 1.0 },
+  { id: "vb-orch-alley2", x: 5146, y: 208, cell: 0, scale: 0.84, offsetY: 0, alpha: 1.0 },
   // Bamboo Lantern Lane misty gaps
-  { id: "vb-bamb-hill1", x: 6732, y: 192, cell: 2, scale: 0.66, offsetY: -22, alpha: 0.88 },
-  { id: "vb-bamb-moss", x: 6716, y: 192, cell: 3, scale: 0.92, offsetY: 0, alpha: 0.95 },
-  { id: "vb-bamb-hill2", x: 6936, y: 192, cell: 1, scale: 0.62, offsetY: -26, alpha: 0.86 },
-  { id: "vb-bamb-alley", x: 6920, y: 192, cell: 0, scale: 0.88, offsetY: 0, alpha: 0.96 },
+  { id: "vb-bamb-hill1", x: 6732, y: 192, cell: 2, scale: 0.66, offsetY: -22, alpha: 0.96 },
+  { id: "vb-bamb-moss", x: 6716, y: 192, cell: 3, scale: 0.92, offsetY: 0, alpha: 1.0 },
+  { id: "vb-bamb-hill2", x: 6936, y: 192, cell: 1, scale: 0.62, offsetY: -26, alpha: 0.96 },
+  { id: "vb-bamb-alley", x: 6920, y: 192, cell: 0, scale: 0.88, offsetY: 0, alpha: 1.0 },
   // Glasshouse alpine mountain alleys & terraced hillside cottages
-  { id: "vb-glas-hill1", x: 9370, y: 208, cell: 2, scale: 0.66, offsetY: -26, alpha: 0.88 },
-  { id: "vb-glas-alley1", x: 9354, y: 208, cell: 0, scale: 0.90, offsetY: 0, alpha: 0.96 },
-  { id: "vb-glas-hill2", x: 9546, y: 208, cell: 1, scale: 0.60, offsetY: -24, alpha: 0.86 },
-  { id: "vb-glas-moss", x: 9532, y: 208, cell: 3, scale: 0.86, offsetY: 0, alpha: 0.95 },
-  { id: "vb-glas-alley2", x: 9694, y: 208, cell: 0, scale: 0.78, offsetY: 0, alpha: 0.94 },
+  { id: "vb-glas-hill1", x: 9370, y: 208, cell: 2, scale: 0.66, offsetY: -26, alpha: 0.96 },
+  { id: "vb-glas-alley1", x: 9354, y: 208, cell: 0, scale: 0.90, offsetY: 0, alpha: 1.0 },
+  { id: "vb-glas-hill2", x: 9546, y: 208, cell: 1, scale: 0.60, offsetY: -24, alpha: 0.96 },
+  { id: "vb-glas-moss", x: 9532, y: 208, cell: 3, scale: 0.86, offsetY: 0, alpha: 1.0 },
+  { id: "vb-glas-alley2", x: 9694, y: 208, cell: 0, scale: 0.78, offsetY: 0, alpha: 1.0 },
 ];
 
 // Climbable wooden ladders connecting street plazas straight up to upper balcony perches!

@@ -321,19 +321,19 @@ def build_mossy_lane() -> Image.Image:
     # Distant misty conifer tops behind garden wall.
     for cx, cy, cw in ((38, 42, 18), (62, 34, 22), (88, 46, 18)):
         d.polygon([(cx, cy), (cx - cw // 2, 74), (cx + cw // 2, 74)], fill=(54, 72, 82, 195))
-    # Low weathered stone courtyard wall & wooden slatted gate.
-    d.rectangle([10, 74, 118, 111], fill=(74, 68, 88, 232))
-    d.rectangle([10, 72, 118, 76], fill=(104, 98, 120, 232))
+    # Low weathered stone courtyard wall & wooden slatted gate (opaque so zero ghost bleed).
+    d.rectangle([10, 74, 118, 111], fill=(74, 68, 88, 255))
+    d.rectangle([10, 72, 118, 76], fill=(104, 98, 120, 255))
     for fx in range(14, 114, 12):
-        d.rectangle([fx, 82, fx + 9, 89], fill=(88, 82, 104, 215))
+        d.rectangle([fx, 82, fx + 9, 89], fill=(88, 82, 104, 255))
     # Recessed wooden garden arch & narrow stepping stones climbing inward.
-    d.rectangle([48, 56, 80, 111], fill=(56, 46, 62, 235))
-    d.rectangle([44, 52, 84, 58], fill=(46, 38, 54, 242))
-    d.rectangle([52, 60, 76, 111], fill=(68, 66, 92, 220))
+    d.rectangle([48, 56, 80, 111], fill=(56, 46, 62, 255))
+    d.rectangle([44, 52, 84, 58], fill=(46, 38, 54, 255))
+    d.rectangle([52, 60, 76, 111], fill=(68, 66, 92, 255))
     for i in range(6):
         sy = 108 - i * 7
         hw = 10 - i
-        d.rectangle([64 - hw, sy - 3, 64 + hw, sy], fill=(102 + i * 4, 96 + i * 4, 120 + i * 5, 225))
+        d.rectangle([64 - hw, sy - 3, 64 + hw, sy], fill=(102 + i * 4, 96 + i * 4, 120 + i * 5, 255))
     # Glowing stone garden lantern (toro) beside the path!
     d.rectangle([34, 80, 42, 111], fill=(86, 82, 100, 235))
     d.polygon([(30, 82), (38, 74), (46, 82)], fill=(70, 66, 86, 238))

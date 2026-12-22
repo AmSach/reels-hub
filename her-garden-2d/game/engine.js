@@ -489,6 +489,9 @@ const runtime = {
   accumulator: 0,
   cloudDrift: 0,
   camX: 0,
+  crouchCam: 0,
+  sprintCam: 0,
+  parallaxDrift: 0,
   hitstop: 0,
   shake: 0,
   shakeAmp: 0,
@@ -878,9 +881,11 @@ function triggerSeasonTransition(season, silent = false) {
     audio.playSeasonShift(season.idx);
     buzz(12);
   }
-  // Keep seasonal title card totally clear of overlapping toast banners!
+  // Keep seasonal title card totally clear of overlapping toast/whisper banners!
   runtime.toastTimer = 0;
+  runtime.whisperTimer = 0;
   document.getElementById("toast")?.classList.remove("on");
+  document.getElementById("whisperBar")?.classList.remove("on");
   // Sweep a gentle burst of the NEW season's signature motes across the sky!
   const count = 16;
   for (let i = 0; i < count; i++) {
@@ -3867,8 +3872,18 @@ function physicsStep(dt) {
     startEndingCutscene();
   }
 
-  const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4 + p.facing * 26));
-  runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 7.2);
+  // Smooth crouch-peek dip + sprint speed-lookahead & cumulative parallax surge!
+  const crouchGoal = p.crouch && p.onGround ? 1 : 0;
+  runtime.crouchCam += (crouchGoal - runtime.crouchCam) * (1 - Math.exp(-dt * 8.5));
+  const speedNorm = Math.min(1, Math.max(0, (Math.abs(p.vx) - 65) / 110));
+  const sprintGoal = p.dashTimer > 0 ? 1.25 : (p.slideTimer || 0) > 0 ? 1.1 : speedNorm;
+  runtime.sprintCam += (sprintGoal - runtime.sprintCam) * (1 - Math.exp(-dt * 6.5));
+  if (runtime.sprintCam > 0.08) {
+    runtime.parallaxDrift += p.vx * dt * runtime.sprintCam * 0.095;
+  }
+  const sprintLead = p.facing * (26 + runtime.sprintCam * 30);
+  const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4 + sprintLead));
+  runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * (7.2 + runtime.sprintCam * 2.4));
 
   // Bunnies (petted friendly bunnies hop right beside Poppy!).
   for (const b of runtime.bunnies) {
@@ -4064,25 +4079,30 @@ function drawBlendedSky(targetCtx, centerX) {
 
 function drawBackdrop(targetCtx, camX) {
   drawBlendedSky(targetCtx, camX);
+  const crouchDip = runtime.crouchCam || 0;
+  const sprintLift = runtime.sprintCam || 0;
+  const drift = runtime.parallaxDrift || 0;
   const bf = Math.floor(runtime.time * 8) % 4;
+  const swallowYOff = Math.round(crouchDip * 3.0 - sprintLift * 2.0);
   for (const s of runtime.swallows) {
-    targetCtx.drawImage(imgs.bird, bf * 12, 0, 12, 12, Math.round(s.x - 16), Math.round(s.y + Math.sin(s.phase) * 2), 12, 12);
+    targetCtx.drawImage(imgs.bird, bf * 12, 0, 12, 12, Math.round(s.x - 16), Math.round(s.y + Math.sin(s.phase) * 2 + swallowYOff), 12, 12);
   }
-  drawWrapped(targetCtx, imgs.clouds, camX * 0.08 + runtime.cloudDrift);
-  // Distinct biome parallax silhouettes (Spring hills -> Autumn Cider Barn -> Bamboo Mist -> Lotus Peaks -> Snowy Shrine!)
+  // Clouds shift subtly down on crouch-peek and open up on sprint!
+  drawWrapped(targetCtx, imgs.clouds, camX * 0.08 + runtime.cloudDrift + drift * 0.24, Math.round(crouchDip * 4 - sprintLift * 2.5));
+  // Distinct Phase-0-grade biome parallax silhouettes reacting physically to crouch & sprint!
   const curBiomeId = biomeAt(runtime.player.x).id;
   if (curBiomeId === "meadow" || curBiomeId === "cliffside") {
-    drawWrapped(targetCtx, imgs.horizon, camX * 0.16);
-    drawWrapped(targetCtx, imgs.midHills, camX * 0.32);
-    drawWrapped(targetCtx, imgs.nearTerrace, camX * 0.58);
+    drawWrapped(targetCtx, imgs.horizon, camX * 0.16 + drift * 0.45, Math.round(crouchDip * 6.5 - sprintLift * 3));
+    drawWrapped(targetCtx, imgs.midHills, camX * 0.32 + drift * 0.72, Math.round(crouchDip * 10 - sprintLift * 4));
+    drawWrapped(targetCtx, imgs.nearTerrace, camX * 0.58 + drift * 1.05, Math.round(crouchDip * 13 - sprintLift * 4.5));
   } else if (curBiomeId === "orchard") {
-    drawWrapped(targetCtx, imgs.bgOrchard, camX * 0.24, 92);
+    drawWrapped(targetCtx, imgs.bgOrchard, camX * 0.24 + drift * 0.55, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
   } else if (curBiomeId === "bamboo") {
-    drawWrapped(targetCtx, imgs.bgBamboo, camX * 0.26, 92);
+    drawWrapped(targetCtx, imgs.bgBamboo, camX * 0.26 + drift * 0.58, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
   } else if (curBiomeId === "lotus") {
-    drawWrapped(targetCtx, imgs.bgLotus, camX * 0.22, 92);
+    drawWrapped(targetCtx, imgs.bgLotus, camX * 0.22 + drift * 0.52, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
   } else {
-    drawWrapped(targetCtx, imgs.bgWinter, camX * 0.20, 92);
+    drawWrapped(targetCtx, imgs.bgWinter, camX * 0.20 + drift * 0.48, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
   }
 
   // Slanted golden sunbeams / god-rays drifting across sunlit Meadow, Orchard & Glasshouse!
@@ -4603,27 +4623,46 @@ function render() {
       ctx.fillRect(lx - 1, ly + 2, 2, 2);
     }
   }
-  // Swirling Vertical Updraft Wind Thermals (step/jump inside to SOAR!).
+  // Swirling Vertical Updraft Wind Thermals (feathery rising ribbons & motes, zero flat box border!).
   for (const up of UPDRAFTS) {
     const ux = Math.round(up.x - camX);
     if (ux + up.w < -16 || ux > VIRTUAL_W + 16) continue;
-    const col = up.tint === "gold" ? "rgba(250, 214, 114, 0.14)" : up.tint === "jade" ? "rgba(140, 224, 210, 0.14)" : "rgba(252, 244, 226, 0.13)";
-    ctx.fillStyle = col;
-    ctx.fillRect(ux, up.topY, up.w, up.baseY - up.topY);
-    for (let i = 0; i < 6; i++) {
-      const py = up.baseY - (((runtime.time * 84 + i * 24) % (up.baseY - up.topY)));
-      const px = ux + 4 + ((i * 7 + Math.round(Math.sin(runtime.time * 5 + i) * 5)) % Math.max(8, up.w - 8));
-      ctx.fillStyle = up.tint === "gold" ? PAL.goldGlow : PAL.cloudLit;
-      ctx.fillRect(px, Math.round(py), 2, 7);
+    const spanH = up.baseY - up.topY;
+    const ribbonCol = up.tint === "gold" ? "rgba(250, 214, 114, 0.42)" : up.tint === "jade" ? "rgba(140, 224, 210, 0.42)" : "rgba(252, 244, 226, 0.36)";
+    ctx.strokeStyle = ribbonCol;
+    ctx.lineWidth = 1;
+    for (let r = 0; r < 3; r++) {
+      const progress = ((runtime.time * 0.72 + r * 0.33) % 1);
+      const yBot = up.baseY - progress * spanH;
+      const segLen = Math.min(24, yBot - up.topY);
+      if (segLen < 6) continue;
+      ctx.globalAlpha = Math.sin(progress * Math.PI) * 0.7;
+      ctx.beginPath();
+      for (let s = 0; s <= 4; s++) {
+        const sy = yBot - (s / 4) * segLen;
+        const sx = ux + up.w * 0.5 + Math.sin(runtime.time * 4.5 + r * 2.1 + sy * 0.08) * (up.w * 0.28);
+        if (s === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
     }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 4; i++) {
+      const progress = ((runtime.time * 0.65 + i * 0.25) % 1);
+      const py = up.baseY - progress * spanH;
+      const px = ux + up.w * 0.5 + Math.sin(runtime.time * 5 + i * 1.9) * (up.w * 0.32);
+      ctx.globalAlpha = Math.sin(progress * Math.PI) * 0.85;
+      ctx.fillStyle = up.tint === "gold" ? PAL.goldGlow : PAL.cloudLit;
+      ctx.fillRect(Math.round(px), Math.round(py), 1, 3);
+    }
+    ctx.globalAlpha = 1;
   }
   // Glowing Chain-Bounce Floating Paper Lanterns over ponds & moats!
   for (const bl of runtime.bounceLanterns) {
     const bx = Math.round(bl.x - camX);
     if (bx < -24 || bx > VIRTUAL_W + 24) continue;
     const by = Math.round(bl.y + Math.sin(runtime.time * 2.8 + bl.x * 0.05) * 3 + bl.squash * 4);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
-    ctx.fillRect(bx - 10, by - 9, 20, 18);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.20)";
+    ctx.beginPath(); ctx.arc(bx, by, 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = PAL.inkDeep;
     ctx.fillRect(bx - 7, by - 6, 14, 12);
     ctx.fillStyle = PAL.poppyRed;
@@ -4867,8 +4906,8 @@ function render() {
     const px = Math.round(slot.x - camX);
     if (px < -24 || px > VIRTUAL_W + 24) continue;
     const py = Math.round(slot.y + Math.sin(runtime.time * 2.9 + slot.x) * 2);
-    ctx.fillStyle = "rgba(255, 244, 226, 0.28)";
-    ctx.fillRect(px - 2, py - 2, 24, 20);
+    ctx.fillStyle = "rgba(255, 244, 226, 0.20)";
+    ctx.beginPath(); ctx.ellipse(px + 10, py + 8, 13, 11, 0, 0, Math.PI * 2); ctx.fill();
     ctx.drawImage(imgs.polaroid, px, py);
   }
   for (const ms of MEMORY_STARS) {
@@ -4876,8 +4915,8 @@ function render() {
     const mx = Math.round(ms.x - camX);
     if (mx < -16 || mx > VIRTUAL_W + 16) continue;
     const my = Math.round(ms.y + Math.sin(runtime.time * 3.8 + ms.x) * 2.5);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.30)";
-    ctx.fillRect(mx - 4, my - 4, 9, 9);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.22)";
+    ctx.beginPath(); ctx.arc(mx, my, 6.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = PAL.goldGlow;
     ctx.fillRect(mx - 1, my - 4, 3, 9);
     ctx.fillRect(mx - 4, my - 1, 9, 3);
@@ -5030,8 +5069,8 @@ function render() {
     const nx = Math.round(nr.x - camX);
     if (nx < -14 || nx > VIRTUAL_W + 14) continue;
     const ny = Math.round(nr.y + Math.sin(runtime.time * 3.8 + nr.x * 0.05) * 2);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.22)";
-    ctx.fillRect(nx - 6, ny - 6, 12, 12);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.16)";
+    ctx.beginPath(); ctx.arc(nx, ny, 7, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = PAL.goldGlow;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -5121,26 +5160,29 @@ function render() {
     ctx.fillRect(ax + 5 * dirC, ay - 3, 2 * dirC, 7);
   }
 
-  // Collectible Task Items (unmistakable glowing 20x24 Wild Poppies & Dusk Dew Crystals + beacon & label!).
+  // Collectible Task Items (unmistakable glowing 20x24 Wild Poppies & Dusk Dew Crystals + soft radial aura!).
   for (const item of TASK_ITEMS) {
     if (runtime.stats.pickedTaskIds.has(item.id)) continue;
     const ix = Math.round(item.x - camX);
     if (ix < -20 || ix > VIRTUAL_W + 20) continue;
     const iy = Math.round(item.y + Math.sin(runtime.time * 3.4 + item.x) * 2.2);
-    const pulse = 0.24 + 0.14 * Math.sin(runtime.time * 4.5 + item.x);
-    // Subtle vertical light beam so collectibles NEVER blend into grass or fences!
-    ctx.fillStyle = item.kind === "poppy" ? `rgba(250, 214, 114, ${(pulse * 0.45).toFixed(2)})` : `rgba(88, 160, 196, ${(pulse * 0.5).toFixed(2)})`;
-    ctx.fillRect(ix - 3, iy - 46, 6, 42);
+    const pulse = 0.20 + 0.12 * Math.sin(runtime.time * 4.5 + item.x);
+    // Soft sparkling riser motes instead of a hard rectangular beacon!
+    for (let mi = 0; mi < 2; mi++) {
+      const my = iy - 12 - ((runtime.time * 16 + mi * 14) % 28);
+      ctx.fillStyle = item.kind === "poppy" ? `rgba(250, 214, 114, ${(pulse + 0.16).toFixed(2)})` : `rgba(140, 224, 240, ${(pulse + 0.18).toFixed(2)})`;
+      ctx.fillRect(Math.round(ix + Math.sin(runtime.time * 3 + mi * 2.4) * 3), Math.round(my), 2, 2);
+    }
     if (item.kind === "poppy") {
-      ctx.fillStyle = `rgba(250, 214, 114, ${pulse.toFixed(2)})`;
-      ctx.fillRect(ix - 12, iy - 16, 24, 24);
-      ctx.fillStyle = "rgba(216, 62, 59, 0.26)";
-      ctx.fillRect(ix - 9, iy - 13, 18, 18);
+      ctx.fillStyle = `rgba(250, 214, 114, ${(pulse * 0.85).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(ix, iy - 4, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(216, 62, 59, 0.20)";
+      ctx.beginPath(); ctx.arc(ix, iy - 4, 9, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(imgs.collectPoppy, ix - 10, iy - 16);
       if (Math.abs(pxNow - item.x) < 110) drawWorldPrompt(item.x, iy - 22, "POPPY");
     } else {
-      ctx.fillStyle = `rgba(88, 160, 196, ${(pulse + 0.08).toFixed(2)})`;
-      ctx.fillRect(ix - 12, iy - 16, 24, 24);
+      ctx.fillStyle = `rgba(88, 160, 196, ${(pulse + 0.04).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(ix, iy - 4, 13, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(imgs.collectCrystal, ix - 10, iy - 16);
       if (Math.abs(pxNow - item.x) < 110) drawWorldPrompt(item.x, iy - 22, "CRYSTAL");
     }
@@ -5152,11 +5194,10 @@ function render() {
     const ly = Math.round(letter.y + Math.sin(runtime.time * 3.1 + letter.index * 1.1) * 2.2);
     const taskState = evalLetterTask(letter, runtime.stats, runtime);
     if (taskState.unlocked) {
-      ctx.fillStyle = "rgba(250, 214, 114, 0.22)";
-      ctx.fillRect(lx - 2, ly, 24, 16);
-      ctx.fillRect(lx, ly - 2, 20, 20);
-      ctx.fillStyle = "rgba(255, 244, 226, 0.26)";
-      ctx.fillRect(lx - 1, ly + 1, 22, 14);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.20)";
+      ctx.beginPath(); ctx.ellipse(lx + 10, ly + 8, 14, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255, 244, 226, 0.16)";
+      ctx.beginPath(); ctx.ellipse(lx + 10, ly + 8, 11, 8, 0, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(imgs.envelope, lx, ly);
       if (Math.sin(runtime.time * 5 + letter.index) > 0.15) {
         ctx.fillStyle = PAL.goldGlow;
@@ -5205,8 +5246,8 @@ function render() {
     ctx.fillRect(gx - 2, topY + 28, 4, 4);
     // Floating glowing seal diamond showing it can be unsealed!
     const bob = Math.round(Math.sin(runtime.time * 4) * 2);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.3)";
-    ctx.fillRect(gx - 6, topY - 12 + bob, 12, 10);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.22)";
+    ctx.beginPath(); ctx.ellipse(gx, topY - 7 + bob, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
     drawPixelText(ctx, gx - 8, topY - 10 + bob, "SEAL", PAL.goldGlow, PAL.inkDeep);
   }
 
@@ -5270,8 +5311,8 @@ function render() {
     }
     if (c.id === "c-ruins") {
       // Companion literally lifts a bright golden shrine lantern lighting the dark twilight ruins!
-      ctx.fillStyle = "rgba(250, 214, 114, 0.36)";
-      ctx.fillRect(10, -28, 12, 12);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.26)";
+      ctx.beginPath(); ctx.arc(16, -22, 8, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = PAL.goldGlow;
       ctx.fillRect(13, -25, 6, 6);
     }
@@ -5455,18 +5496,19 @@ function render() {
     }
   }
 
-  // Subtle flat-2D atmospheric foreground grass tufts & hanging blossoms along bottom rim (never covers Poppy's face!).
+  // Subtle flat-2D atmospheric foreground grass tufts reacting dynamically to crouch-peek & sprint speed!
   const fgBiome = biomeAt(runtime.player.x).id;
   if (fgBiome === "lotus" || fgBiome === "glasshouse") {
-    drawWrapped(ctx, imgs.foreground, camX * 1.28);
+    drawWrapped(ctx, imgs.foreground, camX * 1.28 + (runtime.parallaxDrift || 0) * 1.6);
   }
-  const fgScroll = camX * 1.22;
+  const fgScroll = camX * (1.22 + (runtime.sprintCam || 0) * 0.22) + (runtime.parallaxDrift || 0) * 1.85;
+  const fgRise = Math.round((runtime.crouchCam || 0) * 7 - (runtime.sprintCam || 0) * 2);
   ctx.save();
   ctx.fillStyle = fgBiome === "winter" || fgBiome === "ruins" || fgBiome === "shrine" ? "#161a2e" : fgBiome === "bamboo" ? "#182c2c" : fgBiome === "orchard" ? "#2d201c" : "#1c2d24";
   const fgSpan = 42;
   const fgStart = -(((Math.round(fgScroll) % fgSpan) + fgSpan) % fgSpan);
   for (let fx = fgStart; fx < VIRTUAL_W + fgSpan; fx += fgSpan) {
-    const h = 8 + (Math.abs(Math.round(fx + fgScroll)) % 7);
+    const h = Math.max(4, 8 + (Math.abs(Math.round(fx + fgScroll)) % 7) + fgRise);
     ctx.beginPath();
     ctx.moveTo(fx, VIRTUAL_H);
     ctx.lineTo(fx + 6, VIRTUAL_H - h);
@@ -5483,6 +5525,20 @@ function render() {
     }
   }
   ctx.restore();
+
+  // Crisp subtle horizontal breeze streaks at full sprint / Petal Dash speed!
+  if ((runtime.sprintCam || 0) > 0.62) {
+    const streakAlpha = Math.min(0.45, ((runtime.sprintCam - 0.62) / 0.6) * 0.45);
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 248, 232, ${streakAlpha.toFixed(2)})`;
+    const speedDir = runtime.player.facing >= 0 ? -1 : 1;
+    for (let si = 0; si < 5; si++) {
+      const sy = 28 + si * 34 + Math.round(Math.sin(si * 2.4) * 10);
+      const sx = (((runtime.time * 440 * speedDir + si * 113) % VIRTUAL_W) + VIRTUAL_W) % VIRTUAL_W;
+      ctx.fillRect(Math.round(sx), sy, 18 + (si % 3) * 8, 1);
+    }
+    ctx.restore();
+  }
   drawLighting(camX);
 
   // Razor-sharp Retina HTML DOM speech bubble tracked directly over Companion or closest Villager!
