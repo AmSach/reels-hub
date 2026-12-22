@@ -24,6 +24,7 @@
       <button class="pill-btn" id="journalBtn" type="button">Journal [J]</button>
       <button class="pill-btn active" id="muteBtn" type="button">Sound on</button>
       <button class="pill-btn" id="crtBtn" type="button">CRT [C]</button>
+      <button class="pill-btn" id="restartBtn" type="button" title="Reset progress and replay from opening">Restart</button>
       <a class="pill-link" href="../hub/index.html">Hub</a>
     </header>
 
@@ -47,6 +48,13 @@
         <div class="scene-caption" id="sceneCaption" hidden aria-live="polite">
           <strong id="sceneCaptionTitle"></strong>
           <span id="sceneCaptionText"></span>
+        </div>
+        <!-- Active diegetic next-goal compass (keeps player pulled forward; click to call Guiding Wind!) -->
+        <button class="goal-tracker" id="goalTracker" type="button" hidden title="Click to pulse Guiding Wind toward this goal"></button>
+        <!-- Crisp bottom-right prompt during opening conversation (Space/E/Click to advance or Skip) -->
+        <div class="opening-bar" id="openingBar" hidden>
+          <button class="pill-btn" id="openingNextBtn" type="button">Next [Space]</button>
+          <button class="pill-btn" id="openingSkipBtn" type="button">Skip</button>
         </div>
         <!-- Unmistakable top-center Firefly Chase & Chime Gate active objective bar! -->
         <div class="chase-hud" id="chaseHud" hidden aria-live="polite">

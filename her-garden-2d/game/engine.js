@@ -480,10 +480,19 @@ function makeDefaultStats() {
     thornHits: 0,
     ripplesCount: 0,
     windCalls: 0,
+    openingSeen: false,
     finaleShown: false,
     finaleDismissed: false,
   };
 }
+
+// Interactive opening scene alternating cleanly between Companion (R.) and Poppy via sharp #speechBubble!
+const OPENING_SCRIPT = [
+  { who: "R.", text: "Morning. Before you yell at me for not texting, I hid twelve actual letters down this valley." },
+  { who: "Poppy", text: "Twelve? You barely reply to two texts in a row." },
+  { who: "R.", text: "Fair. First one's right here by the mailbox. Grab wild poppies, ring bells, listen to the village.", giveLetter: true },
+  { who: "R.", text: "Follow the golden crane east. Wait till you see past the Moonlit Torii. Don't lose my charger." },
+];
 
 const runtime = {
   time: 0,
@@ -518,6 +527,7 @@ const runtime = {
   respawnFade: 0,
   deathSeq: null,
   cutscene: null, // null | { t, companionX, zoom, letterbox, shownModal }
+  opening: null, // null | { phase, step, compX, letterbox, gifted, exitTimer }
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -785,6 +795,7 @@ function saveProgress() {
         thornHits: runtime.stats.thornHits,
         ripplesCount: runtime.stats.ripplesCount,
         windCalls: runtime.stats.windCalls,
+        openingSeen: runtime.stats.openingSeen,
       })
     );
   } catch (_err) {
@@ -836,6 +847,7 @@ function loadProgress() {
     runtime.stats.thornHits = Number(d.thornHits || 0);
     runtime.stats.ripplesCount = Number(d.ripplesCount || 0);
     runtime.stats.windCalls = Number(d.windCalls || 0);
+    runtime.stats.openingSeen = Boolean(d.openingSeen);
     for (const l of runtime.lanterns) l.lit = runtime.stats.litLanternIds.has(l.id);
     runtime.player.hearts = maxHeartsFor(runtime.stats);
     runtime.player.airJumps = maxAirJumpsFor(runtime.stats);
@@ -1479,7 +1491,95 @@ function closeFinale(keepWandering = true) {
   }
 }
 
-function resetWalk() {
+function startOpeningConversation() {
+  runtime.opening = {
+    phase: "enter",
+    step: 0,
+    compX: 256,
+    letterbox: 0,
+    gifted: false,
+    exitTimer: 0,
+  };
+  runtime.player.x = 152;
+  runtime.player.y = 208;
+  runtime.player.vx = 0;
+  runtime.player.vy = 0;
+  runtime.player.facing = 1;
+  runtime.player.crouch = false;
+  runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 178 - VIRTUAL_W * 0.42));
+  runtime.whisperTimer = 0;
+  runtime.toastTimer = 0;
+  document.getElementById("whisperBar")?.classList.remove("on");
+  document.getElementById("toast")?.classList.remove("on");
+  setPoppyMood("surprised", 0, 1.4);
+  const bar = document.getElementById("openingBar");
+  if (bar) bar.hidden = false;
+}
+
+function advanceOpeningConversation() {
+  const op = runtime.opening;
+  if (!op) return;
+  if (op.phase === "enter") {
+    op.compX = 198;
+    op.phase = "talk";
+    audio.playPet();
+    return;
+  }
+  if (op.phase === "exit") {
+    finishOpeningConversation();
+    return;
+  }
+  op.step += 1;
+  if (op.step === 2 && !op.gifted) {
+    op.gifted = true;
+    runtime.player.pickupTimer = 0.72;
+    setPoppyMood("sparkle", 0, 2.0);
+    audio.playLetterOpen();
+    spawnBurstPetals(176 - runtime.camX, 186, 14);
+    buzz([14, 18]);
+  } else if (op.step === 1) {
+    setPoppyMood("happy", 0, 1.8);
+    audio.playPet();
+  }
+  if (op.step >= OPENING_SCRIPT.length) {
+    op.phase = "exit";
+    op.exitTimer = 0;
+    setPoppyMood("wave", 0, 1.8);
+    audio.playPet();
+  }
+}
+
+function finishOpeningConversation() {
+  runtime.opening = null;
+  runtime.stats.openingSeen = true;
+  saveProgress();
+  const bar = document.getElementById("openingBar");
+  if (bar) bar.hidden = true;
+  const bub = document.getElementById("speechBubble");
+  if (bub) bub.hidden = true;
+  triggerGuidingWind();
+  showToast("Note 01 unlocked by the mailbox! Press [E] or click it.", 3.6);
+}
+
+function computeNextGoalText() {
+  const st = runtime.stats;
+  const x = runtime.player.x;
+  const popCount = Number(st.items.poppies || 0);
+  const cryCount = Number(st.items.dusk_crystals || 0);
+  const comp = computeCompletion(st);
+  if (st.foundIds.size === 0 && !st.foundIds.has("l-01")) return "Goal: Open Note 01 by the mailbox [E]";
+  if (x < 1800 && popCount < 3) return `Goal: Wild Poppies (${popCount}/3) & east meadow`;
+  if (x < 3600 && !st.items.waterfall_mist) return "Goal: Rinse under Waterfall for Note 04";
+  if (x < 5400 && !st.sidequestsDone.has("sq-cider")) return "Goal: Shake apples -> Cider Cart (or Tea Shop [E])";
+  if (x < 7200 && !st.chaseWon) return "Goal: Ring 3 Bamboo Bells & catch Firefly Swarm";
+  if (x < 9000 && !st.sidequestsDone.has("sq-fish")) return `Goal: Skip pebbles at Lotus Pond (${Math.min(3, st.skipsDone)}/3)`;
+  if (x < 10800 && st.pedestalsLit.size < 2) return `Goal: Ring Glasshouse Pedestals (${st.pedestalsLit.size}/2)`;
+  if (x < 12600 && cryCount < 2) return `Goal: Dusk Crystals in Ruins (${cryCount}/2)`;
+  if (!st.finaleShown) return "Goal: Reach the Moonlit Wishing Tree east";
+  return `Valley ${comp.pct}% - Launch lanterns on Forever Pier`;
+}
+
+function resetWalk(withOpening = true) {
   localStorage.removeItem(SAVE_KEY);
   runtime.stats = makeDefaultStats();
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
@@ -1498,7 +1598,15 @@ function resetWalk() {
   });
   runtime.deathSeq = null;
   runtime.cutscene = null;
+  runtime.opening = null;
   runtime.specialCutscene = null;
+  runtime.crane = { x: 204, y: 170, idx: 0, wing: 0 };
+  runtime.activeGate = null;
+  runtime.ringCombo = 0;
+  runtime.ringComboTimer = 0;
+  runtime.indoor = null;
+  document.getElementById("styleDrawer") && (document.getElementById("styleDrawer").hidden = true);
+  runtime.styleOpen = false;
   runtime.lockNoticeCd = 0;
   runtime.rainCrouchTimer = 0;
   runtime.ciderWarmTimer = 0;
@@ -1552,9 +1660,13 @@ function resetWalk() {
   closePolaroidModal();
   toggleDrawer(false);
   syncHeaderCounters();
-  setPoppyMood("wave", 0, 2.2);
-  showWhisper("Fresh morning. Twelve notes tucked across the valley.", 4.5);
-  triggerGuidingWind();
+  if (withOpening) {
+    startOpeningConversation();
+  } else {
+    setPoppyMood("wave", 0, 2.2);
+    showWhisper("Fresh morning. Twelve notes tucked across the valley.", 4.5);
+    triggerGuidingWind();
+  }
 }
 
 // Step 6: Particles, swooshes, rings, afterimages, death animation, Guiding Wind & world interactions.
@@ -2271,7 +2383,13 @@ window.addEventListener("keydown", (event) => {
   }
   audio.unlock();
   keys.add(code);
-  if (code === "Space" || code === "KeyW" || code === "ArrowUp") {
+  if (code === "Space" || code === "KeyW" || code === "ArrowUp" || code === "Enter") {
+    if (runtime.opening) {
+      event.preventDefault();
+      advanceOpeningConversation();
+      return;
+    }
+    if (code === "Enter") return;
     if (runtime.specialCutscene) {
       runtime.specialCutscene.done = true;
       return;
@@ -2328,6 +2446,10 @@ window.addEventListener("keydown", (event) => {
   } else if (code === "KeyG") {
     triggerGuidingWind();
   } else if (code === "KeyE") {
+    if (runtime.opening) {
+      advanceOpeningConversation();
+      return;
+    }
     handleInteract();
   } else if (code === "KeyJ") {
     toggleDrawer();
@@ -2378,6 +2500,37 @@ document.getElementById("closeDrawerBtn").addEventListener("click", () => toggle
 document.getElementById("closeStyleBtn")?.addEventListener("click", () => toggleStyleDrawer(false));
 document.getElementById("muteBtn").addEventListener("click", toggleMute);
 document.getElementById("crtBtn").addEventListener("click", toggleCrt);
+let restartConfirmTimer = 0;
+const restartBtnEl = document.getElementById("restartBtn");
+if (restartBtnEl) {
+  restartBtnEl.addEventListener("click", () => {
+    audio.unlock();
+    if (restartConfirmTimer > 0) {
+      clearTimeout(restartConfirmTimer);
+      restartConfirmTimer = 0;
+      restartBtnEl.textContent = "Restart";
+      restartBtnEl.classList.remove("warn");
+      resetWalk(true);
+    } else {
+      restartBtnEl.textContent = "Sure?";
+      restartBtnEl.classList.add("warn");
+      restartConfirmTimer = window.setTimeout(() => {
+        restartConfirmTimer = 0;
+        restartBtnEl.textContent = "Restart";
+        restartBtnEl.classList.remove("warn");
+      }, 3500);
+    }
+  });
+}
+document.getElementById("goalTracker")?.addEventListener("click", triggerGuidingWind);
+document.getElementById("openingNextBtn")?.addEventListener("click", () => {
+  audio.unlock();
+  advanceOpeningConversation();
+});
+document.getElementById("openingSkipBtn")?.addEventListener("click", () => {
+  audio.unlock();
+  finishOpeningConversation();
+});
 document.getElementById("closeLetterBtn").addEventListener("click", closeLetterModal);
 document.getElementById("closePolaroidBtn").addEventListener("click", closePolaroidModal);
 document.getElementById("miniCard")?.addEventListener("click", () => {
@@ -2465,6 +2618,37 @@ function physicsStep(dt) {
   if (runtime.indoor) {
     if (!runtime.modalOpen && !runtime.drawerOpen) {
       stepIndoorRoom(runtime.indoor, dt, keys);
+    }
+    return;
+  }
+
+  // Interactive in-world Opening Conversation (Companion walks in, hands Note 01, pulls player east!).
+  if (runtime.opening) {
+    const op = runtime.opening;
+    op.letterbox = Math.min(1, op.letterbox + dt * 3.0);
+    runtime.player.exprTimer = Math.max(0, runtime.player.exprTimer - dt);
+    runtime.player.pickupTimer = Math.max(0, runtime.player.pickupTimer - dt);
+    runtime.player.animTime += dt;
+    if (op.phase === "enter") {
+      op.compX = Math.max(198, op.compX - 66 * dt);
+      if (op.compX <= 198.5) {
+        op.compX = 198;
+        op.phase = "talk";
+        audio.playPet();
+      }
+    } else if (op.phase === "exit") {
+      op.compX += 88 * dt;
+      op.exitTimer += dt;
+      if (op.exitTimer > 1.55 || op.compX > VIRTUAL_W + 64) {
+        finishOpeningConversation();
+      }
+    }
+    for (const pt of runtime.petals) {
+      pt.phase += dt * 1.6;
+      pt.x += (pt.vx * 0.65 + Math.sin(pt.phase) * 7) * dt;
+      pt.y += pt.vy * 0.5 * dt;
+      if (pt.y > VIRTUAL_H) pt.y = -4;
+      if (pt.x > VIRTUAL_W + 8) pt.x = -6;
     }
     return;
   }
@@ -4218,8 +4402,25 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   else if (p.expr && POPPY_EXPRS[p.expr]) [col, row] = POPPY_EXPRS[p.expr];
   else { row = 0; const cyc = Math.floor(p.animTime * 2.1) % 10; col = cyc === 9 ? 3 : cyc % 3; }
 
-  const footX = Math.round(p.x - camX);
-  const footY = Math.round(p.y);
+  // Cold/rain shiver idle detail (wet in heavy rain without umbrella OR chilly high-altitude night!).
+  const coldWet = p.onGround && Math.abs(p.vx) < 4 && (
+    (runtime.rainAlpha > 0.35 && p.wetness > 0.35 && !p.umbrellaOpen) ||
+    (p.x >= 9000 && p.wetness > 0.28)
+  );
+  const shiverX = coldWet ? ((Math.floor(runtime.time * 28) % 2 === 0) ? -1 : 1) : 0;
+
+  // Cozy village/meadow bench sitting idle check (stand still near any bench or tap S!).
+  let onBench = false;
+  if (p.onGround && !p.inWater && Math.abs(p.vx) < 4 && !runtime.opening && !runtime.cutscene) {
+    for (const [bx, by, bk] of SCATTER) {
+      if (bk === "bench" && Math.abs(p.x - (bx + 16)) < 14 && Math.abs(p.y - by) < 8 && (p.crouch || p.idleTime > 1.2)) {
+        onBench = true;
+        break;
+      }
+    }
+  }
+  const footX = Math.round(p.x - camX) + shiverX;
+  const footY = Math.round(p.y) + (onBench ? 2 : 0);
   // Subtle natural skid/sprint lean for grounded physical weight.
   const skidLean = p.skidTimer > 0 ? -0.14 : (Math.abs(p.vx) > 120 && p.onGround ? 0.06 : 0);
 
@@ -4275,6 +4476,13 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   } else {
     targetCtx.drawImage(poppySheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
   }
+  // Dynamic trailing scarf ribbon reacting to sprint velocity & gust winds!
+  const windPush = (runtime.gust?.state === "blast" ? 1 : 0) * 5 + Math.abs(p.vx) * 0.045;
+  const flutter = Math.sin(runtime.time * (9 + windPush * 1.4)) * (1.5 + windPush * 0.25);
+  const tailLen = Math.min(13, 4 + Math.round(windPush));
+  targetCtx.fillStyle = runtime.stats.style?.scarf === "gold" ? PAL.goldGlow : runtime.stats.style?.scarf === "sage" ? "#6fb298" : runtime.stats.style?.scarf === "lavender" ? "#c29ce0" : PAL.poppyRed;
+  targetCtx.fillRect(-10 - tailLen, -24 + Math.round(flutter * 0.5), tailLen, 2);
+  targetCtx.fillRect(-12 - tailLen, -23 + Math.round(flutter), 4, 2);
   // Live ear flower / daisy crown / star clip / glowing lantern hairpin accessory!
   drawEarAccessory(targetCtx, runtime.stats.style?.accessory, p.crouch, runtime.time);
   // Helper: map 0..1 umbrella open progress to 6-frame sprite cell (0=furled .. 4=overshoot .. 5=full dome).
@@ -5406,6 +5614,37 @@ function render() {
       });
     }
   }
+  // Opening conversation Companion choreography (walks in, hands Note 01, jogs east!).
+  if (runtime.opening) {
+    const op = runtime.opening;
+    const cx = Math.round(op.compX - camX);
+    const walking = op.phase === "enter" || op.phase === "exit";
+    const fi = walking
+      ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2)
+      : (op.step === 2 ? COMPANION_FRAMES.bouquet : op.step === 1 ? COMPANION_FRAMES.nervous_rub : 0);
+    ctx.save();
+    ctx.translate(cx, 208);
+    ctx.scale(op.phase === "exit" ? 1 : -1, 1);
+    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    ctx.restore();
+    if (op.phase === "talk" && op.step === 2) {
+      const ex = Math.round(cx - 16 + Math.sin(runtime.time * 4) * 2);
+      const ey = Math.round(182 + Math.cos(runtime.time * 5) * 2);
+      ctx.drawImage(imgs.envelope, ex - 10, ey - 8);
+    }
+    if (op.phase === "talk" && op.step < OPENING_SCRIPT.length) {
+      const line = OPENING_SCRIPT[op.step];
+      const isPoppy = line.who === "Poppy";
+      activeBubbles.push({
+        name: isPoppy ? (PERSONAL_CONFIG.herNickname || "Poppy") : (PERSONAL_CONFIG.yourName || "R."),
+        text: line.text,
+        screenX: isPoppy ? Math.round(runtime.player.x - camX) : cx,
+        headY: 152,
+        dist: 0,
+        priority: 0,
+      });
+    }
+  }
   // Cutscene companion walking forward -> shy neck-rub -> bouquet offer!
   if (runtime.cutscene) {
     const cs = runtime.cutscene;
@@ -5683,8 +5922,25 @@ function render() {
     capEl.hidden = true;
   }
 
+  // Thin subtle cinematic letterbox bars during Opening Conversation!
+  if (runtime.opening && runtime.opening.letterbox > 0) {
+    const barH = Math.round(runtime.opening.letterbox * 18);
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(0, 0, VIRTUAL_W, barH);
+    ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
+  }
+  // Live next-goal compass pill (hidden during cutscenes & indoor shop!).
+  const goalEl = document.getElementById("goalTracker");
+  if (goalEl) {
+    const showGoal = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor;
+    goalEl.hidden = !showGoal;
+    if (showGoal) {
+      const gt = computeNextGoalText();
+      if (goalEl.textContent !== gt) goalEl.textContent = gt;
+    }
+  }
   // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars).
-  if (!runtime.cutscene) {
+  if (!runtime.cutscene && !runtime.opening) {
     const curBiome = biomeAt(runtime.player.x);
     const label = `${curBiome.act}: ${curBiome.name}`;
     const lw = label.length * 4 + 12;
@@ -5791,6 +6047,8 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
     const secretParam = params.get("secret");
     if (secretParam && ["firefly-parade", "rainy-bench", "starlight-echo", "grand-100"].includes(secretParam)) {
       triggerSpecialCutscene(secretParam, false);
+    } else if (!params.has("x") && !runtime.stats.openingSeen) {
+      startOpeningConversation();
     } else {
       triggerGuidingWind();
     }

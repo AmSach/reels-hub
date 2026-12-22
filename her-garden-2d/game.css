@@ -269,6 +269,52 @@ body {
   opacity: 1;
 }
 
+/* Diegetic next-goal compass tucked neatly under hearts (click to pulse Guiding Wind!) */
+.goal-tracker {
+  position: absolute;
+  top: 98px;
+  left: 20px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 214, 114, 0.36);
+  background: rgba(20, 12, 28, 0.78);
+  color: #fcebd2;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  z-index: 9;
+  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+.goal-tracker:hover {
+  background: rgba(34, 20, 44, 0.92);
+  border-color: rgba(250, 214, 114, 0.72);
+  transform: translateY(-1px);
+}
+.goal-tracker[hidden] {
+  display: none;
+}
+
+/* Opening conversation compact controls inside bottom letterbox band */
+.opening-bar {
+  position: absolute;
+  bottom: 12px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 22;
+}
+.opening-bar[hidden] {
+  display: none;
+}
+.pill-btn.warn {
+  border-color: rgba(242, 138, 112, 0.85);
+  background: rgba(140, 46, 46, 0.65);
+  color: #fff6e6;
+}
+
 /* Crisp Retina HTML speech bubble for village townsfolk (zero low-res canvas font blur!) */
 .speech-bubble {
   position: absolute;
