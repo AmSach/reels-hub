@@ -2637,9 +2637,10 @@ function physicsStep(dt) {
         audio.playPet();
       }
     } else if (op.phase === "exit") {
+      // Opening conversation exits smoothly after 0.95s once R. jogs east so HUD & goal appear fast.
       op.compX += 88 * dt;
       op.exitTimer += dt;
-      if (op.exitTimer > 1.55 || op.compX > VIRTUAL_W + 64) {
+      if (op.exitTimer > 0.95 || op.compX > VIRTUAL_W + 64) {
         finishOpeningConversation();
       }
     }
@@ -5488,8 +5489,8 @@ function render() {
         ctx.fillStyle = PAL.goldGlow;
         ctx.fillRect(lx + 19, ly - 3, 2, 2);
       }
-      // Clean diegetic [E] floating prompt when Poppy walks close (zero modal interruption!).
-      if (Math.hypot(runtime.player.x - (letter.x + 10), runtime.player.y - 20 - (letter.y + 8)) < 44) {
+      // Clean diegetic [E] floating prompt when Poppy walks close (hidden during opening scene!).
+      if (!runtime.opening && Math.hypot(runtime.player.x - (letter.x + 10), runtime.player.y - 20 - (letter.y + 8)) < 44) {
         const py = ly - 11 + Math.round(Math.sin(runtime.time * 6) * 1.5);
         ctx.fillStyle = "rgba(27, 18, 36, 0.9)";
         ctx.fillRect(lx + 5, py, 10, 9);
