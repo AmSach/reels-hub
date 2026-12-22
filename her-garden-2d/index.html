@@ -96,6 +96,21 @@
       </article>
     </div>
 
+    <!-- Polaroid photo shrine modal (ready for real pixelized photos later!) -->
+    <div class="modal-backdrop" id="polaroidModal" role="dialog" aria-modal="true" aria-labelledby="polaroidTitle">
+      <article class="polaroid-frame">
+        <div class="polaroid-photo-wrap">
+          <img id="polaroidImg" src="./assets/world/photo_placeholder.png" alt="Polaroid memory slot" />
+        </div>
+        <div class="letter-meta" id="polaroidTitle"></div>
+        <p class="polaroid-caption" id="polaroidCaption"></p>
+        <p class="polaroid-hint" id="polaroidHint"></p>
+        <div class="letter-actions">
+          <button class="paper-btn primary" id="closePolaroidBtn" type="button">Keep in album</button>
+        </div>
+      </article>
+    </div>
+
     <!-- Keepsakes journal drawer -->
     <aside class="journal-drawer" id="journalDrawer" aria-label="Collected letters and memories">
       <div class="drawer-head">

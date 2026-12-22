@@ -152,7 +152,7 @@ export const THORNS = [
   // Bamboo grove briars
   { x: 2088, y: 192, count: 2 },
   { x: 2254, y: 192, count: 2 },
-  { x: 2582, y: 176, count: 2 },
+  { x: 2684, y: 176, count: 2 },
   { x: 2796, y: 176, count: 2 },
   // Lotus pond banks
   { x: 2954, y: 192, count: 2 },
@@ -248,8 +248,62 @@ export const INITIAL_BUNNIES = [
   { x: 5424, y: 192, homeX: 5424, dir: 1 },
 ];
 
-// Trigger position for the Moonlit Wishing Tree climax ceremony.
-export const SHRINE_FINALE_X = 5580;
+// Trigger position for the Moonlit Wishing Tree climax cutscene.
+export const SHRINE_FINALE_X = 5436;
+
+// Act II Cliffside Gust-Tunnel (crouch S behind stone windbreak walls when gusts blow west!).
+export const GUST_ZONE = { x0: 1472, x1: 1620 };
+export const WINDBREAK_WALLS = [
+  { x: 1502, y: 160, w: 24, h: 32 },
+  { x: 1556, y: 160, w: 24, h: 32 },
+];
+
+// Act III Bamboo Grove: 3 Iron Wind-Bells -> triggers the Firefly Chase across Jade Pool!
+export const WIND_BELLS = [
+  { id: "b1", x: 2016, y: 148, note: 0 },
+  { id: "b2", x: 2116, y: 120, note: 1 },
+  { id: "b3", x: 2242, y: 98, note: 2 },
+];
+export const FIREFLY_CHASE = {
+  startX: 2232,
+  startY: 146,
+  targetX: 2536,
+  targetY: 164,
+  duration: 7.4,
+};
+
+// Sleepy Giant Calico Cat guarding the bonus note near Bamboo Jade Pool exit.
+export const GIANT_CAT = { x: 2534, y: 192, wokeX: 2574 };
+
+// Act IV Wisteria Lotus Pond Interactive Rainstorm Zone (red umbrella pops open!).
+export const RAIN_ZONE = { x0: 2888, x1: 3824 };
+
+// 4 Polaroid Photo Shrine placeholders (real photos pixelized & slotted in later!).
+export const POLAROID_PICKUPS = [
+  { id: "p1", x: 678, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "Placeholder frame. Drop your first real photo here later.", fileHint: "assets/photos/photo_01.png" },
+  { id: "p2", x: 1568, y: 136, title: "PHOTO 02 - WINDY RIDGE", caption: "Placeholder frame. Swap in a candid outdoor photo later.", fileHint: "assets/photos/photo_02.png" },
+  { id: "p3", x: 3424, y: 160, title: "PHOTO 03 - RAINY POND", caption: "Placeholder frame. Fits an evening or sunset photo nicely.", fileHint: "assets/photos/photo_03.png" },
+  { id: "p4", x: 4532, y: 130, title: "PHOTO 04 - ALMOST THERE", caption: "Placeholder frame. One favorite memory before the tree.", fileHint: "assets/photos/photo_04.png" },
+];
+
+// Rare brief Companion NPC cameos (he meets rarely and guides briefly, NEVER constantly follows!).
+export const COMPANION_CAMEOS = [
+  { id: "c-meadow", triggerX: 290, x: 378, y: 208, duration: 5.5, pose: "wave", exitDir: 1, whisper: "Over here! Follow the lantern east." },
+  { id: "c-gust", triggerX: 1445, x: 1522, y: 192, duration: 6.0, pose: "crouch", exitDir: 1, whisper: "Hold S behind the stone walls when the wind whistles." },
+  { id: "c-rain", triggerX: 3300, x: 3388, y: 192, duration: 6.5, pose: "idle", exitDir: 1, whisper: "Rain's loud tonight. Rest a second before the bridge." },
+];
+
+// Physical branching path tracker (Highroad vs Waterside, zero modal quiz buttons).
+export const ROUTE_ZONES = [
+  { route: "highroad", x0: 1080, x1: 1280, maxY: 162 },
+  { route: "highroad", x0: 2040, x1: 2260, maxY: 148 },
+  { route: "highroad", x0: 4480, x1: 4650, maxY: 156 },
+  { route: "waterside", x0: 2304, x1: 2528, minY: 200 },
+  { route: "waterside", x0: 3040, x1: 3744, minY: 196 },
+];
+
+// Tiny emerald frogs resting on specific Lotus Pond lilypads!
+export const FROG_PAD_INDICES = [0, 2, 5, 8, 10];
 
 export function groundYAt(x) {
   for (const span of TERRAIN_SPANS) {

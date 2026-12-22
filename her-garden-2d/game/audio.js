@@ -17,6 +17,9 @@ export class GardenAudio {
     this.noiseBuffer = null;
     this.musicTimer = 0;
     this.noteIdx = 0;
+    this.rainNode = null;
+    this.rainGain = null;
+    this.rainTarget = 0;
   }
 
   unlock() {
@@ -36,6 +39,22 @@ export class GardenAudio {
           data[i] = prev * 2.4;
         }
         this.noiseBuffer = buffer;
+        // Prepare continuous looping soft rain bed (starts silent, fades in during Act IV Lotus Pond).
+        const rSrc = this.ctx.createBufferSource();
+        rSrc.buffer = buffer;
+        rSrc.loop = true;
+        const rFilter = this.ctx.createBiquadFilter();
+        rFilter.type = "bandpass";
+        rFilter.frequency.value = 1150;
+        rFilter.Q.value = 0.65;
+        const rGain = this.ctx.createGain();
+        rGain.gain.value = 0;
+        rSrc.connect(rFilter);
+        rFilter.connect(rGain);
+        rGain.connect(this.ctx.destination);
+        rSrc.start();
+        this.rainNode = rSrc;
+        this.rainGain = rGain;
       }
       if (this.ctx.state === "suspended") {
         this.ctx.resume();
@@ -90,7 +109,18 @@ export class GardenAudio {
     src.stop(now + duration + 0.05);
   }
 
+  setRainLevel(level) {
+    this.rainTarget = this.muted ? 0 : Math.max(0, Math.min(1, level)) * 0.055;
+    if (this.rainGain && this.ctx && this.ctx.state === "running") {
+      this.rainGain.gain.setTargetAtTime(this.rainTarget, this.ctx.currentTime, 0.25);
+    }
+  }
+
   tickAmbience(dt, musicKey, paused) {
+    if (this.rainGain && this.ctx && this.ctx.state === "running") {
+      const target = this.muted ? 0 : this.rainTarget;
+      this.rainGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+    }
     if (paused || this.muted || !this.ctx || this.ctx.state !== "running") return;
     this.musicTimer -= dt;
     if (this.musicTimer > 0) return;
@@ -174,5 +204,42 @@ export class GardenAudio {
     notes.forEach((n, idx) => {
       this._tone(n, n, 0.65, "triangle", 0.04, idx * 0.12);
     });
+  }
+
+  playBell(stepIdx = 0) {
+    const freqs = [523.25, 659.25, 783.99, 1046.5];
+    const base = freqs[Math.min(freqs.length - 1, stepIdx)];
+    this._tone(base, base, 0.55, "sine", 0.055, 0);
+    this._tone(base * 2, base * 2, 0.35, "triangle", 0.02, 0.02);
+  }
+
+  playGustWarn() {
+    this._noiseBurst(0.55, 420, 1.5, 0.028);
+  }
+
+  playGustBlast() {
+    this._noiseBurst(0.85, 680, 0.7, 0.05);
+  }
+
+  playPurr() {
+    this._tone(110, 132, 0.26, "triangle", 0.032, 0);
+    this._tone(146, 174, 0.24, "sine", 0.026, 0.14);
+  }
+
+  playShutter() {
+    this._noiseBurst(0.08, 2200, 1.2, 0.055);
+    this._tone(880, 1175, 0.12, "triangle", 0.024, 0.05);
+  }
+
+  playFrog() {
+    this._tone(210, 320, 0.09, "triangle", 0.025, 0);
+  }
+
+  playButterfly() {
+    this._tone(783.99, 1046.5, 0.22, "sine", 0.022, 0);
+  }
+
+  playPet() {
+    this._tone(587.33, 783.99, 0.18, "triangle", 0.032, 0);
   }
 }

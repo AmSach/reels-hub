@@ -1,5 +1,6 @@
 import {
   BIOMES,
+  BONUS_CAT_NOTE,
   LANTERN_WHISPERS,
   LETTERS,
   MEMORY_STARS,
@@ -13,30 +14,41 @@ import {
   getReactivePostscript,
 } from "./story_pack.js";
 import {
+  COMPANION_CAMEOS,
   CRUMBLING_BRIDGES,
+  FIREFLY_CHASE,
+  FROG_PAD_INDICES,
+  GIANT_CAT,
+  GUST_ZONE,
   INITIAL_BUNNIES,
   LANDMARKS,
   LANTERNS,
   LILYPADS,
   MOVING_PLATFORMS,
   MUSHROOMS,
+  POLAROID_PICKUPS,
+  RAIN_ZONE,
+  ROUTE_ZONES,
   SCATTER,
   SHRINE_FINALE_X,
   STATIC_PLATFORMS,
   TERRAIN_SPANS,
   THORNS,
   WATER_ZONES,
+  WINDBREAK_WALLS,
+  WIND_BELLS,
   groundYAt,
   waterZoneAt,
 } from "./level.js";
 import { GardenAudio } from "./audio.js";
 
-// Step 1: Virtual SNES-era resolution, palette, and crisp 3x5 bitmap font.
+// Step 1: Virtual SNES-era resolution, fixed 120Hz physics step, palette & crisp 3x5 bitmap font.
 const VIRTUAL_W = 480;
 const VIRTUAL_H = 270;
 const TILE = 16;
 const DOLL_SIZE = 48;
-const SAVE_KEY = "her_garden_poppy_v2";
+const FIXED_DT = 1 / 120;
+const SAVE_KEY = "her_garden_poppy_v3";
 const STORY_MODE = detectStoryMode();
 
 const PAL = {
@@ -58,7 +70,6 @@ const PAL = {
   midPine: "#2e5c5c",
 };
 
-// Map symbolic expression names to exact [col, row] inside assets/world/poppy_sheet.png.
 const POPPY_EXPRS = {
   happy: [0, 5],
   blush: [1, 5],
@@ -77,6 +88,15 @@ const POPPY_EXPRS = {
   wave: [5, 0],
   yawn: [4, 0],
   soft_smile: [2, 0],
+};
+
+const COMPANION_FRAMES = {
+  idle: 0,
+  walk0: 1,
+  walk1: 2,
+  wave: 3,
+  crouch: 4,
+  bouquet: 5,
 };
 
 const FONT_3X5 = {
@@ -145,7 +165,18 @@ function drawPixelText(targetCtx, x, y, text, color, shadowColor) {
   }
 }
 
-// Step 2: Load preserved Phase 0 assets + upgraded Poppy sprite/emotes + Phase 1 world assets.
+// Gentle tactile haptics (safe no-op on desktop browsers).
+function buzz(pattern) {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(pattern);
+    }
+  } catch (_err) {
+    // Ignore unsupported vibration API.
+  }
+}
+
+// Step 2: Asset manifest (Phase 0 preserved + Phase 1 + Living-World v2).
 const ASSET_MANIFEST = {
   skyMorning: "./assets/phase0/parallax_0_sky.png",
   skySunset: "./assets/world/sky_sunset.png",
@@ -159,6 +190,15 @@ const ASSET_MANIFEST = {
   tiles: "./assets/world/tiles_world.png",
   poppy: "./assets/world/poppy_sheet.png",
   emotes: "./assets/world/poppy_emotes.png",
+  companion: "./assets/world/companion_sheet.png",
+  giantCat: "./assets/world/giant_cat.png",
+  umbrella: "./assets/world/red_umbrella.png",
+  windBell: "./assets/world/wind_bell.png",
+  windbreak: "./assets/world/windbreak_wall.png",
+  frog: "./assets/world/frog_sheet.png",
+  butterfly: "./assets/world/butterfly_sheet.png",
+  polaroid: "./assets/world/polaroid_pickup.png",
+  photoPlaceholder: "./assets/world/photo_placeholder.png",
   windmill: "./assets/phase0/windmill.png",
   windmillBlades8: "./assets/world/windmill_blades_8.png",
   sakura: "./assets/phase0/sakura_tree.png",
@@ -227,8 +267,12 @@ function makeDefaultStats() {
     bookmarkedIds: new Set(),
     litLanternIds: new Set(["l-meadow-1"]),
     memoryIds: new Set(),
+    polaroidIds: new Set(),
+    routeScore: { highroad: 0, waterside: 0 },
+    chaseWon: false,
+    bonusCatRead: false,
     choices: {},
-    answer: null, // null | "yes" | "talk"
+    answer: null,
     thornHits: 0,
     ripplesCount: 0,
     windCalls: 0,
@@ -239,10 +283,12 @@ function makeDefaultStats() {
 
 const runtime = {
   time: 0,
+  accumulator: 0,
   cloudDrift: 0,
   camX: 0,
   hitstop: 0,
   shake: 0,
+  shakeAmp: 0,
   crt: false,
   modalOpen: false,
   activeLetterId: null,
@@ -251,9 +297,9 @@ const runtime = {
   whisperTimer: 0,
   toastTimer: 0,
   respawnFade: 0,
-  deathSeq: null, // null | { phase: 'tumble'|'iris_close'|'iris_open', timer, reason, fullReset, cx, cy }
-  climaxStage: "ask", // ask | oneMore | yes | talk
-  climaxExpr: "blush",
+  deathSeq: null,
+  cutscene: null, // null | { t, companionX, zoom, letterbox, shownModal }
+  climaxStage: "ask",
   stats: makeDefaultStats(),
   checkpoint: { x: 152, y: 208, id: "l-meadow-1" },
   player: {
@@ -265,11 +311,13 @@ const runtime = {
     onGround: true,
     inWater: false,
     wasInWater: false,
+    wetTimer: 0,
     wallSlideDir: 0,
     airJumps: 1,
     coyote: 0,
     jumpBuffer: 0,
     crouch: false,
+    wasCrouch: false,
     twirlTimer: 0,
     pickupTimer: 0,
     landTimer: 0,
@@ -278,23 +326,42 @@ const runtime = {
     hearts: 3,
     animTime: 0,
     idleTime: 0,
+    footstepTimer: 0,
     ridingId: null,
     scaleX: 1,
     scaleY: 1,
     deathSpin: 0,
-    // Poppy's live facial expression & floating emote bubble!
     expr: null,
     exprTimer: 0,
     emoteIdx: -1,
     emoteTimer: 0,
     celebrating: false,
+    umbrellaOpen: false,
+    sheltered: false,
   },
+  // Dynamic Cliffside gust cycle: calm -> warn -> blast!
+  gust: { cycle: 0, state: "calm", strength: 0, warned: false },
+  // Bamboo Grove 3 iron wind-bells + Firefly Chase!
+  bells: WIND_BELLS.map((b) => ({ ...b, rung: false, swing: 0 })),
+  chase: { active: false, won: false, timer: 0, x: FIREFLY_CHASE.startX, y: FIREFLY_CHASE.startY, pulse: 0 },
+  cat: { ...GIANT_CAT, awake: false, wakeTimer: 0 },
+  // Rain intensity smoothly crossfading across Act IV Lotus Pond.
+  rainAlpha: 0,
+  rainDrops: [],
+  // Rare brief Companion NPC cameo actors.
+  cameos: COMPANION_CAMEOS.map((c) => ({ ...c, active: false, done: false, timer: 0, curX: c.x, alpha: 0 })),
+  // Wildlife: bunnies (pettable!), frogs on lilypads, bow-landing butterflies!
+  bunnies: INITIAL_BUNNIES.map((b, i) => ({ ...b, hopTimer: i * 0.9, friendlyTimer: 0 })),
+  frogs: FROG_PAD_INDICES.map((padIdx) => {
+    const pad = LILYPADS[padIdx];
+    return { padIdx, x: pad.x + 8, y: pad.y + 4, state: "sit", vx: 0, vy: 0, respawnTimer: 0, blink: 0 };
+  }),
+  butterflies: [],
   lanterns: LANTERNS.map((l) => ({ ...l })),
   bridges: CRUMBLING_BRIDGES.map((b) => ({ ...b, state: "idle", timer: 0 })),
   mushrooms: MUSHROOMS.map((m) => ({ ...m, squash: 0 })),
   lilypads: LILYPADS.map((lp, idx) => ({ ...lp, dip: 0, phase: idx * 0.7 })),
   moving: MOVING_PLATFORMS.map((mp) => ({ ...mp, x: mp.x0, y: mp.y0, prevX: mp.x0, prevY: mp.y0 })),
-  bunnies: INITIAL_BUNNIES.map((b, i) => ({ ...b, hopTimer: i * 0.9 })),
   scatterBend: SCATTER.map(() => 0),
   koiFish: [],
   swallows: [],
@@ -306,9 +373,12 @@ const runtime = {
   windRibbons: [],
   confetti: [],
   bubbleTimer: 0,
-  lanternSpawnTimer: 0,
 };
 
+// Seed rain streaks, koi fish, swallows, petals, fireflies, and butterflies.
+for (let i = 0; i < 62; i++) {
+  runtime.rainDrops.push({ x: Math.random() * VIRTUAL_W, y: Math.random() * VIRTUAL_H, speed: 240 + Math.random() * 80 });
+}
 for (const wz of WATER_ZONES) {
   if (!wz.koi) continue;
   runtime.koiFish.push({
@@ -321,6 +391,18 @@ for (const wz of WATER_ZONES) {
     vy: 0,
     y: wz.surfaceY + 6,
     dir: 1,
+  });
+}
+for (let i = 0; i < 8; i++) {
+  const bx = 260 + i * 640;
+  runtime.butterflies.push({
+    x: bx,
+    homeX: bx,
+    homeY: 146 + (i % 3) * 14,
+    y: 150,
+    colorRow: i % 2,
+    phase: Math.random() * Math.PI * 2,
+    landed: false,
   });
 }
 for (let i = 0; i < 6; i++) {
@@ -351,14 +433,19 @@ for (let i = 0; i < 42; i++) {
   });
 }
 
-function setPoppyMood(expr, emoteIdx = -1, duration = 1.8) {
+function setPoppyMood(expr, emoteIdx = -1, duration = 1.5) {
   const p = runtime.player;
   p.expr = expr;
   p.exprTimer = duration;
   if (emoteIdx >= 0) {
     p.emoteIdx = emoteIdx;
-    p.emoteTimer = Math.max(1.4, duration);
+    p.emoteTimer = Math.max(1.2, duration);
   }
+}
+
+function addShake(duration, amp = 2.4) {
+  runtime.shake = Math.max(runtime.shake, duration);
+  runtime.shakeAmp = Math.max(runtime.shakeAmp, amp);
 }
 
 function drawPortrait(targetCtx, exprName) {
@@ -381,7 +468,10 @@ function saveProgress() {
         bookmarkedIds: Array.from(runtime.stats.bookmarkedIds),
         litLanternIds: Array.from(runtime.stats.litLanternIds),
         memoryIds: Array.from(runtime.stats.memoryIds),
-        choices: runtime.stats.choices,
+        polaroidIds: Array.from(runtime.stats.polaroidIds),
+        routeScore: runtime.stats.routeScore,
+        chaseWon: runtime.stats.chaseWon,
+        bonusCatRead: runtime.stats.bonusCatRead,
         answer: runtime.stats.answer,
         thornHits: runtime.stats.thornHits,
         ripplesCount: runtime.stats.ripplesCount,
@@ -404,19 +494,28 @@ function loadProgress() {
     runtime.stats.bookmarkedIds = new Set(d.bookmarkedIds || []);
     runtime.stats.litLanternIds = new Set(d.litLanternIds || ["l-meadow-1"]);
     runtime.stats.memoryIds = new Set(d.memoryIds || []);
-    runtime.stats.choices = d.choices || {};
+    runtime.stats.polaroidIds = new Set(d.polaroidIds || []);
+    runtime.stats.routeScore = d.routeScore || { highroad: 0, waterside: 0 };
+    runtime.stats.chaseWon = Boolean(d.chaseWon);
+    runtime.stats.bonusCatRead = Boolean(d.bonusCatRead);
     runtime.stats.answer = d.answer || null;
     runtime.stats.thornHits = Number(d.thornHits || 0);
     runtime.stats.ripplesCount = Number(d.ripplesCount || 0);
     runtime.stats.windCalls = Number(d.windCalls || 0);
     for (const l of runtime.lanterns) l.lit = runtime.stats.litLanternIds.has(l.id);
+    if (runtime.stats.chaseWon) {
+      runtime.chase.won = true;
+      runtime.cat.awake = true;
+      runtime.cat.x = GIANT_CAT.wokeX;
+      for (const b of runtime.bells) b.rung = true;
+    }
   } catch (_err) {
-    // Corrupt save ignored cleanly.
+    // Ignore corrupt saves.
   }
 }
 
-// Step 5: UI overlays (Whisper, Toast, Letter w/ Interactive Choices, Journal, Prom-posal/Proposal Climax).
-function showWhisper(text, duration = 4.4) {
+// Step 5: Clean UI overlays (zero quiz pills inside envelopes!).
+function showWhisper(text, duration = 4.2) {
   runtime.whisperTimer = duration;
   const el = document.getElementById("whisperBar");
   el.textContent = text;
@@ -437,47 +536,33 @@ function syncHeaderCounters() {
   document.getElementById("journalBtn").textContent = kept > 0 ? `Journal (${kept})` : "Journal [J]";
 }
 
-function renderLetterChoices(_letter) {
-  // Letters stay pure clean stationery (no quiz pill boxes inside envelopes).
-  const box = document.getElementById("choiceBox");
-  if (box) {
-    box.innerHTML = "";
-    box.hidden = true;
+function openStationeryModal({ id, meta, salutation, paragraphs, postscript, sign, expr, bookmarkable = true }) {
+  runtime.activeLetterId = bookmarkable ? id : null;
+  runtime.modalOpen = true;
+  drawPortrait(letterPortraitCtx, expr || "happy");
+  document.getElementById("letterMeta").textContent = meta;
+  document.getElementById("letterSalutation").textContent = salutation;
+  const bodyEl = document.getElementById("letterParagraphs");
+  bodyEl.innerHTML = "";
+  for (const para of paragraphs) {
+    const p = document.createElement("p");
+    p.textContent = para;
+    bodyEl.appendChild(p);
   }
-}
-
-function applyAtmosphereChoice(choiceId) {
-  if (choiceId === "lanterns") {
-    for (let i = 0; i < 10; i++) {
-      runtime.skyLanterns.push({
-        x: runtime.player.x + (Math.random() - 0.3) * 320,
-        y: 190 - Math.random() * 60,
-        vy: 14 + Math.random() * 12,
-        phase: Math.random() * Math.PI * 2,
-      });
-    }
-  } else if (choiceId === "petals") {
-    for (let i = 0; i < 22; i++) {
-      runtime.petals.push({
-        x: Math.random() * VIRTUAL_W,
-        y: Math.random() * VIRTUAL_H,
-        vx: 16 + Math.random() * 16,
-        vy: 16 + Math.random() * 14,
-        phase: Math.random() * Math.PI * 2,
-        color: i % 2 === 0 ? PAL.sakuraLit : PAL.sakuraMid,
-        transient: false,
-      });
-    }
-  } else if (choiceId === "fireflies") {
-    for (let i = 0; i < 28; i++) {
-      runtime.fireflies.push({
-        x: 2400 + Math.random() * 3200,
-        y: 92 + Math.random() * 104,
-        phase: Math.random() * Math.PI * 2,
-        speed: 1.0 + Math.random() * 1.4,
-      });
-    }
+  const postEl = document.getElementById("letterPostscript");
+  if (postscript) {
+    postEl.textContent = postscript;
+    postEl.hidden = false;
+  } else {
+    postEl.hidden = true;
   }
+  document.getElementById("letterSign").textContent = `- ${sign}`;
+  const bmBtn = document.getElementById("bookmarkBtn");
+  bmBtn.hidden = !bookmarkable;
+  if (bookmarkable) {
+    bmBtn.textContent = runtime.stats.bookmarkedIds.has(id) ? "Kept in journal" : "Keep this letter";
+  }
+  document.getElementById("letterModal").classList.add("open");
 }
 
 function openLetter(letter) {
@@ -489,40 +574,42 @@ function openLetter(letter) {
     }
     runtime.stats.foundIds.add(letter.id);
     runtime.player.pickupTimer = 0.85;
-    setPoppyMood(letter.expression || "sparkle", letter.emote ?? 0, 2.8);
+    setPoppyMood(letter.expression || "sparkle", letter.emote ?? 0, 2.2);
     audio.playLetterOpen();
+    buzz(18);
     spawnBurstPetals(letter.x + 10 - runtime.camX, letter.y + 8, 12);
     saveProgress();
     syncHeaderCounters();
-  } else {
-    setPoppyMood(letter.expression || "soft_smile", letter.emote ?? 0, 2.0);
   }
-  runtime.activeLetterId = letter.id;
+  openStationeryModal({
+    id: letter.id,
+    meta: `${letter.title} - ${letter.landmark.toUpperCase()}`,
+    salutation: letter.salutation,
+    paragraphs: letter.paragraphs,
+    postscript: getReactivePostscript(runtime.stats, letter),
+    sign: letter.sign,
+    expr: letter.expression || "happy",
+    bookmarkable: true,
+  });
+}
+
+function openPolaroid(slot) {
+  runtime.stats.polaroidIds.add(slot.id);
   runtime.modalOpen = true;
-  drawPortrait(letterPortraitCtx, letter.expression || "happy");
-  document.getElementById("letterMeta").textContent = `${letter.title} - ${letter.landmark.toUpperCase()}`;
-  document.getElementById("letterSalutation").textContent = letter.salutation;
-  const bodyEl = document.getElementById("letterParagraphs");
-  bodyEl.innerHTML = "";
-  for (const para of letter.paragraphs) {
-    const p = document.createElement("p");
-    p.textContent = para;
-    bodyEl.appendChild(p);
-  }
-  const postText = getReactivePostscript(runtime.stats, letter);
-  const postEl = document.getElementById("letterPostscript");
-  if (postText) {
-    postEl.textContent = postText;
-    postEl.hidden = false;
-  } else {
-    postEl.hidden = true;
-  }
-  renderLetterChoices(letter);
-  document.getElementById("letterSign").textContent = `- ${letter.sign}`;
-  document.getElementById("bookmarkBtn").textContent = runtime.stats.bookmarkedIds.has(letter.id)
-    ? "Kept in journal"
-    : "Keep this letter";
-  document.getElementById("letterModal").classList.add("open");
+  audio.playShutter();
+  buzz(16);
+  setPoppyMood("sparkle", 2, 1.8);
+  saveProgress();
+  document.getElementById("polaroidImg").src = "./assets/world/photo_placeholder.png";
+  document.getElementById("polaroidTitle").textContent = slot.title;
+  document.getElementById("polaroidCaption").textContent = slot.caption;
+  document.getElementById("polaroidHint").textContent = `Drop pixelized photo later at: ${slot.fileHint}`;
+  document.getElementById("polaroidModal").classList.add("open");
+}
+
+function closePolaroidModal() {
+  runtime.modalOpen = false;
+  document.getElementById("polaroidModal").classList.remove("open");
 }
 
 function closeLetterModal() {
@@ -552,6 +639,24 @@ function renderJournalDrawer() {
     }
     list.appendChild(btn);
   }
+  if (runtime.stats.polaroidIds.size > 0) {
+    const head = document.createElement("div");
+    head.className = "journal-subhead";
+    head.textContent = `Photo Shrines (${runtime.stats.polaroidIds.size}/${POLAROID_PICKUPS.length})`;
+    list.appendChild(head);
+    for (const slot of POLAROID_PICKUPS) {
+      if (!runtime.stats.polaroidIds.has(slot.id)) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "journal-card found kept";
+      btn.innerHTML = `<strong>${slot.title}</strong><span>${slot.fileHint}</span>`;
+      btn.addEventListener("click", () => {
+        toggleDrawer(false);
+        openPolaroid(slot);
+      });
+      list.appendChild(btn);
+    }
+  }
   if (runtime.stats.memoryIds.size > 0) {
     const head = document.createElement("div");
     head.className = "journal-subhead";
@@ -576,6 +681,7 @@ function toggleDrawer(force) {
 
 function launchCelebration() {
   audio.playFinale(true);
+  buzz([25, 30, 35, 40, 50]);
   runtime.player.celebrating = true;
   setPoppyMood("proposal_yes", 0, 8.0);
   for (let i = 0; i < 24; i++) {
@@ -602,20 +708,14 @@ function launchCelebration() {
 function renderClimaxStage(stage) {
   runtime.climaxStage = stage;
   const payload = getClimaxPayload(STORY_MODE, runtime.stats);
-  const ey = document.getElementById("climaxEyebrow");
-  const ti = document.getElementById("climaxTitle");
-  const bd = document.getElementById("climaxBody");
-  const ex = document.getElementById("climaxExtra");
-  const sg = document.getElementById("climaxSign");
+  document.getElementById("climaxEyebrow").textContent = payload.eyebrow;
+  document.getElementById("climaxSign").textContent = payload.sign;
   const chips = document.getElementById("climaxChips");
   const acts = document.getElementById("climaxActions");
   const sec = document.getElementById("secretLetterBox");
-
   chips.innerHTML = "";
   acts.innerHTML = "";
   sec.hidden = true;
-  ey.textContent = payload.eyebrow;
-  sg.textContent = payload.sign;
 
   const mkBtn = (label, cls, onClick) => {
     const b = document.createElement("button");
@@ -627,61 +727,50 @@ function renderClimaxStage(stage) {
   };
 
   if (stage === "ask") {
-    runtime.climaxExpr = "blush";
     drawPortrait(climaxPortraitCtx, "blush");
-    ti.textContent = payload.question;
-    bd.textContent = payload.lead;
-    ex.textContent =
+    document.getElementById("climaxTitle").textContent = payload.question;
+    document.getElementById("climaxBody").textContent = payload.lead;
+    document.getElementById("climaxExtra").textContent =
       runtime.stats.foundIds.size < LETTERS.length
         ? `${runtime.stats.foundIds.size} of ${LETTERS.length} envelopes opened so far. Take your time.`
-        : "You opened all twelve letters before walking under the branches.";
-    acts.appendChild(
-      mkBtn("Yes!", "primary yes-btn", () => {
-        runtime.stats.answer = "yes";
-        saveProgress();
-        launchCelebration();
-        renderClimaxStage("yes");
-      })
-    );
+        : "You opened all twelve notes before walking under the branches.";
+    acts.appendChild(mkBtn("Yes!", "primary yes-btn", () => {
+      runtime.stats.answer = "yes";
+      saveProgress();
+      launchCelebration();
+      renderClimaxStage("yes");
+    }));
     acts.appendChild(mkBtn("Tell me one more thing", "", () => renderClimaxStage("oneMore")));
     if (runtime.stats.foundIds.size < LETTERS.length) {
-      acts.appendChild(
-        mkBtn("Find the rest first", "", () => {
-          closeFinale(true);
-          triggerGuidingWind();
-        })
-      );
+      acts.appendChild(mkBtn("Find the rest first", "", () => {
+        closeFinale(true);
+        triggerGuidingWind();
+      }));
     }
-    acts.appendChild(
-      mkBtn("Let us talk in person", "", () => {
-        runtime.stats.answer = "talk";
-        setPoppyMood("thoughtful", 0, 3.0);
-        saveProgress();
-        renderClimaxStage("talk");
-      })
-    );
+    acts.appendChild(mkBtn("Let us talk in person", "", () => {
+      runtime.stats.answer = "talk";
+      setPoppyMood("thoughtful", 0, 3.0);
+      saveProgress();
+      renderClimaxStage("talk");
+    }));
   } else if (stage === "oneMore") {
-    runtime.climaxExpr = "hug_letter";
     drawPortrait(climaxPortraitCtx, "hug_letter");
-    ti.textContent = "Just one honest thing before you answer,";
-    bd.textContent = payload.oneMoreThing;
-    ex.textContent = `And whenever you are ready: ${payload.question}`;
-    acts.appendChild(
-      mkBtn("Yes!", "primary yes-btn", () => {
-        runtime.stats.answer = "yes";
-        saveProgress();
-        launchCelebration();
-        renderClimaxStage("yes");
-      })
-    );
+    document.getElementById("climaxTitle").textContent = "Just one honest thing before you answer,";
+    document.getElementById("climaxBody").textContent = payload.oneMoreThing;
+    document.getElementById("climaxExtra").textContent = `And whenever you are ready: ${payload.question}`;
+    acts.appendChild(mkBtn("Yes!", "primary yes-btn", () => {
+      runtime.stats.answer = "yes";
+      saveProgress();
+      launchCelebration();
+      renderClimaxStage("yes");
+    }));
     acts.appendChild(mkBtn("Back", "", () => renderClimaxStage("ask")));
   } else if (stage === "yes") {
-    runtime.climaxExpr = "proposal_yes";
     drawPortrait(climaxPortraitCtx, "proposal_yes");
-    ey.textContent = payload.eventTag;
-    ti.textContent = payload.yesTitle;
-    bd.textContent = payload.yesBody;
-    ex.textContent = PERSONAL_CONFIG.chapterDate
+    document.getElementById("climaxEyebrow").textContent = payload.eventTag;
+    document.getElementById("climaxTitle").textContent = payload.yesTitle;
+    document.getElementById("climaxBody").textContent = payload.yesBody;
+    document.getElementById("climaxExtra").textContent = PERSONAL_CONFIG.chapterDate
       ? `Saved memory - ${PERSONAL_CONFIG.chapterDate}`
       : "Take a screenshot or copy your keepsake summary below.";
     for (const label of buildPathSummary(runtime.stats)) {
@@ -703,28 +792,42 @@ function renderClimaxStage(stage) {
       }
       document.getElementById("secretSign").textContent = `- ${SECRET_LETTER_13.sign}`;
     }
-    acts.appendChild(
-      mkBtn("Copy keepsake", "", () => {
-        const summary = `${payload.eventTag}\n${payload.question} -> YES!\n${buildPathSummary(runtime.stats).join(" | ")}`;
-        navigator.clipboard?.writeText(summary).catch(() => {});
-        showToast("Keepsake copied to clipboard", 2.2);
-      })
-    );
+    acts.appendChild(mkBtn("Copy keepsake", "", () => {
+      const summary = `${payload.eventTag}\n${payload.question} -> YES!\n${buildPathSummary(runtime.stats).join(" | ")}`;
+      navigator.clipboard?.writeText(summary).catch(() => {});
+      showToast("Keepsake copied to clipboard", 2.2);
+    }));
     acts.appendChild(mkBtn("Keep wandering", "", () => closeFinale(true)));
     acts.appendChild(mkBtn("Walk again", "primary", resetWalk));
   } else {
-    runtime.climaxExpr = "thoughtful";
     drawPortrait(climaxPortraitCtx, "thoughtful");
-    ti.textContent = "Whenever you are ready.";
-    bd.textContent = payload.talkReply;
-    ex.textContent = "Nothing disappears here. Take all the time you want.";
+    document.getElementById("climaxTitle").textContent = "Whenever you are ready.";
+    document.getElementById("climaxBody").textContent = payload.talkReply;
+    document.getElementById("climaxExtra").textContent = "Nothing disappears here. Take all the time you want.";
     acts.appendChild(mkBtn("Keep wandering", "primary", () => closeFinale(true)));
     acts.appendChild(mkBtn("Open question again", "", () => renderClimaxStage("ask")));
   }
 }
 
-function openFinale() {
+function startEndingCutscene() {
+  if (runtime.cutscene || runtime.stats.finaleShown || runtime.stats.finaleDismissed) return;
   runtime.stats.finaleShown = true;
+  runtime.cutscene = { t: 0, companionX: 5620, shownModal: false, letterbox: 0 };
+  runtime.player.vx = 0;
+  runtime.player.facing = 1;
+  setPoppyMood("surprised", 3, 1.4);
+  // Launch warm celebratory lanterns drifting beneath the crescent moon!
+  for (let i = 0; i < 14; i++) {
+    runtime.skyLanterns.push({
+      x: 5360 + Math.random() * 340,
+      y: 196 - Math.random() * 24,
+      vy: 14 + Math.random() * 14,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+}
+
+function openFinale() {
   runtime.modalOpen = true;
   setPoppyMood("blush", 0, 5.0);
   renderClimaxStage(runtime.stats.answer === "yes" ? "yes" : "ask");
@@ -734,46 +837,49 @@ function openFinale() {
 function closeFinale(keepWandering = true) {
   runtime.modalOpen = false;
   document.getElementById("finaleModal").classList.remove("open");
-  if (keepWandering) runtime.stats.finaleDismissed = true;
+  if (keepWandering) {
+    runtime.stats.finaleDismissed = true;
+    runtime.cutscene = null;
+  }
 }
 
 function resetWalk() {
   localStorage.removeItem(SAVE_KEY);
   runtime.stats = makeDefaultStats();
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
-  runtime.player.x = 152;
-  runtime.player.y = 208;
-  runtime.player.vx = 0;
-  runtime.player.vy = 0;
-  runtime.player.hearts = 3;
-  runtime.player.deathSpin = 0;
-  runtime.player.celebrating = false;
+  Object.assign(runtime.player, {
+    x: 152, y: 208, vx: 0, vy: 0, hearts: 3, deathSpin: 0,
+    celebrating: false, onGround: true, inWater: false, umbrellaOpen: false,
+  });
   runtime.deathSeq = null;
+  runtime.cutscene = null;
   runtime.camX = 0;
   runtime.skyLanterns = [];
   runtime.confetti = [];
+  runtime.chase = { active: false, won: false, timer: 0, x: FIREFLY_CHASE.startX, y: FIREFLY_CHASE.startY, pulse: 0 };
+  runtime.cat = { ...GIANT_CAT, awake: false, wakeTimer: 0 };
+  for (const b of runtime.bells) { b.rung = false; b.swing = 0; }
+  for (const c of runtime.cameos) { c.active = false; c.done = false; c.timer = 0; c.curX = c.x; c.alpha = 0; }
   for (const l of runtime.lanterns) l.lit = l.id === "l-meadow-1";
-  for (const b of runtime.bridges) {
-    b.state = "idle";
-    b.timer = 0;
-  }
+  for (const br of runtime.bridges) { br.state = "idle"; br.timer = 0; }
   closeFinale(false);
   closeLetterModal();
+  closePolaroidModal();
   toggleDrawer(false);
   syncHeaderCounters();
   setPoppyMood("wave", 0, 2.2);
-  showWhisper("Fresh morning. Twelve letters tucked back into the valley.", 4.5);
+  showWhisper("Fresh morning. Twelve notes tucked across the valley.", 4.5);
   triggerGuidingWind();
 }
 
-// Step 6: Particles, Guiding Wind & interactions.
+// Step 6: Particles, death animation, Guiding Wind & world interactions.
 function spawnDust(x, y, count = 4, color = PAL.creamPaper) {
   for (let i = 0; i < count; i++) {
     runtime.dust.push({
       x: x + (Math.random() - 0.5) * 8,
       y: y - 1,
-      vx: (Math.random() - 0.5) * 26,
-      vy: -10 - Math.random() * 18,
+      vx: (Math.random() - 0.5) * 28,
+      vy: -12 - Math.random() * 20,
       life: 0,
       maxLife: 0.34 + Math.random() * 0.2,
       color,
@@ -786,10 +892,10 @@ function spawnSplash(x, y, count = 7) {
     runtime.dust.push({
       x: x + (Math.random() - 0.5) * 10,
       y: y - 2,
-      vx: (Math.random() - 0.5) * 38,
-      vy: -26 - Math.random() * 26,
+      vx: (Math.random() - 0.5) * 40,
+      vy: -26 - Math.random() * 28,
       life: 0,
-      maxLife: 0.42 + Math.random() * 0.16,
+      maxLife: 0.4 + Math.random() * 0.16,
       color: i % 2 === 0 ? PAL.waterFoam : PAL.waterBright,
     });
   }
@@ -802,7 +908,7 @@ function spawnBurstPetals(screenX, screenY, count = 10) {
     runtime.petals.push({
       x: screenX + Math.cos(ang) * 8,
       y: screenY + Math.sin(ang) * 6,
-      vx: Math.cos(ang) * (24 + Math.random() * 20),
+      vx: Math.cos(ang) * (24 + Math.random() * 22),
       vy: Math.sin(ang) * 16 - 14,
       phase: ang,
       color: i % 2 === 0 ? PAL.sakuraLit : PAL.cloudLit,
@@ -818,10 +924,7 @@ function nearestUnopenedLetter() {
   for (const letter of LETTERS) {
     if (runtime.stats.foundIds.has(letter.id)) continue;
     const d = Math.hypot(letter.x - runtime.player.x, letter.y - (runtime.player.y - 20));
-    if (d < bestDist) {
-      bestDist = d;
-      best = letter;
-    }
+    if (d < bestDist) { bestDist = d; best = letter; }
   }
   return best;
 }
@@ -848,29 +951,32 @@ function triggerGuidingWind() {
   for (const p of runtime.petals) {
     if (!p.transient) p.vx = dir * (58 + Math.random() * 28);
   }
-  setPoppyMood("thoughtful", 4, 1.3);
+  setPoppyMood("thoughtful", 4, 1.1);
   audio.playWind();
+  buzz(12);
   if (target) {
     const label = target.x > runtime.player.x + 12 ? "eastward" : target.x < runtime.player.x - 12 ? "westward" : "right above";
     showToast(`Wind pulls ${label} toward ${target.landmark}`, 2.4);
   } else {
-    showToast("Every letter found. Follow the moon to the Wishing Tree.", 2.6);
+    showToast("Every letter found. Walk east to the Wishing Tree.", 2.6);
   }
 }
 
 function triggerTwirlOrDoubleJump() {
   const p = runtime.player;
   p.twirlTimer = 0.44;
-  p.scaleX = 1.12;
-  p.scaleY = 0.9;
+  p.scaleX = 1.14;
+  p.scaleY = 0.88;
   if (!p.onGround && !p.inWater && p.airJumps > 0) {
-    p.vy = -196;
+    p.vy = -205;
     p.airJumps = 0;
-    setPoppyMood("happy", 2, 0.9);
+    setPoppyMood("happy", 2, 0.75);
     audio.playDoubleJump();
+    buzz(16);
     spawnBurstPetals(p.x - runtime.camX, p.y - 14, 9);
   } else {
     audio.playDoubleJump();
+    buzz(10);
     spawnBurstPetals(p.x - runtime.camX, p.y - 20, 8);
   }
 }
@@ -881,62 +987,104 @@ function lightLantern(lantern) {
   runtime.stats.litLanternIds.add(lantern.id);
   runtime.checkpoint = { x: lantern.x + 12, y: lantern.y, id: lantern.id };
   runtime.player.hearts = 3;
-  setPoppyMood("sparkle", 2, 1.5);
+  setPoppyMood("sparkle", 2, 1.2);
   audio.playLantern(true);
-  spawnDust(lantern.x + 12, lantern.y - 24, 7, PAL.goldGlow);
+  buzz(18);
+  spawnDust(lantern.x + 12, lantern.y - 24, 8, PAL.goldGlow);
   if (newlyLit) {
     saveProgress();
-    showWhisper(LANTERN_WHISPERS[lantern.id] || "Checkpoint lantern lit. Petals restored.", 4.2);
-  } else {
-    showToast("Lantern warm. Hearts restored.", 1.8);
+    showWhisper(LANTERN_WHISPERS[lantern.id] || "Checkpoint lantern lit.", 4.0);
   }
 }
 
 function handleInteract(worldX = null, worldY = null) {
   audio.unlock();
+  if (runtime.cutscene && !runtime.modalOpen) {
+    runtime.cutscene.t = 99;
+    return;
+  }
   if (runtime.modalOpen) {
-    if (runtime.activeLetterId) closeLetterModal();
-    else closeFinale(true);
+    if (!document.getElementById("polaroidModal").hidden && document.getElementById("polaroidModal").classList.contains("open")) {
+      closePolaroidModal();
+    } else if (runtime.activeLetterId) {
+      closeLetterModal();
+    } else if (document.getElementById("letterModal").classList.contains("open")) {
+      closeLetterModal();
+    } else {
+      closeFinale(true);
+    }
     return;
   }
   const rx = worldX !== null ? worldX : runtime.player.x;
   const ry = worldY !== null ? worldY : runtime.player.y - 20;
 
+  // Polaroid photo shrine pickups!
+  for (const slot of POLAROID_PICKUPS) {
+    if (Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 34) {
+      openPolaroid(slot);
+      return;
+    }
+  }
+  // Pet friendly bunnies!
+  for (const b of runtime.bunnies) {
+    if (Math.hypot(b.x + 10 - rx, b.y - 10 - ry) < 34) {
+      b.friendlyTimer = 18.0;
+      setPoppyMood("happy", 0, 1.5);
+      audio.playPet();
+      buzz(12);
+      spawnDust(b.x + 10, b.y - 12, 6, PAL.sakuraLit);
+      showToast("The bunny decided to tag along!", 2.0);
+      return;
+    }
+  }
+  // Letters
   for (const letter of LETTERS) {
     if (Math.hypot(letter.x + 10 - rx, letter.y + 8 - ry) < 42) {
       openLetter(letter);
       return;
     }
   }
+  // Sleepy giant cat note once woken!
+  if (runtime.cat.awake && Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 44) {
+    runtime.stats.bonusCatRead = true;
+    openStationeryModal({
+      id: BONUS_CAT_NOTE.id,
+      meta: BONUS_CAT_NOTE.title,
+      salutation: BONUS_CAT_NOTE.salutation,
+      paragraphs: BONUS_CAT_NOTE.paragraphs,
+      sign: BONUS_CAT_NOTE.sign,
+      expr: "sparkle",
+      bookmarkable: false,
+    });
+    return;
+  }
+  // Stone lanterns
   for (const lantern of runtime.lanterns) {
     if (Math.hypot(lantern.x + 12 - rx, lantern.y - 22 - ry) < 38) {
       lightLantern(lantern);
       return;
     }
   }
+  // Click pond ripples
   const wz = waterZoneAt(rx);
   if (worldX !== null && wz && Math.abs(worldY - wz.surfaceY) < 28) {
     runtime.stats.ripplesCount += 1;
-    setPoppyMood("happy", 6, 1.2);
+    setPoppyMood("happy", 6, 1.0);
     spawnSplash(rx, wz.surfaceY, 6);
     audio.playSwimKick();
     return;
   }
-  if (Math.abs(rx - SHRINE_FINALE_X) < 84) {
-    openFinale();
-  }
+  if (Math.abs(rx - 5580) < 88) openFinale();
 }
 
 function startDeathSequence(reason = "thorns", fullReset = false) {
   if (runtime.deathSeq) return;
   const p = runtime.player;
-  // Lock iris center onto the last visible point so canyon falls close smoothly inside screen.
   const screenX = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
   const screenY = Math.max(24, Math.min(VIRTUAL_H - 24, p.y - 16));
   runtime.deathSeq = {
     phase: "tumble",
     timer: reason === "fall" ? 0.34 : 0.62,
-    totalTumble: reason === "fall" ? 0.34 : 0.62,
     reason,
     fullReset,
     cx: screenX,
@@ -948,8 +1096,9 @@ function startDeathSequence(reason = "thorns", fullReset = false) {
   p.ridingId = null;
   p.deathSpin = 0;
   setPoppyMood("ouch", 7, 1.4);
-  runtime.shake = 0.24;
+  addShake(0.28, 3.6);
   audio.playDeath();
+  buzz([80, 40, 120]);
   spawnDust(p.x, Math.min(p.y - 12, VIRTUAL_H - 8), 12, PAL.poppyRed);
   spawnBurstPetals(screenX, screenY, 10);
 }
@@ -970,38 +1119,37 @@ function updateDeathSequence(dt) {
     }
   } else if (ds.phase === "iris_close") {
     if (ds.timer <= 0) {
-      // Teleport cleanly to last lit checkpoint lantern while screen is dark!
-      p.x = runtime.checkpoint.x;
-      p.y = runtime.checkpoint.y;
-      p.vx = 0;
-      p.vy = 0;
-      p.ridingId = null;
-      p.onGround = true;
-      p.inWater = false;
-      p.airJumps = 1;
-      p.deathSpin = 0;
-      p.invulnTimer = 1.45;
-      p.hurtTimer = 0;
-      p.hearts = ds.fullReset ? 3 : Math.max(1, p.hearts);
+      Object.assign(p, {
+        x: runtime.checkpoint.x,
+        y: runtime.checkpoint.y,
+        vx: 0,
+        vy: 0,
+        ridingId: null,
+        onGround: true,
+        inWater: false,
+        airJumps: 1,
+        deathSpin: 0,
+        invulnTimer: 1.45,
+        hurtTimer: 0,
+        hearts: ds.fullReset ? 3 : Math.max(1, p.hearts),
+      });
       runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4));
       ds.cx = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
       ds.cy = Math.max(24, Math.min(VIRTUAL_H - 24, p.y - 18));
       ds.phase = "iris_open";
       ds.timer = 0.44;
-      setPoppyMood("sad", 5, 1.8);
+      setPoppyMood("sad", 5, 1.5);
       spawnDust(p.x, p.y - 14, 10, PAL.goldGlow);
       showWhisper(
         ds.reason === "fall"
           ? "Caught by the wind and brought back to the last lantern."
           : "Too many briars. Back at the warm lantern.",
-        3.6
+        3.4
       );
     }
-  } else if (ds.phase === "iris_open") {
-    if (ds.timer <= 0) {
-      runtime.deathSeq = null;
-      p.deathSpin = 0;
-    }
+  } else if (ds.phase === "iris_open" && ds.timer <= 0) {
+    runtime.deathSeq = null;
+    p.deathSpin = 0;
   }
 }
 
@@ -1014,34 +1162,32 @@ function damageFromHazard(sourceX, reason = "thorns") {
   p.hearts = Math.max(0, p.hearts - 1);
 
   if (reason === "fall") {
-    // Always rescue immediately out of any pit/abyss (never bounce invisibly offscreen!).
     startDeathSequence("fall", p.hearts <= 0);
     return;
   }
-
   if (p.hearts <= 0) {
     startDeathSequence("thorns", true);
     return;
   }
 
-  // Non-fatal thorn poke: hitstop, knockback hop, wince face, i-frames.
   p.invulnTimer = 1.25;
   p.hurtTimer = 0.28;
   runtime.hitstop = 0.085;
-  runtime.shake = 0.22;
-  p.scaleX = 0.84;
-  p.scaleY = 1.16;
-  setPoppyMood("ouch", 7, 1.5);
+  addShake(0.24, 3.2);
+  p.scaleX = 0.82;
+  p.scaleY = 1.2;
+  setPoppyMood("ouch", 7, 1.3);
   audio.playThornHit();
+  buzz([40, 30, 60]);
   spawnDust(p.x, p.y - 14, 8, PAL.poppyRed);
   const pushDir = p.x >= sourceX ? 1 : -1;
-  p.vx = pushDir * 128;
-  p.vy = -170;
+  p.vx = pushDir * 134;
+  p.vy = -175;
   p.onGround = false;
   p.airJumps = 1;
 }
 
-// Step 7: Keyboard & button listeners.
+// Step 7: Event listeners.
 window.addEventListener("keydown", (event) => {
   const code = event.code;
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
@@ -1050,16 +1196,20 @@ window.addEventListener("keydown", (event) => {
   audio.unlock();
   keys.add(code);
   if (code === "Space" || code === "KeyW" || code === "ArrowUp") {
+    if (runtime.cutscene && !runtime.modalOpen) {
+      runtime.cutscene.t = 99;
+      return;
+    }
     if (!runtime.modalOpen && !runtime.drawerOpen) {
       const p = runtime.player;
       if (p.onGround || p.coyote > 0 || p.inWater || p.wallSlideDir !== 0) {
-        p.jumpBuffer = 0.13;
+        p.jumpBuffer = 0.14;
       } else if (p.airJumps > 0) {
         triggerTwirlOrDoubleJump();
       }
     }
   } else if (code === "ShiftLeft" || code === "ShiftRight") {
-    if (!runtime.modalOpen && !runtime.drawerOpen) triggerTwirlOrDoubleJump();
+    if (!runtime.modalOpen && !runtime.drawerOpen && !runtime.cutscene) triggerTwirlOrDoubleJump();
   } else if (code === "KeyG") {
     triggerGuidingWind();
   } else if (code === "KeyE") {
@@ -1071,7 +1221,8 @@ window.addEventListener("keydown", (event) => {
   } else if (code === "KeyC") {
     toggleCrt();
   } else if (code === "Escape") {
-    if (runtime.activeLetterId) closeLetterModal();
+    if (document.getElementById("polaroidModal").classList.contains("open")) closePolaroidModal();
+    else if (document.getElementById("letterModal").classList.contains("open")) closeLetterModal();
     else if (document.getElementById("finaleModal").classList.contains("open")) closeFinale(true);
     else if (runtime.drawerOpen) toggleDrawer(false);
   }
@@ -1106,6 +1257,7 @@ document.getElementById("closeDrawerBtn").addEventListener("click", () => toggle
 document.getElementById("muteBtn").addEventListener("click", toggleMute);
 document.getElementById("crtBtn").addEventListener("click", toggleCrt);
 document.getElementById("closeLetterBtn").addEventListener("click", closeLetterModal);
+document.getElementById("closePolaroidBtn").addEventListener("click", closePolaroidModal);
 document.getElementById("bookmarkBtn").addEventListener("click", () => {
   if (!runtime.activeLetterId) return;
   if (runtime.stats.bookmarkedIds.has(runtime.activeLetterId)) {
@@ -1114,17 +1266,18 @@ document.getElementById("bookmarkBtn").addEventListener("click", () => {
   } else {
     runtime.stats.bookmarkedIds.add(runtime.activeLetterId);
     document.getElementById("bookmarkBtn").textContent = "Kept in journal";
-    setPoppyMood("blush", 0, 1.8);
+    setPoppyMood("blush", 0, 1.5);
   }
   saveProgress();
   syncHeaderCounters();
 });
 
-// Step 8: Responsive Celeste-feel physics & living world update.
-function update(dt) {
+// Step 8: Fixed 120Hz physics step + living world events.
+function physicsStep(dt) {
   runtime.time += dt;
   runtime.cloudDrift = (runtime.cloudDrift + dt * 5.0) % VIRTUAL_W;
   runtime.shake = Math.max(0, runtime.shake - dt);
+  if (runtime.shake <= 0) runtime.shakeAmp = 0;
   runtime.respawnFade = Math.max(0, runtime.respawnFade - dt * 2.2);
 
   if (runtime.whisperTimer > 0) {
@@ -1142,33 +1295,83 @@ function update(dt) {
     runtime.hitstop -= dt;
     return;
   }
+
   if (runtime.deathSeq) {
     updateDeathSequence(dt);
-    // Keep dust and petals animating during the KO tumble and iris wipe.
     for (let i = runtime.dust.length - 1; i >= 0; i--) {
       const d = runtime.dust[i];
-      d.life += dt;
-      d.x += d.vx * dt;
-      d.y += d.vy * dt;
-      d.vy += 45 * dt;
+      d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 45 * dt;
       if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
     }
     return;
   }
 
-  // What-If atmosphere: slowly drift sky lanterns continuously when chosen!
-  if (runtime.stats.choices.atmosphere === "lanterns") {
-    runtime.lanternSpawnTimer -= dt;
-    if (runtime.lanternSpawnTimer <= 0) {
-      runtime.lanternSpawnTimer = 1.6;
-      runtime.skyLanterns.push({
-        x: runtime.camX + Math.random() * VIRTUAL_W,
-        y: 215,
-        vy: 13 + Math.random() * 10,
-        phase: Math.random() * Math.PI * 2,
-      });
-      if (runtime.skyLanterns.length > 26) runtime.skyLanterns.shift();
+  // Playable Act VI cutscene choreography (companion walks out holding bouquet -> blush -> clean modal!).
+  if (runtime.cutscene) {
+    const cs = runtime.cutscene;
+    cs.t += dt;
+    cs.letterbox = Math.min(1, cs.t / 0.8);
+    if (cs.companionX > runtime.player.x + 34) {
+      cs.companionX = Math.max(runtime.player.x + 34, cs.companionX - 28 * dt);
     }
+    if (cs.t > 2.2 && !runtime.player.expr) {
+      setPoppyMood("blush", 0, 4.0);
+    }
+    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 5510 - VIRTUAL_W * 0.45));
+    runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 3.0);
+    if (cs.t >= 4.2 && !cs.shownModal) {
+      cs.shownModal = true;
+      openFinale();
+    }
+    for (const sl of runtime.skyLanterns) {
+      sl.y -= sl.vy * dt * 0.7;
+      sl.x += Math.sin(runtime.time * 1.1 + sl.phase) * 6 * dt;
+    }
+    for (const pt of runtime.petals) {
+      pt.phase += dt * 1.4;
+      pt.x += (pt.vx * 0.45 + Math.sin(pt.phase) * 6) * dt;
+      pt.y += pt.vy * 0.45 * dt;
+      if (pt.y > VIRTUAL_H) pt.y = -4;
+    }
+    return;
+  }
+
+  // Rain intensity & soft lo-fi rain bed across Act IV Lotus Pond!
+  const inRain = runtime.player.x >= RAIN_ZONE.x0 && runtime.player.x <= RAIN_ZONE.x1;
+  runtime.rainAlpha += ((inRain ? 1 : 0) - runtime.rainAlpha) * Math.min(1, dt * 1.8);
+  runtime.player.umbrellaOpen = runtime.rainAlpha > 0.35 && !runtime.player.inWater && !runtime.player.crouch;
+  audio.setRainLevel(runtime.rainAlpha);
+  if (runtime.rainAlpha > 0.1) {
+    for (const rd of runtime.rainDrops) {
+      rd.x -= 48 * dt;
+      rd.y += rd.speed * dt;
+      if (rd.y > VIRTUAL_H || rd.x < -10) {
+        rd.y = -6 - Math.random() * 20;
+        rd.x = Math.random() * (VIRTUAL_W + 40);
+      }
+    }
+  }
+
+  // Cliffside Gust-Tunnel cycle (calm 3.0s -> warn 1.0s -> blast 2.2s!).
+  const g = runtime.gust;
+  g.cycle = (g.cycle + dt) % 6.2;
+  const nearGust = runtime.player.x > GUST_ZONE.x0 - 160 && runtime.player.x < GUST_ZONE.x1 + 140;
+  if (g.cycle < 3.0) {
+    g.state = "calm"; g.strength = 0; g.warned = false;
+  } else if (g.cycle < 4.0) {
+    g.state = "warn"; g.strength = 0.25;
+    if (!g.warned && nearGust) {
+      g.warned = true;
+      audio.playGustWarn();
+      buzz(10);
+    }
+  } else {
+    if (g.state !== "blast" && nearGust) {
+      audio.playGustBlast();
+      addShake(0.28, 1.4);
+      buzz(15);
+    }
+    g.state = "blast"; g.strength = 1.0;
   }
 
   // Moving timber rafts.
@@ -1184,11 +1387,10 @@ function update(dt) {
   for (const br of runtime.bridges) {
     if (br.state === "shaking") {
       br.timer -= dt;
-      if (Math.random() < 0.35) spawnDust(br.x + Math.random() * br.w, br.y + 8, 1, PAL.creamPaper);
+      if (Math.random() < 0.08) spawnDust(br.x + Math.random() * br.w, br.y + 8, 1, PAL.creamPaper);
       if (br.timer <= 0) {
-        br.state = "gone";
-        br.timer = 2.6;
-        audio.playCrumble();
+        br.state = "gone"; br.timer = 2.6;
+        audio.playCrumble(); addShake(0.16, 2.0); buzz(22);
         spawnDust(br.x + br.w * 0.5, br.y + 6, 8, PAL.goldAmber);
       }
     } else if (br.state === "gone") {
@@ -1205,19 +1407,16 @@ function update(dt) {
   p.landTimer = Math.max(0, p.landTimer - dt);
   p.exprTimer = Math.max(0, p.exprTimer - dt);
   p.emoteTimer = Math.max(0, p.emoteTimer - dt);
+  p.wetTimer = Math.max(0, p.wetTimer - dt);
   if (p.exprTimer <= 0 && !p.celebrating) p.expr = null;
   if (p.emoteTimer <= 0) p.emoteIdx = -1;
   p.animTime += dt;
-  // Elastic squash-and-stretch settle.
-  p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 14);
-  p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 14);
+  p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 15);
+  p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 15);
 
   if (p.ridingId) {
     const plat = runtime.moving.find((m) => m.id === p.ridingId);
-    if (plat) {
-      p.x += plat.x - plat.prevX;
-      p.y += plat.y - plat.prevY;
-    }
+    if (plat) { p.x += plat.x - plat.prevX; p.y += plat.y - plat.prevY; }
     p.ridingId = null;
   }
 
@@ -1225,57 +1424,90 @@ function update(dt) {
   const moveLeft = activeInput && (keys.has("KeyA") || keys.has("ArrowLeft"));
   const moveRight = activeInput && (keys.has("KeyD") || keys.has("ArrowRight"));
   const holdJump = activeInput && (keys.has("Space") || keys.has("KeyW") || keys.has("ArrowUp"));
-  p.crouch = activeInput && p.onGround && !p.inWater && (keys.has("KeyS") || keys.has("ArrowDown"));
+  const wantCrouch = activeInput && p.onGround && !p.inWater && (keys.has("KeyS") || keys.has("ArrowDown"));
+  p.wasCrouch = p.crouch;
+  p.crouch = wantCrouch;
+  if (p.crouch && !p.wasCrouch) {
+    p.scaleX = 1.18;
+    p.scaleY = 0.84;
+    spawnDust(p.x, p.y, 2, PAL.cloudShadow);
+  }
 
   const water = waterZoneAt(p.x);
   p.wasInWater = p.inWater;
   p.inWater = Boolean(water && p.y > water.surfaceY + 4);
+  if (p.inWater) p.wetTimer = 2.6;
   if (p.inWater && !p.wasInWater) {
     spawnSplash(p.x, water.surfaceY, 9);
     audio.playSplash();
+    buzz(18);
     p.airJumps = 1;
-    p.scaleX = 1.18;
-    p.scaleY = 0.84;
+    p.scaleX = 1.2; p.scaleY = 0.82;
+  }
+  if (p.wetTimer > 0 && !p.inWater && Math.random() < 0.04) {
+    spawnDust(p.x, p.y - 6, 1, PAL.waterFoam);
   }
 
+  // Snappy Celeste-style horizontal acceleration & crisp turn friction!
   const dir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
-  const maxSpeed = p.inWater ? 84 : 116;
-  if (dir !== 0 && !p.crouch && p.hurtTimer <= 0) {
+  const maxSpeed = p.inWater ? 88 : p.crouch ? 38 : 128;
+  const accel = p.inWater ? 420 : p.onGround ? 980 : 680;
+  const decel = p.inWater ? 260 : p.onGround ? 1150 : 380;
+
+  if (dir !== 0 && p.hurtTimer <= 0) {
     p.idleTime = 0;
-    if (dir !== p.facing && p.onGround && Math.abs(p.vx) > 52) spawnDust(p.x, p.y, 3);
+    if (dir !== p.facing && p.onGround && Math.abs(p.vx) > 58 && !p.crouch) {
+      spawnDust(p.x, p.y, 3);
+    }
     p.facing = dir;
-    p.vx += (dir * maxSpeed - p.vx) * Math.min(1, dt * (p.inWater ? 6.5 : 12.0));
+    const targetVx = dir * maxSpeed;
+    const step = (targetVx - p.vx > 0 ? 1 : -1) * accel * dt;
+    if (Math.abs(targetVx - p.vx) <= Math.abs(step)) p.vx = targetVx;
+    else p.vx += step;
+    if (p.onGround && !p.crouch && Math.abs(p.vx) > 65) {
+      p.footstepTimer -= dt;
+      if (p.footstepTimer <= 0) {
+        p.footstepTimer = 0.22;
+        spawnDust(p.x - p.facing * 4, p.y, 1, PAL.cloudLit);
+      }
+    }
   } else if (p.hurtTimer <= 0) {
     p.idleTime += dt;
-    p.vx *= Math.pow(p.inWater ? 0.02 : 0.0007, dt);
-    if (Math.abs(p.vx) < 2) p.vx = 0;
+    const drag = decel * dt;
+    if (Math.abs(p.vx) <= drag) p.vx = 0;
+    else p.vx -= Math.sign(p.vx) * drag;
   }
 
-  // Cute idle charm when standing quietly (yawn / wave / music note!).
-  if (p.onGround && Math.abs(p.vx) < 4 && !p.modalOpen && !p.expr && p.idleTime > 4.2) {
-    const cycle = Math.floor(runtime.time) % 3;
-    if (cycle === 0) setPoppyMood("wave", 6, 1.5);
-    else if (cycle === 1) setPoppyMood("yawn", 5, 1.3);
+  // Cliffside Gust-Tunnel pushback (crouching behind a stone windbreak blocks 100%!).
+  p.sheltered = false;
+  if (p.x >= GUST_ZONE.x0 && p.x <= GUST_ZONE.x1 && g.state === "blast") {
+    p.sheltered = WINDBREAK_WALLS.some(
+      (wall) => p.crouch && p.x >= wall.x - 10 && p.x <= wall.x + wall.w + 10
+    );
+    if (!p.sheltered) {
+      p.vx -= 340 * dt;
+      if (Math.random() < 0.08) spawnDust(p.x + 8, p.y - 16, 1, PAL.cloudLit);
+    } else if (Math.random() < 0.05) {
+      spawnDust(p.x + 12, p.y - 14, 1, PAL.waterFoam);
+    }
+  }
+
+  // Idle charm + butterflies landing gently on Poppy's bow after standing still 2.8s!
+  if (p.onGround && Math.abs(p.vx) < 4 && !p.modalOpen && !p.crouch && !p.expr && p.idleTime > 4.2) {
+    const cyc = Math.floor(runtime.time) % 3;
+    if (cyc === 0) setPoppyMood("wave", 6, 1.5);
+    else if (cyc === 1) setPoppyMood("yawn", 5, 1.3);
     else setPoppyMood("happy", 0, 1.4);
     p.idleTime = 0;
   }
 
-  // Detect gentle wall-slide against vertical cliff edges!
+  // Wall-slide detection against vertical cliff faces.
   p.wallSlideDir = 0;
   if (!p.onGround && !p.inWater && p.vy > 0) {
     const leftWall = groundYAt(p.x - 8);
     const rightWall = groundYAt(p.x + 8);
     if (moveRight && rightWall !== null && p.y > rightWall + 12) p.wallSlideDir = 1;
     else if (moveLeft && leftWall !== null && p.y > leftWall + 12) p.wallSlideDir = -1;
-  }
-
-  // Water wading ripples & bubbles while swimming.
-  if (p.inWater) {
-    runtime.bubbleTimer -= dt;
-    if (runtime.bubbleTimer <= 0 && (Math.abs(p.vx) > 12 || Math.abs(p.vy) > 12)) {
-      runtime.bubbleTimer = 0.24;
-      runtime.ripples.push({ x: p.x, y: water.surfaceY, life: 0, maxLife: 0.55 });
-    }
   }
 
   p.coyote = p.onGround ? 0.12 : Math.max(0, p.coyote - dt);
@@ -1286,47 +1518,45 @@ function update(dt) {
     p.vy += (buoy + 28) * dt;
     p.vy *= Math.pow(0.08, dt);
     if (p.jumpBuffer > 0) {
-      p.vy = -180;
-      p.jumpBuffer = 0;
-      p.airJumps = 1;
+      p.vy = -185; p.jumpBuffer = 0; p.airJumps = 1;
       spawnSplash(p.x, water.surfaceY, 6);
-      audio.playSwimKick();
+      audio.playSwimKick(); buzz(10);
+    }
+    runtime.bubbleTimer -= dt;
+    if (runtime.bubbleTimer <= 0 && (Math.abs(p.vx) > 12 || Math.abs(p.vy) > 12)) {
+      runtime.bubbleTimer = 0.22;
+      runtime.ripples.push({ x: p.x, y: water.surfaceY, life: 0, maxLife: 0.55 });
     }
   } else {
     if (p.jumpBuffer > 0 && (p.coyote > 0 || p.wallSlideDir !== 0)) {
       if (p.wallSlideDir !== 0 && p.coyote <= 0) {
-        p.vx = -p.wallSlideDir * 124;
+        p.vx = -p.wallSlideDir * 138;
         p.facing = -p.wallSlideDir;
-        p.vy = -212;
-        setPoppyMood("surprised", 3, 0.7);
+        p.vy = -222;
+        setPoppyMood("surprised", 3, 0.65);
         spawnDust(p.x + p.wallSlideDir * 6, p.y - 14, 5);
+        buzz(14);
       } else {
-        p.vy = -228;
+        p.vy = -238;
         spawnDust(p.x, p.y, 4);
       }
-      p.onGround = false;
-      p.coyote = 0;
-      p.jumpBuffer = 0;
-      p.scaleX = 0.84;
-      p.scaleY = 1.2;
+      p.onGround = false; p.coyote = 0; p.jumpBuffer = 0;
+      p.scaleX = 0.84; p.scaleY = 1.2;
       audio.playJump();
     }
-    const grav = p.vy < 0 && holdJump ? 520 : 710;
-    const maxFall = p.wallSlideDir !== 0 ? 58 : 340;
-    p.vy = Math.min(maxFall, p.vy + grav * dt);
-    if (p.wallSlideDir !== 0 && Math.random() < 0.25) {
-      spawnDust(p.x + p.wallSlideDir * 7, p.y - 10, 1, PAL.creamPaper);
-    }
+    // Crisp apex hang + snappier weighted fall gravity!
+    const nearApex = Math.abs(p.vy) < 38;
+    const grav = nearApex ? 380 : p.vy < 0 ? (holdJump ? 520 : 880) : 820;
+    p.vy = Math.min(p.wallSlideDir !== 0 ? 58 : 360, p.vy + grav * dt);
+    if (p.wallSlideDir !== 0 && Math.random() < 0.08) spawnDust(p.x + p.wallSlideDir * 7, p.y - 10, 1);
   }
 
   const prevX = p.x;
   const prevY = p.y;
   const nextX = Math.max(20, Math.min(WORLD_WIDTH - 28, p.x + p.vx * dt));
   const nextGround = groundYAt(nextX);
-  // Solid vertical cliff wall check so Poppy can never drift sideways inside/under cliff dirt.
   if (nextGround !== null && prevY > nextGround + 16) {
-    p.vx = 0;
-    p.x = prevX;
+    p.vx = 0; p.x = prevX;
   } else {
     p.x = nextX;
   }
@@ -1337,13 +1567,10 @@ function update(dt) {
   for (const mush of runtime.mushrooms) {
     mush.squash = Math.max(0, mush.squash - dt * 5);
     if (Math.abs(p.x - (mush.x + 8)) < 14 && p.vy >= 0 && prevY <= mush.y + 6 && p.y >= mush.y + 1) {
-      p.vy = -296;
-      p.y = mush.y + 1;
-      p.airJumps = 1;
-      p.scaleX = 0.78;
-      p.scaleY = 1.26;
-      mush.squash = 1.0;
-      setPoppyMood("happy", 2, 1.0);
+      p.vy = -308; p.y = mush.y + 1; p.airJumps = 1;
+      p.scaleX = 0.76; p.scaleY = 1.28; mush.squash = 1.0;
+      addShake(0.11, 1.5); buzz(22);
+      setPoppyMood("happy", 2, 0.85);
       audio.playMushroom();
       spawnDust(mush.x + 8, mush.y + 3, 7, PAL.sakuraLit);
     }
@@ -1354,15 +1581,11 @@ function update(dt) {
     const tryLand = (surfY, rideId = null, onLand = null) => {
       if (prevY <= surfY + 9 && p.y >= surfY) {
         if (p.vy > 130) {
-          p.landTimer = 0.14;
-          p.scaleX = 1.22;
-          p.scaleY = 0.82;
+          p.landTimer = 0.14; p.scaleX = 1.24; p.scaleY = 0.8;
           spawnDust(p.x, surfY, 4);
+          if (p.vy > 270) { addShake(0.09, 1.2); buzz(12); }
         }
-        p.y = surfY;
-        p.vy = 0;
-        p.onGround = true;
-        p.airJumps = 1;
+        p.y = surfY; p.vy = 0; p.onGround = true; p.airJumps = 1;
         if (rideId) p.ridingId = rideId;
         if (onLand) onLand();
         return true;
@@ -1381,24 +1604,26 @@ function update(dt) {
       for (const br of runtime.bridges) {
         if (br.state === "gone") continue;
         if (p.x >= br.x - 6 && p.x <= br.x + br.w + 6) {
-          if (
-            tryLand(br.y + 2, null, () => {
-              if (br.state === "idle") {
-                br.state = "shaking";
-                br.timer = 0.48;
-                setPoppyMood("surprised", 3, 0.7);
-              }
-            })
-          ) {
-            break;
-          }
+          if (tryLand(br.y + 2, null, () => {
+            if (br.state === "idle") { br.state = "shaking"; br.timer = 0.48; setPoppyMood("surprised", 3, 0.7); buzz(12); }
+          })) break;
         }
       }
     }
     if (!p.onGround) {
-      for (const lp of runtime.lilypads) {
+      for (let li = 0; li < runtime.lilypads.length; li++) {
+        const lp = runtime.lilypads[li];
         if (p.x >= lp.x - 4 && p.x <= lp.x + 20) {
-          if (tryLand(lp.y + Math.round(lp.dip * 3) + 6, null, () => { lp.dip = Math.min(1, lp.dip + dt * 7); })) break;
+          if (tryLand(lp.y + Math.round(lp.dip * 3) + 6, null, () => {
+            lp.dip = Math.min(1, lp.dip + dt * 7);
+            // Scare any resting emerald frog off the lilypad!
+            for (const fr of runtime.frogs) {
+              if (fr.padIdx === li && fr.state === "sit") {
+                fr.state = "leap"; fr.vx = p.vx >= 0 ? 38 : -38; fr.vy = -105;
+                audio.playFrog();
+              }
+            }
+          })) break;
         }
       }
     }
@@ -1410,47 +1635,112 @@ function update(dt) {
   }
   for (const lp of runtime.lilypads) lp.dip = Math.max(0, lp.dip - dt * 2.1);
 
-  // Terrain ground spans w/ corner nudge!
+  // Terrain ground spans.
   const groundTop = groundYAt(p.x);
   if (groundTop !== null) {
     if (p.vy >= 0 && prevY <= groundTop + 14 && p.y >= groundTop) {
       if (p.vy > 130) {
-        p.landTimer = 0.14;
-        p.scaleX = 1.2;
-        p.scaleY = 0.84;
+        p.landTimer = 0.14; p.scaleX = 1.22; p.scaleY = 0.82;
         spawnDust(p.x, groundTop, 4);
+        if (p.vy > 270) { addShake(0.09, 1.2); buzz(12); }
       }
-      p.y = groundTop;
-      p.vy = 0;
-      p.onGround = true;
-      p.airJumps = 1;
+      p.y = groundTop; p.vy = 0; p.onGround = true; p.airJumps = 1;
     }
   } else if (water && water.mode === "shallow" && p.y >= water.surfaceY + 8) {
-    p.y = water.surfaceY + 8;
-    p.vy = 0;
-    p.onGround = true;
-    p.airJumps = 1;
+    p.y = water.surfaceY + 8; p.vy = 0; p.onGround = true; p.airJumps = 1;
   } else if (water && water.mode === "deep" && p.y >= 262) {
-    p.y = 262;
-    p.vy = Math.min(0, p.vy);
+    p.y = 262; p.vy = Math.min(0, p.vy);
   }
-  // Unconditional abyss failsafe: rescue from ANY pit fall regardless of horizontal drift or hearts left.
   if (p.y > VIRTUAL_H + 10) {
     damageFromHazard(p.x, "fall");
     return;
   }
 
-  // Bramble thorns (forgiving inset hitbox).
+  // Bramble thorns.
   for (const th of THORNS) {
     const x0 = th.x + 3;
     const x1 = th.x + th.count * 16 - 3;
-    if (p.x + 5 > x0 && p.x - 5 < x1 && p.y > th.y + 4 && p.y - 26 < th.y + 16) {
+    if (p.x + 5 > x0 && p.x - 5 < x1 && p.y > th.y + 4 && p.y - (p.crouch ? 16 : 26) < th.y + 16) {
       damageFromHazard((x0 + x1) * 0.5, "thorns");
       break;
     }
   }
 
-  // Interactive wildflower sway bending as Poppy walks past!
+  // Physical branching route tracking (walking choice, zero modal quiz buttons!).
+  for (const rz of ROUTE_ZONES) {
+    if (p.x >= rz.x0 && p.x <= rz.x1) {
+      if (rz.route === "highroad" && p.y <= rz.maxY) runtime.stats.routeScore.highroad += dt;
+      if (rz.route === "waterside" && p.y >= rz.minY) runtime.stats.routeScore.waterside += dt;
+    }
+  }
+
+  // 3 Bamboo iron wind-bells -> triggers the Firefly Chase!
+  for (const bell of runtime.bells) {
+    bell.swing = Math.max(0, bell.swing - dt * 1.4);
+    if (Math.abs(p.x - (bell.x + 8)) < 18 && Math.abs(p.y - 20 - (bell.y + 12)) < 22) {
+      if (!bell.rung || (bell.id === "b3" && !runtime.chase.active && !runtime.chase.won && bell.swing <= 0.1)) {
+        bell.rung = true;
+        bell.swing = 1.0;
+        audio.playBell(bell.note);
+        buzz(16);
+        spawnDust(bell.x + 8, bell.y + 10, 6, PAL.goldGlow);
+        if (runtime.bells.every((b) => b.rung) && !runtime.chase.active && !runtime.chase.won) {
+          runtime.chase.active = true;
+          runtime.chase.timer = FIREFLY_CHASE.duration;
+          runtime.chase.x = FIREFLY_CHASE.startX;
+          runtime.chase.y = FIREFLY_CHASE.startY;
+          spawnBurstPetals(bell.x - runtime.camX, bell.y + 8, 12);
+          showWhisper("All 3 chimes! Outrun the golden fireflies across the jade pool!", 3.6);
+        }
+      }
+    }
+  }
+  // Firefly Chase update: swarm races east across canopy/pool -> catch/reach it before fading!
+  if (runtime.chase.active) {
+    runtime.chase.timer -= dt;
+    runtime.chase.pulse += dt * 10;
+    const progress = 1 - runtime.chase.timer / FIREFLY_CHASE.duration;
+    runtime.chase.x = FIREFLY_CHASE.startX + (FIREFLY_CHASE.targetX - FIREFLY_CHASE.startX) * progress;
+    runtime.chase.y = FIREFLY_CHASE.startY + Math.sin(progress * Math.PI * 2) * 14;
+    if (Math.random() < 0.25) spawnDust(runtime.chase.x, runtime.chase.y, 1, PAL.goldGlow);
+    if (Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 32 || (p.x >= FIREFLY_CHASE.targetX - 18 && runtime.chase.timer > 0)) {
+      runtime.chase.active = false;
+      runtime.chase.won = true;
+      runtime.stats.chaseWon = true;
+      runtime.cat.awake = true;
+      runtime.cat.wakeTimer = 1.4;
+      audio.playPurr();
+      addShake(0.18, 2.0);
+      buzz([20, 20, 40]);
+      setPoppyMood("sparkle", 2, 2.2);
+      spawnBurstPetals(runtime.cat.x - runtime.camX, runtime.cat.y - 20, 14);
+      saveProgress();
+      showWhisper("Caught them! The sleepy cat stretched aside for you (press E near cat).", 4.5);
+    } else if (runtime.chase.timer <= 0) {
+      runtime.chase.active = false;
+      showToast("Fireflies faded. Jump Bell 3 to race again.", 2.8);
+    }
+  }
+  if (runtime.cat.awake && runtime.cat.x < GIANT_CAT.wokeX) {
+    runtime.cat.x = Math.min(GIANT_CAT.wokeX, runtime.cat.x + 28 * dt);
+    runtime.cat.wakeTimer = Math.max(0, runtime.cat.wakeTimer - dt);
+  }
+
+  // Rare brief Companion NPC cameos (guides briefly, then walks off into trees!).
+  for (const c of runtime.cameos) {
+    if (!c.done && !c.active && p.x >= c.triggerX) {
+      c.active = true; c.timer = c.duration; c.curX = c.x;
+      showWhisper(c.whisper, 3.8);
+    }
+    if (c.active) {
+      c.timer -= dt;
+      c.alpha = c.timer < 1.0 ? Math.max(0, c.timer) : Math.min(1, c.alpha + dt * 2.5);
+      if (c.timer < 1.6) c.curX += c.exitDir * 32 * dt;
+      if (c.timer <= 0) { c.active = false; c.done = true; c.alpha = 0; }
+    }
+  }
+
+  // Interactive flower/reed bending.
   for (let i = 0; i < SCATTER.length; i++) {
     const [sxWorld, , kind] = SCATTER[i];
     const dist = sxWorld + 8 - p.x;
@@ -1462,20 +1752,17 @@ function update(dt) {
     }
   }
 
-  // Checkpoint lanterns, secret Memory Stars, and letters!
+  // Lanterns, Memory Stars, Letters, Polaroids.
   for (const lantern of runtime.lanterns) {
-    if (!lantern.lit && Math.abs(p.x - (lantern.x + 12)) < 22 && Math.abs(p.y - lantern.y) < 38) {
-      lightLantern(lantern);
-    }
+    if (!lantern.lit && Math.abs(p.x - (lantern.x + 12)) < 22 && Math.abs(p.y - lantern.y) < 38) lightLantern(lantern);
   }
   for (const ms of MEMORY_STARS) {
     if (!runtime.stats.memoryIds.has(ms.id) && Math.hypot(p.x - ms.x, p.y - 18 - ms.y) < 18) {
       runtime.stats.memoryIds.add(ms.id);
-      setPoppyMood("sparkle", 2, 2.2);
-      audio.playLetterOpen();
+      setPoppyMood("sparkle", 2, 1.8);
+      audio.playLetterOpen(); buzz(16);
       spawnBurstPetals(ms.x - runtime.camX, ms.y, 8);
-      saveProgress();
-      syncHeaderCounters();
+      saveProgress(); syncHeaderCounters();
       showWhisper(ms.line, 4.0);
     }
   }
@@ -1485,92 +1772,127 @@ function update(dt) {
         openLetter(letter);
       } else if (p.x > letter.x + 220 && !runtime.stats.skippedIds.has(letter.id)) {
         runtime.stats.skippedIds.add(letter.id);
-        setPoppyMood("look_back", 5, 1.4);
+        setPoppyMood("look_back", 5, 1.2);
       }
+    }
+  }
+  for (const slot of POLAROID_PICKUPS) {
+    if (!runtime.stats.polaroidIds.has(slot.id) && Math.hypot(p.x - (slot.x + 10), p.y - 20 - (slot.y + 8)) < 18 && !runtime.modalOpen) {
+      openPolaroid(slot);
     }
   }
 
   const nextBiome = biomeAt(p.x);
   if (nextBiome.id !== runtime.lastBiomeId) {
     runtime.lastBiomeId = nextBiome.id;
-    showWhisper(`${nextBiome.act}: ${nextBiome.name} - ${nextBiome.whisper}`, 4.6);
+    showWhisper(`${nextBiome.act}: ${nextBiome.name} - ${nextBiome.whisper}`, 4.4);
   }
   if (p.x >= SHRINE_FINALE_X && !runtime.stats.finaleShown && !runtime.stats.finaleDismissed && !runtime.modalOpen) {
-    openFinale();
+    startEndingCutscene();
   }
 
   const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4 + p.facing * 26));
-  runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 6.8);
+  runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 7.2);
 
-  // Bunnies, koi, swallows, confetti, sky lanterns.
+  // Bunnies (petted friendly bunnies hop right beside Poppy!).
   for (const b of runtime.bunnies) {
-    const d = p.x - b.x;
-    if (Math.abs(d) < 52 && Math.abs(b.x - b.homeX) < 52) {
-      b.dir = d > 0 ? -1 : 1;
-      b.x += b.dir * 24 * dt;
-      b.hopTimer += dt * 11;
+    if (b.friendlyTimer > 0) {
+      b.friendlyTimer -= dt;
+      const targetX = p.x - p.facing * 26;
+      const dx = targetX - b.x;
+      b.dir = dx >= 0 ? 1 : -1;
+      if (Math.abs(dx) > 6) b.x += Math.sign(dx) * Math.min(Math.abs(dx), 96 * dt);
+      b.hopTimer += Math.abs(dx) > 6 ? dt * 11 : dt * 3;
+      const gy = groundYAt(b.x);
+      if (gy !== null) b.y = gy;
     } else {
-      b.hopTimer += dt * 3.8;
-      b.x += (b.homeX - b.x) * dt * 0.5;
+      const d = p.x - b.x;
+      if (Math.abs(d) < 52 && Math.abs(b.x - b.homeX) < 52) {
+        b.dir = d > 0 ? -1 : 1; b.x += b.dir * 24 * dt; b.hopTimer += dt * 11;
+      } else {
+        b.hopTimer += dt * 3.8; b.x += (b.homeX - b.x) * dt * 0.5;
+      }
     }
   }
+
+  // Lilypad frogs!
+  for (const fr of runtime.frogs) {
+    const pad = LILYPADS[fr.padIdx];
+    if (fr.state === "sit") {
+      fr.x = pad.x + 8; fr.y = pad.y + 4;
+      fr.blink = Math.sin(runtime.time * 2.5 + fr.padIdx) > 0.92 ? 1 : 0;
+    } else if (fr.state === "leap") {
+      fr.x += fr.vx * dt; fr.vy += 320 * dt; fr.y += fr.vy * dt;
+      if (fr.y > 218) {
+        spawnSplash(fr.x, 214, 4);
+        fr.state = "gone"; fr.respawnTimer = 6.0;
+      }
+    } else {
+      fr.respawnTimer -= dt;
+      if (fr.respawnTimer <= 0 && Math.abs(p.x - pad.x) > 80) fr.state = "sit";
+    }
+  }
+
+  // Swooping pixel butterflies (land gently on Poppy's bow if she stands still 2.8s!).
+  const canLand = p.onGround && !p.crouch && !p.inWater && Math.abs(p.vx) < 3 && p.idleTime > 2.8;
+  let hasBowButterfly = false;
+  for (const bf of runtime.butterflies) {
+    bf.phase += dt * 5.2;
+    const dist = Math.abs(bf.homeX - p.x);
+    if (canLand && !hasBowButterfly && dist < 140) {
+      hasBowButterfly = true;
+      const bowX = p.x - p.facing * 4;
+      const bowY = p.y - 38;
+      bf.x += (bowX - bf.x) * Math.min(1, dt * 4.5);
+      bf.y += (bowY - bf.y) * Math.min(1, dt * 4.5);
+      if (!bf.landed && Math.hypot(bf.x - bowX, bf.y - bowY) < 4) {
+        bf.landed = true;
+        audio.playButterfly(); buzz(10);
+        setPoppyMood("soft_smile", 2, 1.4);
+      }
+    } else {
+      bf.landed = false;
+      const tx = bf.homeX + Math.sin(runtime.time * 0.9 + bf.phase * 0.1) * 34;
+      const ty = bf.homeY + Math.cos(runtime.time * 1.6 + bf.phase * 0.2) * 14;
+      bf.x += (tx - bf.x) * Math.min(1, dt * 2.5);
+      bf.y += (ty - bf.y) * Math.min(1, dt * 2.5);
+    }
+  }
+
+  // Koi, swallows, wind ribbons, petals, dust, ripples, sky lanterns, confetti.
   for (const k of runtime.koiFish) {
     if (!k.active) {
       k.timer -= dt;
       if (k.timer <= 0) {
-        k.active = true;
-        k.x = k.homeX + (Math.random() - 0.5) * k.span;
-        k.dir = Math.random() < 0.5 ? 1 : -1;
-        k.y = k.surfaceY + 2;
-        k.vy = -88 - Math.random() * 24;
+        k.active = true; k.x = k.homeX + (Math.random() - 0.5) * k.span; k.dir = Math.random() < 0.5 ? 1 : -1;
+        k.y = k.surfaceY + 2; k.vy = -88 - Math.random() * 24;
         spawnSplash(k.x, k.surfaceY, 4);
       }
     } else {
-      k.x += k.dir * 32 * dt;
-      k.vy += 190 * dt;
-      k.y += k.vy * dt;
-      if (k.y > k.surfaceY + 8) {
-        k.active = false;
-        k.timer = 2.4 + Math.random() * 3.0;
-        spawnSplash(k.x, k.surfaceY, 5);
-      }
+      k.x += k.dir * 32 * dt; k.vy += 190 * dt; k.y += k.vy * dt;
+      if (k.y > k.surfaceY + 8) { k.active = false; k.timer = 2.4 + Math.random() * 3.0; spawnSplash(k.x, k.surfaceY, 5); }
     }
   }
-  for (const s of runtime.swallows) {
-    s.x = (s.x + s.speed * dt) % (VIRTUAL_W + 40);
-    s.phase += dt * 7;
-  }
+  for (const s of runtime.swallows) { s.x = (s.x + s.speed * dt) % (VIRTUAL_W + 40); s.phase += dt * 7; }
   for (let i = runtime.windRibbons.length - 1; i >= 0; i--) {
-    const w = runtime.windRibbons[i];
-    w.life += dt;
-    w.x += w.dir * 130 * dt;
-    w.y += w.verticalPull * dt * 0.35;
+    const w = runtime.windRibbons[i]; w.life += dt; w.x += w.dir * 130 * dt; w.y += w.verticalPull * dt * 0.35;
     if (w.life >= w.maxLife) runtime.windRibbons.splice(i, 1);
   }
   for (let i = runtime.petals.length - 1; i >= 0; i--) {
-    const pt = runtime.petals[i];
-    pt.phase += dt * 2.2;
-    pt.x += (pt.vx + Math.sin(pt.phase) * 9) * dt;
+    const pt = runtime.petals[i]; pt.phase += dt * 2.2;
+    const extraWind = runtime.gust.state === "blast" && nearGust ? -105 : 0;
+    pt.x += (pt.vx + extraWind + Math.sin(pt.phase) * 9) * dt;
     pt.y += pt.vy * dt;
-    if (pt.transient) {
-      pt.life += dt;
-      if (pt.life > 1.05) runtime.petals.splice(i, 1);
-    } else {
+    if (pt.transient) { pt.life += dt; if (pt.life > 1.05) runtime.petals.splice(i, 1); }
+    else {
       pt.vx += (12 - pt.vx) * Math.min(1, dt * 0.9);
       if (pt.x > VIRTUAL_W) pt.x -= VIRTUAL_W;
       if (pt.x < 0) pt.x += VIRTUAL_W;
-      if (pt.y > VIRTUAL_H) {
-        pt.y = -4;
-        pt.x = Math.random() * VIRTUAL_W;
-      }
+      if (pt.y > VIRTUAL_H) { pt.y = -4; pt.x = Math.random() * VIRTUAL_W; }
     }
   }
   for (let i = runtime.dust.length - 1; i >= 0; i--) {
-    const d = runtime.dust[i];
-    d.life += dt;
-    d.x += d.vx * dt;
-    d.y += d.vy * dt;
-    d.vy += 45 * dt;
+    const d = runtime.dust[i]; d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 48 * dt;
     if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
   }
   for (let i = runtime.ripples.length - 1; i >= 0; i--) {
@@ -1578,22 +1900,18 @@ function update(dt) {
     if (runtime.ripples[i].life >= runtime.ripples[i].maxLife) runtime.ripples.splice(i, 1);
   }
   for (const sl of runtime.skyLanterns) {
-    sl.y -= sl.vy * dt;
-    sl.x += Math.sin(runtime.time * 1.1 + sl.phase) * 8 * dt;
+    sl.y -= sl.vy * dt; sl.x += Math.sin(runtime.time * 1.1 + sl.phase) * 8 * dt;
     if (sl.y < -12) sl.y = 198;
   }
   for (let i = runtime.confetti.length - 1; i >= 0; i--) {
-    const c = runtime.confetti[i];
-    c.life += dt;
-    c.x += (c.vx + Math.sin(runtime.time * 6 + i) * 14) * dt;
-    c.y += c.vy * dt;
+    const c = runtime.confetti[i]; c.life += dt; c.x += (c.vx + Math.sin(runtime.time * 6 + i) * 14) * dt; c.y += c.vy * dt;
     if (c.life > c.maxLife) runtime.confetti.splice(i, 1);
   }
 
   document.getElementById("journeyFill").style.width = `${Math.min(100, (p.x / (WORLD_WIDTH - 120)) * 100)}%`;
 }
 
-// Step 9: Layered renderer with expressive Poppy + floating pixel emote bubble.
+// Step 9: Layered pixel-crisp renderer.
 function drawWrapped(targetCtx, img, scrollPx, y = 0) {
   const w = img.width;
   const offset = ((Math.round(scrollPx) % w) + w) % w;
@@ -1612,26 +1930,18 @@ function drawBlendedSky(targetCtx, centerX) {
   let left = stages[0];
   let right = stages[stages.length - 1];
   for (let i = 0; i < stages.length - 1; i++) {
-    if (prog >= stages[i].at && prog <= stages[i + 1].at) {
-      left = stages[i];
-      right = stages[i + 1];
-      break;
-    }
+    if (prog >= stages[i].at && prog <= stages[i + 1].at) { left = stages[i]; right = stages[i + 1]; break; }
   }
   const alpha = Math.max(0, Math.min(1, (prog - left.at) / Math.max(0.001, right.at - left.at)));
   targetCtx.drawImage(left.img, 0, 0);
-  if (alpha > 0.02) {
-    targetCtx.globalAlpha = alpha;
-    targetCtx.drawImage(right.img, 0, 0);
-    targetCtx.globalAlpha = 1;
-  }
+  if (alpha > 0.02) { targetCtx.globalAlpha = alpha; targetCtx.drawImage(right.img, 0, 0); targetCtx.globalAlpha = 1; }
 }
 
 function drawBackdrop(targetCtx, camX) {
   drawBlendedSky(targetCtx, camX);
-  const birdFrame = Math.floor(runtime.time * 8) % 4;
+  const bf = Math.floor(runtime.time * 8) % 4;
   for (const s of runtime.swallows) {
-    targetCtx.drawImage(imgs.bird, birdFrame * 12, 0, 12, 12, Math.round(s.x - 16), Math.round(s.y + Math.sin(s.phase) * 2), 12, 12);
+    targetCtx.drawImage(imgs.bird, bf * 12, 0, 12, 12, Math.round(s.x - 16), Math.round(s.y + Math.sin(s.phase) * 2), 12, 12);
   }
   drawWrapped(targetCtx, imgs.clouds, camX * 0.08 + runtime.cloudDrift);
   drawWrapped(targetCtx, imgs.horizon, camX * 0.16);
@@ -1657,50 +1967,26 @@ function drawBackdrop(targetCtx, camX) {
 
 function drawPoppy(targetCtx, camX, withEmote = true) {
   const p = runtime.player;
-  if (p.invulnTimer > 0 && Math.floor(runtime.time * 18) % 2 === 0) return;
+  if (p.invulnTimer > 0 && !runtime.deathSeq && Math.floor(runtime.time * 18) % 2 === 0) return;
 
   let col = 0;
   let row = 0;
-  if (p.pickupTimer > 0) {
-    [col, row] = POPPY_EXPRS.pickup;
-  } else if (p.celebrating) {
-    row = Math.floor(runtime.time * 5) % 2 === 0 ? 5 : 4;
-    col = 7;
-  } else if (p.hurtTimer > 0) {
-    [col, row] = POPPY_EXPRS.ouch;
-  } else if (p.twirlTimer > 0) {
-    row = 4;
-    col = 1 + (Math.floor((0.44 - p.twirlTimer) * 11) % 4);
-  } else if (p.expr && POPPY_EXPRS[p.expr] && Math.abs(p.vx) < 16 && p.onGround) {
-    [col, row] = POPPY_EXPRS[p.expr];
-  } else if (p.wallSlideDir !== 0) {
-    col = 7;
+  // Fixed priority: crouch is ALWAYS visible immediately when holding S / ArrowDown!
+  if (p.pickupTimer > 0) [col, row] = POPPY_EXPRS.pickup;
+  else if (p.celebrating) { row = Math.floor(runtime.time * 5) % 2 === 0 ? 5 : 4; col = 7; }
+  else if (p.hurtTimer > 0 || runtime.deathSeq) [col, row] = POPPY_EXPRS.ouch;
+  else if (p.crouch) { col = 0; row = 4; }
+  else if (p.twirlTimer > 0) { row = 4; col = 1 + (Math.floor((0.44 - p.twirlTimer) * 11) % 4); }
+  else if (p.wallSlideDir !== 0) { col = 7; row = 3; }
+  else if (p.inWater) { row = 6; col = Math.floor(p.animTime * 6) % 4; }
+  else if (!p.onGround) {
     row = 3;
-  } else if (p.inWater) {
-    row = 6;
-    col = Math.floor(p.animTime * 6) % 4;
-  } else if (p.crouch) {
-    col = 0;
-    row = 4;
-  } else if (!p.onGround) {
-    row = 3;
-    if (p.vy < -65) col = Math.floor(p.animTime * 8) % 2;
-    else if (Math.abs(p.vy) <= 65) col = 2;
-    else col = 3 + (Math.floor(p.animTime * 8) % 2);
-  } else if (p.landTimer > 0) {
-    row = 3;
-    col = p.landTimer > 0.07 ? 5 : 6;
-  } else if (Math.abs(p.vx) > 68) {
-    row = 2;
-    col = Math.floor(p.animTime * 11) % 8;
-  } else if (Math.abs(p.vx) > 8) {
-    row = 1;
-    col = Math.floor(p.animTime * 8) % 6;
-  } else {
-    row = 0;
-    const cyc = Math.floor(p.animTime * 2.1) % 10;
-    col = cyc === 9 ? 3 : cyc % 3;
-  }
+    col = p.vy < -65 ? Math.floor(p.animTime * 8) % 2 : Math.abs(p.vy) <= 65 ? 2 : 3 + (Math.floor(p.animTime * 8) % 2);
+  } else if (p.landTimer > 0) { row = 3; col = p.landTimer > 0.07 ? 5 : 6; }
+  else if (Math.abs(p.vx) > 72) { row = 2; col = Math.floor(p.animTime * 12) % 8; }
+  else if (Math.abs(p.vx) > 8) { row = 1; col = Math.floor(p.animTime * 8) % 6; }
+  else if (p.expr && POPPY_EXPRS[p.expr]) [col, row] = POPPY_EXPRS[p.expr];
+  else { row = 0; const cyc = Math.floor(p.animTime * 2.1) % 10; col = cyc === 9 ? 3 : cyc % 3; }
 
   const footX = Math.round(p.x - camX);
   const footY = Math.round(p.y);
@@ -1713,22 +1999,23 @@ function drawPoppy(targetCtx, camX, withEmote = true) {
   }
   targetCtx.scale(p.facing * p.scaleX, p.scaleY);
   targetCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
+  // Pop open custom red lacquer umbrella across rainy Lotus Pond!
+  if (p.umbrellaOpen && withEmote) {
+    targetCtx.drawImage(imgs.umbrella, -19, -62);
+  }
   targetCtx.restore();
 
-  // Floating pixel emote bubble above Poppy's head!
   if (withEmote && p.emoteIdx >= 0 && p.emoteTimer > 0) {
     const bob = Math.round(Math.sin(runtime.time * 6) * 1.5);
-    targetCtx.drawImage(imgs.emotes, p.emoteIdx * 16, 0, 16, 16, footX - 8, footY - 56 + bob, 16, 16);
+    const emY = p.umbrellaOpen ? footY - 74 : p.crouch ? footY - 49 : footY - 56;
+    targetCtx.drawImage(imgs.emotes, p.emoteIdx * 16, 0, 16, 16, footX - 8, emY + bob, 16, 16);
   }
 }
 
 function drawWaterBodies(camX) {
   let anyVisible = false;
   for (const wz of WATER_ZONES) {
-    if (wz.x1 - camX > 0 && wz.x0 - camX < VIRTUAL_W) {
-      anyVisible = true;
-      break;
-    }
+    if (wz.x1 - camX > 0 && wz.x0 - camX < VIRTUAL_W) { anyVisible = true; break; }
   }
   if (!anyVisible) return;
 
@@ -1783,11 +2070,18 @@ function drawWaterBodies(camX) {
       const sx = wx - camX;
       if (sx >= -16 && sx <= VIRTUAL_W) ctx.drawImage(imgs.tiles, colStart * TILE, rowTile * TILE, TILE, TILE, sx, wz.surfaceY, TILE, TILE);
     }
-
     ctx.fillStyle = PAL.waterFoam;
     for (let sy = wz.surfaceY + 10; sy < VIRTUAL_H - 4; sy += 9) {
       const rx = vis0 + ((Math.floor(runtime.time * 9 + sy * 7)) % Math.max(12, vis1 - vis0 - 12));
       ctx.fillRect(rx, sy, 8, 1);
+    }
+    // Live raindrop splash rings on pond surface during Act IV rain!
+    if (runtime.rainAlpha > 0.2 && wz.style === "lotus") {
+      for (let ri = 0; ri < 6; ri++) {
+        const px = vis0 + (((ri * 73 + Math.floor(runtime.time * 90)) % Math.max(16, vis1 - vis0 - 16)));
+        const rw = 4 + ((Math.floor(runtime.time * 24 + ri * 7)) % 10);
+        ctx.fillRect(px, wz.surfaceY + 4 + (ri % 3) * 8, rw, 1);
+      }
     }
     for (const r of runtime.ripples) {
       if (r.x < wz.x0 || r.x > wz.x1) continue;
@@ -1820,25 +2114,13 @@ function drawTerrain(camX) {
       const isLeft = wx === span.x0;
       const isRight = wx + TILE >= span.x1;
       const hash = ((wx / TILE) * 7 + span.y) | 0;
-
       let col = 1;
       let row = biome.groundRow;
-      if (biome.id === "meadow" || biome.id === "cliffside") {
-        col = isLeft ? 0 : isRight ? 7 : 1 + (Math.abs(hash) % 6);
-        row = 0;
-      } else if (biome.id === "bamboo") {
-        col = isLeft ? 0 : isRight ? 3 : 1 + (Math.abs(hash) % 2);
-        row = 4;
-      } else if (biome.id === "lotus") {
-        col = isLeft ? 0 : isRight ? 3 : 1 + (Math.abs(hash) % 2);
-        row = 5;
-      } else if (biome.id === "ruins") {
-        col = isLeft ? 14 : 15;
-        row = 4;
-      } else if (biome.id === "shrine") {
-        col = isLeft ? 4 : isRight ? 7 : 5 + (Math.abs(hash) % 2);
-        row = 5;
-      }
+      if (biome.id === "meadow" || biome.id === "cliffside") { col = isLeft ? 0 : isRight ? 7 : 1 + (Math.abs(hash) % 6); row = 0; }
+      else if (biome.id === "bamboo") { col = isLeft ? 0 : isRight ? 3 : 1 + (Math.abs(hash) % 2); row = 4; }
+      else if (biome.id === "lotus") { col = isLeft ? 0 : isRight ? 3 : 1 + (Math.abs(hash) % 2); row = 5; }
+      else if (biome.id === "ruins") { col = isLeft ? 14 : 15; row = 4; }
+      else if (biome.id === "shrine") { col = isLeft ? 4 : isRight ? 7 : 5 + (Math.abs(hash) % 2); row = 5; }
       ctx.drawImage(imgs.tiles, col * TILE, row * TILE, TILE, TILE, sx, span.y, TILE, TILE);
 
       for (let wy = span.y + TILE; wy < VIRTUAL_H; wy += TILE) {
@@ -1859,8 +2141,9 @@ function drawTerrain(camX) {
 function drawLighting(camX) {
   const prog = Math.max(0, Math.min(1, camX / (WORLD_WIDTH - VIRTUAL_W)));
   const biome = biomeAt(runtime.player.x);
-  if (biome.tint) {
-    ctx.fillStyle = biome.tint;
+  if (biome.tint) { ctx.fillStyle = biome.tint; ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H); }
+  if (runtime.rainAlpha > 0.02) {
+    ctx.fillStyle = `rgba(30, 39, 82, ${(runtime.rainAlpha * 0.28).toFixed(2)})`;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   }
   const nightAmt = prog < 0.56 ? 0 : Math.min(0.68, ((prog - 0.56) / 0.34) * 0.68);
@@ -1870,13 +2153,12 @@ function drawLighting(camX) {
     lightCtx.fillStyle = `rgba(22, 18, 48, ${nightAmt.toFixed(2)})`;
     lightCtx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
     lightCtx.globalCompositeOperation = "destination-out";
-
     const punch = (lx, ly, rad) => {
-      const g = lightCtx.createRadialGradient(lx, ly, rad * 0.14, lx, ly, rad);
-      g.addColorStop(0, "rgba(0,0,0,0.96)");
-      g.addColorStop(0.55, "rgba(0,0,0,0.42)");
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      lightCtx.fillStyle = g;
+      const gr = lightCtx.createRadialGradient(lx, ly, rad * 0.14, lx, ly, rad);
+      gr.addColorStop(0, "rgba(0,0,0,0.96)");
+      gr.addColorStop(0.55, "rgba(0,0,0,0.42)");
+      gr.addColorStop(1, "rgba(0,0,0,0)");
+      lightCtx.fillStyle = gr;
       lightCtx.beginPath();
       lightCtx.arc(lx, ly, rad, 0, Math.PI * 2);
       lightCtx.fill();
@@ -1889,24 +2171,20 @@ function drawLighting(camX) {
     punch(runtime.player.x - camX, runtime.player.y - 22, 50);
     ctx.drawImage(lightCanvas, 0, 0);
   }
-
-  if (prog > 0.30 || runtime.stats.choices.atmosphere === "fireflies") {
+  if (prog > 0.30) {
     for (const ff of runtime.fireflies) {
       const alpha = 0.4 + 0.55 * Math.sin(runtime.time * ff.speed * 2 + ff.phase);
       if (alpha < 0.25) continue;
       const fx = Math.round(ff.x + Math.sin(runtime.time * ff.speed + ff.phase) * 8 - camX);
       const fy = Math.round(ff.y + Math.cos(runtime.time * 1.1 + ff.phase) * 5);
-      if (fx >= -2 && fx <= VIRTUAL_W + 2) {
-        ctx.fillStyle = PAL.goldGlow;
-        ctx.fillRect(fx, fy, 2, 2);
-      }
+      if (fx >= -2 && fx <= VIRTUAL_W + 2) { ctx.fillStyle = PAL.goldGlow; ctx.fillRect(fx, fy, 2, 2); }
     }
   }
 }
 
 function render() {
-  const shakeX = runtime.shake > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
-  const shakeY = runtime.shake > 0 ? Math.round((Math.random() - 0.5) * 3) : 0;
+  const shakeX = runtime.shake > 0 ? Math.round((Math.random() - 0.5) * runtime.shakeAmp * 2) : 0;
+  const shakeY = runtime.shake > 0 ? Math.round((Math.random() - 0.5) * runtime.shakeAmp * 1.5) : 0;
   const camX = Math.round(runtime.camX) + shakeX;
   ctx.clearRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   ctx.save();
@@ -1916,13 +2194,27 @@ function render() {
   drawWaterBodies(camX);
   drawTerrain(camX);
 
+  // Stone windbreak walls in Cliffside Gust-Tunnel!
+  for (const wall of WINDBREAK_WALLS) {
+    const wx = wall.x - camX;
+    if (wx > -32 && wx < VIRTUAL_W + 16) ctx.drawImage(imgs.windbreak, wx, wall.y);
+  }
+  // Visual gust streaks sweeping west across Gust-Tunnel!
+  if (runtime.gust.state !== "calm" && camX + VIRTUAL_W > GUST_ZONE.x0 && camX < GUST_ZONE.x1) {
+    const count = runtime.gust.state === "blast" ? 9 : 3;
+    ctx.fillStyle = runtime.gust.state === "blast" ? PAL.cloudLit : PAL.skyCream;
+    for (let i = 0; i < count; i++) {
+      const gx = (GUST_ZONE.x1 - ((runtime.time * (runtime.gust.state === "blast" ? 260 : 90) + i * 37) % 160)) - camX;
+      const gy = 132 + (i * 19) % 58;
+      ctx.fillRect(Math.round(gx), gy, runtime.gust.state === "blast" ? 20 : 8, 1);
+    }
+  }
+
   for (const sp of STATIC_PLATFORMS) {
     const sx = sp.x - camX;
     if (sx < -80 || sx > VIRTUAL_W + 16) continue;
     const count = Math.round(sp.w / TILE);
-    for (let i = 0; i < count; i++) {
-      ctx.drawImage(imgs.tiles, (i === 0 ? 9 : i === count - 1 ? 11 : 10) * TILE, 32, TILE, TILE, sx + i * TILE, sp.y, TILE, TILE);
-    }
+    for (let i = 0; i < count; i++) ctx.drawImage(imgs.tiles, (i === 0 ? 9 : i === count - 1 ? 11 : 10) * TILE, 32, TILE, TILE, sx + i * TILE, sp.y, TILE, TILE);
   }
   for (const mp of runtime.moving) {
     const sx = Math.round(mp.x - camX);
@@ -1935,18 +2227,24 @@ function render() {
     const sx = br.x - camX;
     if (sx < -64 || sx > VIRTUAL_W + 16) continue;
     const jitter = br.state === "shaking" ? Math.round(Math.sin(runtime.time * 55) * 1.4) : 0;
-    for (let ox = 0; ox < br.w; ox += TILE) {
-      ctx.drawImage(imgs.tiles, (br.state === "shaking" ? 8 : 7) * TILE, 32, TILE, TILE, sx + ox, br.y + jitter, TILE, TILE);
-    }
+    for (let ox = 0; ox < br.w; ox += TILE) ctx.drawImage(imgs.tiles, (br.state === "shaking" ? 8 : 7) * TILE, 32, TILE, TILE, sx + ox, br.y + jitter, TILE, TILE);
   }
   for (const lp of runtime.lilypads) {
     const sx = lp.x - camX;
-    if (sx < -24 || sx > VIRTUAL_W + 16) continue;
-    const bob = Math.round(Math.sin(runtime.time * 2.2 + lp.phase) * 0.8 + lp.dip * 3);
-    ctx.drawImage(imgs.tiles, (lp.dip > 0.25 ? 11 : 10) * TILE, 64, TILE, TILE, sx, lp.y + bob, TILE, TILE);
+    if (sx >= -24 && sx <= VIRTUAL_W + 16) {
+      const bob = Math.round(Math.sin(runtime.time * 2.2 + lp.phase) * 0.8 + lp.dip * 3);
+      ctx.drawImage(imgs.tiles, (lp.dip > 0.25 ? 11 : 10) * TILE, 64, TILE, TILE, sx, lp.y + bob, TILE, TILE);
+    }
+  }
+  // Tiny emerald frogs on Lotus Pond lilypads!
+  for (const fr of runtime.frogs) {
+    if (fr.state === "gone") continue;
+    const fx = Math.round(fr.x - camX - 8);
+    if (fx < -20 || fx > VIRTUAL_W + 20) continue;
+    const fi = fr.state === "leap" ? 2 : fr.blink;
+    ctx.drawImage(imgs.frog, fi * 16, 0, 16, 16, fx, Math.round(fr.y - 10), 16, 16);
   }
 
-  // Interactive swaying wildflowers, reeds, lotus, benches, petals!
   for (let i = 0; i < SCATTER.length; i++) {
     const [sxWorld, sy, kind, variant] = SCATTER[i];
     const sx = Math.round(sxWorld - camX + runtime.scatterBend[i]);
@@ -1963,6 +2261,33 @@ function render() {
   }
   for (const lm of LANDMARKS) {
     if (lm.type === "mailbox" && lm.x - camX > -32 && lm.x - camX < VIRTUAL_W + 16) ctx.drawImage(imgs.mailbox, lm.x - camX, lm.y - 29);
+  }
+
+  // 3 Bamboo Grove iron wind-bells!
+  for (const bell of runtime.bells) {
+    const bx = bell.x - camX;
+    if (bx < -20 || bx > VIRTUAL_W + 20) continue;
+    const frame = bell.swing > 0.35 ? 1 : bell.rung ? 2 : 0;
+    ctx.drawImage(imgs.windBell, frame * 16, 0, 16, 24, bx, bell.y, 16, 24);
+  }
+  // Golden racing Firefly Chase orb!
+  if (runtime.chase.active) {
+    const cx = Math.round(runtime.chase.x - camX);
+    const cy = Math.round(runtime.chase.y);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.38)";
+    ctx.fillRect(cx - 8, cy - 8, 16, 16);
+    ctx.fillStyle = PAL.goldGlow;
+    ctx.fillRect(cx - 4, cy - 4, 8, 8);
+    ctx.fillStyle = PAL.cloudLit;
+    ctx.fillRect(cx - 2, cy - 2, 4, 4);
+  }
+  // Sleepy Giant Calico Cat!
+  const catX = Math.round(runtime.cat.x - camX);
+  if (catX > -56 && catX < VIRTUAL_W + 40) {
+    const cf = runtime.cat.awake ? (runtime.cat.wakeTimer > 0.4 ? 2 : 3) : (Math.floor(runtime.time * 1.4) % 2);
+    ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, catX, runtime.cat.y - 44, 48, 48);
+    if (!runtime.cat.awake) drawPixelText(ctx, catX + 18, runtime.cat.y - 42 - Math.round(Math.sin(runtime.time * 2) * 2), "ZZZ", PAL.skyCream, PAL.inkPlum);
+    else if (!runtime.stats.bonusCatRead) drawPixelText(ctx, catX + 16, runtime.cat.y - 46, "E", PAL.goldGlow, PAL.inkPlum);
   }
 
   const thornFrame = Math.floor(runtime.time * 3.5) % 2;
@@ -1982,28 +2307,35 @@ function render() {
   for (const k of runtime.koiFish) {
     if (!k.active) continue;
     const kx = Math.round(k.x - camX);
-    if (kx < -24 || kx > VIRTUAL_W + 24) continue;
-    ctx.save();
-    ctx.translate(kx, Math.round(k.y));
-    if (k.dir < 0) ctx.scale(-1, 1);
-    ctx.drawImage(imgs.koi, (Math.floor(runtime.time * 12) % 4) * 16, 0, 16, 16, -8, -8, 16, 16);
-    ctx.restore();
+    if (kx >= -24 && kx <= VIRTUAL_W + 24) {
+      ctx.save(); ctx.translate(kx, Math.round(k.y)); if (k.dir < 0) ctx.scale(-1, 1);
+      ctx.drawImage(imgs.koi, (Math.floor(runtime.time * 12) % 4) * 16, 0, 16, 16, -8, -8, 16, 16);
+      ctx.restore();
+    }
   }
   for (const b of runtime.bunnies) {
     const bx = Math.round(b.x - camX);
     if (bx < -28 || bx > VIRTUAL_W + 28) continue;
     ctx.save();
-    if (b.dir < 0) {
-      ctx.translate(bx + 12, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, -12, b.y - 19, 24, 20);
-    } else {
-      ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, bx, b.y - 19, 24, 20);
-    }
+    if (b.dir < 0) { ctx.translate(bx + 12, 0); ctx.scale(-1, 1); ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, -12, b.y - 19, 24, 20); }
+    else ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, bx, b.y - 19, 24, 20);
     ctx.restore();
+    if (b.friendlyTimer > 0) {
+      ctx.fillStyle = PAL.poppyRed;
+      ctx.fillRect(bx + 10, b.y - 24, 3, 2);
+    }
   }
 
-  // Hidden glowing golden Memory Star blossoms!
+  // Polaroid photo shrine pickups!
+  for (const slot of POLAROID_PICKUPS) {
+    if (runtime.stats.polaroidIds.has(slot.id)) continue;
+    const px = Math.round(slot.x - camX);
+    if (px < -24 || px > VIRTUAL_W + 24) continue;
+    const py = Math.round(slot.y + Math.sin(runtime.time * 2.9 + slot.x) * 2);
+    ctx.fillStyle = "rgba(255, 244, 226, 0.28)";
+    ctx.fillRect(px - 2, py - 2, 24, 20);
+    ctx.drawImage(imgs.polaroid, px, py);
+  }
   for (const ms of MEMORY_STARS) {
     if (runtime.stats.memoryIds.has(ms.id)) continue;
     const mx = Math.round(ms.x - camX);
@@ -2017,8 +2349,6 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(mx, my, 1, 1);
   }
-
-  // Collectible envelopes.
   for (const letter of LETTERS) {
     if (runtime.stats.foundIds.has(letter.id)) continue;
     const lx = Math.round(letter.x - camX);
@@ -2036,49 +2366,70 @@ function render() {
     }
   }
 
+  // Rare brief Companion NPC cameos!
+  for (const c of runtime.cameos) {
+    if (!c.active || c.alpha <= 0.02) continue;
+    const cx = Math.round(c.curX - camX);
+    if (cx < -48 || cx > VIRTUAL_W + 48) continue;
+    const walking = c.timer < 1.6;
+    const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : (COMPANION_FRAMES[c.pose] ?? 0);
+    ctx.save();
+    ctx.globalAlpha = c.alpha;
+    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, cx - 24, c.y - 42, 48, 48);
+    ctx.restore();
+  }
+  // Cutscene companion walking forward with bouquet!
+  if (runtime.cutscene) {
+    const cx = Math.round(runtime.cutscene.companionX - camX);
+    const walking = runtime.cutscene.companionX > runtime.player.x + 35;
+    const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : 5;
+    ctx.save();
+    ctx.translate(cx, 192);
+    ctx.scale(-1, 1);
+    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    ctx.restore();
+  }
+
   drawPoppy(ctx, camX, true);
 
-  for (const d of runtime.dust) {
-    ctx.fillStyle = d.color;
-    ctx.fillRect(Math.round(d.x - camX), Math.round(d.y), 2, 2);
+  // Fluttering pixel butterflies (including bow-landed friend!).
+  for (const bf of runtime.butterflies) {
+    const bx = Math.round(bf.x - camX - 6);
+    if (bx < -16 || bx > VIRTUAL_W + 16) continue;
+    const wing = bf.landed ? (Math.sin(runtime.time * 2.4) > 0.2 ? 0 : 1) : (Math.floor(bf.phase) % 2);
+    ctx.drawImage(imgs.butterfly, (bf.colorRow * 2 + wing) * 12, 0, 12, 12, bx, Math.round(bf.y - 6), 12, 12);
   }
+
+  for (const d of runtime.dust) { ctx.fillStyle = d.color; ctx.fillRect(Math.round(d.x - camX), Math.round(d.y), 2, 2); }
   for (const sl of runtime.skyLanterns) {
-    const sx = Math.round(sl.x - camX);
-    const sy = Math.round(sl.y);
+    const sx = Math.round(sl.x - camX); const sy = Math.round(sl.y);
     if (sx < -16 || sx > VIRTUAL_W + 16) continue;
-    ctx.fillStyle = PAL.goldAmber;
-    ctx.fillRect(sx - 3, sy - 4, 6, 8);
-    ctx.fillStyle = PAL.goldGlow;
-    ctx.fillRect(sx - 2, sy - 3, 4, 6);
-    ctx.fillStyle = PAL.cloudLit;
-    ctx.fillRect(sx - 1, sy - 1, 2, 2);
+    ctx.fillStyle = PAL.goldAmber; ctx.fillRect(sx - 3, sy - 4, 6, 8);
+    ctx.fillStyle = PAL.goldGlow; ctx.fillRect(sx - 2, sy - 3, 4, 6);
+    ctx.fillStyle = PAL.cloudLit; ctx.fillRect(sx - 1, sy - 1, 2, 2);
   }
   for (const c of runtime.confetti) {
     const cx = Math.round(c.x - camX);
-    if (cx >= -4 && cx <= VIRTUAL_W + 4) {
-      ctx.fillStyle = c.color;
-      ctx.fillRect(cx, Math.round(c.y), 2, 2);
-    }
+    if (cx >= -4 && cx <= VIRTUAL_W + 4) { ctx.fillStyle = c.color; ctx.fillRect(cx, Math.round(c.y), 2, 2); }
   }
   for (const w of runtime.windRibbons) {
     const prog = w.life / w.maxLife;
-    const alpha = prog < 0.2 ? prog / 0.2 : Math.max(0, 1 - (prog - 0.2) / 0.8);
-    ctx.globalAlpha = alpha * 0.92;
+    ctx.globalAlpha = (prog < 0.2 ? prog / 0.2 : Math.max(0, 1 - (prog - 0.2) / 0.8)) * 0.92;
     for (let s = 0; s <= w.span; s += 2) {
       const f = s / w.span;
       ctx.fillStyle = f > 0.25 && f < 0.78 ? PAL.cloudLit : PAL.creamPaper;
-      ctx.fillRect(
-        Math.round(w.x + s * w.dir - camX),
-        Math.round(w.y + Math.sin(f * Math.PI * 1.5 + w.phase + runtime.time * 5) * w.amp - f * 8),
-        2,
-        1
-      );
+      ctx.fillRect(Math.round(w.x + s * w.dir - camX), Math.round(w.y + Math.sin(f * Math.PI * 1.5 + w.phase + runtime.time * 5) * w.amp - f * 8), 2, 1);
     }
     ctx.globalAlpha = 1;
   }
-  for (const pt of runtime.petals) {
-    ctx.fillStyle = pt.color;
-    ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 2);
+  for (const pt of runtime.petals) { ctx.fillStyle = pt.color; ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 2); }
+
+  // Interactive Act IV rain streaks!
+  if (runtime.rainAlpha > 0.05) {
+    ctx.fillStyle = `rgba(201, 235, 242, ${(runtime.rainAlpha * 0.55).toFixed(2)})`;
+    for (const rd of runtime.rainDrops) {
+      ctx.fillRect(Math.round(rd.x), Math.round(rd.y), 1, 6);
+    }
   }
 
   drawWrapped(ctx, imgs.foreground, camX * 1.28);
@@ -2088,16 +2439,10 @@ function render() {
     ctx.fillStyle = `rgba(252, 228, 188, ${(runtime.respawnFade * 0.55).toFixed(2)})`;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   }
-
-  // Classic 16-bit circle iris wipe during KO / pit-fall respawn!
   if (runtime.deathSeq && (runtime.deathSeq.phase === "iris_close" || runtime.deathSeq.phase === "iris_open")) {
     const ds = runtime.deathSeq;
-    const progress =
-      ds.phase === "iris_close"
-        ? Math.max(0, ds.timer / 0.36)
-        : 1 - Math.max(0, ds.timer / 0.44);
-    const maxR = 320;
-    const radius = Math.max(0, Math.round(progress * maxR));
+    const progress = ds.phase === "iris_close" ? Math.max(0, ds.timer / 0.36) : 1 - Math.max(0, ds.timer / 0.44);
+    const radius = Math.max(0, Math.round(progress * 320));
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, VIRTUAL_W, VIRTUAL_H);
@@ -2106,56 +2451,60 @@ function render() {
     ctx.fill("evenodd");
     ctx.restore();
   }
-
-  // Pixel HUD: Act/Biome banner + petal-hearts + dynamic wax-seal count (ZERO mini-map).
-  const curBiome = biomeAt(runtime.player.x);
-  const label = `${curBiome.act}: ${curBiome.name}`;
-  const lw = label.length * 4 + 12;
-  ctx.fillStyle = "rgba(27, 18, 36, 0.88)";
-  ctx.fillRect(8, 7, lw, 15);
-  ctx.strokeStyle = PAL.inkPlum;
-  ctx.strokeRect(8.5, 7.5, lw - 1, 14);
-  ctx.strokeStyle = PAL.cloudShadow;
-  ctx.strokeRect(9.5, 8.5, lw - 3, 12);
-  drawPixelText(ctx, 14, 12, label, PAL.skyCream, PAL.inkPlum);
-
-  for (let i = 0; i < 3; i++) {
-    ctx.drawImage(imgs.hearts, (i < runtime.player.hearts ? 0 : 2) * 12, 0, 12, 12, 8 + i * 14, 25, 12, 12);
+  // Cutscene cinematic letterbox bars!
+  if (runtime.cutscene && runtime.cutscene.letterbox > 0) {
+    const barH = Math.round(runtime.cutscene.letterbox * 26);
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(0, 0, VIRTUAL_W, barH);
+    ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
   }
 
-  const countText = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
-  const cw = countText.length * 4 + 24;
-  const cx = 472 - cw;
-  ctx.fillStyle = "rgba(27, 18, 36, 0.88)";
-  ctx.fillRect(cx, 7, cw, 15);
-  ctx.strokeStyle = PAL.inkPlum;
-  ctx.strokeRect(cx + 0.5, 7.5, cw - 1, 14);
-  ctx.strokeStyle = PAL.cloudShadow;
-  ctx.strokeRect(cx + 1.5, 8.5, cw - 3, 12);
-  const sealX = cx + 6;
-  ctx.fillStyle = PAL.goldGlow;
-  ctx.fillRect(sealX + 1, 10, 5, 1);
-  ctx.fillRect(sealX + 1, 18, 5, 1);
-  ctx.fillRect(sealX - 1, 12, 1, 5);
-  ctx.fillRect(sealX + 7, 12, 1, 5);
-  ctx.fillRect(sealX, 11, 7, 7);
-  ctx.fillStyle = PAL.poppyRed;
-  ctx.fillRect(sealX + 1, 11, 5, 7);
-  ctx.fillRect(sealX, 12, 7, 5);
-  ctx.fillStyle = PAL.goldGlow;
-  ctx.fillRect(sealX + 2, 12, 2, 1);
-  drawPixelText(ctx, sealX + 12, 12, countText, PAL.creamPaper, PAL.inkPlum);
+  // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars).
+  if (!runtime.cutscene) {
+    const curBiome = biomeAt(runtime.player.x);
+    const label = `${curBiome.act}: ${curBiome.name}`;
+    const lw = label.length * 4 + 12;
+    ctx.fillStyle = "rgba(27, 18, 36, 0.88)";
+    ctx.fillRect(8, 7, lw, 15);
+    ctx.strokeStyle = PAL.inkPlum; ctx.strokeRect(8.5, 7.5, lw - 1, 14);
+    ctx.strokeStyle = PAL.cloudShadow; ctx.strokeRect(9.5, 8.5, lw - 3, 12);
+    drawPixelText(ctx, 14, 12, label, PAL.skyCream, PAL.inkPlum);
 
+    for (let i = 0; i < 3; i++) {
+      ctx.drawImage(imgs.hearts, (i < runtime.player.hearts ? 0 : 2) * 12, 0, 12, 12, 8 + i * 14, 25, 12, 12);
+    }
+
+    const countText = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
+    const cw = countText.length * 4 + 24;
+    const cx = 472 - cw;
+    ctx.fillStyle = "rgba(27, 18, 36, 0.88)";
+    ctx.fillRect(cx, 7, cw, 15);
+    ctx.strokeStyle = PAL.inkPlum; ctx.strokeRect(cx + 0.5, 7.5, cw - 1, 14);
+    ctx.strokeStyle = PAL.cloudShadow; ctx.strokeRect(cx + 1.5, 8.5, cw - 3, 12);
+    const sealX = cx + 6;
+    ctx.fillStyle = PAL.goldGlow;
+    ctx.fillRect(sealX + 1, 10, 5, 1); ctx.fillRect(sealX + 1, 18, 5, 1);
+    ctx.fillRect(sealX - 1, 12, 1, 5); ctx.fillRect(sealX + 7, 12, 1, 5);
+    ctx.fillRect(sealX, 11, 7, 7);
+    ctx.fillStyle = PAL.poppyRed;
+    ctx.fillRect(sealX + 1, 11, 5, 7); ctx.fillRect(sealX, 12, 7, 5);
+    ctx.fillStyle = PAL.goldGlow; ctx.fillRect(sealX + 2, 12, 2, 1);
+    drawPixelText(ctx, sealX + 12, 12, countText, PAL.creamPaper, PAL.inkPlum);
+  }
   ctx.restore();
 }
 
-// Step 10: Boot!
+// Step 10: Fixed-timestep accumulator loop (consistent physics on 60/120/144Hz monitors!).
 let lastTs = 0;
 function loop(ts) {
   if (!lastTs) lastTs = ts;
-  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  const frameDt = Math.min(0.05, (ts - lastTs) / 1000);
   lastTs = ts;
-  update(dt);
+  runtime.accumulator += frameDt;
+  while (runtime.accumulator >= FIXED_DT) {
+    physicsStep(FIXED_DT);
+    runtime.accumulator -= FIXED_DT;
+  }
   render();
   requestAnimationFrame(loop);
 }
@@ -2163,7 +2512,6 @@ function loop(ts) {
 Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((img) => { imgs[k] = img; })))
   .then(() => {
     loadProgress();
-    if (runtime.stats.choices.atmosphere) applyAtmosphereChoice(runtime.stats.choices.atmosphere);
     const params = new URLSearchParams(window.location.search);
     if (params.has("x")) {
       const startX = Math.max(24, Math.min(WORLD_WIDTH - 48, Number(params.get("x")) || 152));
@@ -2175,8 +2523,8 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
     const startBiome = biomeAt(runtime.player.x);
     syncHeaderCounters();
     document.getElementById("loading").style.display = "none";
-    setPoppyMood("wave", 0, 2.2);
-    showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 5.0);
+    setPoppyMood("wave", 0, 1.8);
+    showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
     triggerGuidingWind();
     requestAnimationFrame(loop);
   })

@@ -340,6 +340,17 @@ export const SECRET_LETTER_13 = {
   sign: "deal?",
 };
 
+export const BONUS_CAT_NOTE = {
+  id: "cat-alcove",
+  title: "BONUS NOTE - SLEEPY CAT",
+  salutation: "You outran the fireflies.",
+  paragraphs: [
+    "Didn't think anyone would ring all three wind-bells in order and chase that swarm all the way across the jade pool.",
+    "The cat only moves for people who don't quit halfway. Honestly, that's my favorite thing about you anyway.",
+  ],
+  sign: "bonus coffee owed",
+};
+
 export const LANTERN_WHISPERS = {
   "l-meadow-1": "Checkpoint saved. If thorns poke you, you pop back here.",
   "l-cliff-1": "Try the red mushrooms to reach the high ledges.",
@@ -393,20 +404,18 @@ export function getClimaxPayload(mode, stats) {
           ? "I'll stay patient, even on the messy days."
           : "";
 
-  const vibeEcho =
-    stats.choices.memoryVibe === "quiet"
-      ? "even a plain walk with no plan beats anything else with you"
-      : stats.choices.memoryVibe === "laughs"
-        ? "you're still the funniest person I talk to"
-        : stats.choices.memoryVibe === "talks"
-          ? "I still look forward to talking to you every night"
-          : "I genuinely just like having you around";
+  const routeEcho =
+    stats.routeScore?.highroad > stats.routeScore?.waterside
+      ? "You took the high ledges and cracked bridges like you wanted every secret."
+      : stats.routeScore?.waterside > 0
+        ? "You lingered down by the water and lilypads instead of rushing past."
+        : "I genuinely just like having you around.";
 
   if (isProposal) {
     return {
       eyebrow: "UNDER THE WISHING TREE",
       question: "Will you marry me?",
-      lead: `I made this whole thing because ${vibeEcho}. ${promiseEcho}`.trim(),
+      lead: `${routeEcho} ${promiseEcho}`.trim(),
       oneMoreThing:
         "Didn't want a crowd or a camera shoved in your face. Just wanted to ask somewhere quiet that's actually yours.",
       yesTitle: "Okay wow, yes.",
@@ -420,7 +429,7 @@ export function getClimaxPayload(mode, stats) {
   return {
     eyebrow: `WISHING TREE - ${PERSONAL_CONFIG.promEventLine.toUpperCase()}`,
     question: "Will you go to prom with me?",
-    lead: `Okay, cheesy part over: ${vibeEcho}, and I really want to go with you. ${promiseEcho}`.trim(),
+    lead: `Okay, cheesy part over: ${routeEcho} I really want to go with you.`.trim(),
     oneMoreThing:
       "Didn't want to put you on the spot with a loud poster in front of the hallway. Just wanted to ask properly with zero pressure.",
     yesTitle: "Wait, actually yes?",
@@ -436,10 +445,12 @@ export function buildPathSummary(stats) {
   const tCount = stats.thornHits;
   const tags = [`${stats.foundIds.size}/${LETTERS.length} letters`];
   if (stats.memoryIds.size > 0) tags.push(`${stats.memoryIds.size}/${MEMORY_STARS.length} stars`);
+  if (stats.polaroidIds?.size > 0) tags.push(`${stats.polaroidIds.size}/4 photos`);
+  if (stats.chaseWon) tags.push("Outran fireflies");
+  if (stats.routeScore?.highroad > stats.routeScore?.waterside) tags.push("Highroad walker");
+  else if (stats.routeScore?.waterside > 0) tags.push("Waterside wanderer");
   if (lCount > 0) tags.push(`${lCount} lantern${lCount === 1 ? "" : "s"} lit`);
   if (tCount > 0) tags.push(`${tCount} thorn hit${tCount === 1 ? "" : "s"}`);
   if (stats.returnedIds.size > 0) tags.push(`Went back for ${stats.returnedIds.size}`);
-  if (stats.choices.atmosphere) tags.push(`Sky: ${stats.choices.atmosphere}`);
-  if (stats.choices.promise) tags.push(`Vibe: ${stats.choices.promise}`);
   return tags;
 }
