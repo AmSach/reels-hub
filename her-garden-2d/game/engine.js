@@ -1509,8 +1509,11 @@ function startOpeningConversation() {
   runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 178 - VIRTUAL_W * 0.42));
   runtime.whisperTimer = 0;
   runtime.toastTimer = 0;
+  runtime.miniCardTimer = 0;
+  runtime.miniCardAction = null;
   document.getElementById("whisperBar")?.classList.remove("on");
   document.getElementById("toast")?.classList.remove("on");
+  document.getElementById("miniCard") && (document.getElementById("miniCard").hidden = true);
   setPoppyMood("surprised", 0, 1.4);
   const bar = document.getElementById("openingBar");
   if (bar) bar.hidden = false;
@@ -5974,16 +5977,15 @@ function render() {
       ctx.fillStyle = PAL.waterFoam;
       ctx.fillRect(chipX + 3, 28, 2, 2);
     }
-    // Contextual Poppy / Crystal task chip (ONLY shown when collecting in Meadow or Ruins!)
+    // Contextual Poppy / Crystal task chip (superseded cleanly by top-left #goalTracker when active!).
+    const goalShown = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor;
     const popCount = Number(runtime.stats.items.poppies || 0);
-    if (runtime.player.x < 1850 && popCount < 3) {
-      const pTxt = `POPPIES ${popCount}/3`;
-      drawPixelText(ctx, 10, 42, pTxt, PAL.goldGlow, PAL.inkDeep);
+    if (!goalShown && runtime.player.x < 1850 && popCount < 3) {
+      drawPixelText(ctx, 10, 42, `POPPIES ${popCount}/3`, PAL.goldGlow, PAL.inkDeep);
     }
     const cryCount = Number(runtime.stats.items.dusk_crystals || 0);
-    if (runtime.player.x > 10800 && runtime.player.x < 12600 && cryCount < 2) {
-      const cTxt = `CRYSTALS ${cryCount}/2`;
-      drawPixelText(ctx, 10, 42, cTxt, PAL.waterFoam, PAL.inkDeep);
+    if (!goalShown && runtime.player.x > 10800 && runtime.player.x < 12600 && cryCount < 2) {
+      drawPixelText(ctx, 10, 42, `CRYSTALS ${cryCount}/2`, PAL.waterFoam, PAL.inkDeep);
     }
 
     const countText = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
