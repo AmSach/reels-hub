@@ -136,6 +136,16 @@ import {
   stepChickenCoop,
 } from "./chicken_coop.js";
 import {
+  BRIDGE_RUN,
+  LANTERN_TOSS,
+  TEA_RUN,
+  createCoopMoments,
+  drawCoopMoments,
+  interactCoopMoments,
+  isAnyCoopMomentExclusive,
+  stepCoopMoments,
+} from "./coop_moments.js";
+import {
   DOG_ARENA,
   createDogBoss,
   drawDogBoss,
@@ -630,6 +640,12 @@ const runtime = {
   spyglassView: null,
   noteEscape: null, // null | { active, x, y, teasesLeft, ... }
   chickenCoop: createChickenCoop(),
+  coopMoments: createCoopMoments(),
+  zoomAmt: 0,
+  zoomTimer: 0,
+  zoomDur: 0.5,
+  zoomFocusX: 240,
+  zoomFocusY: 135,
   noiseLevel: 0,
   scatterRef: SCATTER,
   callbackStep: 0,
@@ -1926,6 +1942,9 @@ function resetWalk(withOpening = true) {
   runtime.rainNotes = createRainNotes();
   runtime.noteEscape = null;
   runtime.chickenCoop = createChickenCoop();
+  runtime.coopMoments = createCoopMoments();
+  runtime.zoomAmt = 0;
+  runtime.zoomTimer = 0;
   runtime.raccoonTimer = 0;
   runtime.mountainEyeTimer = 0;
   runtime.spyglassView = null;
@@ -2328,6 +2347,17 @@ function lightLantern(lantern) {
     saveProgress();
     showWhisper(LANTERN_WHISPERS[lantern.id] || "Checkpoint lantern lit.", 4.0);
   }
+}
+
+function triggerCameraZoom(amt = 0.065, dur = 0.55, worldX = null, worldY = null) {
+  runtime.zoomAmt = Math.max(runtime.zoomAmt || 0, Math.min(0.11, amt));
+  runtime.zoomDur = Math.max(0.22, dur);
+  runtime.zoomTimer = runtime.zoomDur;
+  runtime.zoomFocusX = worldX !== null ? worldX : runtime.player.x;
+  runtime.zoomFocusY = worldY !== null ? worldY : runtime.player.y - 24;
+}
+function triggerHitstop(secs = 0.055) {
+  runtime.hitstop = Math.max(runtime.hitstop || 0, secs);
 }
 
 function handleInteract(worldX = null, worldY = null) {
@@ -2780,12 +2810,30 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
+  // Three Co-op Two-Person Action Moments with R. (Tea-Tray Run & Rhythm Lantern Toss)!
+  if (interactCoopMoments(runtime.coopMoments, runtime.player, audio, {
+    buzz,
+    addShake,
+    showWhisper,
+    triggerMagicCleanse,
+    onZoom: triggerCameraZoom,
+    onHitstop: triggerHitstop,
+    onMomentWin: () => {
+      runtime.player.hearts = maxHeartsFor(runtime.stats);
+      runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0);
+      saveProgress();
+    },
+  })) {
+    return;
+  }
   // Barn Chicken Coop Race with R. ([E] or Click starts, catches hens, and latches West Coop!)
   if (interactChickenCoop(runtime.chickenCoop, runtime.player, audio, {
     addShake,
     buzz,
     showWhisper,
     triggerMagicCleanse,
+    onZoom: triggerCameraZoom,
+    onHitstop: triggerHitstop,
     onWinCoop: () => {
       awardItem("barn_ribbon", 1, "Won the Barn Coop Race! Earned the Barn Ribbon keepsake.");
       saveProgress();
@@ -3435,6 +3483,20 @@ window.addEventListener("keydown", (event) => {
       runtime.cutscene.t = 99;
       return;
     }
+    if (runtime.coopMoments?.tea?.active && runtime.coopMoments.tea.popCup) {
+      interactCoopMoments(runtime.coopMoments, runtime.player, audio, {
+        buzz, addShake, showWhisper, triggerMagicCleanse, onZoom: triggerCameraZoom, onHitstop: triggerHitstop,
+        onMomentWin: () => { runtime.player.hearts = maxHeartsFor(runtime.stats); runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0); saveProgress(); },
+      });
+      return;
+    }
+    if (runtime.coopMoments?.lantern?.active) {
+      interactCoopMoments(runtime.coopMoments, runtime.player, audio, {
+        buzz, addShake, showWhisper, triggerMagicCleanse, onZoom: triggerCameraZoom, onHitstop: triggerHitstop,
+        onMomentWin: () => { runtime.player.hearts = maxHeartsFor(runtime.stats); runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0); saveProgress(); },
+      });
+      return;
+    }
     if (runtime.boss?.active && runtime.boss.phase === 1 && !runtime.modalOpen) {
       if (comfortPassiveBoss(runtime.boss, runtime.player, audio, {
         buzz,
@@ -3442,6 +3504,7 @@ window.addEventListener("keydown", (event) => {
         triggerMagicCleanse,
         showToast,
         showWhisper,
+        onZoom: triggerCameraZoom,
       })) {
         saveProgress();
       }
@@ -4380,7 +4443,8 @@ function physicsStep(dt) {
     stepDogBoss(runtime.dogBoss, dt, runtime.player, audio, {
       addShake,
       buzz,
-      hitstop: (s) => { runtime.hitstop = Math.max(runtime.hitstop, s); },
+      hitstop: triggerHitstop,
+      onZoom: triggerCameraZoom,
       triggerMagicCleanse,
       showWhisper,
       damagePlayer: (srcX) => damageFromHazard(srcX, "dog"),
@@ -4403,11 +4467,33 @@ function physicsStep(dt) {
       buzz,
       showWhisper,
       triggerMagicCleanse,
+      onZoom: triggerCameraZoom,
+      onHitstop: triggerHitstop,
       onWinCoop: () => {
         awardItem("barn_ribbon", 1, "Won the Barn Coop Race! Earned the Barn Ribbon keepsake.");
         saveProgress();
       },
     });
+  }
+  // Three Co-op Two-Person Action Moments with R. (Bridge Run, Tea-Tray Run, Lantern Toss)!
+  if (!runtime.deathSeq) {
+    stepCoopMoments(runtime.coopMoments, dt, runtime.player, audio, {
+      addShake,
+      buzz,
+      showWhisper,
+      triggerMagicCleanse,
+      onZoom: triggerCameraZoom,
+      onHitstop: triggerHitstop,
+      onMomentWin: () => {
+        runtime.player.hearts = maxHeartsFor(runtime.stats);
+        runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0);
+        saveProgress();
+      },
+    });
+  }
+  if (runtime.zoomTimer > 0) {
+    runtime.zoomTimer = Math.max(0, runtime.zoomTimer - dt);
+    if (runtime.zoomTimer === 0) runtime.zoomAmt = 0;
   }
   // Shy Storm Lantern Passive Boss comfort ending in Act VII Starlight Ruins!
   stepPassiveBoss(runtime.boss, dt, runtime.player, audio, {
@@ -5958,7 +6044,7 @@ function physicsStep(dt) {
     runtime.stats.memory.seenBiomes.push(nextBiome.id);
     const sig = `${runtime.stats.style.dress}-${runtime.stats.style.hair}`;
     runtime.stats.memory.outfitBiomeLocks.push(sig);
-    if (runtime.stats.memory.outfitBiomeLocks.length >= 2 && !runtime.stats.memory.wantedPosterShown) {
+    if (sig !== "cream-walnut" && runtime.stats.memory.outfitBiomeLocks.length >= 2 && !runtime.stats.memory.wantedPosterShown) {
       const lastTwo = runtime.stats.memory.outfitBiomeLocks.slice(-2);
       if (lastTwo[0] === lastTwo[1]) {
         runtime.stats.memory.wantedPosterShown = true;
@@ -6825,6 +6911,15 @@ function render() {
   const camX = Math.round(runtime.camX) + shakeX;
   ctx.clearRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   ctx.save();
+  if (runtime.zoomTimer > 0 && runtime.zoomAmt > 0.002 && !runtime.indoor) {
+    const zu = Math.sin((runtime.zoomTimer / Math.max(0.05, runtime.zoomDur)) * Math.PI);
+    const scale = 1 + runtime.zoomAmt * zu;
+    const fx = Math.max(40, Math.min(VIRTUAL_W - 40, runtime.zoomFocusX - camX));
+    const fy = Math.max(40, Math.min(VIRTUAL_H - 40, runtime.zoomFocusY));
+    ctx.translate(fx, fy);
+    ctx.scale(scale, scale);
+    ctx.translate(-fx, -fy);
+  }
   ctx.translate(0, shakeY);
 
   // Render cozy enterable indoor Tea & Letter Shop cleanly (+ cat speech bubble!).
@@ -7816,6 +7911,7 @@ function render() {
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq));
   drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
+  drawCoopMoments(ctx, runtime.coopMoments, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
   if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
     const px = Math.round(runtime.player.x - camX + runtime.player.facing * 9);
@@ -7894,7 +7990,7 @@ function render() {
   for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP", 2);
   for (const at of runtime.appleTrees) if (at.applesLeft > 0 && Math.abs(pxNow - (at.x + 48)) < 54) drawWorldPrompt(at.x + 48, at.y - 68, "E SHAKE", 1);
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
-  for (const l of runtime.lanterns) if (!l.lit && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT", 2);
+  for (const l of runtime.lanterns) if (!l.lit && !isAnyCoopMomentExclusive(runtime.coopMoments) && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT", 2);
   for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW", 3);
   for (const sk of SKIP_SPOTS) if (!runtime.skipGame && Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 44, "E SKIP STONE", 1);
   if (pxNow >= FOREVER_PIER_X0 && pxNow <= FOREVER_PIER_X1) drawWorldPrompt(pxNow, runtime.player.y - 54, "E LANTERN", 1);
@@ -8082,6 +8178,7 @@ function render() {
     runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment
     || runtime.cutscene || runtime.dogBoss?.active || runtime.dogBoss?.defeated
     || runtime.chickenCoop?.active
+    || isAnyCoopMomentExclusive(runtime.coopMoments)
     || (runtime.boss?.active && !runtime.boss?.defeated)
   );
   for (const c of runtime.cameos) {
@@ -9029,7 +9126,8 @@ function render() {
       const platAbove = STATIC_PLATFORMS.some(
         (pl) => p.x >= pl.x - 10 && p.x <= pl.x + pl.w + 10 && p.y - pl.y > 16 && p.y - pl.y < 60
       );
-      if (gapOrLedge || platAbove || (!runtime.hasJumpedOnce && p.x < 360)) {
+      const nearPedestal = ECHO_PEDESTALS.some((ep) => Math.abs(p.x - (ep.x + 16)) < 46);
+      if ((gapOrLedge || (platAbove && !nearPedestal)) || (!runtime.hasJumpedOnce && p.x < 360)) {
         spaceLabel = "SPACE JUMP";
       }
     }

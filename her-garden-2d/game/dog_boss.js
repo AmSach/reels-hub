@@ -811,6 +811,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
 
       if (sb.mega) {
         addPopup(dog, dog.dogX, dog.dogY - 64, "-3 MEGA!", "#fad672");
+        helpers.onZoom?.(0.075, 0.56, dog.dogX, dog.dogY - 26);
+        helpers.hitstop?.(0.065);
         if (dog.heroGuard < DOG_ARENA.maxGuard) dog.heroGuard += 1;
       } else if (wasMidAir) {
         addPopup(dog, dog.dogX, dog.dogY - 64, "-2 AIR!", "#fad672");
@@ -854,7 +856,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         addShockRing(dog, dog.dogX, DOG_ARENA.groundY - 24, 48, "#fad672");
         dog.exposedWindow = 1.85;
         dog.stateTimer = 1.85;
-        dog.heroLine = "NOW! Fight the gale - finish him while I hold!";
+        dog.heroLine = "NOW! Finish him while I hold!";
+        helpers.onZoom?.(0.08, 0.72, dog.heroX + 18, DOG_ARENA.groundY - 22);
         helpers.hitstop?.(0.09);
         audio.playBroomBlock?.();
       } else if (dog.bravery <= 0) {
@@ -866,7 +869,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         addSlashArc(dog, dog.heroX + 14, DOG_ARENA.groundY - 22, 1, "sweep", "#fad672");
         dog.heroLine = "Phew! He bolted... ouch, really scraped my hand on that last block.";
         helpers.showWhisper("R. scraped his hand protecting you! Walk over or press [E] to patch him up.", 4.6);
-        audio.playFirework?.();
+        helpers.onZoom?.(0.08, 0.85, dog.heroX, DOG_ARENA.groundY - 24);
+        audio.playVictorySwell?.();
       } else if (wasMidAir || sb.mega || isFlank) {
         dog.heroLine = "WHOA! What a shot! He definitely felt that one!";
       } else {
@@ -931,6 +935,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       addIcePatch(dog, dog.blockSparkX, 52, 6.8);
       helpers.addShake(0.24, 3.0);
       helpers.hitstop?.(0.065);
+      helpers.onZoom?.(0.065, 0.45, dog.blockSparkX, DOG_ARENA.groundY - 24);
       helpers.buzz(22);
       audio.playBroomBlock?.();
       addShockRing(dog, dog.blockSparkX, DOG_ARENA.groundY - 22, 30, "#fad672");

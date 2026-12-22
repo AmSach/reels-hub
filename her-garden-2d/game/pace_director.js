@@ -2,7 +2,7 @@
 // Alternates three emotional flavors continuously:
 //   Nurture (bench, tea, quiet hush) -> Nudge (puzzle, rhythm, pointer) -> Noise (setpiece, crane, prank)
 
-export const LANTERN_CARRY_START = { x: 6630, y: 192 };
+export const LANTERN_CARRY_START = { x: 6792, y: 192 };
 export const LANTERN_CARRY_DROP = { x: 7094, y: 192 };
 
 export function createPacingDirector() {

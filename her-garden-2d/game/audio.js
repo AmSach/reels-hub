@@ -770,4 +770,26 @@ export class GardenAudio {
     this._tone(240, 410, 0.24, "triangle", 0.03, 0);
     this._tone(410, 310, 0.32, "sine", 0.026, 0.22);
   }
+
+  // Tactile impact snap for catches, mid-slip rescues, parries & golden roosters!
+  playCatchSnap() {
+    this._noiseBurst(0.08, 1320, 1.8, 0.048);
+    this._tone(420, 880, 0.11, "triangle", 0.045, 0);
+    this._feltPiano(1046.5, 0.85, 0.036, 0.02);
+  }
+
+  playBridgeCrack() {
+    this._noiseBurst(0.16, 360, 2.2, 0.055);
+    this._tone(160, 72, 0.14, "sawtooth", 0.032, 0);
+  }
+
+  // Louder, richer celebratory chord swell when winning any mini-game or co-op beat!
+  playVictorySwell() {
+    const chord = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5];
+    chord.forEach((n, idx) => {
+      this._feltPiano(n, 2.2, 0.044, idx * 0.06);
+      this._tone(n, n, 1.6, "sine", 0.024, idx * 0.05);
+    });
+    this._noiseBurst(0.32, 1180, 0.9, 0.036);
+  }
 }

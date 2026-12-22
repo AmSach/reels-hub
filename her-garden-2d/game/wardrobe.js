@@ -52,7 +52,7 @@ export const WARDROBE_MIRRORS = [
   { id: "wm-orchard", x: 5018, y: 208, label: "Maya's Style Mirror" },
   { id: "wm-bamboo", x: 6656, y: 192, label: "Bamboo Mirror" },
   { id: "wm-glass", x: 9298, y: 208, label: "Glasshouse Vanity" },
-  { id: "wm-pier", x: 14006, y: 192, label: "Pier Mirror" },
+  { id: "wm-pier", x: 14168, y: 192, label: "Pier Mirror" },
 ];
 
 // Fast cached pixel-palette swap (takes ~1.5ms once per outfit change, 0ms per frame!).

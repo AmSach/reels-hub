@@ -177,8 +177,8 @@ export function comfortPassiveBoss(boss, player, audio, helpers) {
   boss.warmth = 3;
   boss.phase = 4;
   boss.calmedT = 0;
-  audio?.playPurr?.();
-  audio?.playFirework?.();
+  audio?.playVictorySwell?.();
+  helpers?.onZoom?.(0.075, 0.82, boss.x, boss.y);
   helpers?.buzz?.([20, 24, 34]);
   addLanternSparks(boss, boss.x, boss.y, 26, "#fad672");
   helpers?.triggerMagicCleanse?.(player.x, player.y, "LANTERN LIT!", true);

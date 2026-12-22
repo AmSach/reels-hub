@@ -304,7 +304,13 @@ export function interactChickenCoop(coop, player, audio, helpers) {
     player.scaleY = 0.78;
     addFeathers(coop, best.x, best.y - 12, 8, best.kind === "rooster" ? "#fad672" : "#fff4e2");
     addPopup(coop, best.x, best.y - 26, best.kind === "rooster" ? "CAUGHT 2PT!" : "GOT ONE!", "#c9ebf2");
-    audio?.playStyleSwap?.();
+    if (best.kind === "rooster") {
+      audio?.playCatchSnap?.();
+      helpers?.onHitstop?.(0.058);
+      helpers?.onZoom?.(0.072, 0.56, best.x, best.y - 16);
+    } else {
+      audio?.playStyleSwap?.();
+    }
     helpers?.buzz?.(14);
     return true;
   }
@@ -339,7 +345,8 @@ function finishRound(coop, audio, helpers) {
     coop.keeperLine = "Ha! Never seen anyone out-catch him. Here's a Barn Ribbon!";
     addFeathers(coop, 12540, COOP_ARENA.groundY - 40, 26, "#fad672");
     addShockRing(coop, COOP_ARENA.poppyCoopX, COOP_ARENA.groundY - 24, 52, "#fad672");
-    audio?.playFirework?.();
+    audio?.playVictorySwell?.();
+    helpers?.onZoom?.(0.08, 0.85, COOP_ARENA.poppyCoopX + 20, COOP_ARENA.groundY - 24);
     helpers?.buzz?.([20, 26, 36]);
     helpers?.onWinCoop?.();
     helpers?.triggerMagicCleanse?.(COOP_ARENA.poppyCoopX, COOP_ARENA.groundY, "COOP CHAMPION!", true);
@@ -569,6 +576,8 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
       addShockRing(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 22, 46, "#fad672");
       addFeathers(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 26, 26, "#fff4e2");
       helpers?.addShake?.(0.30, 3.2);
+      helpers?.onZoom?.(0.068, 0.58, COOP_ARENA.heroCoopX - 10, COOP_ARENA.groundY - 26);
+      helpers?.onHitstop?.(0.05);
       helpers?.buzz?.([28, 22, 36]);
       audio?.playHowlWarning?.();
       const shout = coop.mishapKind === "latch_slip"
@@ -749,7 +758,7 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     const rFrame = coop.coopBurstTimer > 0 ? 1 : 0;
     ctx.drawImage(imgs.coopPen, rFrame * 60, 0, 60, 48, Math.round(COOP_ARENA.heroCoopX - 30 - camX), COOP_ARENA.groundY - 46, 60, 48);
   }
-  if (drawPixelText) {
+  if (drawPixelText && (coop.phase === "play" || coop.phase === "mishap" || Math.abs(player.x - 12540) < 195)) {
     const drawScorePill = (sx, sy, txt, col) => {
       const pw = txt.length * 4 + 8;
       const px = Math.round(sx - pw * 0.5);
@@ -863,7 +872,7 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     ctx.fillRect(Math.round(f.x - camX), Math.round(f.y), 3, 2);
   }
   ctx.globalAlpha = 1;
-  if (drawPixelText) {
+  if (drawPixelText && (coop.phase === "play" || coop.phase === "mishap" || Math.abs(player.x - 12540) < 195)) {
     for (const pp of coop.popups) {
       drawPixelText(ctx, Math.round(pp.x - camX - pp.text.length * 2), Math.round(pp.y), pp.text, pp.color, "#1b1224");
     }

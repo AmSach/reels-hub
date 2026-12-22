@@ -1479,4 +1479,10 @@ kbd {
   .bottombar {
     display: none;
   }
+  .goal-tracker {
+    font-size: 9.5px;
+    padding: 3px 8px;
+    top: 66px;
+    max-width: 68%;
+  }
 }
