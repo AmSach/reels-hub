@@ -53,10 +53,22 @@ export default function Overlay() {
     choiceReplies,
     flowersTouched,
     windCalls,
+    skyMode,
     set,
     chooseReply,
     summonWind,
+    cycleSkyMode,
   } = useValley()
+
+  const activeZone =
+    scrolled < 0.28
+      ? { name: 'Golden Poppy Meadow', sub: 'Sunlit poppies, daisies & morning breeze' }
+      : scrolled < 0.54
+      ? { name: 'Rose & Lavender Terrace', sub: 'Sunset roses, peonies, ranunculus & sweet pea' }
+      : scrolled < 0.78
+      ? { name: 'Sakura & Iris Grove', sub: 'Twilight petals, cobalt delphinium & wisteria' }
+      : { name: 'Moonlit Firefly Glade', sub: 'Blooming moonflowers, lotus & blinking fireflies' }
+  const skyLabels = { auto: 'Auto Sky', day: 'Morning', sunset: 'Sunset', night: 'Moonlight' }
 
   const [finaleOpen, setFinaleOpen] = useState(false)
   const [finaleDismissed, setFinaleDismissed] = useState(false)
@@ -188,11 +200,17 @@ export default function Overlay() {
       </div>
 
       <header className="bar">
-        <span className="brand">Where flowers dream<small>Follow the wind</small></span>
+        <span className="brand">{activeZone.name}<small>{activeZone.sub}</small></span>
         <nav>
-          <a className="pill" href="/" style={{ textDecoration: 'none' }} title="Back to 3D Hub">
+          <a className="pill" href="../../hub/index.html" style={{ textDecoration: 'none' }} title="Back to 3D Hub">
             <span>← Hub</span>
           </a>
+          <a className="pill" href="../../her-garden-2d/index.html" style={{ textDecoration: 'none', background: 'rgba(255, 224, 212, 0.24)' }} title="Play the 90s 2D Open-World Edition">
+            <span>2D Game →</span>
+          </a>
+          <button className="pill" onClick={cycleSkyMode} title="Cycle sky mood (Auto / Morning / Sunset / Moonlight)">
+            <span>{skyLabels[skyMode] || 'Auto Sky'}</span>
+          </button>
           <button className="pill" onClick={summonWind} title="Summon a guiding gust of wind (G)">
             {Icon.wind}<span>Wind</span>
           </button>

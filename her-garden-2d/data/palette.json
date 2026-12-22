@@ -1,0 +1,76 @@
+{
+  "name": "Her Garden 16-Bit Hi-Bit Master Palette",
+  "virtual_resolution": [480, 270],
+  "tile_size": 16,
+  "doll_frame_size": [48, 48],
+  "color_count": 48,
+  "notes": "Hue-shifted SNES/Genesis palette: cool plum/indigo shadows, warm cream/peach highlights, zero pure #000000 or #ffffff.",
+  "colors": {
+    "ink_deep": "#1b1224",
+    "ink_plum": "#2c1b33",
+    "ink_earth": "#3a2328",
+    "ink_indigo": "#19213c",
+
+    "sky_navy": "#1e2752",
+    "sky_indigo": "#2e3f78",
+    "sky_twilight": "#4f5a96",
+    "sky_dusk_blue": "#6b7bb5",
+    "sky_periwinkle": "#8ca3d1",
+    "sky_mauve": "#9b648f",
+    "sky_rose": "#cc7892",
+    "sky_coral": "#ea9482",
+    "sky_peach": "#f8be95",
+    "sky_cream": "#fce4bc",
+
+    "cloud_shadow": "#c99cae",
+    "cloud_mid": "#f2d6cc",
+    "cloud_lit": "#fff4e2",
+
+    "far_plum": "#4b436e",
+    "far_sage": "#4c6b7a",
+    "mid_pine": "#2e5c5c",
+    "mid_moss": "#3f7a62",
+
+    "grass_deep": "#1d4338",
+    "grass_shadow": "#295d41",
+    "grass_mid": "#46884b",
+    "grass_lit": "#78b853",
+    "grass_gold": "#b6d86c",
+
+    "soil_deep": "#382026",
+    "soil_dark": "#562f2d",
+    "soil_mid": "#7d4638",
+    "soil_lit": "#a76548",
+    "soil_pebble": "#c99470",
+
+    "stone_shadow": "#4c4d66",
+    "stone_mid": "#767691",
+    "stone_lit": "#a6a5ba",
+    "wood_dark": "#4f2e2b",
+    "wood_mid": "#864f3b",
+
+    "water_deep": "#1e3b68",
+    "water_mid": "#316794",
+    "water_bright": "#58a0c4",
+    "water_foam": "#c9ebf2",
+
+    "sakura_shadow": "#9f5074",
+    "sakura_mid": "#db80a2",
+    "sakura_lit": "#f8bcc8",
+    "poppy_red": "#d83e3b",
+    "poppy_coral": "#f26b4a",
+    "gold_amber": "#e59638",
+    "gold_glow": "#fad672",
+    "cream_paper": "#f7ecd8"
+  },
+  "ramps": {
+    "sky_morning": ["sky_dusk_blue", "sky_periwinkle", "sky_coral", "sky_peach", "sky_cream"],
+    "sky_sunset": ["sky_indigo", "sky_mauve", "sky_rose", "sky_coral", "sky_peach"],
+    "sky_night": ["ink_indigo", "sky_navy", "sky_indigo", "sky_twilight", "sky_dusk_blue"],
+    "grass": ["grass_deep", "grass_shadow", "grass_mid", "grass_lit", "grass_gold"],
+    "soil": ["soil_deep", "soil_dark", "soil_mid", "soil_lit", "soil_pebble"],
+    "stone": ["ink_plum", "stone_shadow", "stone_mid", "stone_lit", "cream_paper"],
+    "sakura": ["sakura_shadow", "sakura_mid", "sakura_lit", "cloud_lit"],
+    "water": ["water_deep", "water_mid", "water_bright", "water_foam"]
+  }
+}

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Her Garden - Poppy's Walk</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Manrope:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./game.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="seal-dot"></span>
+        <span>POPPY'S GARDEN</span>
+      </div>
+      <span class="wax-chip" id="waxCount" title="Letters found">0/12</span>
+      <span class="star-chip" id="starCount" title="Hidden memory stars">0/6</span>
+      <button class="pill-btn" id="windBtn" type="button">Wind [G]</button>
+      <button class="pill-btn" id="journalBtn" type="button">Journal [J]</button>
+      <button class="pill-btn active" id="muteBtn" type="button">Sound on</button>
+      <button class="pill-btn" id="crtBtn" type="button">CRT [C]</button>
+      <a class="pill-link" href="./preview-phase0.html">Phase 0</a>
+      <a class="pill-link" href="./legacy-90s.html">Legacy 2D</a>
+      <a class="pill-link" href="../hub/index.html">Hub</a>
+    </header>
+
+    <main class="shell">
+      <div class="stage-frame">
+        <canvas id="game" width="480" height="270" aria-label="Poppy's Garden 6-biome interactive adventure"></canvas>
+        <div class="crt-overlay" id="crtOverlay"></div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        <div class="whisper-bar" id="whisperBar" role="status" aria-live="polite"></div>
+        <div class="journey-track" aria-hidden="true">
+          <div class="journey-fill" id="journeyFill"></div>
+        </div>
+        <div class="loading-mask" id="loading">LOADING POPPY'S VALLEY...</div>
+      </div>
+    </main>
+
+    <footer class="bottombar">
+      <span><kbd>A</kbd><kbd>D</kbd> Move</span>
+      <span><kbd>Space</kbd> x2 Double Jump</span>
+      <span><kbd>Shift</kbd> Twirl</span>
+      <span><kbd>S</kbd> Crouch</span>
+      <span><kbd>E</kbd> / Click Open</span>
+      <span><kbd>G</kbd> Guiding Wind</span>
+      <span><kbd>J</kbd> Journal</span>
+      <span><kbd>M</kbd> Audio</span>
+      <span><kbd>C</kbd> CRT</span>
+    </footer>
+
+    <!-- Handwritten letter modal with live Poppy portrait & interactive What-If choices -->
+    <div class="modal-backdrop" id="letterModal" role="dialog" aria-modal="true" aria-labelledby="letterSalutation">
+      <article class="letter-sheet">
+        <div class="portrait-frame">
+          <canvas id="letterPortrait" class="portrait-canvas" width="96" height="96"></canvas>
+        </div>
+        <div class="letter-meta" id="letterMeta"></div>
+        <h2 class="letter-salutation" id="letterSalutation"></h2>
+        <div class="letter-paragraphs" id="letterParagraphs"></div>
+        <p class="letter-postscript" id="letterPostscript" hidden></p>
+        <div class="choice-box" id="choiceBox" hidden></div>
+        <span class="letter-sign" id="letterSign"></span>
+        <div class="letter-actions">
+          <button class="paper-btn" id="bookmarkBtn" type="button">Keep this letter</button>
+          <button class="paper-btn primary" id="closeLetterBtn" type="button">Fold back</button>
+        </div>
+      </article>
+    </div>
+
+    <!-- Interactive Prom-posal / Proposal climax modal (mode switched via ?mode=proposal) -->
+    <div class="modal-backdrop" id="finaleModal" role="dialog" aria-modal="true" aria-labelledby="climaxTitle">
+      <article class="letter-sheet">
+        <div class="portrait-frame">
+          <canvas id="climaxPortrait" class="portrait-canvas" width="96" height="96"></canvas>
+        </div>
+        <div class="letter-meta" id="climaxEyebrow"></div>
+        <h2 class="letter-salutation" id="climaxTitle"></h2>
+        <div class="letter-paragraphs">
+          <p id="climaxBody"></p>
+        </div>
+        <p class="letter-postscript" id="climaxExtra"></p>
+        <div class="finale-badges" id="climaxChips"></div>
+        <div class="secret-letter-box" id="secretLetterBox" hidden>
+          <div class="letter-meta" id="secretTitle"></div>
+          <h3 id="secretSalutation"></h3>
+          <div class="letter-paragraphs" id="secretParagraphs"></div>
+          <span class="letter-sign" id="secretSign"></span>
+        </div>
+        <span class="letter-sign" id="climaxSign"></span>
+        <div class="letter-actions" id="climaxActions"></div>
+      </article>
+    </div>
+
+    <!-- Keepsakes journal drawer -->
+    <aside class="journal-drawer" id="journalDrawer" aria-label="Collected letters and memories">
+      <div class="drawer-head">
+        <h3>Keepsakes</h3>
+        <button class="pill-btn" id="closeDrawerBtn" type="button">Close</button>
+      </div>
+      <div class="journal-list" id="journalList"></div>
+    </aside>
+
+    <script type="module" src="./game/engine.js"></script>
+  </body>
+</html>

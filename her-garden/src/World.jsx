@@ -1,18 +1,19 @@
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer, Bloom, Vignette, DepthOfField } from '@react-three/postprocessing'
-import { useRef } from 'react'
+import { useRef, Suspense } from 'react'
 import { Terrain, Grass, SpriteFlowers, LeafSprites, SpriteScale, Sky, Clouds, SUN, FOG } from './world/Landscape'
 import { Pollen, DriftingPetals, LightRays } from './world/Atmosphere'
-import Flowers from './flowers/Flowers'
 import PhotoFlowers from './garden/PhotoFlowers'
+import ZoneFlowers from './garden/ZoneFlowers'
+import ExtraPhotoFlora from './garden/ExtraPhotoFlora'
 import HiddenLetters from './garden/HiddenLetters'
 import GuidingWind from './world/GuidingWind'
 import Butterflies from './creatures/Butterflies'
 import Rabbits from './creatures/Rabbits'
 import CameraDirector from './camera/CameraDirector'
 import { windUniforms } from './shaders/wind'
-import { live } from './store'
-import { REEL, reel, tod } from './night/tod'
+import { live, useValley } from './store'
+import { REEL, reel, tod, sm } from './night/tod'
 import { NightGrade } from './night/NightGrade'
 import Fireflies from './night/Fireflies'
 import NightFlowers from './night/NightFlowers'
@@ -23,16 +24,45 @@ import { ReelDriver, ReelCamera, updateOverlay } from './night/Reel'
 import * as THREE from 'three'
 
 const QUALITY = {
-  low: { flowers: 0.35, grass: 65000, sprites: 110000, leaves: 65000, butterflies: 12, shadows: 1024, dof: false },
-  medium: { flowers: 0.55, grass: 95000, sprites: 165000, leaves: 105000, butterflies: 16, shadows: 1024, dof: false },
-  high: { flowers: 0.85, grass: 125000, sprites: 240000, leaves: 150000, butterflies: 20, shadows: 1024, dof: false },
+  low: { flowers: 0.36, grass: 44000, sprites: 64000, leaves: 48000, butterflies: 10, shadows: 1024, dof: false },
+  medium: { flowers: 0.54, grass: 64000, sprites: 92000, leaves: 68000, butterflies: 14, shadows: 1024, dof: false },
+  high: { flowers: 0.78, grass: 88000, sprites: 132000, leaves: 98000, butterflies: 18, shadows: 1024, dof: false },
 }
 
+const FOG_DAY = new THREE.Color('#e9c59a')
+const FOG_DUSK = new THREE.Color('#cf887c')
+const FOG_NIGHT = new THREE.Color('#141f3a')
+
 function Clock() {
+  const { scene } = useThree()
+  const snappedRef = useRef(false)
   useFrame((_, dt) => {
-    live.time = REEL ? 40 + reel.t : live.time + Math.min(dt, 0.05)   // reel mode: time comes from the frame number
+    const safeDt = Math.min(dt, 0.05)
+    live.time = REEL ? 40 + reel.t : live.time + safeDt
     windUniforms.uTime.value = live.time
-    if (REEL) updateOverlay(reel.t)
+    if (REEL) {
+      updateOverlay(reel.t)
+      return
+    }
+    // Live progressive biome sky: Morning Poppy Meadow -> Soft Sunset Terrace -> Serene Twilight Iris Grove -> Moonlit Firefly Glade
+    const state = useValley.getState()
+    const queryP = !snappedRef.current ? new URLSearchParams(window.location.search).get('p') : null
+    const scrolled = queryP !== null ? Number(queryP) : state.scrolled
+    const { skyMode } = state
+    let targetDusk = sm(0.24, 0.46, scrolled) * (1 - sm(0.62, 0.80, scrolled)) * 0.80
+    let targetNight = sm(0.64, 0.86, scrolled)
+    let targetBloom = Math.max(0, (scrolled - 0.72) * 18.0)
+    if (skyMode === 'day') { targetDusk = 0; targetNight = 0; targetBloom = 0 }
+    if (skyMode === 'sunset') { targetDusk = 0.94; targetNight = 0.06; targetBloom = 0.5 }
+    if (skyMode === 'night') { targetDusk = 0.0; targetNight = 1.0; targetBloom = 4.2 }
+    // Snap immediately on first frame using URL ?p= directly so no race with CameraDirector useEffect
+    const k = snappedRef.current ? 1 - Math.exp(-safeDt * 2.4) : 1.0
+    snappedRef.current = true
+    tod.uDusk.value = THREE.MathUtils.lerp(tod.uDusk.value, targetDusk, k)
+    tod.uNight.value = THREE.MathUtils.lerp(tod.uNight.value, targetNight, k)
+    tod.uBloomT.value = THREE.MathUtils.lerp(tod.uBloomT.value, targetBloom, k)
+    FOG.color.copy(FOG_DAY).lerp(FOG_DUSK, tod.uDusk.value).lerp(FOG_NIGHT, tod.uNight.value)
+    if (scene.fog) scene.fog.color.copy(FOG.color)
   }, -10)
   return null
 }
@@ -73,13 +103,15 @@ export default function World({ quality = 'high' }) {
       <Sun mapSize={q.shadows} />
       <Sky />
       <Clouds />
-      <Terrain />
+      <Suspense fallback={null}><Terrain /></Suspense>
       <Grass count={REEL ? Math.round(q.grass * 0.5) : q.grass} />
       {REEL && !location.search.includes('nog') && <RealGrass />}
       <LeafSprites count={q.leaves} />
       <SpriteFlowers count={q.sprites} />
-      {/* Remove harsh low-poly 3D flowers in foreground; let lush photo blooms lead cleanly */}
+      {/* 4 distinct botanical biomes: poppies -> roses/peonies/lavender -> iris/sakura/wisteria -> moonlit glowing night garden */}
       <PhotoFlowers quality={quality} />
+      {!REEL && <Suspense fallback={null}><ZoneFlowers count={620} /></Suspense>}
+      {!REEL && <Suspense fallback={null}><ExtraPhotoFlora /></Suspense>}
       {!REEL && <HiddenLetters />}
       {!REEL && <GuidingWind />}
       {!REEL && <Rabbits />}
@@ -89,13 +121,13 @@ export default function World({ quality = 'high' }) {
       <LightRays />
       {REEL ? <><ReelDriver /><ReelCamera /></> : <CameraDirector />}
       {REEL && <DayNightFlowers />}
-      <NightFlowers />
-      <Fireflies />
+      <Suspense fallback={null}><NightFlowers count={REEL ? 520 : 420} from={REEL ? 0.185 : 0.78} to={REEL ? 0.4 : 0.99} allowBiolum={REEL} /></Suspense>
+      <Fireflies count={REEL ? 1400 : 760} from={REEL ? 0.17 : 0.62} to={REEL ? 0.42 : 0.99} />
       {REEL && <FireflyHearts />}
       {FX && <EffectComposer multisampling={0}>
         {q.dof ? <DepthOfField worldFocusDistance={4.5} worldFocusRange={9} bokehScale={2.2} /> : <></>}
         <NightGrade />
-        <Bloom mipmapBlur luminanceThreshold={0.85} luminanceSmoothing={0.25} intensity={0.38} radius={0.55} />
+        <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.25} intensity={0.28} radius={0.5} />
         <Vignette eskil={false} offset={0.35} darkness={0.42} />
       </EffectComposer>}
     </>

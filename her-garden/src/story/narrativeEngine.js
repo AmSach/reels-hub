@@ -60,6 +60,8 @@ export function getReactivePostscript({
   returnedIds,
   windCalls,
   flowersTouched,
+  litLanternCount = 0,
+  ripplesCount = 0,
   moodCounts,
 }) {
   if (!activeLetter || activeLetter.id === 'first-breeze') return null
@@ -72,7 +74,7 @@ export function getReactivePostscript({
     return 'You turned around and came back for this one. That might be my favorite thing you could have done.'
   }
 
-  // Priority 2: Specific earned cross-letter or behavior moments
+  // Priority 2: Specific earned cross-letter or world-interaction moments
   if (activeLetter.id === 'midnight-truth' && foundIds.includes('soft-armor')) {
     return 'Because you paused for both this and the earlier letter about staying soft: thank you for letting yourself be seen this closely.'
   }
@@ -81,6 +83,12 @@ export function getReactivePostscript({
   }
   if (activeLetter.id === 'easy-silence' && flowersTouched >= 3) {
     return `You stopped to look closely at ${flowersTouched} flowers before finding this. You notice the quiet details in everything.`
+  }
+  if (activeLetter.id === 'what-home-means' && ripplesCount >= 1) {
+    return 'You tapped the water at the lotus pond just to watch the rings widen. I love that you linger for small quiet things.'
+  }
+  if (litLanternCount >= 2 && foundCount >= 4) {
+    return `You lit ${litLanternCount} paper lanterns along the path. Like you wanted the garden warmer for anyone walking behind you.`
   }
   if (windCalls >= 5 && foundCount >= 4) {
     return 'You keep calling the wind like you trust it to lead you somewhere honest.'
@@ -121,6 +129,8 @@ export function buildAdaptiveEnding({
   bookmarkedIds,
   windCalls,
   flowersTouched,
+  litLanternCount = 0,
+  ripplesCount = 0,
   moodCounts,
 }) {
   const foundCount = foundIds.length
@@ -149,6 +159,8 @@ export function buildAdaptiveEnding({
 
   const secretBadges = []
   if (returnedIds.length > 0) secretBadges.push(`Came back for ${returnedIds.length} missed letter${returnedIds.length > 1 ? 's' : ''}`)
+  if (litLanternCount > 0) secretBadges.push(`Lit ${litLanternCount} lantern${litLanternCount > 1 ? 's' : ''}`)
+  if (ripplesCount > 0) secretBadges.push(`Rippled pond ${ripplesCount}x`)
   if (flowersTouched >= 3) secretBadges.push(`Admired ${flowersTouched} blooms`)
   if (windCalls >= 3) secretBadges.push(`Called the wind ${windCalls} times`)
   if (bookmarkedIds.length > 0) secretBadges.push(`Saved ${bookmarkedIds.length} keepsake${bookmarkedIds.length > 1 ? 's' : ''}`)

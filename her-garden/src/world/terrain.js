@@ -54,6 +54,20 @@ export function distToPathFast(x, z) {
   for (const p of FAST) b = Math.min(b, (p.x - x) ** 2 + (p.z - z) ** 2)
   return Math.sqrt(b)
 }
+// Returns both distance to the winding path and normalized walk progress t (0..1)
+export function nearestPathInfo(x, z) {
+  let bestD2 = 1e9
+  let bestIdx = 0
+  for (let i = 0; i < FAST.length; i++) {
+    const p = FAST[i]
+    const d2 = (p.x - x) ** 2 + (p.z - z) ** 2
+    if (d2 < bestD2) {
+      bestD2 = d2
+      bestIdx = i
+    }
+  }
+  return { dist: Math.sqrt(bestD2), t: bestIdx / Math.max(1, FAST.length - 1) }
+}
 
 /** nearly flat: a few centimetres of texture and a very gentle roll — no hills */
 export function heightAt(x, z) {

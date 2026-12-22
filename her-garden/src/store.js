@@ -16,7 +16,13 @@ export const useValley = create((set) => ({
   flowersTouched: 0,    // how many 3D flowers she clicked to inspect
   windCalls: 0,         // how many times she summoned the Guiding Wind
   windPulse: 0,         // increment to summon a Ghost-of-Tsushima gust toward nearest letter
+  skyMode: 'auto',      // auto | day | sunset | night
   set: (p) => set(p),
+  cycleSkyMode: () =>
+    set((state) => {
+      const order = ['auto', 'day', 'sunset', 'night']
+      return { skyMode: order[(order.indexOf(state.skyMode) + 1) % order.length] }
+    }),
   discoverLetter: (letter) =>
     set((state) => {
       const wasSkipped = state.skippedIds.includes(letter.id)

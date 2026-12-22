@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { rng } from './terrain'
 import { windUniforms } from '../shaders/wind'
+import { tod } from '../night/tod'
 import { SUN } from './Landscape'
 
 const camU = { uCam: { value: new THREE.Vector3() } }
@@ -56,11 +57,14 @@ export function DriftingPetals({ count = 160 }) {
     ig.instanceCount = count
     const m = new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
+      transparent: true,
+      depthWrite: false,
       uniforms: { ...camU, uTime: windUniforms.uTime, uSun: { value: SUN } },
-      vertexShader: `uniform vec3 uCam; uniform float uTime; attribute vec4 aSeed; attribute vec3 aCol; varying vec3 vCol;
+      vertexShader: `uniform vec3 uCam; uniform float uTime; attribute vec4 aSeed; attribute vec3 aCol; varying vec3 vCol; varying vec2 vUv;
         mat3 rot(vec3 a){ float cx=cos(a.x),sx=sin(a.x),cy=cos(a.y),sy=sin(a.y),cz=cos(a.z),sz=sin(a.z);
           return mat3(cy*cz, cy*sz, -sy, sx*sy*cz-cx*sz, sx*sy*sz+cx*cz, sx*cy, cx*sy*cz+sx*sz, cx*sy*sz-sx*cz, cx*cy); }
         void main(){
+          vUv = uv * 2.0 - 1.0;
           float t = uTime;
           vec3 c = aSeed.xyz + vec3(t * (0.6 + aSeed.w * 0.5), -t * (0.25 + aSeed.w * 0.2), t * 0.3);
           c.x += sin(t * 0.9 + aSeed.w * 20.0) * 0.8;
@@ -69,7 +73,16 @@ export function DriftingPetals({ count = 160 }) {
           vCol = aCol * (0.75 + 0.25 * sin(t * 2.0 + aSeed.w * 30.0));
           gl_Position = projectionMatrix * viewMatrix * vec4(c + p, 1.0);
         }`,
-      fragmentShader: `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`,
+      fragmentShader: `varying vec3 vCol; varying vec2 vUv;
+        void main(){
+          // Soft teardrop sakura petal shape instead of sharp paper rectangles
+          vec2 q = vUv;
+          q.y *= 1.0 + q.x * 0.16;
+          float d = length(vec2(q.x * 0.95, q.y * 1.35));
+          float alpha = smoothstep(0.95, 0.35, d) * 0.85;
+          if (alpha < 0.02) discard;
+          gl_FragColor = vec4(vCol, alpha);
+        }`,
     })
     const o = new THREE.Mesh(ig, m)
     o.frustumCulled = false
@@ -84,13 +97,13 @@ export function LightRays() {
     () =>
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-        uniforms: { uTime: windUniforms.uTime },
+        uniforms: { uTime: windUniforms.uTime, uNight: tod.uNight },
         vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        fragmentShader: `uniform float uTime; varying vec2 vUv;
+        fragmentShader: `uniform float uTime, uNight; varying vec2 vUv;
           void main(){
             float band = 0.0;
             for (int i = 0; i < 4; i++) { float f = float(i); band += smoothstep(0.08, 0.0, abs(fract(vUv.x * 1.3 + f * 0.27 + sin(uTime * 0.05 + f) * 0.05) - 0.5)) * (0.5 + 0.5 * sin(uTime * 0.3 + f * 2.0)); }
-            float a = band * smoothstep(0.0, 0.45, vUv.y) * smoothstep(1.0, 0.6, vUv.y) * smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x) * 0.012;
+            float a = band * smoothstep(0.0, 0.45, vUv.y) * smoothstep(1.0, 0.6, vUv.y) * smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x) * 0.012 * (1.0 - uNight);
             gl_FragColor = vec4(vec3(1.0, 0.92, 0.72) * a, 1.0);
           }`,
       }),

@@ -6,8 +6,15 @@ import { windUniforms, windGLSL } from '../shaders/wind'
 import { tod } from './tod'
 import ATLAS from './night-atlas.json'
 
-// kinds: [closed image, open image, size (m), glow at night, share]
-const KINDS = [
+// Natural botanical night species (no neon fantasy biolum flowers in interactive meadow)
+const KINDS_INTERACTIVE = [
+  ['moon_bud', 'moon_open_a', 0.25, 1.35, 0.26],
+  ['moon_bud', 'moon_open_b', 0.25, 1.35, 0.24],
+  ['brahma_bud', 'brahma_open', 0.27, 1.25, 0.18],
+  ['raat_ki_rani', 'raat_ki_rani', 0.30, 1.15, 0.24],
+  ['leaves', 'leaves', 0.34, 0.0, 0.08],
+]
+const KINDS_REEL = [
   ['moon_bud', 'moon_open_a', 0.3, 2.3, 0.16],
   ['moon_bud', 'moon_open_b', 0.3, 2.3, 0.14],
   ['brahma_bud', 'brahma_open', 0.36, 2.0, 0.15],
@@ -16,31 +23,31 @@ const KINDS = [
   ['leaves', 'leaves', 0.42, 0.0, 0.18],
 ]
 
-/** the night garden: moonflowers and Brahma Kamal open from their buds after sunset,
- *  Raat ki Rani glows softly and the bioluminescent flowers light up */
-export default function NightFlowers({ count = 520, from = 0.185, to = 0.4 }) {
+/** the night garden: moonflowers and Brahma Kamal open from their buds only after real night falls */
+export default function NightFlowers({ count = 520, from = 0.185, to = 0.4, allowBiolum = false }) {
   const tex = useLoader(THREE.TextureLoader, './night/night-atlas.png')
   const mesh = useMemo(() => {
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 8
+    const kinds = allowBiolum ? KINDS_REEL : KINDS_INTERACTIVE
     const R = rng(91), g = new THREE.InstancedBufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3))
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2))
     g.setIndex([0, 1, 2, 0, 2, 3])
     const iPos = new Float32Array(count * 4), iA = new Float32Array(count * 4), iB = new Float32Array(count * 4), iK = new Float32Array(count * 4)
     const a = new THREE.Vector3(), b = new THREE.Vector3()
-    const cum = []; let acc = 0; for (const k of KINDS) { acc += k[4]; cum.push(acc) }
+    const cum = []; let acc = 0; for (const k of kinds) { acc += k[4]; cum.push(acc) }
     const rect = (n) => { const r = ATLAS[n]; return [r.u0, 1 - r.v1, r.u1 - r.u0, r.v1 - r.v0] }   // texture is flipped vertically
     for (let i = 0; i < count; i++) {
       const pick = R() * acc; let k = 0; while (cum[k] < pick) k++
-      const [closed, open, size, glow] = KINDS[k]
+      const [closed, open, size, glow] = kinds[k]
       const u = from + R() * (to - from)
       PATH.getPointAt(u, a); PATH.getTangentAt(u, b)
-      const side = (R() < 0.5 ? -1 : 1) * (0.5 + Math.pow(R(), 1.7) * 5.5)
+      const side = (R() < 0.5 ? -1 : 1) * (allowBiolum ? 0.5 + Math.pow(R(), 1.7) * 5.5 : 1.05 + Math.pow(R(), 1.45) * 6.2)
       const x = a.x - b.z * side + (R() - 0.5) * 0.4, z = a.z + b.x * side + (R() - 0.5) * 0.4
       const leaves = closed === 'leaves'
-      const h = leaves ? 0.05 + R() * 0.3 : 0.28 + R() * 0.62
-      const s = size * (0.75 + R() * 0.5)
+      const h = leaves ? 0.04 + R() * 0.22 : 0.24 + R() * 0.48
+      const s = size * (0.72 + R() * 0.42)
       iPos.set([x, heightAt(x, z) + h, z, s], i * 4)
       iA.set(rect(closed), i * 4); iB.set(rect(open), i * 4)
       iK.set([glow, R(), ATLAS[closed].aspect, ATLAS[open].aspect], i * 4)
@@ -52,7 +59,7 @@ export default function NightFlowers({ count = 520, from = 0.185, to = 0.4 }) {
     g.instanceCount = count
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { ...windUniforms, uMap: { value: tex }, uNight: tod.uNight, uDusk: tod.uDusk, uBloomT: tod.uBloomT },
+      uniforms: { ...windUniforms, uMap: { value: tex }, uNight: tod.uNight, uDusk: tod.uDusk, uBloomT: tod.uBloomT, uIsReel: { value: allowBiolum ? 1.0 : 0.0 } },
       vertexShader: /* glsl */ `${windGLSL}
         uniform float uNight, uBloomT;
         attribute vec4 iPos, iA, iB, iK;
@@ -75,24 +82,27 @@ export default function NightFlowers({ count = 520, from = 0.185, to = 0.4 }) {
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D uMap; uniform float uNight, uDusk;
+        uniform sampler2D uMap; uniform float uNight, uDusk, uIsReel;
         varying vec2 vA, vB; varying float vOpen, vGlow, vLight;
         void main(){
-          // Only reveal glowing night blooms once dusk/night arrives
-          if (uNight < 0.08 && uDusk < 0.35) discard;
+          // Interactive mode hides night blooms strictly until true darkness arrives (never in sunset daylight)
+          float minNight = mix(0.46, 0.08, uIsReel);
+          if (uNight < minNight && (uIsReel < 0.5 || uDusk < 0.35)) discard;
           vec4 ca = texture2D(uMap, vA), cb = texture2D(uMap, vB);
           vec4 c = mix(ca, cb, vOpen);
-          if (c.a < 0.18) discard;
-          float dayFade = smoothstep(0.05, 0.3, max(uNight, uDusk * 0.6));
-          vec3 col = c.rgb * mix(1.0, 0.8, uDusk);
-          // at night the petals glow: white flowers softly, the bioluminescent ones strongly
-          col *= 1.0 + uNight * vGlow * (0.35 + 0.65 * vOpen);
+          float alphaFloor = mix(0.48, 0.18, uIsReel);
+          if (c.a < alphaFloor) discard;
+          float dayFade = uIsReel > 0.5 ? smoothstep(0.05, 0.3, max(uNight, uDusk * 0.6)) : smoothstep(0.46, 0.80, uNight);
+          vec3 col = c.rgb * mix(vec3(0.95, 0.96, 1.0), vec3(0.86, 0.82, 0.9), uDusk);
+          // Soft natural moonlit luminosity (no harsh neon blowout)
+          float glowScale = uIsReel > 0.5 ? vGlow : min(vGlow, 1.4);
+          col *= 1.0 + uNight * glowScale * (0.28 + 0.55 * vOpen);
           gl_FragColor = vec4(col, c.a * dayFade);
         }`,
     })
     const o = new THREE.Mesh(g, m)
     o.frustumCulled = false
     return o
-  }, [tex, count, from, to])
+  }, [tex, count, from, to, allowBiolum])
   return <primitive object={mesh} />
 }

@@ -42,22 +42,33 @@ function plantGarden(q) {
   const cards = [], stems = [], heads = []
   const card = (o) => cards.push(o)
 
-  // flowers: sampled around random points of the path, so they are densest where the camera goes
+  // Flowers split into TRUE zone biomes so every turn of the walk looks genuinely different:
+  //   0.00 - 0.30: Golden Poppy Meadow (red/coral/peach poppies + buds + daisies)
+  //   0.30 - 0.56: Rose & Lavender Terrace (soft cream/pink cosmos base while ZoneFlowers floods roses/peonies/lavender)
+  //   0.56 - 0.80: Twilight Sakura, Iris & Delphinium Grove (lavender/white cosmos + lush foliage framing blue/violet/pink blooms)
+  //   0.80 - 1.00: Moonlit Firefly Glade (sparse white cosmos letting glowing NightFlowers & lotus take center stage)
   let tries = 0
-  while (cards.length < q.flowers && tries++ < q.flowers * 14) {
-    const p = pts[Math.floor(R() * pts.length)]
-    const a = R() * Math.PI * 2, r = 0.3 + Math.pow(R(), 1.6) * 44
+  while (cards.length < q.flowers && tries++ < q.flowers * 16) {
+    const tPos = R()
+    const p = pts[Math.min(pts.length - 1, Math.floor(tPos * (pts.length - 1)))]
+    const a = R() * Math.PI * 2, r = 0.35 + Math.pow(R(), 1.55) * 38
     const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r
     const dp = distToPathFast(x, z)
-    if (dp < 0.5) continue
-    // species drifts: poppies and cosmos each grow in their own soft patches
+    if (dp < 0.72) continue
+    // Zone biome thinning so later zones let roses, peonies, irises, sakura & moonflowers breathe like OG her-garden
+    if (tPos > 0.30 && tPos <= 0.58 && R() < 0.52) continue
+    if (tPos > 0.58 && tPos <= 0.80 && R() < 0.54) continue
+    if (tPos > 0.80 && R() < 0.68) continue
+
     const fp = noise2(x * 0.085 + 11.3, z * 0.085 - 4.1), fc = noise2(x * 0.085 - 27.7, z * 0.085 + 19.2)
     const wp = smooth(0.38, 0.62, fp), wc = smooth(0.4, 0.64, fc)
     if (R() > Math.max(wp, wc) * 0.88 + 0.1) continue
     const y = heightAt(x, z)
-    const near = dp < 1.6 ? 0.72 : 1 // keep the way ahead open
+    const near = dp < 1.6 ? 0.74 : 1
     const bright = 0.9 + R() * 0.16
-    const isPoppy = R() < wp / (wp + wc + 1e-5)
+    // Poppies strictly dominate Zone 1 (0..0.30) and taper out cleanly afterwards!
+    const poppyChance = tPos < 0.28 ? 0.78 : tPos < 0.38 ? 0.16 : 0.0
+    const isPoppy = R() < poppyChance
     if (isPoppy) {
       const pal = noise2(x * 0.045 + 5, z * 0.045 + 9) < 0.47 ? POPPY.red : POPPY.warm
       const roll = R()
@@ -75,14 +86,13 @@ function plantGarden(q) {
         headOnStem(n, x, y, z, (0.42 + R() * 0.42) * near, 0.21 + R() * 0.08, bright, 'poppy')
       }
     } else {
-      if (R() < 0.15) {
+      if (R() < 0.14) {
         const hr = PLANT_H.bud_cosmos
         card({ s: SPR.bud_cosmos, x, y, z, h: (hr[0] + R() * (hr[1] - hr[0])) * near, bright, yaw: (R() - 0.5) * 0.5 })
       } else {
-        // each patch has a dominant colour, with a few others mixed through it
-        const dom = Math.floor(noise2(x * 0.05 - 3, z * 0.05 + 17) * 3.999 + 0.0001) % 4
-        const n = COSMOS[R() < 0.7 ? dom : Math.floor(R() * 4)]
-        headOnStem(n, x, y, z, (0.58 + R() * 0.42) * near, 0.19 + R() * 0.07, bright, 'cosmos')
+        // Shift cosmos palette softly per biome: pink/magenta -> white/lavender -> moonlight white
+        const n = tPos > 0.72 ? (R() < 0.65 ? 'cosmos_white' : 'cosmos_lavender') : tPos > 0.48 ? COSMOS[R() < 0.5 ? 2 : 3] : COSMOS[R() < 0.7 ? Math.floor(noise2(x * 0.05 - 3, z * 0.05 + 17) * 3.999) % 4 : Math.floor(R() * 4)]
+        headOnStem(n, x, y, z, (0.56 + R() * 0.40) * near, 0.19 + R() * 0.07, bright, 'cosmos')
       }
     }
   }

@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame, useLoader, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { tod, MOON, NIGHT_TINT } from '../night/tod'
-import { heightAt, groundColor, rng, fbm, noise2, NEAR, PATH, distToPathFast, driftAt, DRIFT_PALETTE, DETAIL_BAND } from './terrain'
+import { heightAt, groundColor, nearestPathInfo, rng, fbm, noise2, NEAR, PATH, distToPathFast, driftAt, DRIFT_PALETTE, DETAIL_BAND } from './terrain'
 import { windUniforms, windGLSL } from '../shaders/wind'
 
 // golden hour: a low sun ahead and to the left of the walk, so flowers are backlit like the reference photos
@@ -20,27 +20,142 @@ export function SpriteScale() {
   return null
 }
 
-/* ---------------------------------------------------------------- ground */
+/* ---------------------------------------------------------------- textured meadow ground */
 export function Terrain() {
-  const geo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(700, 700, 260, 260)
+  const [meadowDiff, meadowNorm, pathDiff] = useLoader(THREE.TextureLoader, [
+    './ground/meadow_diffuse.jpg',
+    './ground/meadow_normal.jpg',
+    './ground/path_diffuse.jpg',
+  ])
+
+  const { geo, mat } = useMemo(() => {
+    ;[meadowDiff, meadowNorm, pathDiff].forEach((tex) => {
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+      tex.anisotropy = 4
+    })
+    meadowDiff.colorSpace = THREE.SRGBColorSpace
+    pathDiff.colorSpace = THREE.SRGBColorSpace
+
+    const g = new THREE.PlaneGeometry(520, 520, 180, 180)
     g.rotateX(-Math.PI / 2)
     g.translate(0, 0, -25)
-    const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color()
+    const p = g.attributes.position
+    const col = new Float32Array(p.count * 3)
+    const meta = new Float32Array(p.count * 3) // distToPath, zoneT, noiseVar
+    const c = new THREE.Color()
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), h = heightAt(x, z)
       p.setY(i, h)
       groundColor(x, z, h, c).toArray(col, i * 3)
+      const info = nearestPathInfo(x, z)
+      meta.set([info.dist, info.t, fbm(x * 0.14 + 3.0, z * 0.14 - 5.0)], i * 3)
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    g.setAttribute('aMeta', new THREE.BufferAttribute(meta, 3))
     g.computeVertexNormals()
-    return g
-  }, [])
-  return (
-    <mesh geometry={geo} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={1} metalness={0} />
-    </mesh>
-  )
+
+    const m = new THREE.ShaderMaterial({
+      uniforms: {
+        uMeadow: { value: meadowDiff },
+        uMeadowNorm: { value: meadowNorm },
+        uPath: { value: pathDiff },
+        uSun: { value: SUN },
+        uFog: { value: FOG.color },
+        uDusk: tod.uDusk,
+        uNight: tod.uNight,
+      },
+      vertexShader: /* glsl */ `
+        attribute vec3 color;
+        attribute vec3 aMeta;
+        varying vec3 vWorldPos;
+        varying vec3 vColor;
+        varying vec3 vMeta;
+        varying float vDepth;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vColor = color;
+          vMeta = aMeta;
+          vec4 mv = viewMatrix * wp;
+          vDepth = -mv.z;
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMeadow, uMeadowNorm, uPath;
+        uniform vec3 uSun, uFog;
+        uniform float uDusk, uNight;
+        varying vec3 vWorldPos;
+        varying vec3 vColor;
+        varying vec3 vMeta;
+        varying float vDepth;
+
+        float hash21(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+
+        void main() {
+          // Multi-scale tiling breaks visible grid repetition on seamless PBR grass & soil
+          vec2 uvClose = vWorldPos.xz * 0.34;
+          vec2 uvMid = vWorldPos.xz * 0.11 + vec2(0.37, 0.71);
+          vec3 grassA = texture2D(uMeadow, uvClose).rgb;
+          vec3 grassB = texture2D(uMeadow, uvMid).rgb;
+          vec3 turf = mix(grassA, grassB, 0.38);
+
+          // Subtle normal-mapped sunlit soil/leaf micro-relief
+          vec3 nMap = texture2D(uMeadowNorm, uvClose).rgb * 2.0 - 1.0;
+          float microLit = 0.74 + 0.34 * max(dot(normalize(vec3(nMap.x * 0.85, 1.0, nMap.y * 0.85)), normalize(uSun)), 0.0);
+          turf *= microLit;
+
+          // Winding sunlit dirt & pebble walking path blended organically with FBM noise
+          float pathNoise = (vMeta.z - 0.5) * 0.9;
+          float pathMask = smoothstep(1.65, 0.45, vMeta.x + pathNoise);
+          vec3 trail = texture2D(uPath, vWorldPos.xz * 0.46).rgb * vec3(1.06, 0.96, 0.86);
+          vec3 col = mix(turf * vec3(0.95, 1.08, 0.82), trail, pathMask * 0.88);
+
+          // Zone ground color identity: Golden meadow -> Rose moss -> Sakura petal carpet -> Moonlit deep moss
+          float tZ = vMeta.y;
+          vec3 z1 = vec3(1.08, 1.02, 0.86);
+          vec3 z2 = vec3(0.96, 1.02, 0.92);
+          vec3 z3 = vec3(0.94, 0.90, 0.96);
+          vec3 z4 = vec3(0.68, 0.82, 1.05);
+          vec3 zoneTint = mix(z1, z2, smoothstep(0.18, 0.38, tZ));
+          zoneTint = mix(zoneTint, z3, smoothstep(0.46, 0.64, tZ));
+          zoneTint = mix(zoneTint, z4, smoothstep(0.72, 0.92, tZ));
+          col *= zoneTint;
+
+          // Scattered fallen pink sakura blossom petals resting on the turf in Zone 3-4
+          float petalZone = smoothstep(0.40, 0.58, tZ) * (1.0 - smoothstep(0.84, 0.96, tZ));
+          if (petalZone > 0.02) {
+            vec2 cell = floor(vWorldPos.xz * 3.8);
+            vec2 local = fract(vWorldPos.xz * 3.8) - 0.5;
+            float rnd = hash21(cell);
+            if (rnd > 0.82) {
+              vec2 off = vec2(hash21(cell + 1.3), hash21(cell + 7.9)) - 0.5;
+              float d = length((local - off * 0.55) * vec2(1.0, 2.2));
+              float mask = smoothstep(0.14, 0.04, d) * petalZone;
+              vec3 petalCol = mix(vec3(0.92, 0.66, 0.76), vec3(0.98, 0.84, 0.88), hash21(cell + 4.1));
+              col = mix(col, petalCol, mask * 0.36);
+            }
+          }
+
+          // Distant horizon blends cleanly into floral meadow drift colors
+          float farFade = smoothstep(18.0, 115.0, vDepth);
+          col = mix(col, vColor * 0.95, farFade * 0.62);
+
+          // Progressive twilight & moonlight atmosphere
+          col = mix(col, col * vec3(1.12, 0.86, 0.84), uDusk * 0.42);
+          col = mix(col, col * vec3(0.82, 0.96, 1.28), uNight * 0.35);
+
+          float fogAmt = smoothstep(${fogNear}, ${fogFar}, vDepth);
+          gl_FragColor = vec4(mix(col, uFog, fogAmt), 1.0);
+        }
+      `,
+    })
+    return { geo: g, mat: m }
+  }, [meadowDiff, meadowNorm, pathDiff])
+
+  return <mesh geometry={geo} material={mat} receiveShadow />
 }
 
 /* ---------------------------------------------------------------- grass between the flowers */
@@ -52,18 +167,20 @@ const grassVert = /* glsl */ `
   uniform vec3 uSun;
   void main() {
     float k = position.y;
-    vec3 p = vec3(position.x * aShape.y * (1.0 - k * 0.85), k * aShape.x, 0.0);
+    // Natural curved arch lean so blades sweep organically instead of standing like toothpicks
+    float arch = k * k * (0.09 + 0.14 * aShape.z);
+    vec3 p = vec3(position.x * aShape.y * (1.0 - k * 0.88), k * aShape.x, arch);
     float c = cos(aOffset.w), s = sin(aOffset.w);
     p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
     vec3 wp = aOffset.xyz + p;
-    float flex = 0.5 * aShape.x;
+    float flex = 0.52 * aShape.x;
     vec2 off = windAt(aOffset.xz, k, flex, uTime) + pointerPush(aOffset.xz, k, flex * 1.8);
     wp.xz += off;
-    wp.y -= dot(off, off) * 0.5;
+    wp.y -= dot(off, off) * 0.45;
     vK = k; vSeed = aShape.z;
-    vec3 n = normalize(vec3(-s, 0.35, c));
-    vLight = 0.55 + 0.45 * abs(dot(n, uSun));
-    vBack = pow(max(dot(normalize(wp - cameraPosition), uSun), 0.0), 5.0) * k;
+    vec3 n = normalize(vec3(-s, 0.42, c));
+    vLight = 0.58 + 0.44 * abs(dot(n, uSun));
+    vBack = pow(max(dot(normalize(wp - cameraPosition), uSun), 0.0), 4.5) * k;
     vec4 mv = viewMatrix * vec4(wp, 1.0);
     vFog = smoothstep(${fogNear}, ${fogFar}, -mv.z);
     gl_Position = projectionMatrix * mv;
@@ -72,11 +189,14 @@ const grassVert = /* glsl */ `
 const grassFrag = /* glsl */ `
   varying float vK; varying float vSeed; varying float vFog; varying float vLight; varying float vBack;
   uniform vec3 uFog;
+  uniform float uDusk, uNight;
   void main() {
-    vec3 base = mix(vec3(0.06, 0.2, 0.04), vec3(0.14, 0.34, 0.07), vSeed);
-    vec3 tip = mix(vec3(0.42, 0.68, 0.2), vec3(0.64, 0.76, 0.3), vSeed * vSeed);
-    vec3 col = pow(mix(base, tip, pow(max(vK, 0.0), 0.9)), vec3(2.2)) * vLight;
-    col += vec3(0.75, 0.62, 0.22) * vBack * 0.9; // sunlight through the blades
+    vec3 base = mix(vec3(0.06, 0.17, 0.04), vec3(0.11, 0.26, 0.06), vSeed);
+    vec3 tip = mix(vec3(0.32, 0.56, 0.16), vec3(0.56, 0.68, 0.24), vSeed * vSeed);
+    vec3 col = pow(mix(base, tip, pow(max(vK, 0.0), 0.82)), vec3(2.2)) * vLight;
+    col = mix(col, col * vec3(1.14, 0.86, 0.86), uDusk * 0.4);
+    col = mix(col, col * vec3(0.76, 0.96, 1.32), uNight * 0.35);
+    col += vec3(0.84, 0.68, 0.28) * vBack * 0.85 * (1.0 - uNight * 0.7);
     gl_FragColor = vec4(mix(col, uFog, vFog), 1.0);
   }
 `
@@ -96,20 +216,20 @@ export function Grass({ count = 140000 }) {
     const g = new THREE.InstancedBufferGeometry().copy(blade)
     const R = rng(31)
     const off = new Float32Array(count * 4), shp = new Float32Array(count * 3)
-    let n = 0
-    for (let tries = 0; n < count && tries < count * 4; tries++) {
+    for (let i = 0; i < count; i++) {
       const pp = PATH.getPointAt(R())
-      const x = pp.x + (R() - 0.5) * 2 * (DETAIL_BAND + 3), z = pp.z + (R() - 0.5) * 3
-      off.set([x, heightAt(x, z) - 0.02, z, R() * Math.PI], n * 4)
-      shp.set([0.14 + R() * 0.26, 0.03 + R() * 0.022, R()], n * 3)
-      n++
+      // Concentrate lush curved turf blades tightly along the walking corridor
+      const spread = R() < 0.72 ? 4.8 : 9.2
+      const x = pp.x + (R() - 0.5) * 2 * spread, z = pp.z + (R() - 0.5) * 3
+      off.set([x, heightAt(x, z) - 0.035, z, R() * Math.PI * 2], i * 4)
+      shp.set([0.16 + R() * 0.28, 0.030 + R() * 0.022, R()], i * 3)
     }
     g.setAttribute('aOffset', new THREE.InstancedBufferAttribute(off, 4))
     g.setAttribute('aShape', new THREE.InstancedBufferAttribute(shp, 3))
-    g.instanceCount = n
+    g.instanceCount = count
     const mat = new THREE.ShaderMaterial({
       vertexShader: grassVert, fragmentShader: grassFrag, side: THREE.DoubleSide,
-      uniforms: { ...windUniforms, uSun: { value: SUN }, uFog: { value: FOG.color } },
+      uniforms: { ...windUniforms, uSun: { value: SUN }, uFog: { value: FOG.color }, uDusk: tod.uDusk, uNight: tod.uNight },
     })
     const m = new THREE.Mesh(g, mat)
     m.frustumCulled = false
@@ -214,11 +334,12 @@ export function SpriteFlowers({ count = 360000 }) {
       const sp = SPRITE_SPECIES[si]
       const c = cols[si][Math.floor(R() * cols[si].length)].clone().multiplyScalar(0.85 + R() * 0.25)
       const ce = new THREE.Color(sp.centre)
-      const st = (sp.stem[0] + R() * (sp.stem[1] - sp.stem[0])) * (si === 10 ? 1 : 1.25)
+      // Keep horizon sprite flowers low against the meadow turf so none float in empty sky!
+      const st = Math.min(0.46, (sp.stem[0] + R() * (sp.stem[1] - sp.stem[0])) * 0.42)
       pos.set([x, heightAt(x, z) + st, z], n * 3)
       col.set([c.r, c.g, c.b], n * 3)
       cen.set([ce.r, ce.g, ce.b], n * 3)
-      shape.set([(sp.size[0] + R() * (sp.size[1] - sp.size[0])) * 1.6, sp.n, sp.round, R() * 6.28], n * 4)
+      shape.set([(sp.size[0] + R() * (sp.size[1] - sp.size[0])) * (dp > 40 ? 1.15 : 1.4), sp.n, sp.round, R() * 6.28], n * 4)
       stem[n] = st
       n++
     }
@@ -323,11 +444,11 @@ export function Sky() {
             cd += vec3(1.0, 0.55, 0.25) * pow(sd, 5.0) * 0.4;
             c = mix(c, cd, uDusk);
             vec3 lin = pow(c, vec3(2.2));
-            // night: deep blue sky, stars and the moon (written so they come out right after the moonlight grade)
-            vec3 nz = vec3(0.012, 0.016, 0.045), nh = vec3(0.05, 0.07, 0.14);
-            vec3 nl = mix(nh, nz, pow(smoothstep(0.0, 0.6, h), 0.7)) / uTint;
+            // night: rich starry midnight indigo (linear-calibrated so sRGB output stays dark blue, not grey slate)
+            vec3 nz = vec3(0.0025, 0.006, 0.022), nh = vec3(0.014, 0.024, 0.062);
+            vec3 nl = mix(nh, nz, pow(smoothstep(0.0, 0.65, h), 0.72)) / uTint;
             vec3 Vn = normalize(vD); vec3 g = Vn * 320.0; vec3 cell = floor(g); float r = hash3(cell);
-            float star = step(0.9965, r) * smoothstep(0.5, 0.0, length(fract(g) - 0.5)) * (1.5 + 4.0 * hash3(cell + 7.0)) * smoothstep(0.03, 0.2, h);
+            float star = step(0.9962, r) * smoothstep(0.5, 0.0, length(fract(g) - 0.5)) * (2.0 + 4.5 * hash3(cell + 7.0)) * smoothstep(0.03, 0.2, h);
             float md = dot(Vn, uMoon);
             float moon = smoothstep(0.99955, 0.99962, md);
             // a few soft grey "seas" on the moon's face

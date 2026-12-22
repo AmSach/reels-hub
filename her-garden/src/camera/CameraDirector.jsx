@@ -32,7 +32,7 @@ export default function CameraDirector() {
   // intro flight
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
-    if (q.has('p')) { s.intro = 1; s.p = s.pT = Number(q.get('p')); useValley.getState().set({ started: true }); return }
+    if (q.has('p')) { s.intro = 1; s.p = s.pT = Number(q.get('p')); useValley.getState().set({ started: true, scrolled: s.p }); return }
     const tw = gsap.to(s, { intro: 1, duration: 8, ease: 'power2.inOut', delay: 0.5, onComplete: () => useValley.getState().set({ started: true }) })
     return () => tw.kill()
   }, [])

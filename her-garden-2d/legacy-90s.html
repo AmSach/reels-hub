@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Her Garden - Illustrated Edition</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Great+Vibes&family=Manrope:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <canvas id="sceneCanvas" aria-label="Interactive illustrated garden walk"></canvas>
+    <div id="petalLayer" class="petal-layer" aria-hidden="true"></div>
+
+    <div class="ui">
+      <header class="bar">
+        <div class="brand">
+          <strong id="zoneName">Golden Poppy Meadow</strong>
+          <small id="zoneSub">Sun-warmed poppies &amp; morning breeze</small>
+        </div>
+        <nav aria-label="Garden controls">
+          <a class="pill" href="../hub/index.html" id="hubLink">&larr; Hub</a>
+          <a class="pill accent-switch" href="../her-garden/dist/index.html" title="Compare with Photo-Meadow 3D Edition">3D Meadow &rarr;</a>
+          <button class="pill" id="skyBtn" type="button">Auto Sky</button>
+          <button class="pill" id="windBtn" type="button" title="Call the guiding wind (G)">Wind</button>
+          <span class="pill wax-count" id="waxCount"><i class="wax-dot"></i>0 / 12</span>
+          <button class="pill" id="keepsakesBtn" type="button" hidden>Keepsakes (0)</button>
+          <button class="pill" id="forYouBtn" type="button">For You</button>
+          <button class="pill" id="soundBtn" type="button">Sound off</button>
+        </nav>
+      </header>
+
+      <div class="scroll-hint on" id="scrollHint">
+        <div class="track"><div class="dot"></div></div>
+        <span>A / D or &larr; / &rarr; run &middot; Space jump &middot; click letters, lanterns, bunnies &amp; pond</span>
+      </div>
+
+      <div class="journey" aria-hidden="true"><span id="journeyFill"></span></div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <!-- Pure stationery letter modal -->
+    <div class="letter-modal" id="letterModal" role="dialog" aria-modal="true" aria-labelledby="letterTitle">
+      <article class="letter-sheet">
+        <svg class="corner-butterfly tl" viewBox="0 0 64 56" aria-hidden="true">
+          <path d="M32 28 C18 8, 2 10, 6 26 C8 34, 20 32, 32 28 Z" fill="rgba(232,126,158,0.42)" />
+          <path d="M32 28 C18 32, 10 46, 22 48 C28 48, 30 38, 32 28 Z" fill="rgba(244,174,186,0.38)" />
+          <path d="M32 28 C46 8, 62 10, 58 26 C56 34, 44 32, 32 28 Z" fill="rgba(232,126,158,0.42)" />
+          <path d="M32 28 C46 32, 54 46, 42 48 C36 48, 34 38, 32 28 Z" fill="rgba(244,174,186,0.38)" />
+          <line x1="32" y1="18" x2="32" y2="42" stroke="#6c3a4c" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+        <div class="letter-seal" aria-hidden="true">&hearts;</div>
+        <h2 id="letterTitle" class="letter-salutation"></h2>
+        <div id="letterBody" class="letter-paragraphs"></div>
+        <p id="letterPostscript" class="letter-postscript" hidden></p>
+        <div class="letter-sign-row">
+          <span id="letterSign" class="letter-sign"></span>
+        </div>
+        <footer class="letter-actions">
+          <button class="pill-paper" id="bookmarkBtn" type="button">Keep this letter</button>
+          <button class="pill-paper primary" id="closeLetterBtn" type="button">Fold back</button>
+        </footer>
+      </article>
+    </div>
+
+    <!-- Keepsakes drawer -->
+    <aside class="keepsakes-drawer" id="keepsakesDrawer" aria-label="Saved keepsakes">
+      <div class="drawer-head">
+        <h3>Your Keepsakes</h3>
+        <button class="pill-paper" id="closeDrawerBtn" type="button">Close</button>
+      </div>
+      <div id="keepsakesList" class="drawer-list"></div>
+    </aside>
+
+    <!-- Adaptive finale modal -->
+    <div class="letter-modal" id="finaleModal" role="dialog" aria-modal="true" aria-labelledby="finaleTitle">
+      <article class="letter-sheet finale-sheet">
+        <div class="letter-seal" aria-hidden="true">&hearts;</div>
+        <h2 id="finaleTitle" class="letter-salutation"></h2>
+        <p id="finaleBody" class="letter-body-p"></p>
+        <p id="finaleExtra" class="letter-postscript"></p>
+        <div id="finaleBadges" class="finale-badges"></div>
+        <footer class="letter-actions">
+          <button class="pill-paper" id="keepWanderingBtn" type="button">Keep wandering</button>
+          <button class="pill-paper primary" id="restartBtn" type="button">Walk again</button>
+        </footer>
+      </article>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
