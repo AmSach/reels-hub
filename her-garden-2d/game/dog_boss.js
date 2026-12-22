@@ -560,8 +560,8 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.restore();
 
     if (dog.injuryState === "waiting") {
-      // Lift prompt cleanly above R.'s overhead speech bubble tail so it never clips.
-      drawWorldPrompt(dog.heroX, hy - 66, "E PATCH UP R.", 4);
+      // Prompt sits right above R.'s head while his speech bubble lifts high above it (zero overlap!).
+      drawWorldPrompt(dog.heroX, hy - 48, "E PATCH UP R.", 4);
     }
     // Role-reversal First-Aid healing ribbon & heart band-aid flying from Poppy onto R.!
     if (dog.injuryState === "healing") {
@@ -615,7 +615,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
         name: heroName || "R.",
         text: dog.heroLine,
         screenX: hx,
-        headY: hy - 54,
+        headY: dog.injuryState === "waiting" ? hy - 84 : hy - 54,
         dist: 0,
         priority: -2,
       });

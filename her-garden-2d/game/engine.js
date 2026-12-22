@@ -1792,7 +1792,7 @@ function startOpeningConversation() {
   document.getElementById("miniCard") && (document.getElementById("miniCard").hidden = true);
   setPoppyMood("surprised", 0, 1.4);
   const bar = document.getElementById("openingBar");
-  if (bar) bar.hidden = false;
+  if (bar) bar.hidden = true;
 }
 
 function advanceOpeningConversation() {
@@ -1801,6 +1801,8 @@ function advanceOpeningConversation() {
   if (op.phase === "enter") {
     op.compX = 198;
     op.phase = "talk";
+    const bar = document.getElementById("openingBar");
+    if (bar) bar.hidden = false;
     audio.playPet();
     return;
   }
@@ -3610,6 +3612,8 @@ function physicsStep(dt) {
       if (op.compX <= 198.5) {
         op.compX = 198;
         op.phase = "talk";
+        const bar = document.getElementById("openingBar");
+        if (bar) bar.hidden = false;
         audio.playPet();
       }
     } else if (op.phase === "talk" && op.step >= 2) {
@@ -6317,12 +6321,14 @@ function render() {
       }
     }
     document.getElementById("whisperBar")?.classList.remove("on");
+    document.getElementById("toast")?.classList.add("in-room");
     const indoorGoal = document.getElementById("goalTracker");
     if (indoorGoal) indoorGoal.hidden = true;
     drawIndoorRoom(ctx, runtime.indoor, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText, styledPoppyImg, drawEarAccessory);
     ctx.restore();
     return;
   }
+  document.getElementById("toast")?.classList.remove("in-room");
 
   // Single-winner floating [E] prompt queue: prevents two yellow boxes from EVER overlapping anywhere!
   const promptQueue = [];
