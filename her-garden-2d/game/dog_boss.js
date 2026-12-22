@@ -5,7 +5,7 @@
 
 export const DOG_ARENA = {
   x0: 10340,
-  x1: 10760,
+  x1: 10720,
   groundY: 192,
   maxBravery: 7,
 };

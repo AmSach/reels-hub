@@ -232,7 +232,7 @@ function drawHorizonMemories(targetCtx, view, time, virtualW) {
     const drawW = 138;
     const drawH = 92;
     const drawX = Math.round(cx + delta * 0.24 - drawW * 0.5);
-    const drawY = Math.round(64 + bob);
+    const drawY = Math.round(42 + bob);
     const mc = getMemoryCanvas(mem);
 
     targetCtx.save();

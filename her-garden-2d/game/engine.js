@@ -3451,7 +3451,7 @@ function physicsStep(dt) {
       p.y += p.vy * dt;
       const gAtX = groundYAt(p.x);
       let platY = null;
-      for (const pl of PLATFORMS) {
+      for (const pl of STATIC_PLATFORMS) {
         if (p.x >= pl.x - 4 && p.x <= pl.x + pl.w + 4 && pl.y >= p.y - 12 && pl.y <= p.y + 20) {
           platY = platY === null ? pl.y : Math.min(platY, pl.y);
         }
@@ -3892,7 +3892,7 @@ function physicsStep(dt) {
       document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM ->";
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / FIREFLY_CHASE.duration) * 100).toFixed(1)}%`;
     } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
-      chaseEl.hidden = false;
+      chaseHud.hidden = false;
       document.getElementById("chaseHudTitle").textContent = `BARKUS (${runtime.dogBoss.bravery}/7) - PRESS [E]/[F] SNOWBALL!`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.dogBoss.bravery / 7) * 100)}%`;
     } else if (runtime.activeGate) {
@@ -6990,7 +6990,7 @@ function render() {
   for (const gm of GRAMOPHONES) if (Math.abs(pxNow - (gm.x + 16)) < 50) drawWorldPrompt(gm.x + 16, gm.y - 34, "E MUSIC", 1);
   for (const sg of SPYGLASSES) if (Math.abs(pxNow - (sg.x + 16)) < 50) drawWorldPrompt(sg.x + 16, sg.y - 34, "E LOOK", 2);
   for (const sp of SIGNPOSTS) if (Math.abs(pxNow - (sp.x + 16)) < 48) drawWorldPrompt(sp.x + 16, sp.y - 34, "E READ", 1);
-  for (const fj of FIREFLY_JARS) if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(pxNow - (fj.x + 16)) < 48) drawWorldPrompt(fj.x + 16, fj.y - 32, "E POP JAR", 1);
+  for (const fj of FIREFLY_JARS) if (!runtime.stats.jarsOpen.has(fj.id) && !(runtime.dogBoss?.active && !runtime.dogBoss?.defeated) && Math.abs(pxNow - (fj.x + 16)) < 48) drawWorldPrompt(fj.x + 16, fj.y - 32, "E POP JAR", 1);
   for (const ep of ECHO_PEDESTALS) if (!runtime.stats.pedestalsLit.has(ep.id) && Math.abs(pxNow - (ep.x + 16)) < 48) drawWorldPrompt(ep.x + 16, ep.y - 32, "E RING", 2);
   // (Silent scenic moss cairns - zero busy E STACK STONE box blocking umbrellas.)
   for (const wl of WISHING_WELLS) if (Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
@@ -7957,7 +7957,7 @@ function render() {
       const aheadNear = groundYAt(p.x + facing * 22);
       const aheadFar = groundYAt(p.x + facing * 42);
       const gapOrLedge = aheadNear === null || (aheadFar !== null && aheadFar < p.y - 10);
-      const platAbove = PLATFORMS.some(
+      const platAbove = STATIC_PLATFORMS.some(
         (pl) => p.x >= pl.x - 10 && p.x <= pl.x + pl.w + 10 && p.y - pl.y > 16 && p.y - pl.y < 60
       );
       if (gapOrLedge || platAbove || (!runtime.hasJumpedOnce && p.x < 360)) {
