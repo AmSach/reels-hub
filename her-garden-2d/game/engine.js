@@ -2964,7 +2964,17 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   const rightGroundFar = groundYAt(safe.x + 56);
   const leftSolid = leftGroundNear !== null && leftGroundFar !== null && Math.abs(leftGroundNear - safe.y) <= 20;
   const rightSolid = rightGroundNear !== null && rightGroundFar !== null && Math.abs(rightGroundNear - safe.y) <= 20;
-  const startFromSide = rightSolid && !leftSolid ? 1 : leftSolid && !rightSolid ? -1 : (p.x > 160 ? -1 : 1);
+  const leftNearOk = leftGroundNear !== null && Math.abs(leftGroundNear - safe.y) <= 20;
+  const rightNearOk = rightGroundNear !== null && Math.abs(rightGroundNear - safe.y) <= 20;
+  const startFromSide = rightSolid && !leftSolid
+    ? 1
+    : leftSolid && !rightSolid
+      ? -1
+      : rightNearOk && !leftNearOk
+        ? 1
+        : leftNearOk && !rightNearOk
+          ? -1
+          : (p.x > 160 ? -1 : 1);
   const preferredMeetX = safe.x + startFromSide * 28;
   const meetGroundY = groundYAt(preferredMeetX);
   const meetX = (meetGroundY !== null && Math.abs(meetGroundY - safe.y) <= 20)

@@ -16,6 +16,15 @@
           "value": "SAMEORIGIN"
         }
       ]
+    },
+    {
+      "source": "/her-garden-2d/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
     }
   ]
 }
