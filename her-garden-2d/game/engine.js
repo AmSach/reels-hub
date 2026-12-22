@@ -2983,6 +2983,23 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   const actualSide = meetX >= safe.x ? 1 : -1;
   const isFall = reason === "fall";
   const chasmSide = -actualSide;
+  // Seamless single-entity handoff: if R. is ALREADY on screen anywhere, rescue straight from his exact spot!
+  let liveHero = null;
+  if (runtime.dogBoss && (runtime.dogBoss.active || runtime.dogBoss.defeated) && Math.abs(runtime.dogBoss.heroX - safe.x) < 280) {
+    liveHero = { x: runtime.dogBoss.heroX, y: DOG_ARENA.groundY + (runtime.dogBoss.heroJumpY || 0), owner: "dog" };
+  } else if (runtime.boss?.active && !runtime.boss.defeated && Math.abs((runtime.boss.heroX ?? 11836) - safe.x) < 280) {
+    liveHero = { x: runtime.boss.heroX ?? 11836, y: runtime.boss.heroY ?? 192, owner: "boss" };
+  } else if (runtime.chickenCoop?.active && Math.abs(runtime.chickenCoop.heroX - safe.x) < 280) {
+    liveHero = { x: runtime.chickenCoop.heroX, y: COOP_ARENA.groundY, owner: "coop" };
+  } else if (runtime.craftScene && Math.abs(runtime.craftScene.compX - safe.x) < 280) {
+    liveHero = { x: runtime.craftScene.compX, y: runtime.craftScene.compY ?? safe.y, owner: "craft" };
+  } else {
+    const activeCameo = runtime.cameos.find((c) => c.active && (c.edgeFade ?? 1) > 0.25 && Math.abs(c.curX - safe.x) < 280);
+    if (activeCameo) liveHero = { x: activeCameo.curX, y: activeCameo.curY ?? activeCameo.y, owner: "cameo" };
+  }
+  const startCompX = liveHero ? liveHero.x : (meetX + actualSide * 116);
+  const startCompY = liveHero ? liveHero.y : safe.y;
+  const seamless = Boolean(liveHero);
   const fallLine = "Gotcha! Hold tight - never letting you drop down there.";
   runtime.rescueCount = (runtime.rescueCount || 0) + 1;
   const line = isFall ? fallLine : HERO_RESCUE_LINES[(runtime.rescueCount - 1) % HERO_RESCUE_LINES.length];
@@ -2990,6 +3007,12 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     t: 0,
     reason,
     isFall,
+    seamless,
+    heroOwner: liveHero ? liveHero.owner : null,
+    startCompX,
+    startCompY,
+    returnX: liveHero ? liveHero.x : (meetX + actualSide * 116),
+    returnY: liveHero ? liveHero.y : safe.y,
     chasmSide,
     chasmX: safe.x + chasmSide * 26,
     safeX: safe.x,
@@ -2997,8 +3020,8 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     startX: p.x,
     startY: Math.min(p.y, 240),
     meetX,
-    compX: meetX + actualSide * 116,
-    compY: safe.y,
+    compX: startCompX,
+    compY: startCompY,
     compSide: actualSide,
     healedCount: 0,
     skidded: false,
@@ -3042,9 +3065,10 @@ function updateDeathSequence(dt) {
       p.onGround = false;
       const du = fu;
       const dease = 1 - Math.pow(1 - du, 3);
-      ds.compX = (meetX + ds.compSide * 116) + (meetX - (meetX + ds.compSide * 116)) * dease;
+      const fromX = ds.startCompX ?? (meetX + ds.compSide * 116);
+      ds.compX = fromX + (meetX - fromX) * dease;
       const gY = groundYAt(ds.compX);
-      ds.compY = gY !== null ? gY : ds.safeY - Math.sin(du * Math.PI) * 18;
+      ds.compY = gY !== null ? gY : (ds.startCompY ?? ds.safeY) - Math.sin(du * Math.PI) * 18;
       ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
       if (ds.trail.length > 5) ds.trail.shift();
     } else if (ds.t < 1.05) {
@@ -3083,7 +3107,13 @@ function updateDeathSequence(dt) {
       ds.compX = meetX;
       ds.compY = ds.safeY;
     } else {
-      ds.compX += ds.compSide * 144 * dt;
+      if (ds.seamless) {
+        const retU = Math.min(1, (ds.t - exitAt) / Math.max(0.1, endAt - exitAt));
+        const retE = retU * retU * (3 - 2 * retU);
+        ds.compX = meetX + ((ds.returnX ?? meetX) - meetX) * retE;
+      } else {
+        ds.compX += ds.compSide * 144 * dt;
+      }
       const gY = groundYAt(ds.compX);
       ds.compY = gY !== null ? gY : ds.safeY - 10;
       ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
@@ -3123,7 +3153,7 @@ function updateDeathSequence(dt) {
     if (ds.t < 0.80) {
       const du = Math.min(1, ds.t / 0.80);
       const dease = 1 - Math.pow(1 - du, 3);
-      const startCompX = meetX + ds.compSide * 116;
+      const startCompX = ds.startCompX ?? (meetX + ds.compSide * 116);
       ds.compX = startCompX + (meetX - startCompX) * dease;
       const gY = groundYAt(ds.compX);
       ds.compY = gY !== null ? gY : ds.safeY - Math.sin(du * Math.PI) * 20;
@@ -3140,7 +3170,13 @@ function updateDeathSequence(dt) {
         addShake(0.16, 2.0);
       }
     } else {
-      ds.compX += ds.compSide * 144 * dt;
+      if (ds.seamless) {
+        const retU = Math.min(1, (ds.t - exitAt) / Math.max(0.1, endAt - exitAt));
+        const retE = retU * retU * (3 - 2 * retU);
+        ds.compX = meetX + ((ds.returnX ?? meetX) - meetX) * retE;
+      } else {
+        ds.compX += ds.compSide * 144 * dt;
+      }
       const gY = groundYAt(ds.compX);
       ds.compY = gY !== null ? gY : ds.safeY - 12;
       ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
@@ -3181,6 +3217,13 @@ function updateDeathSequence(dt) {
     p.hurtTimer = 0;
     p.deathSpin = 0;
     p.airJumps = maxAirJumpsFor(runtime.stats);
+    // Keep the exact same single R. entity synced to his return position with zero teleport pop!
+    if (ds.seamless) {
+      if (ds.heroOwner === "dog" && runtime.dogBoss) runtime.dogBoss.heroX = ds.compX;
+      else if (ds.heroOwner === "boss" && runtime.boss) { runtime.boss.heroX = ds.compX; runtime.boss.heroY = ds.safeY; }
+      else if (ds.heroOwner === "coop" && runtime.chickenCoop) runtime.chickenCoop.heroX = ds.compX;
+      else if (ds.heroOwner === "craft" && runtime.craftScene) runtime.craftScene.compX = ds.compX;
+    }
     runtime.deathSeq = null;
   }
 }
@@ -7598,9 +7641,9 @@ function render() {
       ctx.fillRect(sapX + 14, ny - 4, 1, 4);
     }
   }
-  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.");
+  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq));
   drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
-  drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText);
+  drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
   if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
     const px = Math.round(runtime.player.x - camX + runtime.player.facing * 9);

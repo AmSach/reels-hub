@@ -484,7 +484,7 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
   }
 }
 
-export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorldPrompt, activeBubbles, heroName, player, drawPixelText) {
+export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorldPrompt, activeBubbles, heroName, player, drawPixelText, hideHero = false) {
   if (!coop) return;
   const gx0 = Math.round(COOP_ARENA.barnX - camX);
   if (gx0 < -420 || gx0 > virtualW + 240) return;
@@ -551,7 +551,7 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
   // 6) R. inside the Barn Coop Yard (full 14-frame sprite choreography!)
   const actSheet = imgs.companionAction || imgs.companion;
   const useAct = Boolean(imgs.companionAction);
-  if (actSheet && coop.active) {
+  if (actSheet && coop.active && !hideHero) {
     const hx = Math.round(coop.heroX - camX);
     let frame = 0;
     if (useAct) {

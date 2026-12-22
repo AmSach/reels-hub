@@ -212,12 +212,12 @@ export function comfortPassiveBoss(boss, player, audio, helpers) {
   return true;
 }
 
-export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt, imgs = null, activeBubbles = null, hasRBandaid = false, heroName = "R.") {
+export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt, imgs = null, activeBubbles = null, hasRBandaid = false, heroName = "R.", hideHero = false) {
   if (!boss || boss.defeated) return;
   if (!boss.active && boss.x - camX > virtualW + 80) return;
 
   // Mutual-care reversal: R. leaps in over the west gap, shivers holding his lantern, and walks smoothly forward!
-  if (boss.active) {
+  if (boss.active && !hideHero) {
     const rWorldX = boss.heroX ?? 11836;
     const rx = Math.round(rWorldX - camX);
     const ry = Math.round(boss.heroY ?? BOSS_ARENA.groundY);
