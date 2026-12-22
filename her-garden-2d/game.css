@@ -724,3 +724,32 @@ kbd {
     font-size: 15.5px;
   }
 }
+
+/* Portrait phones: keep canvas completely clear of text overlays & show all topbar buttons without clipping */
+@media (max-width: 640px) {
+  .topbar {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 16px;
+    width: calc(100vw - 16px);
+  }
+  .toast {
+    position: fixed;
+    top: 74px;
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
+  }
+  .whisper-bar {
+    position: fixed;
+    bottom: 18px;
+    max-width: calc(100vw - 24px);
+    width: max-content;
+    font-size: 14px;
+    padding: 6px 12px;
+    border-radius: 12px;
+  }
+  .bottombar {
+    display: none;
+  }
+}
