@@ -366,10 +366,10 @@ body {
 .toy-rhythm-ring { position: relative; width: 118px; height: 118px; display: grid; place-items: center; }
 .toy-rhythm-target { width: 68px; height: 68px; border-radius: 50%; border: 3px solid #d49635; }
 .toy-rhythm-pulse { position: absolute; border-radius: 50%; border: 2px solid #d83e3b; background: rgba(250, 214, 114, 0.22); }
-.toy-jar-row { display: flex; gap: 12px; justify-content: center; }
-.toy-jar-btn { width: 72px; height: 72px; border-radius: 16px; border: 2px solid rgba(58, 34, 29, 0.55); background: rgba(255, 248, 232, 0.85); color: #3a221d; font-weight: 700; cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease; }
+.toy-jar-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; }
+.toy-jar-btn { width: clamp(58px, 22vw, 72px); height: clamp(58px, 22vw, 72px); border-radius: 16px; border: 2px solid rgba(58, 34, 29, 0.55); background: rgba(255, 248, 232, 0.85); color: #3a221d; font-weight: 700; cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease; }
 .toy-jar-btn.lit { background: var(--jar-col); box-shadow: 0 0 22px var(--jar-col); transform: scale(1.08); }
-.toy-fog-canvas { width: 280px; height: 128px; border-radius: 8px; border: 2px solid rgba(64, 52, 74, 0.45); background: linear-gradient(160deg, #4b5a8a, #7d70a4); cursor: crosshair; touch-action: none; }
+.toy-fog-canvas { width: min(280px, 100%); height: 128px; border-radius: 8px; border: 2px solid rgba(64, 52, 74, 0.45); background: linear-gradient(160deg, #4b5a8a, #7d70a4); cursor: crosshair; touch-action: none; }
 
 /* Crisp Retina HTML speech bubble for village townsfolk (zero low-res canvas font blur!) */
 .speech-bubble {
@@ -541,6 +541,8 @@ body {
   right: 12px;
   top: 44px;
   width: min(252px, 84%);
+  max-height: 74%;
+  overflow-y: auto;
   padding: 10px 12px;
   border-radius: 10px;
   border: 1.5px solid #e6c69e;
@@ -623,7 +625,7 @@ body {
 /* Borderless Ghibli seasonal transition title card (fades gently across sky, clear of top toast!) */
 .season-card {
   position: absolute;
-  top: 96px;
+  top: 68px;
   left: 50%;
   transform: translateX(-50%) translateY(-6px);
   display: flex;
@@ -757,8 +759,11 @@ kbd {
 }
 
 .toy-sheet {
-  width: min(440px, 94vw);
-  padding: 22px 24px 18px;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 24px));
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 20px 22px 16px;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1083,10 +1088,8 @@ kbd {
 }
 
 .paper-btn.yes-grow {
-  background: #4e2230;
   border-color: #c89442;
-  color: #fff6e8;
-  box-shadow: 0 4px 14px rgba(146, 56, 76, 0.34);
+  box-shadow: 0 3px 10px rgba(200, 148, 66, 0.24);
 }
 
 .paper-btn.primary {
@@ -1444,7 +1447,7 @@ kbd {
   }
 }
 
-/* Portrait phones: keep canvas completely clear of text overlays & show all topbar buttons without clipping */
+/* Portrait phones: stack topbar, toast & whisper cleanly so zero banners overlap! */
 @media (max-width: 640px) {
   .topbar {
     flex-wrap: wrap;
@@ -1454,18 +1457,18 @@ kbd {
   }
   .toast {
     position: fixed;
-    top: 74px;
+    top: 84px;
     max-width: calc(100vw - 24px);
     white-space: normal;
     text-align: center;
   }
   .whisper-bar {
     position: fixed;
-    top: 104px;
+    top: 132px;
     left: 50%;
     max-width: calc(100vw - 24px);
     width: auto;
-    font-size: 12px;
+    font-size: 11.5px;
     padding: 6px 12px;
     border-radius: 999px;
     background: rgba(20, 12, 28, 0.92);

@@ -120,7 +120,7 @@ export function createSpecialCutscene(kind, runtime) {
     base.rewardLabel = "Unlocked: Glowing Firefly Hairpin + Orbiting Cat-Lantern";
     base.beats = [
       { from: 0.4, to: 2.9, title: "Remember the stray cat by the stairs?", text: "You stopped mid-sentence just to pet it while the shuttle pulled away without us." },
-      { from: 2.9, to: 5.5, title: "Photo Slot A (assets/photos/secret_cat.png)", text: "Placeholder frame ready: drop your favorite stray-cat, coffee, or night-walk photo here." },
+      { from: 2.9, to: 5.5, title: "A Quiet Evening Snapshot", text: "A saved keepsake frame for a stray cat, warm chai, or slow night walk." },
       { from: 5.5, to: 8.1, title: "Cosmetic Reward Unlocked", text: "You got a glowing Firefly Hairpin (Style Mirror) + an orbiting golden cat-lantern!" },
     ];
     for (let i = 0; i < 40; i++) {
@@ -131,7 +131,7 @@ export function createSpecialCutscene(kind, runtime) {
     base.rewardLabel = "Unlocked: Summonable Red Umbrella [U] Anywhere";
     base.beats = [
       { from: 0.4, to: 3.0, title: "Reference: Note 07 - The Rain Walk", text: "Zero umbrella, one wobbling steel bench, and half a jacket trying to fight a monsoon." },
-      { from: 3.0, to: 5.6, title: "Photo Slot B (assets/photos/secret_rain.png)", text: "Placeholder frame ready: drop your rainwalk, fogged glasses, or chai-shop photo here." },
+      { from: 3.0, to: 5.6, title: "Blue Awning Snapshot", text: "A saved keepsake frame for rainy evenings and steamed-up glasses." },
       { from: 5.6, to: 8.1, title: "Cosmetic Reward Unlocked", text: "Press [U] anytime to pop open the red lacquer umbrella anywhere in the valley!" },
     ];
     for (let i = 0; i < 24; i++) {
@@ -155,7 +155,7 @@ export function createSpecialCutscene(kind, runtime) {
       { from: 0.4, to: 3.1, title: "From 8% battery and a tangled white cable...", text: "You read all 12 notes, lit every lantern, and explored every corner." },
       { from: 3.1, to: 6.0, title: "...past awful momos, mud banks, and gusty cliffs...", text: "Dadi, Maya, Kabir, Uncle, Jiya, Dev, Raju, and Tara came out to wave." },
       { from: 6.0, to: 8.9, title: "...while Dev still missed his E-string...", text: "Jiya hung the yellow lantern anyway. The whole street knew both stories." },
-      { from: 8.9, to: 11.7, title: "Final Slot (assets/photos/secret_finale.png)", text: "Placeholder frame ready: put your favorite photo of you two right here." },
+      { from: 8.9, to: 11.7, title: "Under the Wishing Tree", text: "A saved keepsake frame for your favorite photo together right here." },
       { from: 11.7, to: 14.6, title: "Thanks for walking the whole valley.", text: "Stay on the Forever Pier as long as you like. Sky lanterns stay open." },
     ];
     for (let i = 0; i < 96; i++) {

@@ -200,10 +200,23 @@ export function launchFireflyDjModal(audio, onWin) {
   const pattern = [0, 2, 1, 2];
   let step = 0;
   let playing = true;
+  let alive = true;
+  const timers = [];
+  const later = (fn, ms) => {
+    const id = setTimeout(() => {
+      if (alive) fn();
+    }, ms);
+    timers.push(id);
+    return id;
+  };
   openToyModal({
     eyebrow: "GLASSHOUSE ECHO",
     title: "Firefly Jar DJ",
     body: "Watch the 4-beat blink, then tap the matching jars.",
+    onCleanup: () => {
+      alive = false;
+      while (timers.length) clearTimeout(timers.pop());
+    },
     render: ({ stageEl, actsEl, bodyEl, close }) => {
       const row = document.createElement("div");
       row.className = "toy-jar-row";
@@ -218,7 +231,7 @@ export function launchFireflyDjModal(audio, onWin) {
         btn.addEventListener("click", () => {
           if (playing) return;
           btn.classList.add("lit");
-          setTimeout(() => btn.classList.remove("lit"), 180);
+          later(() => btn.classList.remove("lit"), 180);
           audio.playPedestal?.(idx);
           if (idx === pattern[step]) {
             step += 1;
@@ -226,7 +239,7 @@ export function launchFireflyDjModal(audio, onWin) {
             if (step >= pattern.length) {
               bodyEl.textContent = "The glasshouse hums in harmony! Secret rhythm unlocked.";
               onWin();
-              setTimeout(close, 650);
+              later(close, 650);
             }
           } else {
             step = 0;
@@ -240,14 +253,15 @@ export function launchFireflyDjModal(audio, onWin) {
       stageEl.appendChild(row);
 
       const playPattern = () => {
+        while (timers.length) clearTimeout(timers.pop());
         playing = true;
         step = 0;
         pattern.forEach((pIdx, i) => {
-          setTimeout(() => {
+          later(() => {
             jars[pIdx].classList.add("lit");
             audio.playPedestal?.(pIdx);
-            setTimeout(() => jars[pIdx].classList.remove("lit"), 260);
-            if (i === pattern.length - 1) setTimeout(() => { playing = false; }, 320);
+            later(() => jars[pIdx].classList.remove("lit"), 260);
+            if (i === pattern.length - 1) later(() => { playing = false; }, 320);
           }, 360 + i * 480);
         });
       };
@@ -318,10 +332,16 @@ export function launchCairnMemoryModal(audio, onWin, onFail) {
 export function launchFogDoodleModal(audio, onSave) {
   let drawing = false;
   let strokes = 0;
+  let closeTimer = 0;
+  const onUp = () => { drawing = false; };
   openToyModal({
     eyebrow: "GLASSHOUSE WINDOW",
     title: "Fog Glass Doodle",
     body: "Drag across the misty glass to wipe a drawing, then tell R. what it is.",
+    onCleanup: () => {
+      window.removeEventListener("pointerup", onUp);
+      if (closeTimer) clearTimeout(closeTimer);
+    },
     render: ({ stageEl, actsEl, bodyEl, close }) => {
       const cvs = document.createElement("canvas");
       cvs.width = 280;
@@ -347,7 +367,7 @@ export function launchFogDoodleModal(audio, onSave) {
       };
       cvs.addEventListener("pointerdown", (e) => { drawing = true; wipe(e); });
       cvs.addEventListener("pointermove", wipe);
-      window.addEventListener("pointerup", () => { drawing = false; }, { once: false });
+      window.addEventListener("pointerup", onUp);
       stageEl.appendChild(cvs);
 
       ["Flower", "Cat", "Suspicious Duck"].forEach((label) => {
@@ -360,7 +380,7 @@ export function launchFogDoodleModal(audio, onSave) {
           const joke = label === "Flower" ? "Looks like a very confident turnip." : label === "Cat" ? "Definitely a loaf with ears." : "Peak modern art.";
           bodyEl.textContent = `R. squints: "${joke}" Saved for the Shrine!`;
           onSave(strokes > 0 ? label : "Mysterious Smudge");
-          setTimeout(close, 750);
+          closeTimer = setTimeout(close, 750);
         });
         actsEl.appendChild(b);
       });

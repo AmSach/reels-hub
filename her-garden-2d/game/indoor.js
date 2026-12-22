@@ -364,7 +364,7 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
 
   // Slowly swinging warm pendant paper lamps casting gently breathing light cones.
   for (let li = 0; li < 2; li++) {
-    const lx = li === 0 ? 158 : 268;
+    const lx = li === 0 ? 112 : 212;
     const sway = Math.round(Math.sin(time * 1.5 + li * 1.4));
     const breath = 0.23 + 0.04 * Math.sin(time * 2.2 + li);
     ctx.fillStyle = "#2c1b33";

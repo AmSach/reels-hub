@@ -189,7 +189,7 @@ export function buildCallbackQuestions() {
           text: "Elevator hold music",
           correct: false,
           roastLines: [
-            "Elevator hold music? Bold choice. Dev is quietly putting his violin back in the case.",
+            "Elevator hold music? Bold choice. Somewhere a violinist just put his instrument back in its case.",
             "Twice? Look how shy that button is getting now.",
             "I respect the dedication to chaos. That option is basically a bread crumb now.",
             "Hours spent tuning rain bells and you picked lobby jazz. Fair roast, keep going.",

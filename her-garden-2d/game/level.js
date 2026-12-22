@@ -329,10 +329,10 @@ export const RAIN_ZONE = { x0: 7216, x1: 8980 };
 
 // 4 Polaroid Photo Shrine placeholders spread nicely across the huge valley.
 export const POLAROID_PICKUPS = [
-  { id: "p1", x: 1280, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "Placeholder frame. Drop your first real photo here later.", fileHint: "assets/photos/photo_01.png" },
-  { id: "p2", x: 4180, y: 112, title: "PHOTO 02 - GOLDEN ORCHARD", caption: "Placeholder frame. Swap in an outdoor afternoon photo later.", fileHint: "assets/photos/photo_02.png" },
-  { id: "p3", x: 8196, y: 158, title: "PHOTO 03 - RAINY POND", caption: "Placeholder frame. Fits an evening or rainwalk photo nicely.", fileHint: "assets/photos/photo_03.png" },
-  { id: "p4", x: 11952, y: 130, title: "PHOTO 04 - ALMOST THERE", caption: "Placeholder frame. One favorite memory before the tree.", fileHint: "assets/photos/photo_04.png" },
+  { id: "p1", x: 1280, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "A keepsake frame waiting for our very first snapshot together.", fileHint: "" },
+  { id: "p2", x: 4180, y: 112, title: "PHOTO 02 - GOLDEN ORCHARD", caption: "A keepsake frame waiting for an easy afternoon outdoors.", fileHint: "" },
+  { id: "p3", x: 8196, y: 158, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
+  { id: "p4", x: 11952, y: 130, title: "PHOTO 04 - ALMOST THERE", caption: "One quiet keepsake frame right before the Wishing Tree.", fileHint: "" },
 ];
 
 // Collectible Task Items for core Letters 02 & 10 (wide-open clear spots, zero prop overlap!).

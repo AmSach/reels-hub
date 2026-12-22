@@ -1339,7 +1339,7 @@ function openPolaroid(slot) {
   };
   document.getElementById("polaroidTitle").textContent = slot.title;
   document.getElementById("polaroidCaption").textContent = slot.caption;
-  document.getElementById("polaroidHint").textContent = `Drop pixelized photo later at: ${slot.fileHint}`;
+  document.getElementById("polaroidHint").textContent = slot.fileHint ? `Saved slot: ${slot.fileHint}` : "Walk back anytime to revisit this keepsake.";
   document.getElementById("polaroidModal").classList.add("open");
   syncHeaderCounters();
 }
@@ -1368,7 +1368,7 @@ function renderJournalDrawer() {
   const comp = computeCompletion(runtime.stats);
   const pctHead = document.createElement("div");
   pctHead.className = "journal-subhead";
-  pctHead.textContent = `Completion ${comp.pct}% (${comp.done}/${comp.total}) - Separate from Prom-posal`;
+  pctHead.textContent = `Completion ${comp.pct}% (${comp.done}/${comp.total}) - Separate from finale`;
   list.appendChild(pctHead);
   if (comp.isComplete) {
     const btn100 = document.createElement("button");
@@ -1390,7 +1390,7 @@ function renderJournalDrawer() {
       btn.innerHTML = `<strong>${letter.title}</strong><span>${letter.landmark}${kept ? " - Kept" : ""}</span>`;
       btn.addEventListener("click", () => { toggleDrawer(false); openLetter(letter); });
     } else {
-      const tag = taskState.unlocked ? "Ready to open [G]" : `Task: ${taskState.text}`;
+      const tag = taskState.unlocked ? "Ready to open [E]" : `Task: ${taskState.text}`;
       btn.innerHTML = `<strong>${String(letter.index).padStart(2, "0")}. ${taskState.unlocked ? "Unopened" : "Sealed"}</strong><span>${tag}</span>`;
       btn.disabled = true;
     }
@@ -1573,7 +1573,7 @@ function renderClimaxStage(stage) {
     document.getElementById("climaxBody").textContent =
       runtime.callbackFeedback || "Pick carefully. Neither answer is highlighted on purpose.";
     document.getElementById("climaxExtra").textContent =
-      totalWrong > 0 ? "No retry screen here, just watching buttons get shy." : "Inside joke check before the real question.";
+      totalWrong > 0 ? "Just watching buttons get a little shy." : "One quick warm-up before the real question.";
     curQ.options.forEach((opt, optIdx) => {
       const clickKey = `${runtime.callbackStep}:${optIdx}`;
       const wrongCount = runtime.callbackWrongClicks[clickKey] || 0;
@@ -1630,8 +1630,8 @@ function renderClimaxStage(stage) {
     acts.appendChild(mkBtn("Tell me one more thing", "", () => renderClimaxStage("oneMore")));
     if (unread.length > 0) {
       acts.appendChild(mkBtn(`Read ${unread.length} unread note${unread.length === 1 ? "" : "s"}`, "", () => {
-        closeFinale(false);
-        runtime.stats.finaleDismissed = true;
+        // Clear runtime.cutscene cleanly so closing the letter NEVER soft-locks Poppy under the tree!
+        closeFinale(true);
         openLetter(unread[0]);
       }));
     }
@@ -1688,11 +1688,17 @@ function renderClimaxStage(stage) {
     }
     acts.appendChild(mkBtn("Copy keepsake", "", () => {
       const summary = `${payload.eventTag}\n${payload.question} -> YES!\n${buildPathSummary(runtime.stats).join(" | ")}`;
-      navigator.clipboard?.writeText(summary).catch(() => {});
-      showToast("Keepsake copied to clipboard", 2.2);
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(summary).then(
+          () => showToast("Keepsake copied to clipboard", 2.2),
+          () => showToast("Copy blocked here - take a screenshot to save it!", 2.8),
+        );
+      } else {
+        showToast("Copy unavailable here - take a screenshot to save it!", 2.8);
+      }
     }));
     acts.appendChild(mkBtn("Keep wandering", "", () => closeFinale(true)));
-    acts.appendChild(mkBtn("Walk again", "primary", resetWalk));
+    acts.appendChild(mkBtn("Walk again", "primary", () => resetWalk(true)));
   } else {
     drawPortrait(climaxPortraitCtx, "thoughtful");
     document.getElementById("climaxTitle").textContent = "Whenever you are ready.";
@@ -1867,7 +1873,7 @@ function computeNextGoalText() {
   if (x < 3600 && !st.items.waterfall_mist) return "Goal: Rinse under Waterfall for Note 04";
   if (x < 5400 && !st.sidequestsDone.has("sq-cider")) return "Goal: Shake apples -> Cider Cart (or Tea Shop [E])";
   if (x < 7200 && !st.chaseWon) return "Goal: Ring 3 Bamboo Bells & catch Firefly Swarm";
-  if (x < 9000 && !st.sidequestsDone.has("sq-fish")) return `Goal: Skip pebbles at Lotus Pond (${Math.min(3, st.skipsDone)}/3)`;
+  if (x < 9000 && !st.sidequestsDone.has("sq-fish")) return `Goal: Press [E] to skip pebbles at Lotus Pond (${Math.min(3, st.skipsDone)}/3)`;
   if (x < 10800 && st.pedestalsLit.size < 2) return `Goal: Ring Glasshouse Pedestals (${st.pedestalsLit.size}/2)`;
   if (x < 12600 && cryCount < 2) return `Goal: Dusk Crystals in Ruins (${cryCount}/2)`;
   if (!st.finaleShown) return "Goal: Reach the Moonlit Wishing Tree east";
@@ -1909,18 +1915,20 @@ function resetWalk(withOpening = true) {
   runtime.askRoast = "";
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
-    x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
+    x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0, animTime: 0,
     celebrating: false, onGround: true, inWater: false, wasInWater: false,
     umbrellaOpen: false, umbrellaProg: 0, umbrellaPhase: "closed", umbrellaPopBurstDone: false,
     sheltered: false, crouch: false, wasCrouch: false,
     wetTimer: 0, wetness: 0, dirt: 0, wasDirty: false, surface: "grass",
     runCharge: 0, skidTimer: 0, shakeOffTimer: 0, dryIdleTimer: 0,
-    dropThroughTimer: 0, breathTimer: 1.4, raftVx: 0, wallSlideDir: 0,
+    dropThroughTimer: 0,
+    manualUmbrella: false, dashTimer: 0, dashCd: 0, airDashReady: true, diving: false, slideTimer: 0,
     airJumps: 1, coyote: 0, jumpBuffer: 0, twirlTimer: 0, pickupTimer: 0,
     landTimer: 0, invulnTimer: 0, hurtTimer: 0, idleTime: 0, footstepTimer: 0,
     ridingId: null, scaleX: 1, scaleY: 1, expr: null, exprTimer: 0,
     emoteIdx: -1, emoteTimer: 0,
   });
+  runtime.climaxStage = "callback";
   runtime.deathSeq = null;
   runtime.bandaidTimer = 0;
   runtime.rescueCount = 0;
@@ -1935,6 +1943,12 @@ function resetWalk(withOpening = true) {
   runtime.ringComboTimer = 0;
   runtime.indoor = null;
   document.getElementById("styleDrawer") && (document.getElementById("styleDrawer").hidden = true);
+  ["speechBubble", "chaseHud", "stealthHud", "miniCard"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  });
+  document.getElementById("toast")?.classList.remove("on");
+  document.getElementById("whisperBar")?.classList.remove("on");
   runtime.styleOpen = false;
   runtime.lockNoticeCd = 0;
   runtime.rainCrouchTimer = 0;
@@ -1943,9 +1957,15 @@ function resetWalk(withOpening = true) {
   runtime.fallingApples = [];
   runtime.skippingPebbles = [];
   runtime.skipRipples = [];
+  runtime.bellDelayTimer = 0;
   runtime.skipGame = null;
+  runtime.skipStoneCursor = 0;
   runtime.guideBird = null;
   runtime.idleGuideTimer = 0;
+  runtime.umbrellaTilt = 0;
+  runtime.activePrompt = null;
+  document.getElementById("toyModal")?.classList.remove("open");
+  refreshStyledPoppy();
   runtime.bounceLanterns = BOUNCE_LANTERNS.map((bl) => ({ ...bl, squash: 0 }));
   runtime.lanternCombo = 0;
   runtime.shootingStars = [];
@@ -2953,7 +2973,7 @@ function updateDeathSequence(dt) {
     spawnBurstPetals(ds.safeX - runtime.camX, ds.safeY - 24, 10);
     if (healStage >= targetMax) {
       setPoppyMood("blush", 0, 2.8);
-      runtime.magicPopups.push({ x: ds.safeX, y: ds.safeY - 40, text: "PATCHED UP!", t: 0, maxLife: 1.2, color: PAL.goldGlow });
+      runtime.magicPopups.push({ x: ds.safeX, y: ds.safeY - 40, text: "PATCHED UP!", timer: 1.2, maxLife: 1.2, color: PAL.goldGlow });
     }
   }
 
@@ -3049,7 +3069,7 @@ function launchSkipStone(spot, stoneIdx, power, angleDeg) {
   buzz(inSweet && flatAngle ? [12, 18, 12] : 10);
   if (inSweet && flatAngle) {
     addShake(0.14, 1.8);
-    runtime.magicPopups.push({ x: spot.x, y: spot.y - 38, text: "PERFECT RELEASE!", t: 0, maxLife: 1.0, color: PAL.goldGlow });
+    runtime.magicPopups.push({ x: spot.x, y: spot.y - 38, text: "PERFECT RELEASE!", timer: 1.0, maxLife: 1.0, color: PAL.goldGlow });
   }
   runtime.skipStoneCursor = (runtime.skipStoneCursor + 1) % SKIP_STONES.length;
 }
@@ -3130,6 +3150,7 @@ window.addEventListener("keydown", (event) => {
   } else if (code === "ShiftLeft" || code === "ShiftRight") {
     if (!runtime.modalOpen && !runtime.drawerOpen && !runtime.cutscene) triggerPetalDash();
   } else if (code === "KeyU") {
+    if (runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.indoor || runtime.cutscene || runtime.specialCutscene) return;
     if (runtime.stats.secretsFound.has("rainy-bench")) {
       runtime.player.manualUmbrella = !runtime.player.manualUmbrella;
       showToast(runtime.player.manualUmbrella ? "Red umbrella popped open!" : "Umbrella folded away.", 1.6);
@@ -3161,8 +3182,10 @@ window.addEventListener("keydown", (event) => {
       throwPlayerSnowball(runtime.dogBoss, runtime.player, audio);
     }
   } else if (code === "KeyG") {
+    if (runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.indoor || runtime.cutscene || runtime.specialCutscene) return;
     triggerGuidingWind();
   } else if (code === "KeyQ") {
+    if (runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.indoor || runtime.cutscene || runtime.specialCutscene || !runtime.player.umbrellaOpen) return;
     runtime.umbrellaTilt = Math.max(-0.65, (runtime.umbrellaTilt || 0) - 0.25);
     showToast("Umbrella tilted left", 0.9);
   } else if (code === "KeyE") {
@@ -3198,7 +3221,7 @@ window.addEventListener("keydown", (event) => {
       return;
     }
     const toyEl = document.getElementById("toyModal");
-    if (toyEl && toyEl.classList.contains("open")) { toyEl.classList.remove("open"); }
+    if (toyEl && toyEl.classList.contains("open")) { toyEl.querySelector(".toy-close-btn")?.click() || toyEl.classList.remove("open"); }
     else if (document.getElementById("polaroidModal").classList.contains("open")) closePolaroidModal();
     else if (document.getElementById("letterModal").classList.contains("open")) closeLetterModal();
     else if (document.getElementById("finaleModal").classList.contains("open")) closeFinale(true);
@@ -3213,9 +3236,15 @@ window.addEventListener("keyup", (event) => {
     launchSkipStone(sg.spot, sg.stoneIdx, sg.power, sg.angleDeg);
   }
 });
-window.addEventListener("blur", () => keys.clear());
+window.addEventListener("blur", () => {
+  keys.clear();
+  if (runtime.skipGame) runtime.skipGame.charging = false;
+});
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) keys.clear();
+  if (document.hidden) {
+    keys.clear();
+    if (runtime.skipGame) runtime.skipGame.charging = false;
+  }
 });
 
 canvas.addEventListener("click", (event) => {
@@ -3328,6 +3357,7 @@ function physicsStep(dt) {
   }
   for (let i = runtime.magicHelix.length - 1; i >= 0; i--) {
     const pt = runtime.magicHelix[i];
+    if (!pt) { runtime.magicHelix.splice(i, 1); continue; }
     pt.life += dt;
     pt.ang += pt.speed * dt;
     pt.yOff -= pt.rise * dt;
@@ -3349,7 +3379,9 @@ function physicsStep(dt) {
     // Unlock Secret II simply by choosing to stay quiet under the umbrella with him!
     if (runtime.rainMoment.t >= 5.2 && !runtime.stats.secretsFound.has("rainy-bench")) {
       runtime.stats.secretsFound.add("rainy-bench");
+      runtime.player.manualUmbrella = true;
       saveProgress();
+      syncHeaderCounters();
       audio.playSecretChime?.();
       showToast("Kept a rainy moment together (U toggles umbrella anytime!)", 3.2);
     }
@@ -3401,11 +3433,13 @@ function physicsStep(dt) {
     updateDeathSequence(dt);
     for (let i = runtime.dust.length - 1; i >= 0; i--) {
       const d = runtime.dust[i];
+      if (!d) { runtime.dust.splice(i, 1); continue; }
       d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 45 * dt;
       if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
     }
     for (let i = runtime.rings.length - 1; i >= 0; i--) {
       const r = runtime.rings[i];
+      if (!r) { runtime.rings.splice(i, 1); continue; }
       r.life += dt;
       if (r.life >= r.maxLife) runtime.rings.splice(i, 1);
     }
@@ -3538,6 +3572,19 @@ function physicsStep(dt) {
       cs.letterSent = true;
       audio.playLetterOpen();
       spawnBurstPetals(p.x + 12 - runtime.camX, p.y - 22, 14);
+    }
+    // Keep weaving sparkles, rings & floating popups animating live during craftScene!
+    for (let i = runtime.dust.length - 1; i >= 0; i--) {
+      const d = runtime.dust[i];
+      if (!d) { runtime.dust.splice(i, 1); continue; }
+      d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += (d.kind === "spark" ? 18 : 38) * dt;
+      if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
+    }
+    for (let i = runtime.rings.length - 1; i >= 0; i--) {
+      const r = runtime.rings[i];
+      if (!r) { runtime.rings.splice(i, 1); continue; }
+      r.life += dt;
+      if (r.life >= r.maxLife) runtime.rings.splice(i, 1);
     }
     if (cs.t >= 11.4 || cs.t >= 19.0) {
       if (!runtime.stats.style) runtime.stats.style = { ...DEFAULT_STYLE };
@@ -3864,7 +3911,7 @@ function physicsStep(dt) {
         audio.playNoteRing(ti * 2 + 2);
         spawnRing(tx, ty, tg.kind === "moving" ? PAL.sakuraLit : PAL.goldGlow, 24);
         spawnDust(tx, ty, 10, PAL.goldGlow, "spark", 2);
-        runtime.magicPopups.push({ x: tx, y: ty - 14, text: `${hitCount}/${ag.gate.targets.length} +0.6S`, t: 0, maxLife: 0.75, color: PAL.goldGlow });
+        runtime.magicPopups.push({ x: tx, y: ty - 14, text: `${hitCount}/${ag.gate.targets.length} +0.65S`, timer: 0.75, maxLife: 0.75, color: PAL.goldGlow });
       }
     }
     if (ag.hit.every(Boolean)) {
@@ -3916,7 +3963,7 @@ function physicsStep(dt) {
     } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
-      document.getElementById("chaseHudTitle").textContent = `BARKUS (${runtime.dogBoss.bravery}/7) - PRESS [E]/[F] SNOWBALL!`;
+      document.getElementById("chaseHudTitle").textContent = `BARKUS (${runtime.dogBoss.bravery}/7 LEFT) - PRESS [E]/[F] SNOWBALL!`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.dogBoss.bravery / 7) * 100)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
@@ -4044,7 +4091,7 @@ function physicsStep(dt) {
         x: pb.x,
         y: pb.surfaceY - 12,
         text: pb.hops >= (pb.maxHops || 4) && pb.hops >= 5 ? `${pb.hops} PERFECT!` : `${pb.hops}!`,
-        t: 0,
+        timer: 0.78,
         maxLife: 0.78,
         color: pb.perfect ? PAL.goldGlow : "#fff4dc",
       });
@@ -4631,6 +4678,7 @@ function physicsStep(dt) {
   }
   for (let i = runtime.shootingStars.length - 1; i >= 0; i--) {
     const ss = runtime.shootingStars[i];
+    if (!ss) { runtime.shootingStars.splice(i, 1); continue; }
     ss.life += dt;
     ss.x += ss.vx * dt;
     ss.y += ss.vy * dt;
@@ -4801,7 +4849,7 @@ function physicsStep(dt) {
             x: bell.x + 8,
             y: bell.y - 12,
             text: totalRung === 3 ? "ALL 3 BELLS!" : `BELL ${totalRung}/3!`,
-            t: 0,
+            timer: 1.15,
             maxLife: 1.15,
             color: PAL.goldGlow,
           });
@@ -4992,12 +5040,16 @@ function physicsStep(dt) {
   }
   // Persistent muddy/wet footprints & puddle ripples decay smoothly.
   for (let i = runtime.footprints.length - 1; i >= 0; i--) {
-    runtime.footprints[i].life += dt;
-    if (runtime.footprints[i].life >= runtime.footprints[i].maxLife) runtime.footprints.splice(i, 1);
+    const fp = runtime.footprints[i];
+    if (!fp) { runtime.footprints.splice(i, 1); continue; }
+    fp.life += dt;
+    if (fp.life >= fp.maxLife) runtime.footprints.splice(i, 1);
   }
   for (let i = runtime.puddleRipples.length - 1; i >= 0; i--) {
-    runtime.puddleRipples[i].life += dt;
-    if (runtime.puddleRipples[i].life >= runtime.puddleRipples[i].maxLife) runtime.puddleRipples.splice(i, 1);
+    const rp = runtime.puddleRipples[i];
+    if (!rp) { runtime.puddleRipples.splice(i, 1); continue; }
+    rp.life += dt;
+    if (rp.life >= rp.maxLife) runtime.puddleRipples.splice(i, 1);
   }
   // Living Guiding Songbird (appears on [G] or after standing still ~3s!) + 6 Working Courier Birds!
   if (Math.abs(p.vx) < 4 && p.onGround && !runtime.modalOpen && !runtime.opening && !runtime.cutscene && !runtime.indoor && !runtime.skipGame) {
@@ -5455,15 +5507,24 @@ function physicsStep(dt) {
         if (retGround !== null) {
           b.x = retX;
           b.y = retGround;
-        } else if (groundYAt(b.homeX) !== null) {
-          b.x = b.homeX;
-          b.y = groundYAt(b.homeX);
+        } else {
+          const homeG = groundYAt(b.homeX);
+          if (homeG !== null) {
+            b.x = b.homeX;
+            b.y = homeG;
+          }
         }
       }
     }
-    if (groundYAt(b.x) === null && groundYAt(b.homeX) !== null) {
-      b.x = b.homeX;
-      b.y = groundYAt(b.homeX);
+    const curG = groundYAt(b.x);
+    if (curG === null) {
+      const homeG = groundYAt(b.homeX);
+      if (homeG !== null) {
+        b.x = b.homeX;
+        b.y = homeG;
+      }
+    } else {
+      b.y = curG;
     }
   }
 
@@ -5527,11 +5588,15 @@ function physicsStep(dt) {
   }
   for (const s of runtime.swallows) { s.x = (s.x + s.speed * dt) % (VIRTUAL_W + 40); s.phase += dt * 7; }
   for (let i = runtime.windRibbons.length - 1; i >= 0; i--) {
-    const w = runtime.windRibbons[i]; w.life += dt; w.x += w.dir * 130 * dt; w.y += w.verticalPull * dt * 0.35;
+    const w = runtime.windRibbons[i];
+    if (!w) { runtime.windRibbons.splice(i, 1); continue; }
+    w.life += dt; w.x += w.dir * 130 * dt; w.y += w.verticalPull * dt * 0.35;
     if (w.life >= w.maxLife) runtime.windRibbons.splice(i, 1);
   }
   for (let i = runtime.petals.length - 1; i >= 0; i--) {
-    const pt = runtime.petals[i]; pt.phase += dt * 2.2;
+    const pt = runtime.petals[i];
+    if (!pt) { runtime.petals.splice(i, 1); continue; }
+    pt.phase += dt * 2.2;
     const extraWind = runtime.gust.state === "blast" && nearGust ? -105 : 0;
     pt.x += (pt.vx + extraWind + Math.sin(pt.phase) * 9) * dt;
     pt.y += pt.vy * dt;
@@ -5564,19 +5629,26 @@ function physicsStep(dt) {
     }
   }
   for (let i = runtime.afterimages.length - 1; i >= 0; i--) {
-    runtime.afterimages[i].life += dt;
-    if (runtime.afterimages[i].life >= runtime.afterimages[i].maxLife) runtime.afterimages.splice(i, 1);
+    const ai = runtime.afterimages[i];
+    if (!ai) { runtime.afterimages.splice(i, 1); continue; }
+    ai.life += dt;
+    if (ai.life >= ai.maxLife) runtime.afterimages.splice(i, 1);
   }
   for (let i = runtime.swooshes.length - 1; i >= 0; i--) {
-    runtime.swooshes[i].life += dt;
-    if (runtime.swooshes[i].life >= runtime.swooshes[i].maxLife) runtime.swooshes.splice(i, 1);
+    const sw = runtime.swooshes[i];
+    if (!sw) { runtime.swooshes.splice(i, 1); continue; }
+    sw.life += dt;
+    if (sw.life >= sw.maxLife) runtime.swooshes.splice(i, 1);
   }
   for (let i = runtime.rings.length - 1; i >= 0; i--) {
-    runtime.rings[i].life += dt;
-    if (runtime.rings[i].life >= runtime.rings[i].maxLife) runtime.rings.splice(i, 1);
+    const rg = runtime.rings[i];
+    if (!rg) { runtime.rings.splice(i, 1); continue; }
+    rg.life += dt;
+    if (rg.life >= rg.maxLife) runtime.rings.splice(i, 1);
   }
   for (let i = runtime.dust.length - 1; i >= 0; i--) {
     const d = runtime.dust[i];
+    if (!d) { runtime.dust.splice(i, 1); continue; }
     d.life += dt;
     d.x += d.vx * dt;
     d.y += d.vy * dt;
@@ -5585,15 +5657,19 @@ function physicsStep(dt) {
     if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
   }
   for (let i = runtime.ripples.length - 1; i >= 0; i--) {
-    runtime.ripples[i].life += dt;
-    if (runtime.ripples[i].life >= runtime.ripples[i].maxLife) runtime.ripples.splice(i, 1);
+    const rp = runtime.ripples[i];
+    if (!rp) { runtime.ripples.splice(i, 1); continue; }
+    rp.life += dt;
+    if (rp.life >= rp.maxLife) runtime.ripples.splice(i, 1);
   }
   for (const sl of runtime.skyLanterns) {
     sl.y -= sl.vy * dt; sl.x += Math.sin(runtime.time * 1.1 + sl.phase) * 8 * dt;
     if (sl.y < -12) sl.y = 198;
   }
   for (let i = runtime.confetti.length - 1; i >= 0; i--) {
-    const c = runtime.confetti[i]; c.life += dt; c.x += (c.vx + Math.sin(runtime.time * 6 + i) * 14) * dt; c.y += c.vy * dt;
+    const c = runtime.confetti[i];
+    if (!c) { runtime.confetti.splice(i, 1); continue; }
+    c.life += dt; c.x += (c.vx + Math.sin(runtime.time * 6 + i) * 14) * dt; c.y += c.vy * dt;
     if (c.life > c.maxLife) runtime.confetti.splice(i, 1);
   }
 
@@ -5917,7 +5993,8 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   const windPush = (runtime.gust?.state === "blast" ? 1 : 0) * 5 + Math.abs(p.vx) * 0.045;
   const flutter = Math.sin(runtime.time * (9 + windPush * 1.4)) * (1.5 + windPush * 0.25);
   const tailLen = Math.min(13, 4 + Math.round(windPush));
-  targetCtx.fillStyle = runtime.stats.style?.scarf === "gold" ? PAL.goldGlow : runtime.stats.style?.scarf === "sage" ? "#6fb298" : runtime.stats.style?.scarf === "lavender" ? "#c29ce0" : PAL.poppyRed;
+  const scarfStyle = runtime.stats.style?.scarf;
+  targetCtx.fillStyle = scarfStyle === "gold" ? PAL.goldGlow : scarfStyle === "teal" ? "#58a0c4" : scarfStyle === "lilac" ? "#c29ce0" : scarfStyle === "cream" ? "#fff4e2" : PAL.poppyRed;
   targetCtx.fillRect(-10 - tailLen, -24 + Math.round(flutter * 0.5), tailLen, 2);
   targetCtx.fillRect(-12 - tailLen, -23 + Math.round(flutter), 4, 2);
   // Live ear flower / daisy crown / star clip / glowing lantern hairpin accessory!
@@ -5943,7 +6020,7 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   if (p.umbrellaProg > 0.02 && withUmbrella && imgs.umbrellaSheet) {
     const uf = umbFrameFor(p.umbrellaProg, p.umbrellaOpen);
     if (uf >= 0) {
-      const sway = p.umbrellaProg > 0.7 ? Math.sin(runtime.time * 2.4) * 0.045 : 0;
+      const sway = p.umbrellaProg > 0.7 ? Math.sin(runtime.time * 2.4) * 0.045 + (runtime.umbrellaTilt || 0) : (runtime.umbrellaTilt || 0);
       const liftY = Math.round((1 - Math.min(1, p.umbrellaProg)) * 7);
       targetCtx.save();
       targetCtx.translate(5, -24 + liftY);
@@ -6416,6 +6493,117 @@ function render() {
     ctx.fillRect(bx - 2, by - 1, 4, 2);
   }
 
+  // Draw village architecture BEHIND platforms, interactive props, pedestals, mirrors & pickups!
+  // Step 1: Atmospheric back-row village depth (hillside cottages first, then stair-alleys & garden gates in front!).
+  for (const pass of [0, 1]) {
+    for (const vb of VILLAGE_BACKROW) {
+      const isHillHouse = vb.cell === 1 || vb.cell === 2;
+      if ((pass === 0) !== isHillHouse) continue;
+      const drawW = Math.round(128 * vb.scale);
+      const drawH = Math.round(112 * vb.scale);
+      const vx = Math.round(vb.x - camX);
+      if (vx < -drawW - 16 || vx > VIRTUAL_W + 16) continue;
+      const bottomY = Math.round(vb.y + (vb.offsetY || 0));
+      const vy = bottomY - drawH;
+      if (isHillHouse && bottomY < vb.y) {
+        const wallX = vx + Math.round(18 * vb.scale);
+        const wallW = Math.round(92 * vb.scale);
+        ctx.fillStyle = "rgba(62, 56, 82, 0.88)";
+        ctx.fillRect(wallX, bottomY - 2, wallW, vb.y - bottomY + 4);
+      }
+      ctx.globalAlpha = vb.alpha ?? 0.92;
+      ctx.drawImage(imgs.villageBackrow, vb.cell * 128, 0, 128, 112, vx, vy, drawW, drawH);
+      ctx.globalAlpha = 1;
+    }
+  }
+  // Step 2: Front-row Ghibli village buildings + chimney smoke.
+  for (const vh of VILLAGE_HOUSES) {
+    const hx = Math.round(vh.x - camX);
+    if (hx < -136 || hx > VIRTUAL_W + 16) continue;
+    const isExt = vh.sheet === "ext";
+    const spriteH = isExt ? 128 : 112;
+    const imgSheet = isExt ? imgs.villageHousesExt : imgs.villageHouses;
+    ctx.drawImage(imgSheet, vh.cell * 128, 0, 128, spriteH, hx, vh.y - (spriteH - 2), 128, spriteH);
+    const hasChimney = (!isExt && (vh.cell === 0 || vh.cell === 2)) || (isExt && vh.cell === 1);
+    if (hasChimney) {
+      const chX = isExt ? hx + 98 : vh.cell === 0 ? hx + 92 : hx + 30;
+      const chTop = isExt ? vh.y - 106 : vh.cell === 0 ? vh.y - 96 : vh.y - 104;
+      for (let si = 0; si < 2; si++) {
+        const sy = chTop - ((runtime.time * 12 + si * 10) % 20);
+        ctx.globalAlpha = Math.max(0, 0.55 - ((chTop - sy) / 20) * 0.45);
+        ctx.fillStyle = PAL.cloudLit;
+        ctx.fillRect(Math.round(chX + Math.sin(runtime.time * 2.2 + si) * 2), Math.round(sy), 4, 3);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  for (const ld of LADDERS) {
+    const lx = Math.round(ld.x - camX);
+    if (lx < -16 || lx > VIRTUAL_W + 16) continue;
+    ctx.fillStyle = "#3a221d";
+    ctx.fillRect(lx - 5, ld.topY, 2, ld.bottomY - ld.topY);
+    ctx.fillRect(lx + 3, ld.topY, 2, ld.bottomY - ld.topY);
+    ctx.fillStyle = "#864f3b";
+    ctx.fillRect(lx - 4, ld.topY, 1, ld.bottomY - ld.topY);
+    ctx.fillRect(lx + 4, ld.topY, 1, ld.bottomY - ld.topY);
+    for (let ry = ld.topY + 5; ry < ld.bottomY; ry += 7) {
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(lx - 5, ry, 10, 2);
+      ctx.fillStyle = "#c99464";
+      ctx.fillRect(lx - 4, ry, 8, 1);
+    }
+    if (Math.abs(runtime.player.x - ld.x) < 28) drawWorldPrompt(ld.x, ld.topY - 6, "W CLIMB");
+  }
+  for (const ma of MARKET_ARCHES) {
+    const sx = Math.round(ma.x - camX);
+    if (sx > -140 && sx < VIRTUAL_W + 24) ctx.drawImage(imgs.marketArch, sx, ma.y - 112);
+  }
+  const pennantCols = [PAL.poppyRed, PAL.goldGlow, PAL.sakuraLit, PAL.waterBright, PAL.creamPaper];
+  for (const bs of BUNTING_STRINGS) {
+    const sx0 = bs.x0 - camX;
+    const sx1 = bs.x1 - camX;
+    if (sx1 < -20 || sx0 > VIRTUAL_W + 20) continue;
+    ctx.strokeStyle = "rgba(44, 27, 51, 0.78)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      const x = sx0 + (sx1 - sx0) * t;
+      const sag = Math.sin(t * Math.PI) * 12 + Math.sin(runtime.time * 2.2 + bs.x0 * 0.01) * Math.sin(t * Math.PI) * 1.4;
+      const y = bs.y0 + (bs.y1 - bs.y0) * t + sag;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    for (let i = 1; i < bs.count; i++) {
+      const t = i / bs.count;
+      const px = Math.round(sx0 + (sx1 - sx0) * t);
+      const sag = Math.sin(t * Math.PI) * 12 + Math.sin(runtime.time * 2.2 + bs.x0 * 0.01) * Math.sin(t * Math.PI) * 1.4;
+      const py = Math.round(bs.y0 + (bs.y1 - bs.y0) * t + sag);
+      ctx.fillStyle = pennantCols[i % pennantCols.length];
+      ctx.beginPath();
+      ctx.moveTo(px - 3, py);
+      ctx.lineTo(px + 3, py);
+      ctx.lineTo(px, py + 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  for (const st of MARKET_STALLS) {
+    const sx = Math.round(st.x - camX);
+    if (sx < -104 || sx > VIRTUAL_W + 24) continue;
+    ctx.drawImage(imgs.marketStalls, st.cell * 96, 0, 96, 80, sx, st.y - 80, 96, 80);
+    if (st.cell === 1 || st.cell === 3) {
+      const wispBase = st.cell === 1 ? sx + 22 : sx + 68;
+      for (let wi = 0; wi < 2; wi++) {
+        const wy = st.y - 54 - ((runtime.time * 14 + wi * 9) % 18);
+        ctx.globalAlpha = Math.max(0, 0.52 - ((st.y - 54 - wy) / 18) * 0.45);
+        ctx.fillStyle = PAL.cloudLit;
+        ctx.fillRect(Math.round(wispBase + Math.sin(runtime.time * 3 + wi) * 2), Math.round(wy), 3, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   for (const sp of STATIC_PLATFORMS) {
     const sx = sp.x - camX;
     if (sx < -80 || sx > VIRTUAL_W + 16) continue;
@@ -6807,130 +6995,14 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(mx, my, 1, 1);
   }
-  // Step 1: Atmospheric back-row village depth (hillside cottages first, then stair-alleys & garden gates in front!).
-  // Mountain peaks and distant hills shine cleanly between irregular front building gaps.
-  for (const pass of [0, 1]) {
-    for (const vb of VILLAGE_BACKROW) {
-      const isHillHouse = vb.cell === 1 || vb.cell === 2;
-      if ((pass === 0) !== isHillHouse) continue;
-      const drawW = Math.round(128 * vb.scale);
-      const drawH = Math.round(112 * vb.scale);
-      const vx = Math.round(vb.x - camX);
-      if (vx < -drawW - 16 || vx > VIRTUAL_W + 16) continue;
-      const bottomY = Math.round(vb.y + (vb.offsetY || 0));
-      const vy = bottomY - drawH;
-      // Ground raised hillside cottages on a subtle stone slope wall reaching down to street level.
-      if (isHillHouse && bottomY < vb.y) {
-        const wallX = vx + Math.round(18 * vb.scale);
-        const wallW = Math.round(92 * vb.scale);
-        ctx.fillStyle = "rgba(62, 56, 82, 0.88)";
-        ctx.fillRect(wallX, bottomY - 2, wallW, vb.y - bottomY + 4);
-      }
-      ctx.globalAlpha = vb.alpha ?? 0.92;
-      ctx.drawImage(imgs.villageBackrow, vb.cell * 128, 0, 128, 112, vx, vy, drawW, drawH);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  // Step 2: Front-row Ghibli village buildings (5 distinct silhouettes across base 128x112 + ext 128x128 sheets + chimney smoke).
-  for (const vh of VILLAGE_HOUSES) {
-    const hx = Math.round(vh.x - camX);
-    if (hx < -136 || hx > VIRTUAL_W + 16) continue;
-    const isExt = vh.sheet === "ext";
-    const spriteH = isExt ? 128 : 112;
-    const imgSheet = isExt ? imgs.villageHousesExt : imgs.villageHouses;
-    ctx.drawImage(imgSheet, vh.cell * 128, 0, 128, spriteH, hx, vh.y - (spriteH - 2), 128, spriteH);
-    const hasChimney = (!isExt && (vh.cell === 0 || vh.cell === 2)) || (isExt && vh.cell === 1);
-    if (hasChimney) {
-      const chX = isExt ? hx + 98 : vh.cell === 0 ? hx + 92 : hx + 30;
-      const chTop = isExt ? vh.y - 106 : vh.cell === 0 ? vh.y - 96 : vh.y - 104;
-      for (let si = 0; si < 2; si++) {
-        const sy = chTop - ((runtime.time * 12 + si * 10) % 20);
-        ctx.globalAlpha = Math.max(0, 0.55 - ((chTop - sy) / 20) * 0.45);
-        ctx.fillStyle = PAL.cloudLit;
-        ctx.fillRect(Math.round(chX + Math.sin(runtime.time * 2.2 + si) * 2), Math.round(sy), 4, 3);
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  // Climbable wooden ladders linking street stalls up to multi-floor shop balcony perches!
-  for (const ld of LADDERS) {
-    const lx = Math.round(ld.x - camX);
-    if (lx < -16 || lx > VIRTUAL_W + 16) continue;
-    ctx.fillStyle = "#3a221d";
-    ctx.fillRect(lx - 5, ld.topY, 2, ld.bottomY - ld.topY);
-    ctx.fillRect(lx + 3, ld.topY, 2, ld.bottomY - ld.topY);
-    ctx.fillStyle = "#864f3b";
-    ctx.fillRect(lx - 4, ld.topY, 1, ld.bottomY - ld.topY);
-    ctx.fillRect(lx + 4, ld.topY, 1, ld.bottomY - ld.topY);
-    for (let ry = ld.topY + 5; ry < ld.bottomY; ry += 7) {
-      ctx.fillStyle = "#3a221d";
-      ctx.fillRect(lx - 5, ry, 10, 2);
-      ctx.fillStyle = "#c99464";
-      ctx.fillRect(lx - 4, ry, 8, 1);
-    }
-    if (Math.abs(runtime.player.x - ld.x) < 28) drawWorldPrompt(ld.x, ld.topY - 6, "W CLIMB");
-  }
-
-  // Grand Village Market Arches, Colorful Triangle Bunting Garlands & 4 Detailed Stalls!
-  for (const ma of MARKET_ARCHES) {
-    const sx = Math.round(ma.x - camX);
-    if (sx > -140 && sx < VIRTUAL_W + 24) ctx.drawImage(imgs.marketArch, sx, ma.y - 112);
-  }
-  const pennantCols = [PAL.poppyRed, PAL.goldGlow, PAL.sakuraLit, PAL.waterBright, PAL.creamPaper];
-  for (const bs of BUNTING_STRINGS) {
-    const sx0 = bs.x0 - camX;
-    const sx1 = bs.x1 - camX;
-    if (sx1 < -20 || sx0 > VIRTUAL_W + 20) continue;
-    ctx.strokeStyle = "rgba(44, 27, 51, 0.78)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let i = 0; i <= 10; i++) {
-      const t = i / 10;
-      const x = sx0 + (sx1 - sx0) * t;
-      const sag = Math.sin(t * Math.PI) * 12 + Math.sin(runtime.time * 2.2 + bs.x0 * 0.01) * Math.sin(t * Math.PI) * 1.4;
-      const y = bs.y0 + (bs.y1 - bs.y0) * t + sag;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    for (let i = 1; i < bs.count; i++) {
-      const t = i / bs.count;
-      const px = Math.round(sx0 + (sx1 - sx0) * t);
-      const sag = Math.sin(t * Math.PI) * 12 + Math.sin(runtime.time * 2.2 + bs.x0 * 0.01) * Math.sin(t * Math.PI) * 1.4;
-      const py = Math.round(bs.y0 + (bs.y1 - bs.y0) * t + sag);
-      ctx.fillStyle = pennantCols[i % pennantCols.length];
-      ctx.beginPath();
-      ctx.moveTo(px - 3, py);
-      ctx.lineTo(px + 3, py);
-      ctx.lineTo(px, py + 6);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-  for (const st of MARKET_STALLS) {
-    const sx = Math.round(st.x - camX);
-    if (sx < -104 || sx > VIRTUAL_W + 24) continue;
-    ctx.drawImage(imgs.marketStalls, st.cell * 96, 0, 96, 80, sx, st.y - 80, 96, 80);
-    // Warm rising oven/kettle steam wisps on Bakery & Chai stalls!
-    if (st.cell === 1 || st.cell === 3) {
-      const wispBase = st.cell === 1 ? sx + 22 : sx + 68;
-      for (let wi = 0; wi < 2; wi++) {
-        const wy = st.y - 54 - ((runtime.time * 14 + wi * 9) % 18);
-        ctx.globalAlpha = Math.max(0, 0.52 - ((st.y - 54 - wy) / 18) * 0.45);
-        ctx.fillStyle = PAL.cloudLit;
-        ctx.fillRect(Math.round(wispBase + Math.sin(runtime.time * 3 + wi) * 2), Math.round(wy), 3, 2);
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
+  // Village buildings, arches, bunting & stalls now render earlier behind platforms and pickups!
 
   // Gilded Vanity Style Mirrors (change dress, hair, scarf & ear flower!).
   for (const wm of WARDROBE_MIRRORS) {
     const mx = Math.round(wm.x - camX);
     if (mx < -32 || mx > VIRTUAL_W + 32) continue;
     ctx.drawImage(imgs.wardrobeMirror, mx - 16, wm.y - 38);
-    if (Math.abs(runtime.player.x - wm.x) < 38) drawWorldPrompt(wm.x, wm.y - 44, "E STYLE");
+    if (Math.abs(runtime.player.x - wm.x) < 42) drawWorldPrompt(wm.x, wm.y - 44, "E STYLE", 3);
   }
   // Golden Messenger Crane fluttering east out of spawn!
   if (runtime.crane.idx < MESSENGER_CRANE_WAYPOINTS.length) {
@@ -7096,19 +7168,34 @@ function render() {
     ctx.fillStyle = "#fad672";
     ctx.fillRect(blX - 2, 199, 4, 4);
   }
-  // Act VIII Persistent Keepsake Callback: grown blossoming Act II Sapling blooming beside Forever Pier (x=14070)!
-  const sapX = Math.round(14070 - camX);
+  // Act VIII Persistent Keepsake Callback: grown blossoming Act II Sapling at x=14180 (clear of bench & gramophone!).
+  const sapX = Math.round(14180 - camX);
   if (sapX > -40 && sapX < VIRTUAL_W + 40) {
     const gm = runtime.stats.memory?.graftMode || 0;
     const leafDark = gm === 1 ? "#c7688a" : gm === 2 ? "#7aa4cc" : "#c05d30";
     const leafLit = gm === 1 ? "#f8bcc8" : gm === 2 ? "#c9ebf2" : "#f29d38";
-    ctx.fillStyle = "#3a221d";
+    // Crisp #1b1224-outlined trunk + stepped pixel-art canopy cluster!
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(sapX - 5, 146, 10, 46);
+    ctx.fillStyle = "#5c3c2e";
     ctx.fillRect(sapX - 4, 146, 8, 46);
+    ctx.fillStyle = "#864f3b";
+    ctx.fillRect(sapX - 2, 148, 3, 42);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(sapX - 20, 120, 40, 26);
+    ctx.fillRect(sapX - 14, 112, 28, 36);
+    ctx.fillRect(sapX - 24, 126, 48, 16);
     ctx.fillStyle = leafDark;
-    ctx.beginPath(); ctx.arc(sapX, 134, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(sapX - 19, 121, 38, 24);
+    ctx.fillRect(sapX - 13, 113, 26, 34);
+    ctx.fillRect(sapX - 23, 127, 46, 14);
     ctx.fillStyle = leafLit;
-    ctx.beginPath(); ctx.arc(sapX - 7, 128, 15, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(sapX + 8, 132, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(sapX - 16, 121, 24, 16);
+    ctx.fillRect(sapX - 11, 114, 18, 14);
+    ctx.fillRect(sapX + 3, 124, 15, 13);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(sapX - 12, 117, 6, 3);
+    ctx.fillRect(sapX + 6, 127, 4, 2);
     ctx.fillStyle = "#fad672";
     ctx.fillRect(sapX - 4, 144, 2, 3);
     ctx.fillRect(sapX + 6, 140, 2, 3);
@@ -7309,7 +7396,12 @@ function render() {
     if (vx < -48 || vx > VIRTUAL_W + 48) continue;
     const talking = vs.bubbleTimer > 0;
     const bob = vs.walking ? Math.round(Math.abs(Math.sin(runtime.time * 7 + vi)) * -2) : 0;
-    const animF = talking ? (Math.floor(runtime.time * 4.5 + vi) % 2) : (vs.walking ? (Math.floor(runtime.time * 5.2 + vi) % 2) : (Math.floor(runtime.time * 1.4 + vi) % 2));
+    const idleWave = Math.sin(runtime.time * 0.9 + vi * 2.3) > 0.55;
+    const animF = talking
+      ? (Math.floor(runtime.time * 4.5 + vi * 1.9) % 2)
+      : vs.walking
+        ? (Math.floor(runtime.time * 5.2 + vi * 1.9) % 2)
+        : (idleWave ? 1 : 0);
     const srcCol = v.col * 2 + animF;
     ctx.save();
     ctx.translate(vx, v.y + bob);
@@ -7428,6 +7520,9 @@ function render() {
     ctx.save();
     ctx.translate(rx, ry);
     ctx.drawImage(imgs.companion, COMPANION_FRAMES.rain_umbrella * 48, 0, 48, 48, -24, -42, 48, 48);
+    if (imgs.umbrellaSheet) {
+      ctx.drawImage(imgs.umbrellaSheet, 5 * 48, 0, 48, 40, -14, -56, 48, 40);
+    }
     ctx.restore();
     const rainLine = rm.t < 4.6
       ? "Glad you slowed down for a second. Staying dry beside you feels pretty good."
@@ -7769,6 +7864,7 @@ function render() {
   // Subtle tinted silhouette afterimage trail during sprints, petal dashes, twirls, and thermal soaring!
   const activePoppySheet = styledPoppyImg || imgs.poppy;
   for (const ai of runtime.afterimages) {
+    if (!ai) continue;
     const fade = Math.max(0, 1 - ai.life / ai.maxLife) * 0.34;
     ctx.save();
     ctx.globalAlpha = fade;
@@ -7782,6 +7878,7 @@ function render() {
 
   // Expanding luminous pixel shock-rings (landings, umbrella pop, mushroom/lantern bounce, pickups)!
   for (const rg of runtime.rings) {
+    if (!rg) continue;
     const t = rg.life / rg.maxLife;
     const rad = Math.max(2, Math.round(3 + t * rg.maxR));
     ctx.save();
@@ -7796,6 +7893,7 @@ function render() {
 
   // Crisp kinetic crescent swoosh arcs (jump takeoff, twirl/double-jump ribbon, wall-jump kick)!
   for (const sw of runtime.swooshes) {
+    if (!sw) continue;
     const t = sw.life / sw.maxLife;
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - t);
@@ -7824,6 +7922,7 @@ function render() {
 
   // Enhanced shrinking dust puffs, water droplets, and twinkling cross-star sparkles!
   for (const d of runtime.dust) {
+    if (!d) continue;
     const dx = Math.round(d.x - camX);
     const dy = Math.round(d.y);
     if (dx < -6 || dx > VIRTUAL_W + 6) continue;
@@ -7848,10 +7947,12 @@ function render() {
     ctx.fillStyle = PAL.cloudLit; ctx.fillRect(sx - 1, sy - 1, 2, 2);
   }
   for (const c of runtime.confetti) {
+    if (!c) continue;
     const cx = Math.round(c.x - camX);
     if (cx >= -4 && cx <= VIRTUAL_W + 4) { ctx.fillStyle = c.color; ctx.fillRect(cx, Math.round(c.y), 2, 2); }
   }
   for (const w of runtime.windRibbons) {
+    if (!w) continue;
     const prog = w.life / w.maxLife;
     ctx.globalAlpha = (prog < 0.2 ? prog / 0.2 : Math.max(0, 1 - (prog - 0.2) / 0.8)) * 0.92;
     for (let s = 0; s <= w.span; s += 2) {
@@ -7920,8 +8021,16 @@ function render() {
 
   // Subtle flat-2D atmospheric foreground grass tufts reacting dynamically to crouch-peek & sprint speed!
   const fgBiome = biomeAt(runtime.player.x).id;
-  if (fgBiome === "lotus" || fgBiome === "glasshouse") {
-    drawWrapped(ctx, imgs.foreground, camX * 1.28 + (runtime.parallaxDrift || 0) * 1.6);
+  // Crop strictly the bottom 80px grass tufts from phase0 foreground strip (zero floating top wisteria!).
+  if ((fgBiome === "lotus" || fgBiome === "glasshouse") && imgs.foreground?.width) {
+    const fw = imgs.foreground.width;
+    const fh = imgs.foreground.height;
+    const cropH = Math.min(80, fh);
+    const sxRaw = camX * 1.28 + (runtime.parallaxDrift || 0) * 1.6;
+    const offset = -(((Math.round(sxRaw) % fw) + fw) % fw);
+    for (let x = offset; x < VIRTUAL_W; x += fw) {
+      ctx.drawImage(imgs.foreground, 0, fh - cropH, fw, cropH, x, VIRTUAL_H - cropH, fw, cropH);
+    }
   }
   const fgScroll = camX * (1.22 + (runtime.sprintCam || 0) * 0.22) + (runtime.parallaxDrift || 0) * 1.85;
   const fgRise = Math.round((runtime.crouchCam || 0) * 7 - (runtime.sprintCam || 0) * 2);
@@ -7975,11 +8084,14 @@ function render() {
       if (nameEl.textContent !== pick.name) nameEl.textContent = pick.name;
       if (textEl.textContent !== pick.text) textEl.textContent = pick.text;
       if (keyEl) keyEl.hidden = !runtime.opening;
-      const pctX = Math.max(16, Math.min(84, (pick.screenX / VIRTUAL_W) * 100));
-      const pctY = Math.max(22, Math.min(72, (pick.headY / VIRTUAL_H) * 100));
-      bubbleEl.style.left = `${pctX.toFixed(1)}%`;
-      bubbleEl.style.top = `${pctY.toFixed(1)}%`;
       bubbleEl.hidden = false;
+      const stageW = bubbleEl.parentElement?.clientWidth || 480;
+      const halfW = Math.min(stageW * 0.44, (bubbleEl.offsetWidth || 200) * 0.5);
+      const rawX = (pick.screenX / VIRTUAL_W) * stageW;
+      const clampedX = Math.max(halfW + 10, Math.min(stageW - halfW - 10, rawX));
+      const pctY = Math.max(22, Math.min(72, (pick.headY / VIRTUAL_H) * 100));
+      bubbleEl.style.left = `${clampedX.toFixed(1)}px`;
+      bubbleEl.style.top = `${pctY.toFixed(1)}%`;
     } else {
       const keyEl = document.getElementById("speechKey");
       if (keyEl) keyEl.hidden = true;

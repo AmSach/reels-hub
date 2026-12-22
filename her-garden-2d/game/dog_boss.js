@@ -156,7 +156,10 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       }
     } else if (dog.celebrateTimer > 0) {
       dog.celebrateTimer = Math.max(0, dog.celebrateTimer - dt);
-      const targetHeroX = player.x + (player.facing >= 0 ? 28 : -28);
+      const targetHeroX = Math.max(
+        DOG_ARENA.x0 + 28,
+        Math.min(DOG_ARENA.x1 - 28, player.x + (player.facing >= 0 ? 28 : -28)),
+      );
       const prevX = dog.heroX;
       dog.heroX += (targetHeroX - dog.heroX) * Math.min(1, dt * 4.2);
       dog.heroMoving = Math.abs(dog.heroX - prevX) > 0.25;
@@ -181,9 +184,10 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   }
   if (!dog.active) return;
 
-  // Expressive R. stepping: weaves dynamically beside Poppy using walk frames when moving!
+  // Expressive R. stepping: weaves dynamically beside Poppy using accumulated game time!
+  dog.patrolClock = (dog.patrolClock || 0) + dt;
   const towardDog = dog.dogX >= player.x ? 1 : -1;
-  const patrolShift = Math.sin(performance.now() * 0.0046) * 6;
+  const patrolShift = Math.sin(dog.patrolClock * 4.6) * 6;
   const guardTargetX = Math.max(DOG_ARENA.x0 + 28, Math.min(DOG_ARENA.x1 - 28, player.x + towardDog * 30 + patrolShift));
   dog.heroPrevX = dog.heroX;
   dog.heroX += (guardTargetX - dog.heroX) * Math.min(1, dt * 8.5);
@@ -295,9 +299,9 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
           kind: pi % 2 === 0 ? "spark" : "snow",
         });
       }
-    }
-    if (Math.abs(dog.dogX - player.x) < 22) {
-      player.vx = -dog.dogDir * 95;
+    } else if (Math.abs(dog.dogX - player.x) < 22) {
+      // dogDir points from dog toward player, so positive dogDir knocks Poppy safely away!
+      player.vx = dog.dogDir * 95;
       dog.heroSwing = 1.0;
       dog.heroStumble = 0.8;
       dog.dogState = "stunned";
@@ -556,7 +560,8 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.restore();
 
     if (dog.injuryState === "waiting") {
-      drawWorldPrompt(dog.heroX, hy - 48, "E PATCH UP R.", 4);
+      // Lift prompt cleanly above R.'s overhead speech bubble tail so it never clips.
+      drawWorldPrompt(dog.heroX, hy - 66, "E PATCH UP R.", 4);
     }
     // Role-reversal First-Aid healing ribbon & heart band-aid flying from Poppy onto R.!
     if (dog.injuryState === "healing") {

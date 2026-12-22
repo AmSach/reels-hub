@@ -130,7 +130,7 @@ export const ITEM_CATALOG = {
   waterfall_mist: { label: "Mist-Washed Seal", target: 1, hint: "Stand in Act II waterfall mist" },
   wind_bells: { label: "Bamboo Wind-Bells", target: 3, hint: "Jump through 3 iron bells" },
   firefly_jar: { label: "Firefly Lantern Jar", target: 1, hint: "Outrun the Jade Pool swarm" },
-  umbrella_charm: { label: "Paper Umbrella Charm", target: 1, hint: "Meet him under Act IV rain willow" },
+  umbrella_charm: { label: "Paper Umbrella Charm", target: 1, hint: "Meet him under Act V rain willow" },
   pond_calm: { label: "Lotus Ripple Seal", target: 3, hint: "Ripple the pond 3x or sit by a frog" },
   dusk_crystals: { label: "Dusk Dew Crystals", target: 2, hint: "High crumbling ruin ledges" },
   wishing_ribbon: { label: "Wishing Ribbon", target: 1, hint: "Gift from him before the shrine" },
@@ -525,7 +525,7 @@ export function getClimaxPayload(mode, stats) {
     lead: `Okay, cheesy part over: ${routeEcho} I really want to go with you.`.trim(),
     oneMoreThing:
       "Didn't want to put you on the spot with a loud poster in front of the hallway. Just wanted to ask properly with zero pressure.",
-    yesTitle: "Wait, actually yes?",
+    yesTitle: "Yes. A hundred times yes.",
     yesBody: `Locked in. Screenshot this ticket for ${PERSONAL_CONFIG.promEventLine}${PERSONAL_CONFIG.chapterDate ? " (" + PERSONAL_CONFIG.chapterDate + ")" : ""}. You grabbed ${found}/${LETTERS.length} notes and ${stats.memoryIds.size}/${MEMORY_STARS.length} stars.`,
     talkReply: "Totally fair, no pressure from a pixel game. Talk to me whenever you feel like it.",
     sign,

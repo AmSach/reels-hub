@@ -232,19 +232,20 @@ function drawHorizonMemories(targetCtx, view, time, virtualW) {
     const drawW = 138;
     const drawH = 92;
     const drawX = Math.round(cx + delta * 0.24 - drawW * 0.5);
-    const drawY = Math.round(42 + bob);
+    // Float memories clearly above the far mountain peak so roofs/ridges never swallow them.
+    const drawY = Math.round(22 + bob);
     const mc = getMemoryCanvas(mem);
 
     targetCtx.save();
     targetCtx.imageSmoothingEnabled = false;
     // Soft glowing mist halo behind the faint mirage.
-    targetCtx.globalAlpha = smooth * 0.14;
+    targetCtx.globalAlpha = smooth * 0.2;
     targetCtx.fillStyle = mem.tint;
     targetCtx.beginPath();
     targetCtx.ellipse(drawX + drawW * 0.5, drawY + drawH * 0.5, drawW * 0.44, drawH * 0.4, 0, 0, Math.PI * 2);
     targetCtx.fill();
     // Crisp chunky pixelated memory mirage blended softly into the far twilight sky.
-    targetCtx.globalAlpha = smooth * (0.34 + 0.08 * Math.sin(time * 1.1));
+    targetCtx.globalAlpha = smooth * (0.50 + 0.08 * Math.sin(time * 1.1));
     targetCtx.drawImage(mc, drawX, drawY, drawW, drawH);
     targetCtx.restore();
   }
@@ -450,25 +451,26 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
     ctx.restore();
   }
 
-  // Step 4: Smooth 1px-column pixel-crisp barrel lens warp (zero broken roof kinks!).
+  // Step 4: Smooth continuous circular-lens refraction (zero vertical mountain seams or dark side cutouts!).
   const dim = lensCanvas.width;
   const half = Math.round(dim * 0.5);
   lensCtx.clearRect(0, 0, dim, dim);
   lensCtx.imageSmoothingEnabled = false;
+  const cropRadiusX = Math.min(Math.floor(virtualW * 0.46), radius + 24);
   for (let lx = -radius; lx < radius; lx += 1) {
     const normX = lx / Math.max(1, radius);
-    // Gentle antique pocket-lens barrel curve: crisp magnified core, smoothly squeezed edges.
-    const warpedNorm = normX * (0.78 + 0.28 * normX * normX);
-    const srcX = Math.max(0, Math.min(virtualW - 1, Math.round(virtualW * 0.5 + warpedNorm * 116)));
-    const squeezeY = 1 - normX * normX * 0.08;
-    const srcH = Math.round(142 / squeezeY);
-    const srcY = Math.max(0, Math.round(136 - srcH * 0.5));
+    // Gentle antique pocket-lens barrel curve sampled continuously across full backdrop width.
+    const warpedNorm = normX * (0.86 + 0.14 * normX * normX);
+    const srcX = Math.max(0, Math.min(virtualW - 1, Math.round(virtualW * 0.5 + warpedNorm * cropRadiusX)));
+    const squeezeY = 1 - normX * normX * 0.06;
+    const srcH = Math.min(virtualH, Math.round((radius * 2) / squeezeY));
+    const srcY = Math.max(0, Math.min(virtualH - srcH, Math.round(virtualH * 0.48 - srcH * 0.5)));
     lensCtx.drawImage(
       rawVistaCanvas,
       srcX,
       srcY,
       1,
-      Math.min(virtualH - srcY, srcH),
+      srcH,
       half + lx,
       half - radius,
       1,

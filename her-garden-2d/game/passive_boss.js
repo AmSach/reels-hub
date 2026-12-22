@@ -7,9 +7,9 @@
 // refills all hearts, and grants the orbiting Dawn Halo blessing!
 
 export const BOSS_ARENA = {
-  x0: 11520,
-  x1: 12160,
-  centerX: 11840,
+  x0: 11740,
+  x1: 12260,
+  centerX: 11980,
   groundY: 192,
 };
 
@@ -34,7 +34,7 @@ export function createPassiveBoss() {
 
 export function stepPassiveBoss(boss, dt, player, audio, helpers) {
   if (!boss || boss.defeated) return;
-  const inArena = player.x >= BOSS_ARENA.x0 + 40 && player.x <= BOSS_ARENA.x1 - 40;
+  const inArena = player.x >= BOSS_ARENA.x0 + 30 && player.x <= BOSS_ARENA.x1 - 30;
   if (!boss.active && inArena && player.x >= BOSS_ARENA.centerX - 180) {
     boss.active = true;
     boss.phase = 1;
@@ -65,7 +65,7 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
       boss.spawnCd = boss.phase === 1 ? 1.55 : 1.25;
       // Spawn one reachable golden warmth ember (Phase 1) or rising spark (Phase 2).
       if (boss.orbs.length < 2) {
-        const ox = BOSS_ARENA.centerX + (Math.random() - 0.5) * 260;
+        const ox = Math.max(11820, Math.min(12220, BOSS_ARENA.centerX + (Math.random() - 0.5) * 260));
         const oy = boss.phase === 1 ? 148 + Math.random() * 26 : 138 + Math.random() * 34;
         boss.orbs.push({ x: ox, y: oy, life: 0, maxLife: 6.5, color: boss.phase === 1 ? "#fad672" : "#f8bcc8" });
       }
@@ -181,7 +181,7 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
   // Mutual-care reversal: R. stands on the cold ruin pass with his trembling flickering lantern!
   // After Poppy gathers 1+ warmth ember, she shares warmth with him first so BOTH calm the storm together!
   if (boss.active) {
-    const rWorldX = boss.phase >= 3 ? Math.max(11760, boss.x - 42) : 11792;
+    const rWorldX = boss.phase >= 3 ? Math.max(11836, boss.x - 42) : 11836;
     const rx = Math.round(rWorldX - camX);
     const ry = BOSS_ARENA.groundY;
     const rWarmed = boss.warmth >= 1;
@@ -231,10 +231,11 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
   const by = Math.round(boss.y + Math.sin(time * 3.2) * (boss.phase === 3 ? 2 : 4));
   if (bx < -80 || bx > virtualW + 80) return;
 
-  // Color shifts dynamically from cool stormy blue -> warm blush -> golden dawn!
+  // Color shifts dynamically from palette frost blue -> warm sakura blush -> golden dawn!
   const calmRatio = Math.min(1, boss.warmth / 7);
-  const bodyCol = boss.phase === 4 || calmRatio > 0.8 ? "#fad672" : calmRatio > 0.4 ? "#f8bcc8" : "#8ab4e8";
-  const glowRgb = boss.phase === 4 || calmRatio > 0.8 ? "250, 214, 114" : calmRatio > 0.4 ? "248, 188, 200" : "138, 180, 232";
+  const bodyDark = boss.phase === 4 || calmRatio > 0.8 ? "#c89442" : calmRatio > 0.4 ? "#c7688a" : "#5e7ea8";
+  const bodyCol = boss.phase === 4 || calmRatio > 0.8 ? "#fad672" : calmRatio > 0.4 ? "#f8bcc8" : "#a8c7ff";
+  const glowRgb = boss.phase === 4 || calmRatio > 0.8 ? "250, 214, 114" : calmRatio > 0.4 ? "248, 188, 200" : "168, 199, 255";
   const alpha = boss.phase === 4 ? Math.max(0, 1 - boss.calmedT / 2.2) : 1;
 
   ctx.save();
@@ -249,34 +250,63 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
   // Shivering offset during cold storm phases.
   const shakeX = boss.phase === 3 ? Math.round(Math.sin(time * 28) * 1.1) : 0;
   const cx = bx + shakeX;
-  // Handmade pixel paper-lantern spirit silhouette + expressive eyes!
+  // Rounded stepped #1b1224-outlined paper-lantern spirit with bamboo ribs & glowing core!
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(cx - 14, by - 16, 28, 30);
-  ctx.fillRect(cx - 8, by - 20, 16, 4);
-  ctx.fillStyle = boss.hitFlash > 0.2 ? "#fff9ee" : bodyCol;
-  ctx.fillRect(cx - 12, by - 14, 24, 26);
+  ctx.fillRect(cx - 10, by - 21, 20, 4);
+  ctx.fillRect(cx - 13, by - 16, 26, 28);
+  ctx.fillRect(cx - 15, by - 12, 30, 20);
+  ctx.fillRect(cx - 10, by + 12, 20, 5);
+  // Hanging silk bail cord above cap.
+  ctx.fillRect(cx - 1, by - 25, 2, 4);
+  // Inner paper body + shaded bamboo side ribs.
+  const fillCol = boss.hitFlash > 0.2 ? "#fff9ee" : bodyCol;
+  ctx.fillStyle = bodyDark;
+  ctx.fillRect(cx - 12, by - 14, 24, 24);
+  ctx.fillRect(cx - 14, by - 10, 28, 16);
+  ctx.fillStyle = fillCol;
+  ctx.fillRect(cx - 10, by - 14, 20, 24);
+  ctx.fillRect(cx - 12, by - 10, 24, 16);
+  // Soft inner candle core.
   ctx.fillStyle = "#fff4e2";
-  ctx.fillRect(cx - 8, by - 10, 16, 10);
+  ctx.fillRect(cx - 8, by - 9, 16, 12);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(cx - 6, by - 8, 5, 3);
+  // Subtle horizontal bamboo ribs across the paper shade.
+  ctx.fillStyle = bodyDark;
+  ctx.fillRect(cx - 13, by - 4, 26, 1);
+  ctx.fillRect(cx - 13, by + 4, 26, 1);
   // Top/bottom antique brass lantern caps.
-  ctx.fillStyle = "#c89442";
-  ctx.fillRect(cx - 10, by - 18, 20, 4);
+  ctx.fillStyle = "#6e4622";
+  ctx.fillRect(cx - 9, by - 19, 18, 4);
   ctx.fillRect(cx - 9, by + 12, 18, 4);
+  ctx.fillStyle = "#c89442";
+  ctx.fillRect(cx - 8, by - 18, 16, 3);
+  ctx.fillRect(cx - 8, by + 12, 16, 3);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(cx - 6, by - 18, 8, 1);
+  ctx.fillRect(cx - 6, by + 12, 8, 1);
   // Expressive eyes: worried curve -> gentle happy smile when calmed!
-  ctx.fillStyle = "#261624";
+  ctx.fillStyle = "#1b1224";
   if (boss.phase >= 3 || calmRatio > 0.7) {
-    ctx.fillRect(cx - 6, by - 6, 4, 2);
-    ctx.fillRect(cx + 2, by - 6, 4, 2);
-    ctx.fillRect(cx - 2, by - 2, 4, 1);
+    ctx.fillRect(cx - 6, by - 5, 4, 2);
+    ctx.fillRect(cx + 2, by - 5, 4, 2);
+    ctx.fillRect(cx - 2, by - 1, 4, 1);
   } else {
-    ctx.fillRect(cx - 6, by - 7, 3, 4);
-    ctx.fillRect(cx + 3, by - 7, 3, 4);
-    ctx.fillRect(cx - 3, by, 6, 1);
+    ctx.fillRect(cx - 6, by - 6, 3, 4);
+    ctx.fillRect(cx + 3, by - 6, 3, 4);
+    ctx.fillRect(cx - 3, by + 1, 6, 1);
+    ctx.fillStyle = "#fff9ee";
+    ctx.fillRect(cx - 5, by - 5, 1, 1);
+    ctx.fillRect(cx + 4, by - 5, 1, 1);
   }
-  // Swaying ribbon tails underneath.
+  // Swaying outlined ribbon tails underneath.
   const sway = Math.round(Math.sin(time * 5.2) * 3);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(cx - 7 + sway, by + 16, 5, 9);
+  ctx.fillRect(cx + 2 - sway, by + 16, 5, 11);
   ctx.fillStyle = bodyCol;
-  ctx.fillRect(cx - 6 + sway, by + 16, 3, 8);
-  ctx.fillRect(cx + 3 - sway, by + 16, 3, 10);
+  ctx.fillRect(cx - 6 + sway, by + 17, 3, 7);
+  ctx.fillRect(cx + 3 - sway, by + 17, 3, 9);
   ctx.restore();
 
   // Warmth embers / sparks floating around arena!

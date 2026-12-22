@@ -79,7 +79,7 @@ export const SIDEQUEST_PICKUPS = [
   { id: "mt-3", kind: "mint", x: 7106, y: 178, label: "Firefly Mint 3/3" },
   // Golden Wish Ribbons (Act VI + VII + VIII)
   { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Wish Ribbon 1/3" },
-  { id: "wr-2", kind: "ribbon", x: 11818, y: 176, label: "Wish Ribbon 2/3" },
+  { id: "wr-2", kind: "ribbon", x: 11912, y: 176, label: "Wish Ribbon 2/3" },
   { id: "wr-3", kind: "ribbon", x: 14036, y: 174, label: "Wish Ribbon 3/3" },
 ];
 

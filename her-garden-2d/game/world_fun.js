@@ -58,7 +58,7 @@ export const NOTE_RINGS = [
 export const CHIME_GATES = [
   {
     id: "cg-meadow",
-    x: 772, y: 208,
+    x: 842, y: 208,
     label: "Meadow Chime Dash",
     duration: 6.2,
     targets: [

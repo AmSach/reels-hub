@@ -112,20 +112,32 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
     ctx.restore();
   }
 
-  // 2. Grafted Four-Season Sapling Tree (actual small tree with multi-season blossoms!)
+  // 2. Grafted Four-Season Sapling Tree (crisp outlined pixel cluster matching valley art!)
   const gtX = Math.round(GRAFTED_TREE_SPOT.x - camX);
   if (gtX > -40 && gtX < virtualW + 40) {
+    const gy = GRAFTED_TREE_SPOT.y;
     const col = memory.graftMode === 1 ? "#f8bcc8" : memory.graftMode === 2 ? "#c9ebf2" : "#f29d38";
     const colDark = memory.graftMode === 1 ? "#c7688a" : memory.graftMode === 2 ? "#7aa4cc" : "#c05d30";
-    ctx.fillStyle = "#3a221d";
-    ctx.fillRect(gtX - 3, GRAFTED_TREE_SPOT.y - 26, 6, 26);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(gtX - 4, gy - 26, 8, 26);
+    ctx.fillStyle = "#5c3c2e";
+    ctx.fillRect(gtX - 3, gy - 26, 6, 26);
+    ctx.fillStyle = "#864f3b";
+    ctx.fillRect(gtX - 2, gy - 24, 2, 22);
+    // Stepped pixel-art canopy clusters with #1b1224 rim.
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(gtX - 11, gy - 48, 22, 24);
+    ctx.fillRect(gtX - 15, gy - 42, 30, 14);
     ctx.fillStyle = colDark;
-    ctx.beginPath(); ctx.arc(gtX, GRAFTED_TREE_SPOT.y - 34, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(gtX - 10, gy - 46, 20, 20);
+    ctx.fillRect(gtX - 14, gy - 40, 28, 12);
     ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(gtX - 4, GRAFTED_TREE_SPOT.y - 38, 10, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(gtX + 5, GRAFTED_TREE_SPOT.y - 34, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(gtX - 9, gy - 46, 15, 13);
+    ctx.fillRect(gtX - 12, gy - 41, 10, 7);
+    ctx.fillRect(gtX + 2, gy - 40, 9, 8);
     ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(gtX - 6, GRAFTED_TREE_SPOT.y - 42, 3, 2);
+    ctx.fillRect(gtX - 7, gy - 44, 4, 2);
+    ctx.fillRect(gtX + 4, gy - 38, 2, 2);
   }
 
   // 2b. Grounded visual props for Fish Story, Rumor Bird Post, Silence Lantern Seat, Firefly DJ Crate, Cairn Pedestal & Carry Lamp!
@@ -228,9 +240,9 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
     ctx.strokeRect(px - 8.5, pl.y - 21.5, 17, 8);
   }
 
-  // 4. Wanted Poster on Village Walls when keeping one outfit across biomes!
+  // 4. Wanted Poster placed cleanly on solid gable walls (never floating inside arches or shoji windows!).
   if (memory.wantedPosterShown) {
-    for (const wp of [{ x: 4844, y: 174 }, { x: 6692, y: 158 }]) {
+    for (const wp of [{ x: 4724, y: 170 }, { x: 6854, y: 158 }]) {
       const wx = Math.round(wp.x - camX);
       if (wx < -24 || wx > virtualW + 24) continue;
       ctx.fillStyle = "#3a221d";
@@ -336,12 +348,5 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
     }
   }
 
-  // 11. Subtle frosted Glasshouse window frame glowing near FOG_WINDOW_SPOT!
-  const fgX = Math.round(FOG_WINDOW_SPOT.x - camX);
-  if (fgX > -40 && fgX < virtualW + 40) {
-    ctx.fillStyle = "rgba(214, 232, 248, 0.24)";
-    ctx.fillRect(fgX - 18, FOG_WINDOW_SPOT.y - 54, 36, 30);
-    ctx.strokeStyle = "#f5e3c6";
-    ctx.strokeRect(fgX - 17.5, FOG_WINDOW_SPOT.y - 53.5, 35, 29);
-  }
+  // 11. Subtle frosted glass corner mark removed from cottage doorway until fog-doodle modal is active.
 }

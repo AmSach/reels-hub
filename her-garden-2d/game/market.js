@@ -281,7 +281,7 @@ export const VILLAGERS = [
   {
     id: "v-nisha",
     name: "Nisha",
-    row: 0, col: 0, x: 9836, y: 208, patrol: 0,
+    row: 0, col: 0, x: 9788, y: 208, patrol: 0,
     lines: [
       "Two echo pedestals ahead wake up the arch when you brush past them.",
       "Keep walking east. The snow clears up right before the Wishing Tree.",
