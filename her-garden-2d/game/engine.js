@@ -1916,7 +1916,7 @@ function nearestUnopenedLetter() {
   let bestDist = Infinity;
   for (const letter of LETTERS) {
     if (runtime.stats.foundIds.has(letter.id)) continue;
-    if (letter.id === LETTERS[0].id && runtime.noteEscape?.active) continue;
+    if (letter.id === LETTERS[0].id && (runtime.opening || runtime.noteEscape)) continue;
     const d = Math.hypot(letter.x - runtime.player.x, letter.y - (runtime.player.y - 20));
     if (d < bestDist) { bestDist = d; best = letter; }
   }
@@ -2184,8 +2184,9 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Letters
+  // Letters (skip Note 01 while R. is handing it off or it is blowing away!)
   for (const letter of LETTERS) {
+    if (letter.id === LETTERS[0].id && (runtime.opening || runtime.noteEscape)) continue;
     if (Math.hypot(letter.x + 10 - rx, letter.y + 8 - ry) < 50) {
       openLetter(letter);
       return;
@@ -4412,7 +4413,7 @@ function physicsStep(dt) {
     if (!runtime.stats.foundIds.has(letter.id)) {
       const dist = Math.hypot(p.x - (letter.x + 10), p.y - 20 - (letter.y + 8));
       const taskState = evalLetterTask(letter, runtime.stats, runtime);
-      if (dist < 42 && taskState.unlocked && !runtime.modalOpen && !runtime.opening && !(letter.id === LETTERS[0].id && runtime.noteEscape?.active) && (runtime.autoCooldowns["lt-" + letter.id] || 0) <= 0) {
+      if (dist < 42 && taskState.unlocked && !runtime.modalOpen && !runtime.opening && !(letter.id === LETTERS[0].id && runtime.noteEscape) && (runtime.autoCooldowns["lt-" + letter.id] || 0) <= 0) {
         runtime.autoCooldowns["lt-" + letter.id] = 14.0;
         const snippet = letter.paragraphs[0].slice(0, 88) + "...";
         showMiniCard({
@@ -6165,7 +6166,7 @@ function render() {
   }
   for (const letter of LETTERS) {
     if (runtime.stats.foundIds.has(letter.id)) continue;
-    if (letter.id === LETTERS[0].id && runtime.noteEscape?.active) continue;
+    if (letter.id === LETTERS[0].id && (runtime.opening || runtime.noteEscape)) continue;
     const lx = Math.round(letter.x - camX);
     if (lx < -28 || lx > VIRTUAL_W + 28) continue;
     const ly = Math.round(letter.y + Math.sin(runtime.time * 3.1 + letter.index * 1.1) * 2.2);
