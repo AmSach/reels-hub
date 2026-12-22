@@ -2,7 +2,7 @@
 // SAMPLE / PLACEHOLDER LOVE STORY PACK (clearly marked demo arc for testing)
 // -------------------------------------------------------------------------
 // This file currently uses a realistic FICTIONAL sample story (first meeting
-// over borrowed charger/notes -> canteen momos -> rain walk -> prom-posal)
+// over GAEE induction sugar-powder prank -> 4 awesome months -> rain walk -> prom-posal)
 // so you can test the whole emotional pacing right now.
 //
 // When ready, replace PERSONAL_CONFIG, LETTERS[i], and MEMORY_STARS with
@@ -146,7 +146,7 @@ export function biomeAt(x) {
   return BIOMES.find((b) => x >= b.x0 && x < b.x1) || BIOMES[BIOMES.length - 1];
 }
 
-// 12-part connected fictional sample love story (Acts I-VI: charger spark -> early laughs -> rough week -> rain walk -> honest promise -> nervous bouquet).
+// 12-part connected love story (Acts I-VI: GAEE sugar-powder spark -> 4 awesome months -> rain walk -> honest promise -> Wishing Tree).
 export const LETTERS = [
   {
     id: "before-sunrise",
@@ -158,15 +158,15 @@ export const LETTERS = [
     expression: "happy",
     emote: 0,
     task: { type: "free", label: "Waiting at the mailbox" },
-    title: "01. THE CHARGER TEXT",
+    title: "01. SUGAR CUBES OR POWDER",
     salutation: "Before you run off.",
     paragraphs: [
-      "Still funny to me that all of this started because my phone hit 8% on the second floor of the library during a power cut. The fans stopped, everybody groaned, and I leaned across whispering like a nervous raccoon for a Type-C cable.",
-      "You gave me a sharp eyebrow raise, held it two seconds, and dug a tangled white brick out of your bag anyway. It had a yellow rubber band on one end and three old receipts stuck to the plug.",
-      "I meant to return it in fifteen minutes. Instead you asked what playlist I was saving, we traded two terrible recommendations, and the reading hall bell rang before either of us checked the clock.",
-      "So I tucked twelve notes between here and the tree at the end. Mud sticks to your boots along the banks, water washes it clean, and pressing G lets the wind nudge you east. No rush at all.",
+      "Still makes me laugh that we didn't meet through some polite movie moment. We met at GAEE's induction competition while I was plotting low-grade psychological warfare against my roommate.",
+      "Out of everyone in that room, I walked up to you and asked a deeply serious question: sugar cubes or sugar powder, which one is worse to spread inside a roommate's closet for maximum long-term mental damage?",
+      "A normal person would have laughed awkwardly and walked away. Instead you locked right in and gave me a full structured breakdown with actual reasoning. That was the exact second I knew our vibe matched.",
+      "Sure, there was a funny detour when you got into another \"relationship\" right after, and somehow the next four months still turned out to be the best part of everything. So I tucked twelve notes between here and the tree at the end. Mud sticks to your boots along the banks, water washes it clean, and pressing G lets the wind nudge you east. No rush at all.",
     ],
-    sign: "yes, i still owe you a charger cable",
+    sign: "still taking notes on the powder method",
   },
   {
     id: "half-a-second",
@@ -370,9 +370,9 @@ export const LETTERS = [
       "You know I pace in tight little circles whenever I am nervous about something that actually matters. You know I solemnly tell the waiter I am completely full and then shamelessly eat half your dessert two minutes after the plate hits the table.",
       "You know which exact song resets my mood on a horrible morning, and you caught the exact week I quietly started showing up ten minutes early to places I used to be chronically late for.",
       "You even know when my laugh turns fake polite around strangers versus when I actually think something is funny. Having someone pay attention that closely used to freak me out a little.",
-      "Somehow knowing all of those goofy, unedited details did not scare you off once. I still have not quite worked out how I got that lucky, though you definitely earned permanent custody of the white cable by now.",
+      "Somehow knowing all of those goofy, unedited details did not scare you off once. I still have not quite worked out how I got that lucky, though you definitely won the sugar powder debate permanently by now.",
     ],
-    sign: "okay maybe you can keep the charger",
+    sign: "still plotting roommate pranks",
   },
   {
     id: "last-ribbon",
@@ -398,7 +398,7 @@ export const LETTERS = [
 
 // 6 optional hidden stars spread across the 14400px 8-biome valley.
 export const MEMORY_STARS = [
-  { id: "ms-1", biome: "meadow", x: 1044, y: 142, line: "Star 1: The 8% battery library charger save." },
+  { id: "ms-1", biome: "meadow", x: 1044, y: 142, line: "Star 1: Sugar cubes vs sugar powder at GAEE's induction." },
   { id: "ms-2", biome: "cliffside", x: 2860, y: 132, line: "Star 2: Lukewarm canteen momos, 4/10, great talk." },
   { id: "ms-3", biome: "orchard", x: 4680, y: 140, line: "Star 3: Wired earphones yanked out by every street dog." },
   { id: "ms-4", biome: "lotus", x: 8140, y: 146, line: "Star 4: That blue chai-shop awning in the rain." },

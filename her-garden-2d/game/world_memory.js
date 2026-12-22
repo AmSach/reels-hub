@@ -41,7 +41,7 @@ export const NAMEABLE_SPOTS = [
     options: [
       { key: "poetic", label: "Starlight Marker" },
       { key: "rude", label: "Just A Brick" },
-      { key: "specific", label: "R.'s Spare Charger Shrine" },
+      { key: "specific", label: "R.'s Sugar Powder Memorial" },
     ],
   },
 ];

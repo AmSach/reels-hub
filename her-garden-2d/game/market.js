@@ -5,7 +5,7 @@
 //   3) Glasshouse Evening Market (x=9108..9820): arch, bakery house, chai stall, 6 neighbors!
 //
 // Zero corny Hallmark lines: dry, warm, grounded neighbor humor about BOTH couples:
-//   Couple 1: You Two (borrowed charger + bad canteen momos)
+//   Couple 1: You Two (GAEE sugar-powder debate + bad canteen momos)
 //   Couple 2: Lantern-Maker Jiya & Street Violinist Dev
 
 export const VILLAGE_HOUSES = [
@@ -110,7 +110,7 @@ export const VILLAGERS = [
     name: "Kiran",
     row: 0, col: 3, x: 4966, y: 208, patrol: 0,
     lines: [
-      "Someone told me the charger boy borrowed a cable and never really gave it back.",
+      "Someone told me the sugar-powder guy asked a stranger about roommate warfare and never stopped talking since.",
       "Wait, is that the momos girl? You actually defended that tin-roof stall?",
     ],
   },
@@ -129,7 +129,7 @@ export const VILLAGERS = [
     row: 0, col: 1, x: 5112, y: 208, patrol: 0,
     lines: [
       "He bought poppy ribbon twice because he shoved the first roll down his sleeve.",
-      "Asked if flowers survive a power cut. Sold him silk ones so he stops sweating.",
+      "Asked if sugar powder ruins silk ribbons. Sold him the washable kind so he stops scheming.",
       "Jiya traded me two blue ribbons for a bundle of marigold. Suspicious.",
     ],
   },
@@ -165,7 +165,7 @@ export const VILLAGERS = [
     name: "Kabir",
     row: 0, col: 2, x: 5336, y: 208, patrol: 0,
     lines: [
-      "He asked for a croissant shaped like a Type-C cable. I told him to go home.",
+      "He asked for powdered sugar strictly 'for a friend's closet.' I told him to go home.",
       "Stick to normal bread, kid. And maybe stop rehearsing speeches at my oven.",
       "Take a roll before the gate pigeons spot it.",
     ],
@@ -187,7 +187,7 @@ export const VILLAGERS = [
     row: 1, col: 3, x: 6782, y: 192, patrol: 0,
     lines: [
       "Two pairs of idiots turning my quiet lane into a weekend soap opera.",
-      "The charger boy and the fiddler are basically competing for who blushes louder.",
+      "The sugar-powder strategist and the fiddler are basically competing for who blushes louder.",
       "Pass the biscuits. No way I'm retiring before seeing how this ends.",
     ],
   },

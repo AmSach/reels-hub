@@ -561,7 +561,7 @@ const OPENING_SCRIPT = [
   { who: "R.", text: "Morning. Before you yell at me for not texting, I hid twelve actual letters down this valley." },
   { who: "Poppy", text: "Twelve? You barely reply to two texts in a row." },
   { who: "R.", text: "Fair. First one's right here in my hand. No rush - wander slow, stop wherever feels cozy.", giveLetter: true },
-  { who: "R.", text: "Follow the golden crane east. Wait till you see past the Moonlit Torii. Don't lose my charger." },
+  { who: "R.", text: "Follow the golden crane east. Wait till you see past the Moonlit Torii. Save some sugar powder for later." },
 ];
 
 const runtime = {
@@ -6317,6 +6317,8 @@ function render() {
       }
     }
     document.getElementById("whisperBar")?.classList.remove("on");
+    const indoorGoal = document.getElementById("goalTracker");
+    if (indoorGoal) indoorGoal.hidden = true;
     drawIndoorRoom(ctx, runtime.indoor, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText, styledPoppyImg, drawEarAccessory);
     ctx.restore();
     return;

@@ -481,7 +481,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
           const shardY = Math.round(DOG_ARENA.groundY - 46 + Math.sin(ang) * 5);
           drawPixelStar(ctx, shardX, shardY, si % 2 === 0 ? "#c9ebf2" : "#fff4e2");
         }
-        drawWorldPrompt(dog.dogX, DOG_ARENA.groundY - 62, "SNARL!", 2);
+        drawWorldPrompt(dog.dogX + 6, DOG_ARENA.groundY - 72, "SNARL!", 2);
       } else if (!dog.defeated && dog.dogState === "windup") {
         drawWorldPrompt(dog.dogX, DOG_ARENA.groundY - 60, "GRRR!", 2);
       } else if (dog.defeated && (2.4 - dog.fleeTimer) <= 0.65) {

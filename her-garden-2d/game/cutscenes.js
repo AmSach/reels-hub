@@ -141,7 +141,7 @@ export function createSpecialCutscene(kind, runtime) {
     base.banner = "SECRET III - FOUR CANDID STOPS";
     base.rewardLabel = "Unlocked: Starlight Petal Dash Trail";
     base.beats = [
-      { from: 0.4, to: 3.0, title: "Stop 01 -> 02", text: "8% battery panic with a tangled Type-C charger, straight into lukewarm canteen momos." },
+      { from: 0.4, to: 3.0, title: "Stop 01 -> 02", text: "Sugar cubes vs sugar powder at GAEE's induction, straight into lukewarm canteen momos." },
       { from: 3.0, to: 5.8, title: "Stop 03 -> 04", text: "One earphone each outside the metro, crooked bakery signs, and soaked cuffs by Raju's stall." },
       { from: 5.8, to: 8.7, title: "Cosmetic Reward Unlocked", text: "Your Petal Dash [Shift] now leaves a glowing rainbow-gold starlight trail!" },
     ];
@@ -152,7 +152,7 @@ export function createSpecialCutscene(kind, runtime) {
     base.banner = "100% - FULL VALLEY CURTAIN CALL";
     base.rewardLabel = "Everything found. Replay anytime from Journal [J].";
     base.beats = [
-      { from: 0.4, to: 3.1, title: "From 8% battery and a tangled white cable...", text: "You read all 12 notes, lit every lantern, and explored every corner." },
+      { from: 0.4, to: 3.1, title: "From a questionable sugar-powder question at GAEE...", text: "You read all 12 notes, lit every lantern, and explored every corner." },
       { from: 3.1, to: 6.0, title: "...past awful momos, mud banks, and gusty cliffs...", text: "Dadi, Maya, Kabir, Uncle, Jiya, Dev, Raju, and Tara came out to wave." },
       { from: 6.0, to: 8.9, title: "...while Dev still missed his E-string...", text: "Jiya hung the yellow lantern anyway. The whole street knew both stories." },
       { from: 8.9, to: 11.7, title: "Under the Wishing Tree", text: "A saved keepsake frame for your favorite photo together right here." },
