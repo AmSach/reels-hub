@@ -56,7 +56,7 @@ export const WORLD_GATES = [
     x: 10784,
     y: 192,
     title: "TWILIGHT ARCH",
-    hint: "R.'s note: Wake both Glasshouse chimes (2/2) or share tea with the sleepy cat first.",
+    hint: "R.'s note: Wake both Glasshouse echo chimes or share tea with the sleepy cat first.",
   },
   {
     id: "gate-shrine",

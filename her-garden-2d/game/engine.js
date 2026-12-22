@@ -373,6 +373,7 @@ const ASSET_MANIFEST = {
   poppy: "./assets/world/poppy_sheet.png",
   emotes: "./assets/world/poppy_emotes.png",
   companion: "./assets/world/companion_sheet.png",
+  companionAction: "./assets/world/companion_action_sheet.png",
   giantCat: "./assets/world/giant_cat.png",
   dogBoss: "./assets/world/dog_boss_sheet.png",
   umbrella: "./assets/world/red_umbrella.png",
@@ -2718,7 +2719,7 @@ function handleInteract(worldX = null, worldY = null) {
     return;
   }
   // 2-Person Team Dog Boss: [E] scoops snow at drifts (when highlighted), otherwise throws!
-  if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
+  if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush") {
     if (allow("E GOLDEN!") || allow("E SCOOP")) {
       if (scoopFromDrift(runtime.dogBoss, runtime.player, audio)) return;
     }
@@ -2892,7 +2893,19 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   const safe = reason === "fall"
     ? nearestSafeGround(p.x, runtime.checkpoint.x, runtime.checkpoint.y)
     : nearestSafeGround(p.x, p.x, p.y);
-  const startFromSide = p.x > 160 ? -1 : 1;
+  const leftGroundNear = groundYAt(safe.x - 28);
+  const leftGroundFar = groundYAt(safe.x - 56);
+  const rightGroundNear = groundYAt(safe.x + 28);
+  const rightGroundFar = groundYAt(safe.x + 56);
+  const leftSolid = leftGroundNear !== null && leftGroundFar !== null && Math.abs(leftGroundNear - safe.y) <= 20;
+  const rightSolid = rightGroundNear !== null && rightGroundFar !== null && Math.abs(rightGroundNear - safe.y) <= 20;
+  const startFromSide = rightSolid && !leftSolid ? 1 : leftSolid && !rightSolid ? -1 : (p.x > 160 ? -1 : 1);
+  const preferredMeetX = safe.x + startFromSide * 28;
+  const meetGroundY = groundYAt(preferredMeetX);
+  const meetX = (meetGroundY !== null && Math.abs(meetGroundY - safe.y) <= 20)
+    ? preferredMeetX
+    : safe.x - startFromSide * 28;
+  const actualSide = meetX >= safe.x ? 1 : -1;
   runtime.rescueCount = (runtime.rescueCount || 0) + 1;
   const line = HERO_RESCUE_LINES[(runtime.rescueCount - 1) % HERO_RESCUE_LINES.length];
   runtime.deathSeq = {
@@ -2902,8 +2915,9 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     safeY: safe.y,
     startX: p.x,
     startY: Math.min(p.y, 240),
-    compX: safe.x + startFromSide * 130,
-    compSide: startFromSide,
+    meetX,
+    compX: meetX + actualSide * 116,
+    compSide: actualSide,
     healedCount: 0,
     skidded: false,
     bandaidPopped: false,
@@ -2940,30 +2954,30 @@ function updateDeathSequence(dt) {
   p.facing = ds.compSide;
   runtime.camX += (Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, ds.safeX - VIRTUAL_W * 0.45)) - runtime.camX) * Math.min(1, dt * 6.0);
 
-  const meetX = ds.safeX + ds.compSide * 28;
-  if (ds.t < 0.92) {
-    const du = Math.min(1, ds.t / 0.85);
+  const meetX = ds.meetX ?? (ds.safeX + ds.compSide * 28);
+  if (ds.t < 0.80) {
+    const du = Math.min(1, ds.t / 0.80);
     const dease = 1 - Math.pow(1 - du, 3);
-    const startCompX = ds.safeX + ds.compSide * 135;
+    const startCompX = meetX + ds.compSide * 116;
     ds.compX = startCompX + (meetX - startCompX) * dease;
-    ds.trail.push({ x: ds.compX, y: ds.safeY });
-    if (ds.trail.length > 6) ds.trail.shift();
-  } else if (ds.t < 3.55) {
+    ds.trail.push({ x: ds.compX, y: ds.safeY, frame: Math.floor(ds.t * 14) % 2 });
+    if (ds.trail.length > 5) ds.trail.shift();
+  } else if (ds.t < 3.60) {
     ds.compX = meetX;
     if (!ds.skidded) {
       ds.skidded = true;
       audio.playSlide?.();
-      spawnDust(meetX, ds.safeY, 8, PAL.creamPaper);
-      spawnRing(meetX, ds.safeY - 12, PAL.goldGlow, 24);
-      addShake(0.14, 1.8);
+      spawnDust(meetX, ds.safeY, 10, PAL.creamPaper);
+      spawnRing(meetX, ds.safeY - 12, PAL.goldGlow, 26);
+      addShake(0.16, 2.0);
     }
   } else {
-    ds.compX += ds.compSide * 138 * dt;
-    ds.trail.push({ x: ds.compX, y: ds.safeY });
-    if (ds.trail.length > 6) ds.trail.shift();
+    ds.compX += ds.compSide * 144 * dt;
+    ds.trail.push({ x: ds.compX, y: ds.safeY, frame: Math.floor(ds.t * 14) % 2 });
+    if (ds.trail.length > 5) ds.trail.shift();
   }
 
-  if (ds.t >= 1.3 && !ds.bandaidPopped) {
+  if (ds.t >= 2.15 && !ds.bandaidPopped) {
     ds.bandaidPopped = true;
     runtime.bandaidTimer = 24.0;
     audio.playStyleSwap?.();
@@ -3185,7 +3199,7 @@ window.addEventListener("keydown", (event) => {
       spawnDust(p.x - p.facing * 6, p.y, 4, p.surface === "mud" ? "#5d3b2b" : PAL.creamPaper);
     }
   } else if (code === "KeyF") {
-    if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && !event.repeat) {
+    if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !event.repeat) {
       if (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady) {
         runtime.dogBoss.charging = true;
         runtime.dogBoss.chargeTime = 0;
@@ -3982,13 +3996,14 @@ function physicsStep(dt) {
       document.getElementById("whisperBar")?.classList.remove("on");
       document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM ->";
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / FIREFLY_CHASE.duration) * 100).toFixed(1)}%`;
-    } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
+    } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.deathSeq) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
       const db = runtime.dogBoss;
       const pips = `${"●".repeat(db.ammo)}${"○".repeat(Math.max(0, DOG_ARENA.maxAmmo - db.ammo))}`;
       const megaTag = db.megaReady ? " | ★ MEGA" : "";
-      document.getElementById("chaseHudTitle").textContent = `BARKUS ${db.bravery}/${DOG_ARENA.maxBravery} | SNOW ${pips}${megaTag}`;
+      const alertTag = db.heroWindedTimer > 0 ? " | SAVE R.!" : "";
+      document.getElementById("chaseHudTitle").textContent = `BARKUS ${db.bravery}/${DOG_ARENA.maxBravery} | SNOW ${pips}${megaTag}${alertTag}`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, (db.bravery / DOG_ARENA.maxBravery) * 100)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
@@ -4002,17 +4017,20 @@ function physicsStep(dt) {
     }
   }
   // 2-Person Team Dog Boss ("Barkus the Fierce Courtyard Hound" on flat snowy overlook x=10340..10720)!
-  stepDogBoss(runtime.dogBoss, dt, runtime.player, audio, {
-    addShake,
-    buzz,
-    hitstop: (s) => { runtime.hitstop = Math.max(runtime.hitstop, s); },
-    triggerMagicCleanse,
-    showWhisper,
-    onRBandaid: () => {
-      runtime.stats.memory.rBandaid = true;
-      saveProgress();
-    },
-  });
+  if (!runtime.deathSeq) {
+    stepDogBoss(runtime.dogBoss, dt, runtime.player, audio, {
+      addShake,
+      buzz,
+      hitstop: (s) => { runtime.hitstop = Math.max(runtime.hitstop, s); },
+      triggerMagicCleanse,
+      showWhisper,
+      damagePlayer: (srcX) => damageFromHazard(srcX, "dog"),
+      onRBandaid: () => {
+        runtime.stats.memory.rBandaid = true;
+        saveProgress();
+      },
+    });
+  }
   // Shy Storm Lantern passive cozy encounter in Act VII Starlight Ruins!
   stepPassiveBoss(runtime.boss, dt, runtime.player, audio, {
     addShake,
@@ -4518,7 +4536,19 @@ function physicsStep(dt) {
     if (runtime.lockNoticeCd <= 0) {
       runtime.lockNoticeCd = 2.8;
       audio.playLocked();
-      showWhisper(`${blockedByGate.title}: ${blockedByGate.hint}`, 4.2);
+      if (blockedByGate.id === "gate-ruins") {
+        const hasFirst = runtime.stats.pedestalsLit.has("ep-1");
+        const hasSecond = runtime.stats.pedestalsLit.has("ep-2");
+        const glassPeds = (hasFirst ? 1 : 0) + (hasSecond ? 1 : 0);
+        const whereHint = !hasFirst && !hasSecond
+          ? "Check the plaza and snowy overlook behind you"
+          : !hasFirst
+            ? "One chime waits back west by the Glasshouse plaza"
+            : "One chime waits just left on the snowy overlook";
+        showWhisper(`TWILIGHT ARCH (${glassPeds}/2 chimes): ${whereHint}, or finish the cat's tea quest.`, 4.6);
+      } else {
+        showWhisper(`${blockedByGate.title}: ${blockedByGate.hint}`, 4.2);
+      }
     }
   } else if (probeGround !== null && prevY > probeGround + 10) {
     // Solid cliff wall collision using capsule half-width (zero clipping into stone edges!).
@@ -7002,13 +7032,17 @@ function render() {
   for (const b of runtime.bunnies) {
     const bx = Math.round(b.x - camX);
     if (bx < -28 || bx > VIRTUAL_W + 28) continue;
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(bx + 5, b.y - 1, 14, 2);
+    ctx.globalAlpha = 1;
     ctx.save();
-    if (b.dir < 0) { ctx.translate(bx + 12, 0); ctx.scale(-1, 1); ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, -12, b.y - 19, 24, 20); }
-    else ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, bx, b.y - 19, 24, 20);
+    if (b.dir < 0) { ctx.translate(bx + 12, 0); ctx.scale(-1, 1); ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, -12, b.y - 18, 24, 20); }
+    else ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, bx, b.y - 18, 24, 20);
     ctx.restore();
     if (b.friendlyTimer > 0) {
       ctx.fillStyle = PAL.poppyRed;
-      ctx.fillRect(bx + 10, b.y - 24, 3, 2);
+      ctx.fillRect(bx + 10, b.y - 23, 3, 2);
     }
   }
 
@@ -7248,7 +7282,7 @@ function render() {
     }
   }
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.");
-  drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText);
+  drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   if (runtime.noteEscape?.active) {
     const ne = runtime.noteEscape;
     // Draw live fading curved wind-path trail graph from R.'s hand all the way into the loop-de-loop!
@@ -7419,11 +7453,15 @@ function render() {
     ctx.fillStyle = PAL.goldAmber;
     ctx.fillRect(gx - 2, topY + 14, 4, 4);
     ctx.fillRect(gx - 2, topY + 28, 4, 4);
-    // Floating glowing seal diamond showing it can be unsealed!
+    // Crisp dark outlined pill badge so NOTE always pops cleanly over snowy peaks!
     const bob = Math.round(Math.sin(runtime.time * 4) * 2);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.22)";
-    ctx.beginPath(); ctx.ellipse(gx, topY - 7 + bob, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
-    drawPixelText(ctx, gx - 8, topY - 10 + bob, "NOTE", PAL.goldGlow, PAL.inkDeep);
+    const pillY = topY - 12 + bob;
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(gx - 12, pillY, 24, 10);
+    ctx.strokeStyle = PAL.goldGlow;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(gx - 11.5, pillY + 0.5, 23, 9);
+    drawPixelText(ctx, gx - 8, pillY + 2, "NOTE", PAL.goldGlow, PAL.inkDeep);
   }
 
   // Lively animated Bazaar Villagers (strolling patrols, Poppy-facing, violinist floating notes, crisp DOM bubbles!).
@@ -7474,11 +7512,14 @@ function render() {
     }
   }
 
-  // Rare brief Companion NPC cameos (real walk-in -> faces Poppy -> solid-ground safe fade/walk-out!).
+  // Rare brief Companion NPC cameos (NEVER duplicate R. when any rescue, craft, cutscene, or boss R. is on screen!).
+  const exclusiveHeroScene = Boolean(
+    runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment
+    || runtime.cutscene || runtime.dogBoss?.active || runtime.dogBoss?.defeated
+    || (runtime.boss?.active && !runtime.boss?.defeated)
+  );
   for (const c of runtime.cameos) {
-    if (!c.active) continue;
-    // Hide the static Lotus Sanctuary cameo while the shared umbrella moment takes over!
-    if (c.id === "c-rain" && runtime.rainMoment) continue;
+    if (!c.active || exclusiveHeroScene) continue;
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
     const walking = c.phase === "enter" || (c.phase === "exit" && (c.edgeFade ?? 1) >= 0.99);
@@ -8143,13 +8184,15 @@ function render() {
     ctx.fillStyle = `rgba(252, 228, 188, ${(runtime.respawnFade * 0.55).toFixed(2)})`;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   }
-  // Heroic Zero-Death Rescue & Band-Aid Love Animation (no dying, no dark iris wipe, no lost progress!).
+  // Heroic Zero-Death Rescue & 7-Beat Band-Aid Choreography using companion_action_sheet (14 frames)!
   if (runtime.deathSeq) {
     const ds = runtime.deathSeq;
     const px = Math.round(runtime.player.x - camX);
     const py = Math.round(runtime.player.y);
     const cx = Math.round(ds.compX - camX);
     const cy = Math.round(ds.safeY);
+    const actSheet = imgs.companionAction || imgs.companion;
+    const useAct = Boolean(imgs.companionAction);
 
     const auraAlpha = Math.min(0.46, (ds.letterbox || 0) * 0.48);
     const aura = ctx.createRadialGradient(px, py - 18, 6, px, py - 18, 76);
@@ -8159,65 +8202,92 @@ function render() {
     ctx.fillStyle = aura;
     ctx.fillRect(px - 80, py - 92, 160, 140);
 
-    if (ds.t < 0.92 || ds.t > 3.55) {
+    // Sprint afterimages & horizontal speed streaks on entry and exit!
+    if (ds.t < 0.80 || ds.t > 3.60) {
+      const faceDash = ds.t > 3.60 ? ds.compSide : -ds.compSide;
       for (let ti = 0; ti < ds.trail.length; ti++) {
         const tp = ds.trail[ti];
+        const ghostFrame = useAct ? (tp.frame ?? 0) : 1;
         ctx.save();
         ctx.globalAlpha = ((ti + 1) / ds.trail.length) * 0.36;
         ctx.translate(Math.round(tp.x - camX), Math.round(tp.y));
-        ctx.scale(ds.t > 3.55 ? ds.compSide : -ds.compSide, 1);
-        ctx.drawImage(imgs.companion, 48, 0, 48, 48, -24, -42, 48, 48);
+        ctx.scale(faceDash, 1);
+        ctx.drawImage(actSheet, ghostFrame * 48, 0, 48, 48, -24, -42, 48, 48);
         ctx.restore();
       }
+      ctx.fillStyle = "rgba(255, 244, 226, 0.55)";
+      for (let si = 0; si < 3; si++) {
+        ctx.fillRect(cx - faceDash * (18 + si * 7), cy - 30 + si * 9, 10, 1);
+      }
     }
 
-    const hfi = ds.t < 0.92 || ds.t > 3.55
-      ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2)
-      : COMPANION_FRAMES.bouquet;
+    // 7-beat heroic frame selection:
+    // sprint (0/1) -> skid_stop (2) -> hero_kneel (3) -> satchel_reach (4) -> bandaid_apply (5) -> heart_smile (10) -> sprint (0/1)!
+    let hfi = 0;
+    if (useAct) {
+      if (ds.t < 0.80 || ds.t > 3.60) hfi = Math.floor(ds.t * 14) % 2;
+      else if (ds.t < 1.08) hfi = 2;
+      else if (ds.t < 1.48) hfi = 3;
+      else if (ds.t < 2.10) hfi = 4;
+      else if (ds.t < 2.85) hfi = 5;
+      else hfi = 10;
+    } else {
+      hfi = ds.t < 0.80 || ds.t > 3.60 ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
+    }
+
+    // Grounded soft contact shadow under R.
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(cx - 10, cy - 2, 20, 3);
+    ctx.globalAlpha = 1;
+
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(ds.t > 3.55 ? ds.compSide : -ds.compSide, 1);
-    ctx.drawImage(imgs.companion, hfi * 48, 0, 48, 48, -24, -42, 48, 48);
+    ctx.scale(ds.t > 3.60 ? ds.compSide : -ds.compSide, 1);
+    ctx.drawImage(actSheet, hfi * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
 
-    if (ds.t >= 0.92 && ds.t < 2.2) {
-      const mx = Math.round((px + cx) * 0.5);
-      const my = Math.round(cy - 18);
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(mx - 8, my - 5, 16, 12);
-      ctx.fillStyle = "#fff9ee";
-      ctx.fillRect(mx - 7, my - 4, 14, 10);
-      ctx.fillStyle = "#d83e3b";
-      ctx.fillRect(mx - 1, my - 2, 2, 6);
-      ctx.fillRect(mx - 3, my, 6, 2);
+    // Twin braking dust puffs during skid_stop!
+    if (ds.t >= 0.80 && ds.t < 1.15) {
+      const su = (ds.t - 0.80) / 0.35;
+      ctx.globalAlpha = Math.max(0, 1 - su);
+      ctx.fillStyle = PAL.creamPaper;
+      ctx.fillRect(Math.round(cx + ds.compSide * (8 + su * 10)), cy - 5, 5, 4);
+      ctx.fillRect(Math.round(cx - ds.compSide * (10 + su * 12)), cy - 4, 4, 3);
+      ctx.globalAlpha = 1;
+    }
 
-      const u = (ds.t - 0.92) / 1.28;
-      for (let bi = 0; bi < 12; bi++) {
-        const ang = u * Math.PI * 5 + bi * 0.52;
-        const rx = Math.round(px + Math.cos(ang) * (16 - u * 6));
-        const ry = Math.round(py - 20 + Math.sin(ang) * 9);
+    // Sleek bandage wisps & tiny flying heart band-aid arc (NO bulky white + box over Poppy!).
+    if (ds.t >= 2.05 && ds.t < 2.88) {
+      const u = (ds.t - 2.05) / 0.83;
+      for (let bi = 0; bi < 8; bi++) {
+        const ang = u * Math.PI * 4 + bi * 0.78;
+        const rx = Math.round(px + Math.cos(ang) * (15 - u * 5));
+        const ry = Math.round(py - 20 + Math.sin(ang) * 8);
         ctx.fillStyle = bi % 2 === 0 ? "#fff9ee" : "#f8bcc8";
-        ctx.fillRect(rx, ry, 3, 2);
+        ctx.fillRect(rx, ry, 2, 2);
       }
-      if (u > 0.3) {
-        const bu = Math.min(1, (u - 0.3) / 0.55);
-        const bx = Math.round(mx + ((px + 3) - mx) * bu);
-        const by = Math.round(my + ((py - 25) - my) * bu - Math.sin(bu * Math.PI) * 14);
+      if (u < 0.72) {
+        const bu = u / 0.72;
+        const handX = cx - ds.compSide * 10;
+        const handY = cy - 18;
+        const bx = Math.round(handX + ((px + 3) - handX) * bu);
+        const by = Math.round(handY + ((py - 25) - handY) * bu - Math.sin(bu * Math.PI) * 12);
         ctx.fillStyle = "#1b1224";
-        ctx.fillRect(bx - 5, by - 3, 10, 6);
+        ctx.fillRect(bx - 4, by - 2, 8, 5);
         ctx.fillStyle = "#f2c6a0";
-        ctx.fillRect(bx - 4, by - 2, 8, 4);
+        ctx.fillRect(bx - 3, by - 1, 6, 3);
         ctx.fillStyle = "#d83e3b";
-        ctx.fillRect(bx - 1, by - 1, 2, 2);
+        ctx.fillRect(bx - 1, by, 2, 1);
       }
     }
 
-    if (ds.t >= 1.9 && ds.t < 3.6) {
-      const hu = (ds.t - 1.9) / 1.7;
+    if (ds.t >= 2.4 && ds.t < 3.65) {
+      const hu = (ds.t - 2.4) / 1.25;
       for (let hi = 0; hi < 5; hi++) {
         const ang = hu * Math.PI * 2 + (hi * Math.PI * 2) / 5;
-        const hx = Math.round(px + Math.cos(ang) * (18 - hu * 6));
-        const hy = Math.round(py - 18 - hu * 32 - hi * 3);
+        const hx = Math.round(px + Math.cos(ang) * (17 - hu * 5));
+        const hy = Math.round(py - 18 - hu * 30 - hi * 3);
         ctx.fillStyle = hi % 2 === 0 ? "#e85c6e" : "#fad672";
         ctx.fillRect(hx - 2, hy, 2, 2);
         ctx.fillRect(hx + 1, hy, 2, 2);
@@ -8233,12 +8303,12 @@ function render() {
       ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
     }
 
-    if (ds.t >= 0.7 && ds.t < 3.55) {
+    if (ds.t >= 0.85 && ds.t < 3.55) {
       activeBubbles.push({
         name: PERSONAL_CONFIG.yourName || "R.",
         text: ds.line,
         screenX: cx,
-        headY: cy - 54,
+        headY: cy - 52,
         dist: 0,
         priority: -3,
       });

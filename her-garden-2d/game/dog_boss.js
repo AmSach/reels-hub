@@ -1,47 +1,47 @@
-// Epic Fluid 2-Person Boss Encounter: "Barkus the Fierce Courtyard Hound"
+// Epic Complex 2-Person Boss Encounter: "Barkus the Fierce Courtyard Hound"
 // Located on the flat snowy Glasshouse overlook (x = 10340..10720, groundY = 192).
-//   - Strictly 1 snowball per scoop with full 3-beat 0.52s physical scoop/pack/satchel animation!
-//   - R. performs 5 fluid martial-arts broomstick moves with eased curves, curved slash ribbons,
-//     afterimages, dynamic lean & flowing scarf (ready, sweep, spin, thrust, vault).
-//   - Escalating 3-Phase Blizzard Battle:
-//       Phase 1 (10..7): Low Lunge + R. Crescent Sweep Parry -> EXPOSED 2X!
-//       Phase 2 (6..4):  Enrage roar + blizzard gust + R. Airborne Whirlwind Spin + Feint/Pounce/Howl!
-//       Phase 3 (3..1):  R. Heroic Dash Thrust (4 afterimages + shock ring) -> FINAL STAND!
-//   - Post-fight: R. NEVER vanishes! After Poppy patches up his scraped hand, R. walks to the
-//     overlook edge, sets down a warm brass lantern, leans his broom, and waves warmly forever.
+//   - Walk-Together Ambush Lead-Up (3.4s): R. strolls beside Poppy, willow snow rustles,
+//     R. pushes her safely behind him, and Barkus leaps out slamming onto the snow!
+//   - Real Stakes & Armor Reading: Direct hits cost 1 heart (zero-death heroic rescue at 0);
+//     front-on throws bounce off Barkus's calm winter guard! Open him with teamwork parries,
+//     flank shots behind him, mid-air pounce interrupts, windup breaks, or Golden Frost Mega (-3).
+//   - Mid-Fight Protect-R.: After 2 heavy blocks R. drops onto one knee (injured_kneel) and
+//     Barkus locks onto him. Poppy rallies R. up close OR interrupts Barkus with snowballs!
+//   - Combos, Ice Patches & Buried Drifts across 3 escalating blizzard phases (14 Bravery).
+//   - Post-fight: R. clutches hurt hand / kneels -> Poppy patches him -> R. limps to lantern!
 
 export const DOG_ARENA = {
   x0: 10340,
   x1: 10720,
   groundY: 192,
-  maxBravery: 10,
+  maxBravery: 14,
   maxAmmo: 5,
-  maxGuard: 3,
+  maxGuard: 2,
   restX: 10574,
 };
 
 const HERO_GUARD_LINES = [
-  "Behind me! Scoop snow [E/S] one by one, hold [F] to aim!",
-  "Got him! My broomstick wall isn't budging.",
-  "Nice throw! Grab the golden drift when he backs off!",
-  "Stay light on your feet - watch for his stagger!",
+  "Behind me! Scoop snow [E/S] one by one, bait him into my parry!",
+  "Front coat's thick - flank him or wait for his stagger!",
+  "Nice throw! Golden drift waits deep east if you dare dash!",
+  "Watch my back if his slam cracks my guard!",
 ];
 
 function createSnowDrifts() {
   return [
-    { id: "west", x: 10396, stock: 3, maxStock: 3, regrow: 0, golden: false, goldenTimer: 0, pulse: 0 },
-    { id: "mid", x: 10506, stock: 3, maxStock: 3, regrow: 0, golden: false, goldenTimer: 0, pulse: 1.4 },
-    { id: "east", x: 10622, stock: 2, maxStock: 2, regrow: 0, golden: true, goldenTimer: 0, pulse: 2.8 },
+    { id: "west", x: 10396, stock: 3, maxStock: 3, regrow: 0, buriedTimer: 0, golden: false, goldenTimer: 0, pulse: 0 },
+    { id: "mid", x: 10506, stock: 3, maxStock: 3, regrow: 0, buriedTimer: 0, golden: false, goldenTimer: 0, pulse: 1.4 },
+    { id: "east", x: 10638, stock: 2, maxStock: 2, regrow: 0, buriedTimer: 0, golden: true, goldenTimer: 0, pulse: 2.8 },
   ];
 }
 
 function createBlizzardFlakes() {
   const flakes = [];
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 42; i++) {
     flakes.push({
       x: DOG_ARENA.x0 + Math.random() * (DOG_ARENA.x1 - DOG_ARENA.x0),
       y: 40 + Math.random() * (DOG_ARENA.groundY - 40),
-      spd: 28 + Math.random() * 44,
+      spd: 30 + Math.random() * 48,
       sz: i % 4 === 0 ? 2 : 1,
       ph: Math.random() * Math.PI * 2,
     });
@@ -59,16 +59,20 @@ export function createDogBoss() {
     phaseBannerTimer: 0,
     phase2Triggered: false,
     phase3Triggered: false,
-    dogX: 10680,
+    ambushT: 0,
+    ambushRustled: false,
+    ambushSlammed: false,
+    dogX: 10712,
     dogY: DOG_ARENA.groundY,
     dogDir: -1,
-    dogState: "idle", // idle | feint | windup | charge | leap_windup | leap | howl_windup | howl | roar | stunned | flee
+    dogState: "idle", // idle | ambush | feint | windup | charge | leap_windup | leap | howl_windup | howl | roar | stunned | flee
     stateTimer: 0,
+    doubleChargeLeft: 0,
     feintStartX: 10680,
     feintTargetX: 10700,
     leapStartX: 10680,
     leapTargetX: 10440,
-    leapDuration: 0.72,
+    leapDuration: 0.68,
     leapElapsed: 0,
     attackCount: 0,
     exposedWindow: 0,
@@ -82,22 +86,23 @@ export function createDogBoss() {
     ammo: 3,
     megaReady: false,
     drifts: createSnowDrifts(),
+    icePatches: [],
     looseBalls: [],
-    scoopAnim: 0, // counts down 0.52 -> 0
+    scoopAnim: 0,
     scoopDur: 0.52,
     scoopCd: 0,
     scoopGolden: false,
     scoopOriginX: 10506,
-    throwAnim: 0, // counts down 0.28 -> 0
+    throwAnim: 0,
     throwDir: 1,
     charging: false,
     chargeTime: 0,
-    // R. martial-arts choreography & state!
+    // R. martial-arts choreography, guard stamina & injured state!
     heroX: 10536,
     heroPrevX: 10536,
     heroJumpY: 0,
     heroLean: 0,
-    heroMove: "ready", // ready | sweep | spin | thrust | vault
+    heroMove: "ready", // ready | walk_together | sweep | spin | thrust | vault
     heroMoveT: 0,
     heroMoveDur: 0.5,
     heroMoveStartX: 10536,
@@ -111,7 +116,7 @@ export function createDogBoss() {
     heroGuardRegen: 0,
     heroWindedTimer: 0,
     teamworkLink: false,
-    heroLine: HERO_GUARD_LINES[0],
+    heroLine: "",
     heroLineIdx: 0,
     patrolClock: 0,
     // Projectiles, waves, particles, blizzard & popups!
@@ -122,13 +127,12 @@ export function createDogBoss() {
     puffs: [],
     popups: [],
     flakes: createBlizzardFlakes(),
-    // Post-fight retreat & permanent resting R. (NEVER disappears!)
+    // Post-fight retreat & permanent resting R. (limps to lantern and NEVER disappears!)
     fleeTimer: 0,
     injuryState: "none", // none | waiting | healing | resting
     injuryTimer: 0,
     bandaidGiven: false,
     celebrateTimer: 0,
-    restIdleLineCd: 0,
   };
 }
 
@@ -142,6 +146,12 @@ function addShockRing(dog, x, y, maxR, color = "#fad672") {
 
 function addSlashArc(dog, x, y, facing, kind, color = "#fad672") {
   dog.slashArcs.push({ x, y, facing, kind, color, life: 0, maxLife: kind === "spin" ? 0.52 : 0.34 });
+}
+
+function addIcePatch(dog, x, width = 56, dur = 7.2) {
+  const clampedX = Math.max(DOG_ARENA.x0 + 30, Math.min(DOG_ARENA.x1 - 30, x));
+  dog.icePatches.push({ x: clampedX, w: width, life: 0, maxLife: dur });
+  if (dog.icePatches.length > 3) dog.icePatches.shift();
 }
 
 function triggerHeroMove(dog, move, dur, targetX = null) {
@@ -174,6 +184,7 @@ export function findNearestDrift(dog, playerX, maxDist = 42) {
   let best = null;
   let bestDist = maxDist;
   for (const dr of dog.drifts) {
+    if (dr.buriedTimer > 0) continue;
     if (dr.stock <= 0 && !dr.golden) continue;
     const d = Math.abs(playerX - dr.x);
     if (d < bestDist) {
@@ -186,7 +197,7 @@ export function findNearestDrift(dog, playerX, maxDist = 42) {
 
 // STRICTLY 1 snowball per scoop with full 3-beat 0.52s bend-down -> pack -> satchel animation!
 export function scoopFromDrift(dog, player, audio) {
-  if (!dog || !dog.active || dog.defeated || dog.scoopCd > 0) return false;
+  if (!dog || !dog.active || dog.defeated || dog.dogState === "ambush" || dog.scoopCd > 0) return false;
   const dr = findNearestDrift(dog, player.x, 42);
   if (!dr) return false;
   if (dog.ammo >= DOG_ARENA.maxAmmo && (!dr.golden || dog.megaReady)) return false;
@@ -201,9 +212,9 @@ export function scoopFromDrift(dog, player, audio) {
 
   if (dr.golden) {
     dr.golden = false;
-    dr.goldenTimer = 7.2;
+    dr.goldenTimer = 8.4;
     dr.stock = Math.max(0, dr.stock - 1);
-    if (dr.stock <= 0) dr.regrow = 3.2;
+    if (dr.stock <= 0) dr.regrow = 3.5;
     dog.scoopGolden = true;
     dog.megaReady = true;
     dog.ammo = Math.min(DOG_ARENA.maxAmmo, dog.ammo + 1);
@@ -215,7 +226,7 @@ export function scoopFromDrift(dog, player, audio) {
   }
 
   dr.stock = Math.max(0, dr.stock - 1);
-  if (dr.stock <= 0) dr.regrow = 2.6;
+  if (dr.stock <= 0) dr.regrow = 2.9;
   dog.scoopGolden = false;
   dog.ammo = Math.min(DOG_ARENA.maxAmmo, dog.ammo + 1);
   addPopup(dog, player.x, player.y - 40, "+1 SNOW", "#c9ebf2");
@@ -225,8 +236,8 @@ export function scoopFromDrift(dog, player, audio) {
 }
 
 export function throwPlayerSnowball(dog, player, audio, chargeFrac = 0) {
-  if (!dog || !dog.active || dog.defeated || dog.dogState === "flee" || dog.throwCd > 0) return false;
-  if (dog.scoopAnim > 0.24) return false; // let the scoop finish reaching hands before whip-throwing!
+  if (!dog || !dog.active || dog.defeated || dog.dogState === "ambush" || dog.dogState === "flee" || dog.throwCd > 0) return false;
+  if (dog.scoopAnim > 0.24) return false;
 
   if (dog.ammo <= 0 && !dog.megaReady) {
     if (scoopFromDrift(dog, player, audio)) return true;
@@ -251,9 +262,9 @@ export function throwPlayerSnowball(dog, player, audio, chargeFrac = 0) {
   player.scaleY = useMega ? 0.82 : 0.88;
   player.vx -= dir * (useMega ? 52 : 24);
 
-  const speedBase = useMega ? 290 : 228 + clampedCharge * 86;
+  const speedBase = useMega ? 300 : 232 + clampedCharge * 92;
   const speed = speedBase * (boosted ? 1.15 : 1.0);
-  const liftY = useMega ? -40 : -56 + clampedCharge * 18;
+  const liftY = useMega ? -38 : -54 + clampedCharge * 18;
   const spawnX = player.x + dir * 13;
   const spawnY = player.y - 23;
 
@@ -269,7 +280,6 @@ export function throwPlayerSnowball(dog, player, audio, chargeFrac = 0) {
     trail: [],
   });
 
-  // Curved mitten release arc ribbon + puff!
   addSlashArc(dog, player.x + dir * 8, player.y - 22, dir, "throw", useMega ? "#fad672" : "#fff4e2");
   for (let pi = 0; pi < (useMega ? 8 : 4); pi++) {
     dog.puffs.push({
@@ -300,24 +310,62 @@ export function startPatchUpR(dog, player, audio, helpers) {
 
 function chooseNextAttack(dog) {
   dog.attackCount += 1;
-  // Escalating multi-move patterns across Phases 1, 2 & 3!
-  if (dog.phase >= 2 && dog.attackCount % 4 === 0) {
+  // Escalating multi-move combo patterns across Phases I, II, and III!
+  if (dog.phase === 3) {
+    const slot = dog.attackCount % 4;
+    if (slot === 0) {
+      dog.dogState = "leap_windup";
+      dog.stateTimer = 0.56;
+      dog.heroLine = "High pounce! Watch where he lands and hit his back!";
+    } else if (slot === 1) {
+      dog.dogState = "howl_windup";
+      dog.stateTimer = 0.68;
+      dog.howlSent = false;
+      dog.heroLine = "Twin howl waves - jump [Space] or umbrella [U]!";
+    } else if (slot === 2) {
+      dog.dogState = "feint";
+      dog.stateTimer = 0.36;
+      dog.feintStartX = dog.dogX;
+      dog.feintTargetX = Math.max(DOG_ARENA.x0 + 36, Math.min(DOG_ARENA.x1 - 24, dog.dogX + (dog.dogDir > 0 ? -46 : 46)));
+    } else {
+      dog.dogState = "windup";
+      dog.stateTimer = 0.66;
+      dog.doubleChargeLeft = 1;
+    }
+    return;
+  }
+  if (dog.phase === 2) {
+    const slot = dog.attackCount % 4;
+    if (slot === 0) {
+      dog.dogState = "feint";
+      dog.stateTimer = 0.42;
+      dog.feintStartX = dog.dogX;
+      dog.feintTargetX = Math.max(DOG_ARENA.x0 + 36, Math.min(DOG_ARENA.x1 - 24, dog.dogX + (dog.dogDir > 0 ? -44 : 44)));
+    } else if (slot === 1) {
+      dog.dogState = "howl_windup";
+      dog.stateTimer = 0.76;
+      dog.howlSent = false;
+      dog.heroLine = "Twin howl wave incoming - jump [Space] or pop [U]!";
+    } else if (slot === 2) {
+      dog.dogState = "leap_windup";
+      dog.stateTimer = 0.64;
+      dog.heroLine = "He's leaping over me - watch my vault or flank him!";
+    } else {
+      dog.dogState = "windup";
+      dog.stateTimer = 0.80;
+      dog.doubleChargeLeft = 1;
+    }
+    return;
+  }
+  // Phase I: Teach feints + ice slam lunge cleanly without overwhelming on frame 1.
+  if (dog.attackCount % 3 === 0) {
     dog.dogState = "feint";
     dog.stateTimer = 0.44;
     dog.feintStartX = dog.dogX;
     dog.feintTargetX = Math.max(DOG_ARENA.x0 + 36, Math.min(DOG_ARENA.x1 - 24, dog.dogX + (dog.dogDir > 0 ? -42 : 42)));
-  } else if (dog.phase >= 2 && dog.attackCount % 3 === 0) {
-    dog.dogState = "howl_windup";
-    dog.stateTimer = 0.8;
-    dog.howlSent = false;
-    dog.heroLine = "Howl wave incoming - I'll spin, you jump [Space] or [U]!";
-  } else if (dog.bravery <= 7 && dog.attackCount % 2 === 0) {
-    dog.dogState = "leap_windup";
-    dog.stateTimer = 0.72;
-    dog.heroLine = "He's leaping over me - watch my vault or hit mid-air!";
   } else {
     dog.dogState = "windup";
-    dog.stateTimer = dog.phase >= 3 ? 0.82 : dog.phase === 2 ? 0.96 : 1.15;
+    dog.stateTimer = 0.96;
   }
 }
 
@@ -335,17 +383,22 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   dog.phaseFlash = Math.max(0, dog.phaseFlash - dt * 2.2);
   dog.phaseBannerTimer = Math.max(0, dog.phaseBannerTimer - dt);
 
-  // Step dynamic blizzard snowflakes (calm -> gusty -> fierce gale)!
-  const galeMul = dog.defeated ? 0.7 : dog.phase === 3 ? 2.4 : dog.phase === 2 ? 1.7 : 1.0;
+  // Step dynamic blizzard snowflakes (calm walk -> gusty -> fierce gale)!
+  const galeMul = dog.defeated ? 0.65 : dog.dogState === "ambush" ? 0.85 : dog.phase === 3 ? 2.6 : dog.phase === 2 ? 1.85 : 1.05;
   for (const fl of dog.flakes) {
     fl.ph += dt * 2.4;
-    fl.x -= (fl.spd * galeMul * 0.75) * dt;
+    fl.x -= (fl.spd * galeMul * 0.78) * dt;
     fl.y += (fl.spd * 0.55 + Math.sin(fl.ph) * 8) * dt;
     if (fl.y > DOG_ARENA.groundY + 2) { fl.y = 40; fl.x = DOG_ARENA.x0 + Math.random() * (DOG_ARENA.x1 - DOG_ARENA.x0 + 40); }
     if (fl.x < DOG_ARENA.x0 - 30) { fl.x = DOG_ARENA.x1 + 20; }
   }
 
-  // Step particles, shock rings, slash ribbons & popups!
+  // Step ice patches, particles, shock rings, slash ribbons & popups!
+  for (let i = dog.icePatches.length - 1; i >= 0; i--) {
+    const ip = dog.icePatches[i];
+    ip.life += dt;
+    if (ip.life >= ip.maxLife) dog.icePatches.splice(i, 1);
+  }
   for (let i = dog.puffs.length - 1; i >= 0; i--) {
     const pf = dog.puffs[i];
     if (!pf) { dog.puffs.splice(i, 1); continue; }
@@ -393,11 +446,12 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     }
   }
 
-  // Post-fight Role-Reversal: R. gets patched up, then STAYS VISIBLY ON THE OVERLOOK FOREVER!
+  // Post-fight Role-Reversal: R. kneels/clutches hand -> Poppy patches him -> R. LIMPS to lantern!
   if (dog.defeated) {
     dog.charging = false;
     dog.chargeTime = 0;
     dog.frostWaves = [];
+    dog.icePatches = [];
     dog.heroSwing = Math.max(0, dog.heroSwing - dt * 3.0);
     dog.heroJumpY = 0;
     dog.heroLean = 0;
@@ -420,23 +474,21 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       if (dog.injuryTimer >= 4.6) {
         dog.injuryState = "resting";
         dog.celebrateTimer = 3.0;
-        dog.heroLine = "I'll keep watch by the lantern. Go light up the Wishing Tree ahead!";
+        dog.heroLine = "I'll limp over by the lantern and keep watch. Head east when ready!";
       }
     } else if (dog.injuryState === "resting") {
-      // Walk warmly over to the overlook rest lantern (never vanish into thin air!).
       dog.celebrateTimer = Math.max(0, dog.celebrateTimer - dt);
       const dxRest = DOG_ARENA.restX - dog.heroX;
       if (Math.abs(dxRest) > 3) {
-        dog.heroX += Math.sign(dxRest) * Math.min(Math.abs(dxRest), 54 * dt);
+        dog.heroX += Math.sign(dxRest) * Math.min(Math.abs(dxRest), 34 * dt);
         dog.heroMoving = true;
       } else {
         dog.heroMoving = false;
       }
-      // Show friendly warm reminder line only when Poppy lingers close!
       if (Math.abs(player.x - dog.heroX) < 72) {
         dog.heroLine = dog.celebrateTimer > 0
           ? "I'll keep watch by the lantern. Go light up the Wishing Tree ahead!"
-          : "Nice broom work, huh? I'm right here if you swing back.";
+          : "Arm still aches a bit, totally worth it. Right here if you swing back.";
       } else {
         dog.heroLine = "";
       }
@@ -449,54 +501,126 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   dog.heroStumble = Math.max(0, dog.heroStumble - dt * 2.8);
   dog.exposedWindow = Math.max(0, dog.exposedWindow - dt);
 
+  // Trigger Walking-Together Ambush Lead-Up when Poppy reaches the snowy overlook!
   const inArena = player.x >= DOG_ARENA.x0 + 20 && player.x <= DOG_ARENA.x1 - 20;
   if (!dog.active && inArena && player.x >= DOG_ARENA.x0 + 70) {
     dog.active = true;
-    dog.phase = 1;
-    dog.phaseBanner = "PHASE I - GUARD THE PASS";
-    dog.phaseBannerTimer = 2.0;
-    dog.dogState = "windup";
-    dog.stateTimer = 1.25;
-    dog.heroX = player.x + 36;
-    triggerHeroMove(dog, "sweep", 0.42, player.x + 42);
-    addSlashArc(dog, dog.heroX + 10, DOG_ARENA.groundY - 22, 1, "sweep", "#fad672");
-    helpers.addShake(0.22, 2.2);
-    helpers.buzz([24, 30, 24]);
-    helpers.showWhisper("Barkus! Scoop snow [E/S] one by one, hold [F] to charge, watch R.'s parries!", 4.2);
-    audio.playBell?.(0);
+    dog.dogState = "ambush";
+    dog.ambushT = 0;
+    dog.ambushRustled = false;
+    dog.ambushSlammed = false;
+    dog.heroX = player.x + 22;
+    dog.heroMove = "walk_together";
+    dog.dogX = 10722;
+    dog.dogY = DOG_ARENA.groundY;
+    dog.dogDir = -1;
+    dog.heroLine = "Pretty quiet out here, huh? Almost past the ridge.";
+    return;
   }
   if (!dog.active) return;
+
+  // Step 3.4s Walk-Together Ambush Cutscene!
+  if (dog.dogState === "ambush") {
+    dog.ambushT += dt;
+    dog.charging = false;
+    dog.chargeTime = 0;
+    if (dog.ambushT < 1.3) {
+      // Side-by-side calm stroll with Poppy!
+      dog.heroMove = "walk_together";
+      const sideTarget = Math.min(DOG_ARENA.x1 - 92, player.x + 22);
+      dog.heroPrevX = dog.heroX;
+      dog.heroX += (sideTarget - dog.heroX) * Math.min(1, dt * 6.5);
+      dog.heroMoving = Math.abs(dog.heroX - dog.heroPrevX) > 0.25 || Math.abs(player.vx) > 10;
+      dog.heroLine = "Pretty quiet out here, huh? Almost past the ridge.";
+    } else if (dog.ambushT < 2.1) {
+      // Beat 2: Trees shake, snow bursts, R. steps abruptly in front pushing Poppy behind!
+      if (!dog.ambushRustled) {
+        dog.ambushRustled = true;
+        spawnSnowBurst(dog, 10682, DOG_ARENA.groundY - 26, 12, true, "snow");
+        addPopup(dog, 10676, DOG_ARENA.groundY - 52, "RUSTLE!", "#fad672");
+        helpers.addShake(0.16, 1.8);
+        audio.playHowlWarning?.();
+      }
+      dog.heroMove = "ready";
+      dog.heroMoving = false;
+      const shieldTarget = Math.min(DOG_ARENA.x1 - 80, player.x + 34);
+      dog.heroX += (shieldTarget - dog.heroX) * Math.min(1, dt * 11.0);
+      dog.heroLine = "Wait... stop behind me.";
+    } else {
+      // Beat 3: Barkus leaps violently out of the trees slamming onto the snow!
+      const u = Math.min(1, (dog.ambushT - 2.1) / 0.65);
+      dog.dogX = 10722 + (10656 - 10722) * easeOutCubic(u);
+      dog.dogY = DOG_ARENA.groundY - Math.sin(u * Math.PI) * 58;
+      dog.dogDir = -1;
+      if (u >= 1 && !dog.ambushSlammed) {
+        dog.ambushSlammed = true;
+        dog.dogY = DOG_ARENA.groundY;
+        spawnSnowBurst(dog, dog.dogX, DOG_ARENA.groundY - 4, 18, true, "snow");
+        addShockRing(dog, dog.dogX, DOG_ARENA.groundY - 12, 42, "#f26b4a");
+        addIcePatch(dog, dog.dogX - 18, 48, 6.2);
+        triggerHeroMove(dog, "sweep", 0.44, dog.heroX + 8);
+        addSlashArc(dog, dog.heroX + 12, DOG_ARENA.groundY - 22, 1, "sweep", "#fad672");
+        helpers.addShake(0.32, 3.6);
+        helpers.buzz([30, 26, 36]);
+        audio.playLand?.("snow", 1.2);
+        audio.playBell?.(0);
+      }
+      if (dog.ambushT >= 3.35) {
+        dog.dogState = "windup";
+        dog.stateTimer = 1.05;
+        dog.phase = 1;
+        dog.phaseBanner = "PHASE I - GUARD THE PASS";
+        dog.phaseBannerTimer = 2.1;
+        dog.heroLine = "Front coat's thick - flank him or bait him into my parry!";
+      }
+    }
+    return;
+  }
 
   // Step hold-to-charge snowball packing!
   if (dog.charging) dog.chargeTime = Math.min(1.0, dog.chargeTime + dt * 1.5);
 
+  // Environmental hazards: slippery ice patch glide + Phase III blizzard gale push!
+  if (player.onGround) {
+    for (const ip of dog.icePatches) {
+      if (Math.abs(player.x - ip.x) < ip.w * 0.5 && Math.abs(player.vx) > 20) {
+        player.vx += Math.sign(player.vx) * 24 * dt;
+        if (Math.random() < 0.2) spawnSnowBurst(dog, player.x, DOG_ARENA.groundY - 1, 1, false, "snow");
+      }
+    }
+    if (dog.phase === 3) {
+      // Heavy Phase III blizzard gale nudges Poppy slightly west, forcing active positioning!
+      player.x = Math.max(DOG_ARENA.x0 + 22, player.x - 22 * dt);
+    }
+  }
+
   // Step R.'s choreographed martial-arts move animations!
-  if (dog.heroMove !== "ready") {
+  if (dog.heroMove !== "ready" && dog.heroMove !== "walk_together") {
     dog.heroMoveT += dt;
     const u = Math.min(1, dog.heroMoveT / Math.max(0.05, dog.heroMoveDur));
     const eased = easeOutCubic(u);
     if (dog.heroMove === "thrust") {
       dog.heroX = dog.heroMoveStartX + (dog.heroMoveTargetX - dog.heroMoveStartX) * eased;
-      dog.heroLean = Math.sin(u * Math.PI) * 0.24;
+      dog.heroLean = Math.sin(u * Math.PI) * 0.22;
       dog.heroJumpY = -Math.sin(u * Math.PI) * 6;
-      if (u < 0.78 && Math.random() < 0.75) {
-        dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY + dog.heroJumpY, frame: 2, dir: dog.dogX >= dog.heroX ? 1 : -1, life: 0, maxLife: 0.22 });
+      if (u < 0.78 && Math.random() < 0.78) {
+        dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY + dog.heroJumpY, frame: 8, dir: dog.dogX >= dog.heroX ? 1 : -1, life: 0, maxLife: 0.22 });
       }
     } else if (dog.heroMove === "spin") {
       dog.heroJumpY = -Math.sin(u * Math.PI) * 22;
       dog.heroLean = Math.sin(u * Math.PI * 2) * 0.14;
       if (u < 0.9 && Math.random() < 0.55) {
-        dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY + dog.heroJumpY, frame: 3, dir: Math.cos(u * Math.PI * 4) >= 0 ? 1 : -1, life: 0, maxLife: 0.2 });
+        dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY + dog.heroJumpY, frame: 9, dir: Math.cos(u * Math.PI * 4) >= 0 ? 1 : -1, life: 0, maxLife: 0.2 });
       }
     } else if (dog.heroMove === "vault") {
       dog.heroX = dog.heroMoveStartX + (dog.heroMoveTargetX - dog.heroMoveStartX) * eased;
       dog.heroJumpY = -Math.sin(u * Math.PI) * 52;
-      dog.heroLean = Math.cos(u * Math.PI) * 0.18;
+      dog.heroLean = Math.cos(u * Math.PI) * 0.16;
       if (u < 0.9 && Math.random() < 0.7) {
-        dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY + dog.heroJumpY, frame: 1, dir: dog.dogX >= dog.heroX ? 1 : -1, life: 0, maxLife: 0.22 });
+        dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY + dog.heroJumpY, frame: 9, dir: dog.dogX >= dog.heroX ? 1 : -1, life: 0, maxLife: 0.22 });
       }
     } else if (dog.heroMove === "sweep") {
-      dog.heroLean = Math.sin(u * Math.PI) * 0.2;
+      dog.heroLean = Math.sin(u * Math.PI) * 0.16;
       dog.heroJumpY = -Math.sin(u * Math.PI) * 4;
     }
     if (u >= 1) {
@@ -509,9 +633,10 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     dog.heroLean = 0;
   }
 
-  // Step snowdrift regrowth & golden frost drift timer!
+  // Step snowdrift regrowth, burial timer & golden frost drift timer!
   for (const dr of dog.drifts) {
     dr.pulse += dt * 3.4;
+    if (dr.buriedTimer > 0) dr.buriedTimer = Math.max(0, dr.buriedTimer - dt);
     if (dr.stock <= 0 && dr.regrow > 0) {
       dr.regrow -= dt;
       if (dr.regrow <= 0) {
@@ -552,18 +677,27 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     if (lb.life > 7.5) dog.looseBalls.splice(i, 1);
   }
 
-  // R. guard stamina & winded recovery!
+  // R. guard stamina, injured kneel state & interactive Poppy rally!
   if (dog.heroWindedTimer > 0) {
     dog.heroWindedTimer = Math.max(0, dog.heroWindedTimer - dt);
     dog.heroMoving = false;
-    if (dog.heroWindedTimer <= 0) {
+    // Poppy runs close to R. to rally him back onto his feet immediately!
+    if (Math.abs(player.x - dog.heroX) < 34 && dog.heroWindedTimer < 2.95) {
+      dog.heroWindedTimer = 0;
+      dog.heroGuard = DOG_ARENA.maxGuard;
+      dog.heroLine = "Got my breath back - thank you! Line him up!";
+      addShockRing(dog, dog.heroX, DOG_ARENA.groundY - 20, 28, "#fad672");
+      addPopup(dog, dog.heroX, DOG_ARENA.groundY - 54, "RALLIED!", "#fad672");
+      audio.playTaskUnlock?.();
+      helpers.buzz([14, 18]);
+    } else if (dog.heroWindedTimer <= 0) {
       dog.heroGuard = DOG_ARENA.maxGuard;
       dog.heroLine = "Back on my feet! Broom wall ready!";
-      addPopup(dog, dog.heroX, DOG_ARENA.groundY - 48, "GUARD UP!", "#fad672");
+      addPopup(dog, dog.heroX, DOG_ARENA.groundY - 50, "GUARD UP!", "#fad672");
     }
   } else if (dog.heroGuard < DOG_ARENA.maxGuard) {
     dog.heroGuardRegen += dt;
-    if (dog.heroGuardRegen >= 4.0) { dog.heroGuardRegen = 0; dog.heroGuard += 1; }
+    if (dog.heroGuardRegen >= 5.2) { dog.heroGuardRegen = 0; dog.heroGuard += 1; }
   }
 
   // Smooth patrol positioning when not mid-move!
@@ -576,14 +710,14 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     dog.heroX += (guardTargetX - dog.heroX) * Math.min(1, dt * 8.5);
     dog.heroMoving = Math.abs(dog.heroX - dog.heroPrevX) > 0.28;
     if (dog.heroMoving && Math.abs(dog.heroX - dog.heroPrevX) > 1.2) {
-      dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY, frame: 1, dir: towardDog, life: 0, maxLife: 0.16 });
+      dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY, frame: 0, dir: towardDog, life: 0, maxLife: 0.16 });
     }
   }
 
   const behindR = Math.abs(player.x - dog.heroX) <= 68 && (dog.dogX - dog.heroX) * (dog.heroX - player.x) >= -12;
   dog.teamworkLink = dog.heroWindedTimer <= 0 && behindR;
 
-  // Step frost shockwaves (R. whirlwind spin, Poppy [Space] jump, or [U] umbrella deflect them!).
+  // Step frost shockwaves (now deal REAL heart damage if Poppy doesn't jump or deflect!).
   for (let i = dog.frostWaves.length - 1; i >= 0; i--) {
     const fw = dog.frostWaves[i];
     fw.x += fw.vx * dt;
@@ -601,11 +735,9 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         spawnSnowBurst(dog, fw.x, DOG_ARENA.groundY - 12, 6, true, "snow");
         audio.playUmbrellaOpen?.();
       } else {
-        player.vx = (fw.vx >= 0 ? 1 : -1) * 118;
-        player.vy = -108;
-        addPopup(dog, player.x, player.y - 34, "BRR!", "#a8c7ff");
-        helpers.addShake(0.14, 2.0);
-        helpers.buzz(14);
+        addPopup(dog, player.x, player.y - 34, "BRR! -1", "#f26b4a");
+        if (helpers.damagePlayer) helpers.damagePlayer(fw.x);
+        else { player.vx = (fw.vx >= 0 ? 1 : -1) * 118; player.vy = -108; }
       }
       dog.frostWaves.splice(i, 1);
       continue;
@@ -613,7 +745,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     if (fw.life > 3.2 || fw.x < DOG_ARENA.x0 - 20 || fw.x > DOG_ARENA.x1 + 20) dog.frostWaves.splice(i, 1);
   }
 
-  // Step thrown snowballs & phase escalation beats!
+  // Step thrown snowballs with Front-Armor Reading + Flank Crits + Interrupts!
   for (let i = dog.snowballs.length - 1; i >= 0; i--) {
     const sb = dog.snowballs[i];
     sb.trail.push({ x: sb.x, y: sb.y });
@@ -627,14 +759,26 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       const wasMidAir = dog.dogState === "leap";
       const wasWindup = dog.dogState === "windup" || dog.dogState === "leap_windup" || dog.dogState === "howl_windup";
       const wasExposed = dog.exposedWindow > 0;
-      const isCrit = sb.mega || wasMidAir || wasExposed;
-      const dmg = sb.mega ? 3 : (wasMidAir || wasExposed) ? 2 : 1;
+      const hitFromFront = (sb.vx > 0 && dog.dogDir < 0) || (sb.vx < 0 && dog.dogDir > 0);
+      const isFlank = !hitFromFront;
+
+      // Thick winter coat blocks blind calm front-on shots unless exposed, flanking, airborne, interrupting, or MEGA!
+      if (hitFromFront && !sb.mega && !wasMidAir && !wasExposed && !wasWindup && dog.dogState !== "stunned") {
+        addPopup(dog, dog.dogX, dog.dogY - 62, "BLOCKED!", "#a8c7ff");
+        spawnSnowBurst(dog, sb.x, sb.y, 6, false, "snow");
+        audio.playLocked?.();
+        continue;
+      }
+
+      const isCrit = sb.mega || wasMidAir || wasExposed || (isFlank && sb.charged);
+      const dmg = sb.mega ? 3 : (wasMidAir || wasExposed || isFlank) ? 2 : 1;
 
       dog.bravery = Math.max(0, dog.bravery - dmg);
       dog.exposedWindow = 0;
+      dog.doubleChargeLeft = 0;
       dog.dogY = DOG_ARENA.groundY;
       dog.dogState = dog.bravery <= 0 ? "flee" : "stunned";
-      dog.stateTimer = dog.bravery <= 0 ? 2.4 : isCrit ? 1.0 : 0.72;
+      dog.stateTimer = dog.bravery <= 0 ? 2.4 : isCrit ? 1.05 : 0.72;
       dog.dogX = Math.min(DOG_ARENA.x1 - 24, Math.max(DOG_ARENA.x0 + 24, dog.dogX + (sb.vx >= 0 ? (isCrit ? 34 : 20) : (isCrit ? -34 : -20))));
 
       helpers.addShake(isCrit ? 0.25 : 0.14, isCrit ? 3.4 : 1.8);
@@ -651,6 +795,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         addPopup(dog, dog.dogX, dog.dogY - 64, "-2 AIR!", "#fad672");
       } else if (wasExposed) {
         addPopup(dog, dog.dogX, dog.dogY - 62, "-2 COUNTER!", "#fad672");
+      } else if (isFlank) {
+        addPopup(dog, dog.dogX, dog.dogY - 62, "-2 FLANK!", "#fad672");
       } else if (wasWindup) {
         addPopup(dog, dog.dogX, dog.dogY - 60, "INTERRUPT!", "#c9ebf2");
         if (dog.heroGuard < DOG_ARENA.maxGuard) dog.heroGuard += 1;
@@ -661,8 +807,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         addPopup(dog, dog.dogX, dog.dogY - 56, "-1", "#fff4e2");
       }
 
-      // Dramatic Phase 2 Enrage & Phase 3 Heroic Dash-Parry Showpieces!
-      if (dog.bravery > 0 && dog.bravery <= 6 && !dog.phase2Triggered) {
+      // Dramatic Phase II Enrage & Phase III Final Stand Showpieces!
+      if (dog.bravery > 0 && dog.bravery <= 9 && !dog.phase2Triggered) {
         dog.phase2Triggered = true;
         dog.phase = 2;
         dog.phaseFlash = 0.65;
@@ -673,21 +819,21 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         triggerHeroMove(dog, "spin", 0.65);
         addSlashArc(dog, dog.heroX, DOG_ARENA.groundY - 24, 1, "spin", "#fad672");
         addShockRing(dog, dog.heroX, DOG_ARENA.groundY - 22, 42, "#fad672");
-        dog.heroLine = "Whoa - wind's picking up! Let me clear the snow!";
+        dog.heroLine = "Whoa - wind's picking up! Watch for double lunges!";
         audio.playHowlWarning?.();
-      } else if (dog.bravery > 0 && dog.bravery <= 3 && !dog.phase3Triggered) {
+      } else if (dog.bravery > 0 && dog.bravery <= 4 && !dog.phase3Triggered) {
         dog.phase3Triggered = true;
         dog.phase = 3;
         dog.phaseFlash = 0.85;
-        dog.phaseBanner = "FINAL STAND - FINISH HIM!";
+        dog.phaseBanner = "FINAL STAND - HOLD THE PASS!";
         dog.phaseBannerTimer = 2.2;
         const target = Math.max(DOG_ARENA.x0 + 36, Math.min(DOG_ARENA.x1 - 54, dog.dogX - 42));
         triggerHeroMove(dog, "thrust", 0.44, target);
         addSlashArc(dog, target + 16, DOG_ARENA.groundY - 24, 1, "thrust", "#fad672");
         addShockRing(dog, dog.dogX, DOG_ARENA.groundY - 24, 48, "#fad672");
-        dog.exposedWindow = 2.1;
-        dog.stateTimer = 2.1;
-        dog.heroLine = "NOW! I drove him back - hit him with everything!";
+        dog.exposedWindow = 1.85;
+        dog.stateTimer = 1.85;
+        dog.heroLine = "NOW! Fight the gale - finish him while I hold!";
         helpers.hitstop?.(0.09);
         audio.playBroomBlock?.();
       } else if (dog.bravery <= 0) {
@@ -695,10 +841,12 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         dog.fleeTimer = 2.4;
         dog.injuryState = "waiting";
         dog.injuryTimer = 0;
-        dog.heroLine = "Phew! He bolted into the trees... ouch, scraped my hand on that last block.";
+        triggerHeroMove(dog, "sweep", 0.48, dog.heroX + 12);
+        addSlashArc(dog, dog.heroX + 14, DOG_ARENA.groundY - 22, 1, "sweep", "#fad672");
+        dog.heroLine = "Phew! He bolted... ouch, really scraped my hand on that last block.";
         helpers.showWhisper("R. scraped his hand protecting you! Walk over or press [E] to patch him up.", 4.6);
         audio.playFirework?.();
-      } else if (wasMidAir || sb.mega) {
+      } else if (wasMidAir || sb.mega || isFlank) {
         dog.heroLine = "WHOA! What a shot! He definitely felt that one!";
       } else {
         dog.heroLineIdx = (dog.heroLineIdx + 1) % HERO_GUARD_LINES.length;
@@ -710,18 +858,21 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   }
 
   dog.stateTimer -= dt;
-  dog.dogDir = dog.dogX >= player.x ? -1 : 1;
+  // When R. is winded on one knee, Barkus locks onto him until Poppy rallies R. or interrupts!
+  const targetX = dog.heroWindedTimer > 0 ? dog.heroX : player.x;
+  dog.dogDir = dog.dogX >= targetX ? -1 : 1;
 
   if (dog.dogState === "roar") {
     if (dog.stateTimer <= 0) chooseNextAttack(dog);
   } else if (dog.dogState === "feint") {
-    const u = Math.min(1, (0.44 - Math.max(0, dog.stateTimer)) / 0.44);
+    const dur = dog.phase === 3 ? 0.36 : 0.44;
+    const u = Math.min(1, (dur - Math.max(0, dog.stateTimer)) / dur);
     dog.dogX = dog.feintStartX + (dog.feintTargetX - dog.feintStartX) * easeOutCubic(u);
     dog.dogY = DOG_ARENA.groundY - Math.sin(u * Math.PI) * 14;
     if (dog.stateTimer <= 0) {
       dog.dogY = DOG_ARENA.groundY;
       dog.dogState = "windup";
-      dog.stateTimer = 0.72;
+      dog.stateTimer = dog.phase === 3 ? 0.54 : 0.66;
       addPopup(dog, dog.dogX, DOG_ARENA.groundY - 58, "FAKE OUT!", "#f26b4a");
     }
   } else if (dog.dogState === "windup") {
@@ -735,8 +886,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       dog.stateTimer = 1.65;
     }
   } else if (dog.dogState === "charge") {
-    dog.runPhase += dt * (dog.phase >= 2 ? 15.5 : 13.5);
-    dog.dogX += dog.dogDir * (dog.phase === 3 ? 148 : dog.phase === 2 ? 132 : 118) * dt;
+    dog.runPhase += dt * (dog.phase >= 2 ? 16.5 : 14.0);
+    dog.dogX += dog.dogDir * (dog.phase === 3 ? 162 : dog.phase === 2 ? 144 : 126) * dt;
     dog.kickTimer -= dt;
     if (dog.kickTimer <= 0) {
       dog.kickTimer = 0.08;
@@ -753,9 +904,10 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       dog.heroGuard = Math.max(0, dog.heroGuard - 1);
       dog.heroGuardRegen = 0;
       dog.dogState = "stunned";
-      dog.stateTimer = 1.6;
-      dog.exposedWindow = 1.6;
+      dog.stateTimer = 1.45;
+      dog.exposedWindow = 1.45;
       dog.dogX = Math.max(DOG_ARENA.x0 + 24, Math.min(DOG_ARENA.x1 - 24, dog.heroX + pushDir * 64));
+      addIcePatch(dog, dog.blockSparkX, 52, 6.8);
       helpers.addShake(0.24, 3.0);
       helpers.hitstop?.(0.065);
       helpers.buzz(22);
@@ -764,36 +916,55 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       spawnSnowBurst(dog, dog.blockSparkX, DOG_ARENA.groundY - 22, 12, true, "snow");
       addPopup(dog, dog.blockSparkX, DOG_ARENA.groundY - 50, parryKind === "thrust" ? "PARRY! 2X!" : "SWEEP! 2X!", "#fad672");
       if (dog.heroGuard <= 0) {
-        dog.heroWindedTimer = 2.0;
-        dog.heroLine = "Arms are burning - cover me a second!";
-        addPopup(dog, dog.heroX, DOG_ARENA.groundY - 58, "R. WINDED!", "#f26b4a");
+        dog.heroWindedTimer = 3.4;
+        dog.heroLine = "Guard cracked! Help me up [walk close] or interrupt him!";
+        addPopup(dog, dog.heroX, DOG_ARENA.groundY - 58, "SAVE R.!", "#f26b4a");
       } else {
-        dog.heroLine = "Blocked! He's wide open - throw now for 2x!";
+        dog.heroLine = "Blocked! Throw now for 2x!";
       }
+    } else if (dog.heroWindedTimer > 0 && Math.abs(dog.dogX - dog.heroX) < 30) {
+      // Barkus catches winded R. - dramatic shove back + ice slam!
+      const pushDir = dog.dogDir;
+      dog.heroX = Math.max(DOG_ARENA.x0 + 24, Math.min(DOG_ARENA.x1 - 24, dog.heroX + pushDir * 24));
+      dog.heroStumble = 1.0;
+      dog.dogState = "stunned";
+      dog.stateTimer = 0.9;
+      dog.dogX -= pushDir * 44;
+      addPopup(dog, dog.heroX, DOG_ARENA.groundY - 54, "OUCH!", "#f26b4a");
+      helpers.addShake(0.26, 3.2);
+      helpers.buzz([24, 18]);
+      dog.heroLine = "Gah - I'm okay, keep throwing!";
     } else if (Math.abs(dog.dogX - player.x) < 22 && player.onGround) {
-      player.vx = dog.dogDir * 116;
-      player.vy = -88;
+      addPopup(dog, player.x, player.y - 36, "HIT! -1", "#f26b4a");
+      if (helpers.damagePlayer) helpers.damagePlayer(dog.dogX);
+      else { player.vx = dog.dogDir * 116; player.vy = -88; }
       dog.dogState = "stunned";
       dog.stateTimer = 0.85;
       dog.dogX += -dog.dogDir * 52;
       dog.heroLine = "Whoa! Right behind me again!";
-      addPopup(dog, player.x, player.y - 36, "BACK!", "#f26b4a");
-      helpers.buzz(18);
     }
-    if (dog.stateTimer <= 0) chooseNextAttack(dog);
+    if (dog.stateTimer <= 0) {
+      if (dog.doubleChargeLeft > 0) {
+        dog.doubleChargeLeft -= 1;
+        dog.dogState = "windup";
+        dog.stateTimer = 0.56;
+        addPopup(dog, dog.dogX, DOG_ARENA.groundY - 62, "2ND LUNGE!", "#f26b4a");
+      } else {
+        chooseNextAttack(dog);
+      }
+    }
   } else if (dog.dogState === "leap_windup") {
     if (dog.stateTimer <= 0) {
       dog.dogState = "leap";
       dog.leapStartX = dog.dogX;
-      dog.leapTargetX = Math.max(DOG_ARENA.x0 + 34, Math.min(DOG_ARENA.x1 - 34, player.x + (player.x > dog.dogX ? -14 : 14)));
-      dog.leapDuration = 0.72;
+      dog.leapTargetX = Math.max(DOG_ARENA.x0 + 34, Math.min(DOG_ARENA.x1 - 34, player.x + (player.x > dog.dogX ? -12 : 12)));
+      dog.leapDuration = dog.phase === 3 ? 0.62 : 0.68;
       dog.leapElapsed = 0;
       spawnSnowBurst(dog, dog.dogX, DOG_ARENA.groundY - 4, 8, false, "snow");
       audio.playDash?.();
-      // R. launches an athletic SKY INTERCEPT VAULT right after him!
       if (dog.heroWindedTimer <= 0) {
         const meetX = (dog.leapStartX + dog.leapTargetX) * 0.5;
-        triggerHeroMove(dog, "vault", 0.58, meetX);
+        triggerHeroMove(dog, "vault", 0.56, meetX);
       }
     }
   } else if (dog.dogState === "leap") {
@@ -801,7 +972,6 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     const u = Math.min(1, dog.leapElapsed / dog.leapDuration);
     dog.dogX = dog.leapStartX + (dog.leapTargetX - dog.leapStartX) * u;
     dog.dogY = DOG_ARENA.groundY - Math.sin(u * Math.PI) * 68;
-    // Dramatic mid-air broom intercept deflect!
     if (dog.heroMove === "vault" && Math.abs(u - 0.5) < 0.08 && !dog.howlSent) {
       dog.howlSent = true;
       addSlashArc(dog, dog.heroX, DOG_ARENA.groundY + dog.heroJumpY - 22, dog.dogDir < 0 ? 1 : -1, "sweep", "#fad672");
@@ -812,26 +982,34 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     if (u >= 1) {
       dog.howlSent = false;
       dog.dogY = DOG_ARENA.groundY;
-      spawnSnowBurst(dog, dog.dogX, DOG_ARENA.groundY - 4, 12, true, "snow");
-      helpers.addShake(0.22, 2.8);
+      spawnSnowBurst(dog, dog.dogX, DOG_ARENA.groundY - 4, 14, true, "snow");
+      addIcePatch(dog, dog.dogX, 58, 7.6);
+      // Heavy pounce slam briefly buries any nearby snowdrift!
+      for (const dr of dog.drifts) {
+        if (Math.abs(dr.x - dog.dogX) < 38) {
+          dr.buriedTimer = 3.8;
+          addPopup(dog, dr.x, DOG_ARENA.groundY - 26, "BURIED!", "#a8c7ff");
+        }
+      }
+      helpers.addShake(0.24, 3.0);
       audio.playLand?.("snow", 1);
-      if (Math.abs(dog.dogX - player.x) < 28 && player.onGround) {
-        player.vx = (player.x >= dog.dogX ? 1 : -1) * 124;
-        player.vy = -105;
-        addPopup(dog, player.x, player.y - 36, "POUNCED!", "#f26b4a");
+      if (Math.abs(dog.dogX - player.x) < 30 && player.onGround) {
+        addPopup(dog, player.x, player.y - 36, "POUNCED! -1", "#f26b4a");
+        if (helpers.damagePlayer) helpers.damagePlayer(dog.dogX);
+        else { player.vx = (player.x >= dog.dogX ? 1 : -1) * 124; player.vy = -105; }
       }
       dog.dogState = "stunned";
-      dog.stateTimer = 1.25;
-      dog.exposedWindow = 1.25;
+      dog.stateTimer = 1.15;
+      dog.exposedWindow = 1.15;
       addPopup(dog, dog.dogX, DOG_ARENA.groundY - 62, "OPEN! 2X", "#fad672");
     }
   } else if (dog.dogState === "howl_windup") {
     if (dog.stateTimer <= 0) {
       dog.dogState = "howl";
-      dog.stateTimer = 0.9;
+      dog.stateTimer = 0.85;
       audio.playHowlWarning?.();
-      dog.frostWaves.push({ x: dog.dogX + dog.dogDir * 24, vx: dog.dogDir * 145, life: 0 });
-      dog.frostWaves.push({ x: dog.dogX + dog.dogDir * 70, vx: dog.dogDir * 168, life: 0 });
+      dog.frostWaves.push({ x: dog.dogX + dog.dogDir * 24, vx: dog.dogDir * (dog.phase === 3 ? 172 : 150), life: 0 });
+      dog.frostWaves.push({ x: dog.dogX + dog.dogDir * 72, vx: dog.dogDir * (dog.phase === 3 ? 196 : 172), life: 0 });
       if (dog.heroWindedTimer <= 0) {
         triggerHeroMove(dog, "spin", 0.62);
         addSlashArc(dog, dog.heroX, DOG_ARENA.groundY - 24, 1, "spin", "#c9ebf2");
@@ -841,11 +1019,20 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   } else if (dog.dogState === "howl") {
     if (dog.stateTimer <= 0) {
       dog.dogState = "stunned";
-      dog.stateTimer = 0.95;
-      dog.exposedWindow = 0.95;
+      dog.stateTimer = 0.88;
+      dog.exposedWindow = 0.88;
     }
   } else if (dog.dogState === "stunned") {
-    if (dog.stateTimer <= 0) chooseNextAttack(dog);
+    if (dog.stateTimer <= 0) {
+      if (dog.doubleChargeLeft > 0) {
+        dog.doubleChargeLeft -= 1;
+        dog.dogState = "windup";
+        dog.stateTimer = 0.56;
+        addPopup(dog, dog.dogX, DOG_ARENA.groundY - 62, "2ND LUNGE!", "#f26b4a");
+      } else {
+        chooseNextAttack(dog);
+      }
+    }
   }
 
   dog.dogX = Math.max(DOG_ARENA.x0 + 24, Math.min(DOG_ARENA.x1 - 24, dog.dogX));
@@ -887,12 +1074,13 @@ function drawOutlinedSnowball(ctx, sx, sy, sz, golden = false) {
 function drawSnowDrift(ctx, dr, camX, time, groundY) {
   const sx = Math.round(dr.x - camX);
   if (sx < -32 || sx > 720) return;
+  const buried = dr.buriedTimer > 0;
   const fullRatio = dr.golden ? 1 : dr.stock / dr.maxStock;
-  const moundH = dr.stock <= 0 && !dr.golden ? 4 : Math.round(7 + fullRatio * 5);
+  const moundH = buried ? 6 : (dr.stock <= 0 && !dr.golden ? 4 : Math.round(7 + fullRatio * 5));
   const moundW = dr.golden ? 30 : 26;
   const halfW = Math.floor(moundW / 2);
 
-  if (dr.golden) {
+  if (dr.golden && !buried) {
     const a = 0.26 + 0.1 * Math.sin(dr.pulse);
     const glow = ctx.createRadialGradient(sx, groundY - moundH * 0.5, 2, sx, groundY - moundH * 0.5, 24);
     glow.addColorStop(0, `rgba(250, 214, 114, ${a.toFixed(2)})`);
@@ -907,16 +1095,16 @@ function drawSnowDrift(ctx, dr, camX, time, groundY) {
   ctx.fillRect(sx - halfW, groundY - 5, moundW, 5);
   ctx.fillRect(sx - halfW + 3, groundY - moundH + 1, moundW - 6, moundH - 1);
   ctx.fillRect(sx - halfW + 7, groundY - moundH - 1, moundW - 14, 3);
-  ctx.fillStyle = dr.golden ? "#f8e7b4" : "#c9ebf2";
+  ctx.fillStyle = buried ? "#70809c" : dr.golden ? "#f8e7b4" : "#c9ebf2";
   ctx.fillRect(sx - halfW + 1, groundY - 4, moundW - 2, 4);
   ctx.fillRect(sx - halfW + 4, groundY - moundH + 2, moundW - 8, moundH - 2);
-  ctx.fillStyle = dr.golden ? "#fff9e0" : "#fff4e2";
+  ctx.fillStyle = buried ? "#a8c7ff" : dr.golden ? "#fff9e0" : "#fff4e2";
   ctx.fillRect(sx - halfW + 5, groundY - moundH + 2, moundW - 12, Math.max(2, moundH - 5));
   ctx.fillRect(sx - halfW + 8, groundY - moundH, moundW - 16, 2);
 
-  if (dr.golden) {
+  if (!buried && dr.golden) {
     drawPixelStar(ctx, sx, Math.round(groundY - moundH - 7 + Math.sin(time * 4.5) * 2), "#fad672");
-  } else if (dr.stock > 0) {
+  } else if (!buried && dr.stock > 0) {
     for (let i = 0; i < dr.stock; i++) {
       const px = sx - (dr.stock - 1) * 3 + i * 6;
       ctx.fillStyle = "#fff4e2";
@@ -925,7 +1113,6 @@ function drawSnowDrift(ctx, dr, camX, time, groundY) {
   }
 }
 
-// Fluid multi-angle martial-arts bo-staff broomstick renderer with smooth eased poses & ribbon shimmer!
 function drawGuardianBroom(ctx, dog, time) {
   const winded = dog.heroWindedTimer > 0;
   const move = dog.heroMove || "ready";
@@ -936,26 +1123,22 @@ function drawGuardianBroom(ctx, dog, time) {
   let ang = -0.34 + Math.sin(time * 3.8) * 0.08;
 
   if (winded) {
-    tx = 10; ty = -13; ang = 1.05;
+    tx = 12; ty = -10; ang = 1.38;
   } else if (move === "sweep") {
-    // Wide 190-deg overhead-to-snow crescent parry!
     const sweepEased = easeOutCubic(u);
     ang = -2.0 + sweepEased * 3.35;
     tx = 10 + Math.sin(u * Math.PI) * 5;
     ty = -21;
   } else if (move === "spin") {
-    // Blazing 720-deg two-handed whirlwind bo-staff spin!
     ang = u * Math.PI * 4.2;
     tx = 4;
     ty = -23;
   } else if (move === "thrust") {
-    // Snap forward horizontal spear-thrust!
     const ext = Math.sin(u * Math.PI);
     tx = 8 + ext * 11;
     ty = -20;
     ang = 1.48;
   } else if (move === "vault") {
-    // Dynamic airborne overhead spin-slam!
     ang = -1.2 + u * Math.PI * 2.5;
     tx = 7;
     ty = -24;
@@ -964,18 +1147,15 @@ function drawGuardianBroom(ctx, dog, time) {
   ctx.save();
   ctx.translate(Math.round(tx), Math.round(ty));
   ctx.rotate(ang);
-  // Crisp #1b1224 outlined ashwood bo-staff shaft!
   ctx.fillStyle = "#1b1224";
   ctx.fillRect(-2, -18, 5, 33);
   ctx.fillStyle = "#5c342e";
   ctx.fillRect(-1, -17, 3, 31);
   ctx.fillStyle = "#965840";
   ctx.fillRect(-1, -17, 1, 31);
-  // Brass ferrule collar + leather hand wraps!
   ctx.fillStyle = "#fad672";
   ctx.fillRect(-1, -6, 3, 2);
   ctx.fillRect(-1, 5, 3, 2);
-  // Bound golden straw bristles + crimson wrap cord!
   ctx.fillStyle = "#1b1224";
   ctx.fillRect(-6, 13, 13, 11);
   ctx.fillStyle = "#d83e3b";
@@ -992,7 +1172,6 @@ function drawGuardianBroom(ctx, dog, time) {
   ctx.restore();
 }
 
-// Smooth multi-segment tapered crescent/whirlwind/thrust energy ribbons!
 function drawSlashArcs(ctx, slashArcs, camX) {
   for (const sa of slashArcs) {
     const u = Math.min(1, sa.life / sa.maxLife);
@@ -1004,7 +1183,6 @@ function drawSlashArcs(ctx, slashArcs, camX) {
     ctx.scale(sa.facing, 1);
     ctx.globalAlpha = alpha * 0.92;
     if (sa.kind === "spin") {
-      // Counter-rotating golden whirlwind energy rings!
       ctx.strokeStyle = sa.color;
       ctx.lineWidth = 3 * (1 - u * 0.55);
       ctx.beginPath();
@@ -1036,7 +1214,6 @@ function drawSlashArcs(ctx, slashArcs, camX) {
       ctx.arc(0, 2, 11 + u * 6, -Math.PI * 0.72, Math.PI * 0.08);
       ctx.stroke();
     } else {
-      // Wide tapered crescent parry slash ribbon!
       ctx.strokeStyle = sa.color;
       ctx.lineWidth = Math.max(1, 5.5 * (1 - u));
       ctx.beginPath();
@@ -1053,10 +1230,8 @@ function drawSlashArcs(ctx, slashArcs, camX) {
   ctx.globalAlpha = 1;
 }
 
-// Rest lantern & leaned guardian broom beside R. after the fight (R. stays right here waving!).
 function drawRestLanternAndBroom(ctx, restX, groundY, camX, time) {
   const rx = Math.round(restX - camX);
-  // Warm flickering brass camp lantern neatly to R.'s left (completely clear of East snowdrift!).
   const glow = ctx.createRadialGradient(rx - 16, groundY - 8, 2, rx - 16, groundY - 8, 36);
   glow.addColorStop(0, `rgba(250, 214, 114, ${(0.36 + 0.08 * Math.sin(time * 5.2)).toFixed(2)})`);
   glow.addColorStop(1, "rgba(250, 214, 114, 0)");
@@ -1072,7 +1247,6 @@ function drawRestLanternAndBroom(ctx, restX, groundY, camX, time) {
   ctx.fillStyle = "#fff9e0";
   ctx.fillRect(rx - 17, groundY - 7, 2, 4);
 
-  // Guardian broom planted neatly at a slight diagonal behind R.!
   ctx.save();
   ctx.translate(rx + 14, groundY - 12);
   ctx.rotate(0.24);
@@ -1087,11 +1261,13 @@ function drawRestLanternAndBroom(ctx, restX, groundY, camX, time) {
   ctx.restore();
 }
 
-export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPrompt, activeBubbles, heroName, player, drawPixelText = null) {
+export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPrompt, activeBubbles, heroName, player, drawPixelText = null, hideHero = false) {
   if (!dog) return;
+  const actSheet = imgs.companionAction || imgs.companion;
+  const useAct = Boolean(imgs.companionAction);
 
-  // Dynamic arena blizzard streaks (intensifies across Phases 1 -> 2 -> 3!).
-  if (dog.active && !dog.defeated) {
+  // Dynamic arena blizzard streaks (intensifies across Phases I -> II -> III!).
+  if (dog.active && !dog.defeated && dog.dogState !== "ambush") {
     ctx.fillStyle = dog.phase === 3 ? "rgba(255, 240, 210, 0.72)" : "rgba(220, 238, 255, 0.56)";
     for (const fl of dog.flakes) {
       const fx = Math.round(fl.x - camX);
@@ -1106,10 +1282,25 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.fillRect(0, 0, virtualW, 270);
   }
 
+  // Slippery ice patches left by Barkus's heavy lunge/pounce slams!
+  for (const ip of dog.icePatches) {
+    const fade = Math.max(0, 1 - Math.max(0, ip.life - (ip.maxLife - 1.2)) / 1.2);
+    const ix = Math.round(ip.x - ip.w * 0.5 - camX);
+    ctx.globalAlpha = fade * 0.85;
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(ix, DOG_ARENA.groundY - 2, ip.w, 3);
+    ctx.fillStyle = "#7fb2d9";
+    ctx.fillRect(ix + 1, DOG_ARENA.groundY - 2, ip.w - 2, 2);
+    ctx.fillStyle = "#c9ebf2";
+    ctx.fillRect(ix + 5, DOG_ARENA.groundY - 2, Math.max(4, Math.floor(ip.w * 0.35)), 1);
+    ctx.fillRect(ix + Math.floor(ip.w * 0.65), DOG_ARENA.groundY - 2, Math.max(4, Math.floor(ip.w * 0.2)), 1);
+    ctx.globalAlpha = 1;
+  }
+
   // 3 interactive snowdrift mounds inside the arena!
   if (player && player.x > DOG_ARENA.x0 - 200 && player.x < DOG_ARENA.x1 + 200) {
     for (const dr of dog.drifts) drawSnowDrift(ctx, dr, camX, time, DOG_ARENA.groundY);
-    if (dog.active && !dog.defeated && (dog.ammo < DOG_ARENA.maxAmmo || !dog.megaReady)) {
+    if (dog.active && !dog.defeated && dog.dogState !== "ambush" && (dog.ammo < DOG_ARENA.maxAmmo || !dog.megaReady)) {
       const dr = findNearestDrift(dog, player.x, 42);
       if (dr && (dr.golden ? !dog.megaReady : dog.ammo < DOG_ARENA.maxAmmo)) {
         drawWorldPrompt(dr.x, DOG_ARENA.groundY - 22, dr.golden ? "E GOLDEN!" : "E SCOOP", 3);
@@ -1117,18 +1308,16 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     }
   }
 
-  // Resting lantern & leaned broomstick once battle ends!
   if (dog.injuryState === "resting") {
     drawRestLanternAndBroom(ctx, DOG_ARENA.restX, DOG_ARENA.groundY, camX, time);
   }
 
-  // Loose bonus snowballs dropped on interrupts!
   for (const lb of dog.looseBalls) {
     drawOutlinedSnowball(ctx, Math.round(lb.x - camX), Math.round(lb.y + Math.sin(time * 7 + lb.x) * 1.5), 7, false);
   }
 
-  // Teamwork golden guard tether connecting R. & Poppy!
-  if (dog.active && !dog.defeated && dog.teamworkLink && player) {
+  // Golden teamwork tether connecting R. & Poppy!
+  if (dog.active && !dog.defeated && dog.dogState !== "ambush" && dog.teamworkLink && player) {
     const px = Math.round(player.x - camX);
     const hx = Math.round(dog.heroX - camX);
     ctx.fillStyle = "rgba(250, 214, 114, 0.56)";
@@ -1137,7 +1326,6 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     for (let dx = 4; dx < span - 4; dx += 6) ctx.fillRect(startX + dx, DOG_ARENA.groundY - 2, 3, 2);
   }
 
-  // Expanding shockwave rings!
   for (const sr of dog.shockRings) {
     const u = Math.min(1, sr.life / sr.maxLife);
     ctx.save();
@@ -1150,7 +1338,6 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.restore();
   }
 
-  // Snow puffs & golden guard sparks!
   for (const pf of dog.puffs) {
     const px = Math.round(pf.x - camX);
     const py = Math.round(pf.y);
@@ -1171,9 +1358,15 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     }
   }
 
-  // Telegraph lanes & leap arc preview!
+  // Telegraph lanes & amber ambush eye glint!
   if (dog.active && !dog.defeated) {
-    if (dog.dogState === "windup") {
+    if (dog.dogState === "ambush" && dog.ambushT >= 1.3 && dog.ambushT < 2.2) {
+      const ex = Math.round(10694 - camX);
+      const ey = DOG_ARENA.groundY - 26;
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(ex, ey, 3, 2);
+      ctx.fillRect(ex + 6, ey, 3, 2);
+    } else if (dog.dogState === "windup") {
       const dx = Math.round(dog.dogX - camX);
       const pulse = 0.3 + 0.24 * Math.sin(time * 24);
       ctx.fillStyle = `rgba(216, 62, 59, ${pulse.toFixed(2)})`;
@@ -1189,7 +1382,6 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     }
   }
 
-  // Sliding frost shockwaves!
   for (const fw of dog.frostWaves) {
     const wx = Math.round(fw.x - camX);
     const wy = DOG_ARENA.groundY;
@@ -1199,8 +1391,8 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.fillStyle = "#fff4e2"; ctx.fillRect(wx - 2, wy - 11, 4, 2);
   }
 
-  // Fierce Courtyard Guard Hound!
-  const showDog = !dog.defeated || dog.fleeTimer > 0;
+  // Fierce Courtyard Guard Hound (hidden only during calm start of ambush before his dramatic leap!).
+  const showDog = (!dog.defeated && !(dog.dogState === "ambush" && dog.ambushT < 2.1)) || dog.fleeTimer > 0;
   if (showDog) {
     const dx = Math.round(dog.dogX - camX);
     if (dx > -84 && dx < virtualW + 84) {
@@ -1212,6 +1404,8 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
         const elapsed = 2.4 - dog.fleeTimer;
         if (elapsed <= 0.65) frameIdx = 11;
         else { frameIdx = Math.floor(elapsed * 9) % 2 === 0 ? 9 : 10; shadowW = frameIdx === 10 ? 38 : 44; fadeAlpha = Math.max(0, Math.min(1, dog.fleeTimer / 0.55)); }
+      } else if (dog.dogState === "ambush") {
+        frameIdx = dog.ambushSlammed ? 11 : 5;
       } else if (dog.dogState === "windup" || dog.dogState === "leap_windup") {
         frameIdx = Math.floor(time * 6.5) % 2 === 0 ? 2 : 3;
       } else if (dog.dogState === "charge" || dog.dogState === "leap" || dog.dogState === "feint") {
@@ -1261,7 +1455,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
         }
         drawPixelBadge(ctx, dx + 14, Math.round(dog.dogY - 68), dog.exposedWindow > 0 ? "EXPOSED 2X!" : "SNARL!", dog.exposedWindow > 0 ? "#fad672" : "#c9ebf2", drawPixelText);
       } else if (!dog.defeated && dog.dogState === "windup") {
-        drawPixelBadge(ctx, dx, Math.round(dog.dogY - 60), "GRRR!", "#f26b4a", drawPixelText);
+        drawPixelBadge(ctx, dx, Math.round(dog.dogY - 60), dog.heroWindedTimer > 0 ? "SAVE R.!" : "GRRR!", "#f26b4a", drawPixelText);
       } else if (!dog.defeated && dog.dogState === "leap_windup") {
         drawPixelBadge(ctx, dx, Math.round(dog.dogY - 62), "POUNCE!", "#fad672", drawPixelText);
       } else if (!dog.defeated && (dog.dogState === "howl_windup" || dog.dogState === "roar")) {
@@ -1274,12 +1468,12 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
   }
 
   // Aim preview arc & growing snowball while Poppy holds [F]!
-  if (dog.active && !dog.defeated && dog.charging && player && (dog.ammo > 0 || dog.megaReady)) {
+  if (dog.active && !dog.defeated && dog.dogState !== "ambush" && dog.charging && player && (dog.ammo > 0 || dog.megaReady)) {
     const useMega = dog.megaReady;
     const dir = dog.dogX >= player.x ? 1 : -1;
-    const speedBase = useMega ? 290 : 228 + dog.chargeTime * 86;
+    const speedBase = useMega ? 300 : 232 + dog.chargeTime * 92;
     const vx = dir * speedBase * (dog.teamworkLink ? 1.15 : 1.0);
-    const vy = useMega ? -40 : -56 + dog.chargeTime * 18;
+    const vy = useMega ? -38 : -54 + dog.chargeTime * 18;
     const grav = useMega ? 115 : dog.chargeTime >= 0.45 ? 140 : 172;
     for (let i = 1; i <= 8; i++) {
       const t = i * 0.06;
@@ -1291,24 +1485,21 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
 
   // 3-beat physical scoop/pack/tuck snowball animation directly in front of Poppy!
   if (dog.active && !dog.defeated && dog.scoopAnim > 0 && player) {
-    const p = 1 - dog.scoopAnim / dog.scoopDur; // 0..1
+    const p = 1 - dog.scoopAnim / dog.scoopDur;
     const px = Math.round(player.x - camX);
     const dir = player.facing >= 0 ? 1 : -1;
     if (p < 0.34) {
-      // Beat 1: Dip hands deep into snowdrift scooping!
       const u = p / 0.34;
       const sx = Math.round(px + dir * (10 + (1 - u) * 3));
       const sy = Math.round(DOG_ARENA.groundY - 3 - u * 11);
       drawOutlinedSnowball(ctx, sx, sy, 6, dog.scoopGolden);
     } else if (p < 0.72) {
-      // Beat 2: Rotating & patting snowball neatly between both mittens!
       const u = (p - 0.34) / 0.38;
       const sx = Math.round(px + dir * 10);
       const sy = Math.round(DOG_ARENA.groundY - 14 - u * 8 + Math.sin(u * Math.PI * 3) * 1.5);
       drawOutlinedSnowball(ctx, sx, sy, Math.round(6 + u * 4), dog.scoopGolden);
       drawPixelStar(ctx, sx + (Math.sin(u * 12) > 0 ? 5 : -5), sy - 3, dog.scoopGolden ? "#fad672" : "#c9ebf2");
     } else {
-      // Beat 3: Pop cleanly in a tiny arc into Poppy's side satchel!
       const u = (p - 0.72) / 0.28;
       const sx = Math.round(px + dir * (10 - u * 14));
       const sy = Math.round(DOG_ARENA.groundY - 22 - Math.sin(u * Math.PI) * 10);
@@ -1316,15 +1507,13 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     }
   }
 
-  // Empty-ammo pointer guiding Poppy to nearest ready snowdrift!
-  if (dog.active && !dog.defeated && dog.ammo === 0 && !dog.megaReady && player) {
+  if (dog.active && !dog.defeated && dog.dogState !== "ambush" && dog.ammo === 0 && !dog.megaReady && player) {
     const dr = findNearestDrift(dog, player.x, 380);
     if (dr && Math.abs(dr.x - player.x) > 36) {
       drawPixelBadge(ctx, Math.round(player.x - camX), Math.round(player.y - 62), dr.x < player.x ? "<- DRIFT" : "DRIFT ->", "#f26b4a", drawPixelText);
     }
   }
 
-  // Outlined pixel snowballs + trails!
   for (const sb of dog.snowballs) {
     if (sb.trail) {
       for (let ti = 0; ti < sb.trail.length; ti++) {
@@ -1340,47 +1529,71 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
   }
 
   // R. afterimage ghost trails during thrust/spin/vault moves!
-  if (imgs.companion) {
+  if (!hideHero && actSheet) {
     for (const tr of dog.heroTrail) {
       const a = Math.max(0, 1 - tr.life / tr.maxLife) * 0.36;
+      const gFrame = useAct ? tr.frame : Math.min(3, tr.frame);
       ctx.save();
       ctx.globalAlpha = a;
       ctx.translate(Math.round(tr.x - camX), Math.round(tr.y));
       ctx.scale(tr.dir, 1);
-      ctx.drawImage(imgs.companion, tr.frame * 48, 0, 48, 48, -24, -42, 48, 48);
+      ctx.drawImage(actSheet, gFrame * 48, 0, 48, 48, -24, -42, 48, 48);
       ctx.restore();
     }
   }
 
-  // R. ALWAYS stays visible during fight, waiting, healing, AND resting beside the overlook lantern!
-  const showHero = dog.active || dog.defeated;
+  // R. ALWAYS stays visible during ambush, fight, injured kneel, healing, limp, and rest beside the lantern!
+  const showHero = !hideHero && (dog.active || dog.defeated);
   if (showHero) {
     const hx = Math.round(dog.heroX - camX);
     const hy = Math.round(DOG_ARENA.groundY + (dog.heroJumpY || 0));
-    const faceDir = dog.defeated
-      ? (player && player.x >= dog.heroX ? 1 : -1)
-      : (dog.dogX >= dog.heroX ? 1 : -1);
+    const faceDir = dog.dogState === "ambush" && dog.ambushT < 1.3
+      ? 1
+      : dog.injuryState === "resting" && dog.heroMoving
+        ? (DOG_ARENA.restX >= dog.heroX ? 1 : -1)
+        : dog.defeated
+          ? (player && player.x >= dog.heroX ? 1 : -1)
+          : (dog.dogX >= dog.heroX ? 1 : -1);
     const stumbleY = dog.heroStumble > 0 ? Math.round(Math.sin(dog.heroStumble * 20) * 2) : 0;
-    const waveNow = dog.injuryState === "resting" && player && Math.abs(player.x - dog.heroX) < 72 && Math.sin(time * 2.2) > 0.25;
-    const frame = dog.injuryState === "waiting"
-      ? 6
-      : dog.injuryState === "healing"
-        ? (dog.bandaidGiven ? 3 : 4)
-        : dog.injuryState === "resting"
-          ? (dog.heroMoving ? (Math.floor(time * 8) % 2 === 0 ? 1 : 2) : waveNow ? 3 : 0)
-          : dog.heroWindedTimer > 0
-            ? 4
-            : dog.heroMove === "thrust"
-              ? 2
-              : dog.heroMove === "vault" || dog.heroMove === "spin"
-                ? 3
-                : dog.heroStumble > 0.25
-                  ? 2
-                  : dog.heroMoving
-                    ? (Math.floor(time * 10) % 2 === 0 ? 1 : 2)
-                    : 0;
+    const waveNow = dog.injuryState === "resting" && !dog.heroMoving && player && Math.abs(player.x - dog.heroX) < 72 && Math.sin(time * 2.2) > 0.25;
 
-    // Ground contact shadow beneath R. when leaping during spin/vault!
+    let spriteImg = imgs.companion;
+    let frame = 0;
+
+    if (dog.dogState === "ambush" && dog.ambushT < 1.3) {
+      spriteImg = imgs.companion;
+      frame = dog.heroMoving ? (Math.floor(time * 7) % 2 === 0 ? 1 : 2) : 0;
+    } else if (dog.injuryState === "resting" && !dog.heroMoving) {
+      spriteImg = waveNow ? imgs.companion : actSheet;
+      frame = waveNow ? 3 : (useAct ? 10 : 0);
+    } else if (useAct) {
+      spriteImg = actSheet;
+      if (dog.injuryState === "waiting") {
+        frame = Math.floor(time * 1.1) % 2 === 0 ? 11 : 12;
+      } else if (dog.injuryState === "healing") {
+        frame = dog.bandaidGiven ? 10 : 12;
+      } else if (dog.injuryState === "resting" && dog.heroMoving) {
+        frame = Math.floor(time * 5.2) % 2 === 0 ? 13 : 11;
+      } else if (dog.heroWindedTimer > 0) {
+        frame = 12;
+      } else if (dog.heroMove === "sweep") {
+        const mu = dog.heroMoveT / Math.max(0.05, dog.heroMoveDur);
+        frame = mu < 0.35 ? 7 : 8;
+      } else if (dog.heroMove === "thrust") {
+        frame = 8;
+      } else if (dog.heroMove === "spin" || dog.heroMove === "vault") {
+        frame = 9;
+      } else if (dog.heroStumble > 0.25) {
+        frame = 11;
+      } else if (dog.heroMoving) {
+        frame = Math.floor(time * 11) % 2;
+      } else {
+        frame = 6;
+      }
+    } else {
+      frame = dog.injuryState === "waiting" ? 6 : dog.heroMoving ? (Math.floor(time * 10) % 2 === 0 ? 1 : 2) : 0;
+    }
+
     if (dog.heroJumpY < -2) {
       ctx.globalAlpha = 0.28;
       ctx.fillStyle = "#19213c";
@@ -1392,28 +1605,24 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.translate(hx, hy + stumbleY);
     ctx.scale(faceDir, 1);
     if (dog.heroLean) ctx.rotate(dog.heroLean);
-    // Flowing crimson heroic scarf whipping behind R.'s neck during combat moves!
-    if (!dog.defeated || dog.injuryState === "resting") {
-      const whip = dog.heroMove !== "ready" ? 8 : dog.heroMoving ? 5 : 2;
-      const flutter = Math.round(Math.sin(time * (dog.heroMove !== "ready" ? 18 : 6)) * 2);
-      ctx.fillStyle = "#b82933";
-      ctx.fillRect(-10 - whip, -24 + flutter, 6 + whip, 2);
-      ctx.fillStyle = "#f26b4a";
-      ctx.fillRect(-11 - whip, -23 + flutter, 4, 2);
+    if (spriteImg) ctx.drawImage(spriteImg, frame * 48, 0, 48, 48, -24, -42, 48, 48);
+    if (!dog.defeated && !(dog.dogState === "ambush" && dog.ambushT < 1.3)) {
+      drawGuardianBroom(ctx, dog, time);
     }
-    if (imgs.companion) ctx.drawImage(imgs.companion, frame * 48, 0, 48, 48, -24, -42, 48, 48);
-    if (!dog.defeated) drawGuardianBroom(ctx, dog, time);
     if (dog.bandaidGiven) {
       ctx.fillStyle = "#f2c6a0"; ctx.fillRect(3, -25, 5, 3);
       ctx.fillStyle = "#d83e3b"; ctx.fillRect(5, -24, 1, 1);
     }
     ctx.restore();
 
-    if (!dog.defeated) {
+    if (!dog.defeated && dog.dogState !== "ambush") {
       for (let gi = 0; gi < DOG_ARENA.maxGuard; gi++) {
-        const px = hx - 9 + gi * 7;
+        const px = hx - (DOG_ARENA.maxGuard * 3) + gi * 7;
         ctx.fillStyle = "#1b1224"; ctx.fillRect(px, DOG_ARENA.groundY + 2, 5, 4);
         ctx.fillStyle = gi < dog.heroGuard ? "#fad672" : "#443248"; ctx.fillRect(px + 1, DOG_ARENA.groundY + 3, 3, 2);
+      }
+      if (dog.heroWindedTimer > 0) {
+        drawPixelBadge(ctx, hx, hy - 54, "WALK CLOSE!", "#f26b4a", drawPixelText);
       }
     }
 
@@ -1422,28 +1631,23 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     }
     if (dog.injuryState === "healing") {
       const px = player ? Math.round(player.x - camX) : hx - 26;
-      const mx = Math.round((hx + px) * 0.5);
-      const my = hy - 22;
       const glow = ctx.createRadialGradient(hx, hy - 20, 6, hx, hy - 20, 56);
       glow.addColorStop(0, "rgba(250, 214, 114, 0.42)");
       glow.addColorStop(1, "rgba(250, 214, 114, 0)");
       ctx.fillStyle = glow;
       ctx.fillRect(hx - 60, hy - 74, 120, 100);
       if (dog.injuryTimer < 2.2) {
-        ctx.fillStyle = "#1b1224"; ctx.fillRect(mx - 8, my - 5, 16, 12);
-        ctx.fillStyle = "#fff9ee"; ctx.fillRect(mx - 7, my - 4, 14, 10);
-        ctx.fillStyle = "#d83e3b"; ctx.fillRect(mx - 1, my - 2, 2, 6); ctx.fillRect(mx - 3, my, 6, 2);
         const u = Math.min(1, dog.injuryTimer / 1.9);
-        for (let bi = 0; bi < 10; bi++) {
-          const ang = u * Math.PI * 5 + bi * 0.62;
+        for (let bi = 0; bi < 8; bi++) {
+          const ang = u * Math.PI * 4 + bi * 0.78;
           ctx.fillStyle = bi % 2 === 0 ? "#fff9ee" : "#f8bcc8";
-          ctx.fillRect(Math.round(hx + Math.cos(ang) * (15 - u * 5)), Math.round(hy - 20 + Math.sin(ang) * 8), 3, 2);
+          ctx.fillRect(Math.round(hx + Math.cos(ang) * (14 - u * 5)), Math.round(hy - 20 + Math.sin(ang) * 8), 2, 2);
         }
-        const bx = Math.round(mx + ((hx + 3) - mx) * u);
-        const by = Math.round(my + ((hy - 25) - my) * u - Math.sin(u * Math.PI) * 14);
-        ctx.fillStyle = "#1b1224"; ctx.fillRect(bx - 5, by - 3, 10, 6);
-        ctx.fillStyle = "#f2c6a0"; ctx.fillRect(bx - 4, by - 2, 8, 4);
-        ctx.fillStyle = "#d83e3b"; ctx.fillRect(bx - 1, by - 1, 2, 2);
+        const bx = Math.round(px + ((hx + 3) - px) * u);
+        const by = Math.round(hy - 20 + (-5) * u - Math.sin(u * Math.PI) * 14);
+        ctx.fillStyle = "#1b1224"; ctx.fillRect(bx - 4, by - 2, 8, 5);
+        ctx.fillStyle = "#f2c6a0"; ctx.fillRect(bx - 3, by - 1, 6, 3);
+        ctx.fillStyle = "#d83e3b"; ctx.fillRect(bx - 1, by, 2, 1);
       } else {
         const hu = Math.min(1, (dog.injuryTimer - 1.9) / 2.6);
         for (let hi = 0; hi < 5; hi++) {
@@ -1468,10 +1672,8 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     }
   }
 
-  // Smooth curved martial-arts slash ribbons & Poppy throw arcs!
   drawSlashArcs(ctx, dog.slashArcs, camX);
 
-  // Brief impact star burst when R. parries Barkus!
   if (dog.blockSparkTimer > 0) {
     const bx = Math.round(dog.blockSparkX - camX);
     const by = DOG_ARENA.groundY - 22;
@@ -1481,7 +1683,6 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.fillRect(bx - 6, by - 1, 1, 3); ctx.fillRect(bx + 6, by - 1, 1, 3);
   }
 
-  // Dramatic floating phase banner (PHASE I / II / FINAL STAND) & combat popups!
   if (dog.phaseBannerTimer > 0 && dog.phaseBanner && drawPixelText) {
     const a = Math.min(1, dog.phaseBannerTimer * 2);
     ctx.globalAlpha = a;
