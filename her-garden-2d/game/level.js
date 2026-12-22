@@ -150,7 +150,7 @@ export const LILYPADS = [
 
 export const MUSHROOMS = [
   { x: 912, y: 195 },
-  { x: 2032, y: 179 },
+  { x: 2050, y: 179 },
   { x: 2168, y: 195 },
   { x: 3840, y: 179 },
   { x: 5560, y: 195 },
@@ -168,11 +168,10 @@ export const THORNS = [
   { x: 1516, y: 176, count: 2 },
   { x: 2218, y: 192, count: 3 },
   { x: 2940, y: 176, count: 2 },
-  { x: 4860, y: 192, count: 2 },
+  { x: 3944, y: 176, count: 2 },
   { x: 5728, y: 192, count: 2 },
   { x: 6028, y: 192, count: 2 },
-  { x: 6816, y: 176, count: 2 },
-  { x: 7076, y: 176, count: 2 },
+  { x: 7134, y: 176, count: 2 },
   { x: 7368, y: 192, count: 2 },
   { x: 8832, y: 192, count: 2 },
   { x: 10964, y: 192, count: 2 },
@@ -212,7 +211,7 @@ export const LANDMARKS = [
   { type: "apple_tree", x: 3748, y: 192 },
   { type: "apple_tree", x: 4008, y: 192 },
   { type: "wishing_well", x: 4236, y: 192 },
-  { type: "apple_tree", x: 4724, y: 208 },
+  { type: "apple_tree", x: 4694, y: 208 },
   { type: "tea_stall", x: 4928, y: 208 },
   { type: "apple_tree", x: 5156, y: 208 },
   // Bamboo Grove
@@ -251,13 +250,13 @@ export const SCATTER = [
   [1148, 192, "flower", 0], [1192, 192, "pinwheel", 0], [1268, 192, "flower", 2], [1428, 192, "flower", 1],
   [1676, 192, "petals", 1], [1728, 192, "flower", 0],
   // Cliffside
-  [1828, 192, "flower", 2], [1968, 192, "flower", 0], [2004, 192, "pinwheel", 0], [2318, 208, "flower", 3],
+  [1828, 192, "flower", 2], [1938, 192, "pinwheel", 0], [2318, 208, "flower", 3],
   [2848, 192, "flower", 1], [3460, 192, "flower", 2], [3520, 192, "fence_end", 0],
   // Amber Orchard
   [3628, 192, "fence_mid", 0], [3660, 192, "fence_end", 0], [3784, 192, "flower", 1], [3928, 192, "flower", 3],
   [4056, 192, "petals", 0], [4124, 192, "bench", 0], [4304, 192, "flower", 0], [4352, 192, "reed", 0],
-  [4516, 212, "lotus", 0], [4696, 208, "reed", 0], [4788, 208, "fence_mid", 0], [4820, 208, "fence_end", 0],
-  [5044, 208, "flower", 1], [5096, 208, "pinwheel", 0], [5264, 208, "flower", 0], [5328, 208, "petals", 1],
+  [4516, 212, "lotus", 0], [4696, 208, "reed", 0],
+  [5044, 208, "flower", 1], [5264, 208, "flower", 0], [5328, 208, "petals", 1],
   // Bamboo
   [5428, 208, "reed", 0], [5632, 208, "bench", 0], [6100, 208, "reed", 0], [6544, 192, "reed", 0],
   [6828, 192, "petals", 0], [7128, 192, "flower", 3],
@@ -336,11 +335,11 @@ export const POLAROID_PICKUPS = [
   { id: "p4", x: 11952, y: 130, title: "PHOTO 04 - ALMOST THERE", caption: "Placeholder frame. One favorite memory before the tree.", fileHint: "assets/photos/photo_04.png" },
 ];
 
-// Collectible Task Items for core Letters 02 & 10.
+// Collectible Task Items for core Letters 02 & 10 (wide-open clear spots, zero prop overlap!).
 export const TASK_ITEMS = [
-  { id: "pop-1", kind: "poppy", x: 274, y: 196, label: "Wild Poppy 1/3" },
-  { id: "pop-2", kind: "poppy", x: 964, y: 194, label: "Wild Poppy 2/3" },
-  { id: "pop-3", kind: "poppy", x: 1600, y: 138, label: "Wild Poppy 3/3" },
+  { id: "pop-1", kind: "poppy", x: 342, y: 192, label: "Wild Poppy 1/3" },
+  { id: "pop-2", kind: "poppy", x: 998, y: 192, label: "Wild Poppy 2/3" },
+  { id: "pop-3", kind: "poppy", x: 1602, y: 136, label: "Wild Poppy 3/3" },
   { id: "cry-1", kind: "crystal", x: 11816, y: 136, label: "Dusk Crystal 1/2" },
   { id: "cry-2", kind: "crystal", x: 12146, y: 134, label: "Dusk Crystal 2/2" },
 ];

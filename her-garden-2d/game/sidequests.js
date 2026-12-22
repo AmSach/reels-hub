@@ -76,7 +76,7 @@ export const SIDEQUEST_PICKUPS = [
   // Mint leaves for Cat's Midnight Tea (Act IV Bamboo)
   { id: "mt-1", kind: "mint", x: 5528, y: 194, label: "Firefly Mint 1/3" },
   { id: "mt-2", kind: "mint", x: 5868, y: 194, label: "Firefly Mint 2/3" },
-  { id: "mt-3", kind: "mint", x: 6996, y: 178, label: "Firefly Mint 3/3" },
+  { id: "mt-3", kind: "mint", x: 7106, y: 178, label: "Firefly Mint 3/3" },
   // Golden Wish Ribbons (Act VI + VII + VIII)
   { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Wish Ribbon 1/3" },
   { id: "wr-2", kind: "ribbon", x: 11818, y: 176, label: "Wish Ribbon 2/3" },
@@ -87,7 +87,7 @@ export const SIDEQUEST_PICKUPS = [
 export const APPLE_TREES = [
   { id: "at-1", x: 3748, y: 192, applesLeft: 2 },
   { id: "at-2", x: 4008, y: 192, applesLeft: 2 },
-  { id: "at-3", x: 4724, y: 208, applesLeft: 2 },
+  { id: "at-3", x: 4694, y: 208, applesLeft: 2 },
   { id: "at-4", x: 5156, y: 208, applesLeft: 2 },
 ];
 
@@ -111,7 +111,7 @@ export const WELL_WISHES = [
 
 // Brass Lookout Spyglasses (press E for smooth horizon vista caption & sparkle zoom!).
 export const SPYGLASSES = [
-  { id: "sg-cliff", x: 2012, y: 192, vista: "From the aqueduct you can spot the golden orchard and bamboo mist miles east." },
+  { id: "sg-cliff", x: 1982, y: 192, vista: "From the aqueduct you can spot the golden orchard and bamboo mist miles east." },
   { id: "sg-glass", x: 10312, y: 192, vista: "Past the ruins sits the moonlit Wishing Tree and the lantern pier beyond." },
   { id: "sg-pier", x: 14312, y: 192, vista: "No edge to the sky out here. Launch a lantern whenever you feel like it." },
 ];
@@ -130,8 +130,8 @@ export const GRAMOPHONES = [
 
 // Firefly Mason Jars (press E to pop open and release a golden swirl!).
 export const FIREFLY_JARS = [
-  { id: "fj-1", x: 9176, y: 208 },
-  { id: "fj-2", x: 9416, y: 208 },
+  { id: "fj-1", x: 9264, y: 208 },
+  { id: "fj-2", x: 9434, y: 208 },
   { id: "fj-3", x: 10208, y: 192 },
   { id: "fj-4", x: 10448, y: 192 },
 ];

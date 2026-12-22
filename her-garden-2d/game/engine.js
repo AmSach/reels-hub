@@ -81,6 +81,12 @@ import {
   WISHING_WELLS,
   WORLD_GATES,
 } from "./sidequests.js";
+import {
+  BUNTING_STRINGS,
+  MARKET_ARCHES,
+  MARKET_STALLS,
+  VILLAGERS,
+} from "./market.js";
 
 // Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
 let VIRTUAL_W = 480;
@@ -90,6 +96,39 @@ const DOLL_SIZE = 48;
 const FIXED_DT = 1 / 120;
 const SAVE_KEY = "her_garden_poppy_v3";
 const STORY_MODE = detectStoryMode();
+
+// Four smooth valley seasons with borderless poetic transition cards & crossfaded atmospheres!
+const SEASONS = [
+  { id: "spring", idx: 0, eyebrow: "SEASON I", title: "Spring", sub: "Petals, morning wind, and twelve sealed notes", x0: 0, x1: 3600, tint: [255, 232, 200, 0.03] },
+  { id: "autumn", idx: 1, eyebrow: "SEASON II", title: "Autumn", sub: "Golden orchards, warm cider, and the village bazaar", x0: 3600, x1: 5400, tint: [229, 150, 56, 0.11] },
+  { id: "monsoon", idx: 2, eyebrow: "SEASON III", title: "Monsoon", sub: "Jade mist, bamboo chimes, and warm pond rain", x0: 5400, x1: 9000, tint: [98, 128, 158, 0.13] },
+  { id: "winter", idx: 3, eyebrow: "SEASON IV", title: "Starlight Frost", sub: "Warm glasshouses, drifting snow, and the wishing tree", x0: 9000, x1: WORLD_WIDTH + 1, tint: [110, 134, 210, 0.11] },
+];
+
+function seasonAt(x) {
+  return SEASONS.find((s) => x >= s.x0 && x < s.x1) || SEASONS[SEASONS.length - 1];
+}
+
+// Smooth 260px distance-based crossfade weights across seasonal borders (zero sudden snaps!).
+function computeSeasonWeights(x) {
+  const weights = { spring: 0, autumn: 0, monsoon: 0, winter: 0 };
+  const band = 260;
+  const smooth = (t) => t * t * (3 - 2 * t);
+  if (x < 3600 - band) weights.spring = 1;
+  else if (x < 3600 + band) {
+    const f = smooth((x - (3600 - band)) / (band * 2));
+    weights.spring = 1 - f; weights.autumn = f;
+  } else if (x < 5400 - band) weights.autumn = 1;
+  else if (x < 5400 + band) {
+    const f = smooth((x - (5400 - band)) / (band * 2));
+    weights.autumn = 1 - f; weights.monsoon = f;
+  } else if (x < 9000 - band) weights.monsoon = 1;
+  else if (x < 9000 + band) {
+    const f = smooth((x - (9000 - band)) / (band * 2));
+    weights.monsoon = 1 - f; weights.winter = f;
+  } else weights.winter = 1;
+  return weights;
+}
 
 const PAL = {
   inkDeep: "#1b1224",
@@ -239,6 +278,7 @@ const ASSET_MANIFEST = {
   companion: "./assets/world/companion_sheet.png",
   giantCat: "./assets/world/giant_cat.png",
   umbrella: "./assets/world/red_umbrella.png",
+  umbrellaSheet: "./assets/world/umbrella_sheet.png",
   windBell: "./assets/world/wind_bell.png",
   windbreak: "./assets/world/windbreak_wall.png",
   frog: "./assets/world/frog_sheet.png",
@@ -267,6 +307,11 @@ const ASSET_MANIFEST = {
   teaStall: "./assets/world/tea_stall.png",
   wishingWell: "./assets/world/wishing_well.png",
   worldProps: "./assets/world/world_props.png",
+  marketStalls: "./assets/world/market_stalls.png",
+  marketArch: "./assets/world/market_arch.png",
+  villagers: "./assets/world/villagers_sheet.png",
+  collectPoppy: "./assets/world/collect_poppy.png",
+  collectCrystal: "./assets/world/collect_crystal.png",
 };
 
 function loadImage(url) {
@@ -378,6 +423,8 @@ function makeDefaultStats() {
     todModeIdx: 0,
     musicModeIdx: 0,
     grand100Seen: false,
+    heardVillagers: new Set(),
+    townCheersDone: false,
     routeScore: { highroad: 0, waterside: 0 },
     chaseWon: false,
     bonusCatRead: false,
@@ -404,6 +451,11 @@ const runtime = {
   activeLetterId: null,
   drawerOpen: false,
   lastBiomeId: "meadow",
+  lastSeasonId: "spring",
+  seasonCardTimer: 0,
+  seasonSweep: null,
+  seasonTint: [255, 232, 200, 0.03],
+  seasonWeights: { spring: 1, autumn: 0, monsoon: 0, winter: 0 },
   whisperTimer: 0,
   toastTimer: 0,
   respawnFade: 0,
@@ -473,6 +525,9 @@ const runtime = {
     emoteTimer: 0,
     celebrating: false,
     umbrellaOpen: false,
+    umbrellaProg: 0,
+    umbrellaPhase: "closed",
+    umbrellaPopBurstDone: false,
     sheltered: false,
   },
   // Dynamic Cliffside gust cycle: calm -> warn -> blast!
@@ -484,16 +539,26 @@ const runtime = {
   // Rain intensity smoothly crossfading across Act IV Lotus Pond.
   rainAlpha: 0,
   rainDrops: [],
-  // Rare brief Companion NPC cameo actors (real walk-in -> face Poppy -> linger -> walk-out offscreen!).
+  // Rare brief Companion NPC cameo actors (real walk-in -> face Poppy -> linger -> solid-ground safe walk-out!).
   cameos: COMPANION_CAMEOS.map((c) => ({
     ...c,
     active: false,
     done: false,
     phase: "idle",
     timer: 0,
-    curX: c.x + 92,
+    curX: c.x + 88,
+    curY: c.y,
     facing: -1,
     gifted: false,
+    umbrellaProg: 0,
+    edgeFade: 1,
+  })),
+  villagerStates: VILLAGERS.map((v) => ({
+    id: v.id,
+    bubbleTimer: 0,
+    lineIdx: -1,
+    cooldown: 0,
+    facing: -1,
   })),
   // Wildlife: bunnies (pettable!), frogs on lilypads, bow-landing butterflies!
   bunnies: INITIAL_BUNNIES.map((b, i) => ({ ...b, hopTimer: i * 0.9, friendlyTimer: 0 })),
@@ -517,6 +582,10 @@ const runtime = {
   petals: [],
   fireflies: [],
   dust: [],
+  swooshes: [],
+  rings: [],
+  afterimages: [],
+  afterimageCd: 0,
   ripples: [],
   skyLanterns: [],
   windRibbons: [],
@@ -636,6 +705,8 @@ function saveProgress() {
         todModeIdx: runtime.stats.todModeIdx,
         musicModeIdx: runtime.stats.musicModeIdx,
         grand100Seen: runtime.stats.grand100Seen,
+        heardVillagers: Array.from(runtime.stats.heardVillagers),
+        townCheersDone: runtime.stats.townCheersDone,
         routeScore: runtime.stats.routeScore,
         chaseWon: runtime.stats.chaseWon,
         bonusCatRead: runtime.stats.bonusCatRead,
@@ -680,6 +751,8 @@ function loadProgress() {
     runtime.stats.todModeIdx = Number(d.todModeIdx || 0) % TOD_MODES.length;
     runtime.stats.musicModeIdx = Number(d.musicModeIdx || 0) % MUSIC_BOX_MOODS.length;
     runtime.stats.grand100Seen = Boolean(d.grand100Seen);
+    runtime.stats.heardVillagers = new Set(d.heardVillagers || []);
+    runtime.stats.townCheersDone = Boolean(d.townCheersDone);
     runtime.stats.routeScore = d.routeScore || { highroad: 0, waterside: 0 };
     runtime.stats.chaseWon = Boolean(d.chaseWon);
     runtime.stats.bonusCatRead = Boolean(d.bonusCatRead);
@@ -714,6 +787,43 @@ function showToast(text, duration = 2.4) {
   const el = document.getElementById("toast");
   el.textContent = text;
   el.classList.add("on");
+}
+
+function triggerSeasonTransition(season, silent = false) {
+  runtime.seasonCardTimer = 3.1;
+  runtime.seasonSweep = { t: 0, maxT: 1.35, seasonId: season.id, idx: season.idx };
+  const eyeEl = document.getElementById("seasonEyebrow");
+  const ttlEl = document.getElementById("seasonTitle");
+  const subEl = document.getElementById("seasonSub");
+  const cardEl = document.getElementById("seasonCard");
+  if (eyeEl && ttlEl && subEl && cardEl) {
+    eyeEl.textContent = season.eyebrow;
+    ttlEl.textContent = season.title;
+    subEl.textContent = season.sub;
+    cardEl.classList.add("on");
+  }
+  if (!silent) {
+    audio.playSeasonShift(season.idx);
+    buzz(12);
+  }
+  // Sweep a gentle burst of the NEW season's signature motes across the sky!
+  const count = 16;
+  for (let i = 0; i < count; i++) {
+    runtime.petals.push({
+      x: VIRTUAL_W + Math.random() * 60,
+      y: Math.random() * (VIRTUAL_H * 0.85),
+      vx: -(70 + Math.random() * 55),
+      vy: season.id === "winter" ? 12 + Math.random() * 14 : 18 + Math.random() * 18,
+      phase: Math.random() * Math.PI * 2,
+      color: season.id === "autumn" ? (i % 2 === 0 ? "#e5763e" : PAL.goldGlow)
+        : season.id === "winter" ? "#e8f3ff"
+        : season.id === "monsoon" ? PAL.waterFoam
+        : PAL.sakuraLit,
+      seasonKind: season.id,
+      transient: true,
+      life: -0.45,
+    });
+  }
 }
 
 function syncHeaderCounters() {
@@ -1032,6 +1142,18 @@ function renderJournalDrawer() {
     list.appendChild(card);
   }
 
+  // Village Market Town Cheers progress (8/8 villagers overheard!).
+  const vHead = document.createElement("div");
+  vHead.className = "journal-subhead";
+  vHead.textContent = `Village Gossip (${runtime.stats.heardVillagers.size}/${VILLAGERS.length})`;
+  list.appendChild(vHead);
+  const vCard = document.createElement("div");
+  vCard.className = `journal-card ${runtime.stats.townCheersDone ? "found kept" : "locked"}`;
+  vCard.innerHTML = runtime.stats.townCheersDone
+    ? `<strong>Town Cheers Earned!</strong><span>The whole bazaar is rooting for you two & Jiya & Dev.</span>`
+    : `<strong>Hear the Townspeople</strong><span>Walk past villagers in the Orchard, Bamboo & Glasshouse plazas.</span>`;
+  list.appendChild(vCard);
+
   // Separate Sidequests tracker!
   const sqHead = document.createElement("div");
   sqHead.className = "journal-subhead";
@@ -1283,7 +1405,8 @@ function resetWalk() {
   Object.assign(runtime.player, {
     x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
     celebrating: false, onGround: true, inWater: false, wasInWater: false,
-    umbrellaOpen: false, sheltered: false, crouch: false, wasCrouch: false,
+    umbrellaOpen: false, umbrellaProg: 0, umbrellaPhase: "closed", umbrellaPopBurstDone: false,
+    sheltered: false, crouch: false, wasCrouch: false,
     wetTimer: 0, wetness: 0, dirt: 0, wasDirty: false, surface: "grass",
     runCharge: 0, skidTimer: 0, shakeOffTimer: 0, dryIdleTimer: 0,
     dropThroughTimer: 0, breathTimer: 1.4, raftVx: 0, wallSlideDir: 0,
@@ -1309,6 +1432,12 @@ function resetWalk() {
   runtime.appleTrees = APPLE_TREES.map((t) => ({ ...t, shake: 0 }));
   runtime.gust = { cycle: 0, state: "calm", strength: 0, warned: false };
   runtime.rainAlpha = 0;
+  runtime.lastSeasonId = "spring";
+  runtime.seasonCardTimer = 0;
+  runtime.seasonSweep = null;
+  runtime.seasonTint = [255, 232, 200, 0.03];
+  runtime.seasonWeights = { spring: 1, autumn: 0, monsoon: 0, winter: 0 };
+  document.getElementById("seasonCard")?.classList.remove("on");
   audio.setRainLevel(0);
   runtime.camX = 0;
   runtime.skyLanterns = [];
@@ -1316,6 +1445,9 @@ function resetWalk() {
   runtime.footprints = [];
   runtime.puddleRipples = [];
   runtime.dust = [];
+  runtime.swooshes = [];
+  runtime.rings = [];
+  runtime.afterimages = [];
   runtime.ripples = [];
   runtime.windRibbons = [];
   runtime.scatterBend = SCATTER.map(() => 0);
@@ -1325,7 +1457,10 @@ function resetWalk() {
   runtime.cat = { ...GIANT_CAT, awake: false, wakeTimer: 0 };
   for (const b of runtime.bells) { b.rung = false; b.swing = 0; }
   for (const c of runtime.cameos) {
-    c.active = false; c.done = false; c.phase = "idle"; c.timer = 0; c.curX = c.x + 92; c.facing = -1; c.gifted = false;
+    c.active = false; c.done = false; c.phase = "idle"; c.timer = 0; c.curX = c.x + 88; c.curY = c.y; c.facing = -1; c.gifted = false; c.umbrellaProg = 0; c.edgeFade = 1;
+  }
+  for (const vs of runtime.villagerStates) {
+    vs.bubbleTimer = 0; vs.lineIdx = -1; vs.cooldown = 0; vs.facing = -1;
   }
   for (const l of runtime.lanterns) l.lit = l.id === "l-meadow-1";
   for (const br of runtime.bridges) { br.state = "idle"; br.timer = 0; }
@@ -1339,19 +1474,53 @@ function resetWalk() {
   triggerGuidingWind();
 }
 
-// Step 6: Particles, death animation, Guiding Wind & world interactions.
-function spawnDust(x, y, count = 4, color = PAL.creamPaper) {
+// Step 6: Particles, swooshes, rings, afterimages, death animation, Guiding Wind & world interactions.
+function spawnDust(x, y, count = 4, color = PAL.creamPaper, kind = "puff", size = 2) {
   for (let i = 0; i < count; i++) {
     runtime.dust.push({
       x: x + (Math.random() - 0.5) * 8,
       y: y - 1,
-      vx: (Math.random() - 0.5) * 28,
-      vy: -12 - Math.random() * 20,
+      vx: (Math.random() - 0.5) * (kind === "spark" ? 46 : 30),
+      vy: (kind === "spark" ? -28 : -12) - Math.random() * 24,
       life: 0,
-      maxLife: 0.34 + Math.random() * 0.2,
+      maxLife: (kind === "puff" ? 0.36 : 0.42) + Math.random() * 0.2,
       color,
+      size: size + (i % 3 === 0 ? 1 : 0),
+      kind,
     });
   }
+  if (runtime.dust.length > 160) runtime.dust.splice(0, runtime.dust.length - 160);
+}
+
+// Twin sideways dust-puff burst + expanding ground ring for crisp anime/Celeste landing squish!
+function spawnLandingPuffs(x, y, color = PAL.creamPaper, heavy = false) {
+  const n = heavy ? 5 : 3;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < n; i++) {
+      runtime.dust.push({
+        x: x + side * (2 + i * 2),
+        y: y - 1,
+        vx: side * (24 + i * 14 + Math.random() * 12),
+        vy: -(6 + Math.random() * (heavy ? 18 : 10)),
+        life: 0,
+        maxLife: 0.32 + Math.random() * 0.16,
+        color,
+        size: heavy && i === 0 ? 3 : 2,
+        kind: "puff",
+      });
+    }
+  }
+  spawnRing(x, y - 2, color, heavy ? 18 : 12);
+}
+
+function spawnSwoosh(x, y, kind = "jump", dir = 1, color = PAL.cloudLit) {
+  runtime.swooshes.push({ x, y, kind, dir, color, life: 0, maxLife: kind === "twirl" ? 0.32 : 0.22 });
+  if (runtime.swooshes.length > 16) runtime.swooshes.shift();
+}
+
+function spawnRing(x, y, color = PAL.goldGlow, maxR = 16) {
+  runtime.rings.push({ x, y, color, maxR, life: 0, maxLife: 0.34 });
+  if (runtime.rings.length > 14) runtime.rings.shift();
 }
 
 function spawnSplash(x, y, count = 7) {
@@ -1432,18 +1601,22 @@ function triggerGuidingWind() {
 function triggerTwirlOrDoubleJump() {
   const p = runtime.player;
   p.twirlTimer = 0.44;
-  p.scaleX = 1.14;
-  p.scaleY = 0.88;
+  p.scaleX = 1.22;
+  p.scaleY = 0.80;
+  spawnSwoosh(p.x, p.y - 16, "twirl", p.facing, PAL.sakuraLit);
+  spawnRing(p.x, p.y - 14, PAL.goldGlow, 22);
   if (!p.onGround && !p.inWater && p.airJumps > 0) {
     p.vy = -205;
     p.airJumps = 0;
     setPoppyMood("happy", 2, 0.75);
     audio.playDoubleJump();
     buzz(16);
-    spawnBurstPetals(p.x - runtime.camX, p.y - 14, 9);
+    spawnDust(p.x, p.y - 8, 6, PAL.goldGlow, "spark", 2);
+    spawnBurstPetals(p.x - runtime.camX, p.y - 14, 10);
   } else {
     audio.playDoubleJump();
     buzz(10);
+    spawnDust(p.x, p.y - 12, 5, PAL.sakuraLit, "spark", 2);
     spawnBurstPetals(p.x - runtime.camX, p.y - 20, 8);
   }
 }
@@ -1798,6 +1971,9 @@ function updateDeathSequence(dt) {
         inWater: false,
         airJumps: maxAirJumpsFor(runtime.stats),
         deathSpin: 0,
+        umbrellaOpen: false,
+        umbrellaProg: 0,
+        umbrellaPhase: "closed",
         invulnTimer: 1.45,
         hurtTimer: 0,
         skidTimer: 0,
@@ -2002,6 +2178,14 @@ function physicsStep(dt) {
     runtime.toastTimer -= dt;
     if (runtime.toastTimer <= 0) document.getElementById("toast").classList.remove("on");
   }
+  if (runtime.seasonCardTimer > 0) {
+    runtime.seasonCardTimer -= dt;
+    if (runtime.seasonCardTimer <= 0) document.getElementById("seasonCard")?.classList.remove("on");
+  }
+  if (runtime.seasonSweep) {
+    runtime.seasonSweep.t += dt;
+    if (runtime.seasonSweep.t >= runtime.seasonSweep.maxT) runtime.seasonSweep = null;
+  }
   if (runtime.miniCardTimer > 0) {
     runtime.miniCardTimer -= dt;
     if (runtime.miniCardTimer <= 0) {
@@ -2089,10 +2273,65 @@ function physicsStep(dt) {
     return;
   }
 
-  // Rain intensity & soft lo-fi rain bed across Act IV Lotus Pond!
+  // Rain intensity & 6-frame smooth opening/closing red lacquer umbrella animation across Act V Lotus Pond!
   const inRain = runtime.player.x >= RAIN_ZONE.x0 && runtime.player.x <= RAIN_ZONE.x1;
   runtime.rainAlpha += ((inRain ? 1 : 0) - runtime.rainAlpha) * Math.min(1, dt * 1.8);
-  runtime.player.umbrellaOpen = runtime.rainAlpha > 0.35 && !runtime.player.inWater && !runtime.player.crouch;
+  const wantUmbrella = runtime.rainAlpha > 0.28 && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene;
+  const rp = runtime.player;
+  if (wantUmbrella && !rp.umbrellaOpen) {
+    rp.umbrellaOpen = true;
+    rp.umbrellaPhase = "opening";
+    rp.umbrellaPopBurstDone = false;
+    rp.scaleX = 0.94;
+    rp.scaleY = 1.07;
+    audio.playUmbrellaOpen();
+    buzz(8);
+  } else if (!wantUmbrella && rp.umbrellaOpen) {
+    rp.umbrellaOpen = false;
+    rp.umbrellaPhase = "closing";
+    audio.playUmbrellaClose();
+  }
+  if (rp.umbrellaOpen) {
+    rp.umbrellaProg = Math.min(1, rp.umbrellaProg + dt / 0.42);
+    if (rp.umbrellaProg >= 0.72 && rp.umbrellaProg < 0.90 && !rp.umbrellaPopBurstDone) {
+      rp.umbrellaPopBurstDone = true;
+      rp.scaleX = 1.16;
+      rp.scaleY = 0.88;
+      spawnRing(rp.x + rp.facing * 4, rp.y - 46, PAL.waterFoam, 22);
+      spawnSwoosh(rp.x + rp.facing * 4, rp.y - 46, "jump", rp.facing, PAL.cloudLit);
+      // Mist droplet flick spraying off the canopy rim during the overshoot bounce!
+      for (let ui = 0; ui < 9; ui++) {
+        const ang = Math.PI * (1.05 + (ui / 8) * 0.9);
+        runtime.dust.push({
+          x: rp.x + Math.cos(ang) * 18,
+          y: rp.y - 44 + Math.sin(ang) * 6,
+          vx: Math.cos(ang) * 38,
+          vy: -28 - Math.random() * 18,
+          life: 0,
+          maxLife: 0.36,
+          color: ui % 2 === 0 ? PAL.waterFoam : PAL.cloudLit,
+          size: ui % 3 === 0 ? 3 : 2,
+          kind: "drop",
+        });
+      }
+    }
+    if (rp.umbrellaProg >= 1) rp.umbrellaPhase = "open";
+    // Tiny live raindrop plinks bouncing off the curved lacquer dome!
+    if (rp.umbrellaProg > 0.8 && runtime.rainAlpha > 0.35 && Math.random() < 0.16) {
+      runtime.dust.push({
+        x: rp.x + (Math.random() - 0.5) * 32,
+        y: rp.y - 54,
+        vx: (Math.random() - 0.5) * 26,
+        vy: -18 - Math.random() * 12,
+        life: 0,
+        maxLife: 0.22,
+        color: PAL.waterFoam,
+      });
+    }
+  } else {
+    rp.umbrellaProg = Math.max(0, rp.umbrellaProg - dt / 0.30);
+    if (rp.umbrellaProg <= 0) rp.umbrellaPhase = "closed";
+  }
   audio.setRainLevel(runtime.rainAlpha);
   if (runtime.rainAlpha > 0.1) {
     for (const rd of runtime.rainDrops) {
@@ -2508,15 +2747,17 @@ function physicsStep(dt) {
         p.facing = -p.wallSlideDir;
         p.vy = -222;
         setPoppyMood("surprised", 3, 0.65);
-        spawnDust(p.x + p.wallSlideDir * 6, p.y - 14, 5);
+        spawnDust(p.x + p.wallSlideDir * 6, p.y - 14, 6, PAL.cloudLit, "puff", 2);
+        spawnSwoosh(p.x + p.wallSlideDir * 4, p.y - 12, "wall", -p.wallSlideDir, PAL.cloudLit);
         buzz(14);
       } else {
         p.vy = -238;
         p.vx += p.raftVx * 0.55; // Inherit raft jump momentum naturally!
-        spawnDust(p.x, p.y, 4);
+        spawnLandingPuffs(p.x, p.y, p.surface === "mud" ? "#5d3b2b" : PAL.creamPaper, false);
+        spawnSwoosh(p.x, p.y - 4, "jump", p.facing, PAL.creamPaper);
       }
       p.onGround = false; p.coyote = 0; p.jumpBuffer = 0;
-      p.scaleX = 0.84; p.scaleY = 1.2;
+      p.scaleX = 0.78; p.scaleY = 1.26;
       audio.playJump();
     }
     // Crisp apex hang + snappier weighted fall gravity (+ Nightingale glide float when holding Space!).
@@ -2567,11 +2808,13 @@ function physicsStep(dt) {
     mush.squash = Math.max(0, mush.squash - dt * 5);
     if (Math.abs(p.x - (mush.x + 8)) < 14 && p.vy >= 0 && prevY <= mush.y + 6 && p.y >= mush.y + 1) {
       p.vy = -308; p.y = mush.y + 1; p.airJumps = maxAirJumpsFor(runtime.stats);
-      p.scaleX = 0.76; p.scaleY = 1.28; mush.squash = 1.0;
+      p.scaleX = 0.70; p.scaleY = 1.34; mush.squash = 1.0;
       addShake(0.11, 1.5); buzz(22);
       setPoppyMood("happy", 2, 0.85);
       audio.playMushroom();
-      spawnDust(mush.x + 8, mush.y + 3, 7, PAL.sakuraLit);
+      spawnDust(mush.x + 8, mush.y + 3, 8, PAL.sakuraLit, "spark", 2);
+      spawnRing(mush.x + 8, mush.y + 2, PAL.sakuraLit, 22);
+      spawnSwoosh(mush.x + 8, mush.y, "jump", p.facing, PAL.sakuraLit);
     }
   }
   // Vertical Updraft Wind Thermals (step/jump inside to SOAR skyward across rooftops & canyons!).
@@ -2597,13 +2840,15 @@ function physicsStep(dt) {
       p.vy = -256;
       p.y = bobY - 6;
       p.airJumps = maxAirJumpsFor(runtime.stats);
-      p.scaleX = 0.78;
-      p.scaleY = 1.24;
+      p.scaleX = 0.72;
+      p.scaleY = 1.32;
       bl.squash = 1.0;
       runtime.lanternCombo = Math.min(8, runtime.lanternCombo + 1);
       audio.playLanternBounce(runtime.lanternCombo - 1);
       addShake(0.08, 1.4);
       buzz(14);
+      spawnRing(bl.x, bobY, PAL.goldGlow, 22);
+      spawnSwoosh(bl.x, bobY, "jump", p.facing, PAL.goldGlow);
       spawnBurstPetals(bl.x - runtime.camX, bobY, 6 + runtime.lanternCombo);
       setPoppyMood("happy", 2, 0.75);
       if (runtime.lanternCombo >= 3) showToast(`Lantern chain ${runtime.lanternCombo}x!`, 1.4);
@@ -2834,13 +3079,14 @@ function physicsStep(dt) {
   if (groundTop !== null) {
     if (p.vy >= 0 && prevY <= groundTop + 14 && p.y >= groundTop) {
       if (p.vy > 110) {
-        p.landTimer = p.vy > 260 ? 0.16 : 0.11;
-        p.scaleX = p.vy > 260 ? 1.26 : 1.18;
-        p.scaleY = p.vy > 260 ? 0.78 : 0.84;
+        const heavy = p.vy > 250;
+        p.landTimer = heavy ? 0.16 : 0.11;
+        p.scaleX = heavy ? 1.34 : 1.22;
+        p.scaleY = heavy ? 0.70 : 0.80;
         const landSurf = surfaceTypeAt(p.x, groundTop, false);
         audio.playLand(landSurf, Math.min(1, p.vy / 300));
         const lc = landSurf === "mud" ? "#5d3b2b" : landSurf === "puddle" ? PAL.waterFoam : PAL.creamPaper;
-        spawnDust(p.x, groundTop, p.vy > 250 ? 6 : 4, lc);
+        spawnLandingPuffs(p.x, groundTop, lc, heavy);
         if (landSurf === "mud") p.dirt = Math.min(1, p.dirt + 0.16);
         if (p.vy > 270) { addShake(0.09, 1.2); buzz(12); }
       }
@@ -2928,20 +3174,37 @@ function physicsStep(dt) {
     runtime.cat.wakeTimer = Math.max(0, runtime.cat.wakeTimer - dt);
   }
 
-  // Real Companion NPC choreography: walk IN from off-center -> face Poppy -> wait & gift -> walk OUT offscreen!
+  // Real Companion NPC choreography: walk IN -> dynamically face Poppy -> solid-ground safe walk-OUT (NEVER floats over chasms!).
   for (const c of runtime.cameos) {
     if (!c.done && !c.active && p.x >= c.triggerX) {
       c.active = true;
       c.phase = "enter";
       c.timer = c.duration;
-      c.curX = c.x + 88;
+      const startCand = c.x + 88;
+      c.curX = groundYAt(startCand) !== null ? startCand : c.x;
+      c.curY = groundYAt(c.curX) ?? c.y;
       c.facing = -1;
+      c.umbrellaProg = 0;
+      c.edgeFade = 1;
       showWhisper(c.whisper, 4.6);
     }
     if (!c.active) continue;
+    if (c.pose === "rain_umbrella" && c.phase === "meet") {
+      c.umbrellaProg = Math.min(1, c.umbrellaProg + dt / 0.44);
+    } else if (c.phase === "exit") {
+      c.umbrellaProg = Math.max(0, c.umbrellaProg - dt / 0.3);
+    }
     if (c.phase === "enter") {
       c.facing = -1;
-      c.curX = Math.max(c.x, c.curX - 42 * dt);
+      const nextCand = Math.max(c.x, c.curX - 42 * dt);
+      const gy = groundYAt(nextCand);
+      if (gy !== null && Math.abs(gy - c.y) <= 12) {
+        c.curX = nextCand;
+        c.curY = gy;
+      } else {
+        c.phase = "meet";
+        c.timer = c.duration;
+      }
       if (c.curX <= c.x + 0.5) {
         c.phase = "meet";
         c.timer = c.duration;
@@ -2964,12 +3227,54 @@ function physicsStep(dt) {
         c.facing = c.exitDir || 1;
       }
     } else if (c.phase === "exit") {
-      c.facing = c.exitDir || 1;
-      c.curX += c.facing * 44 * dt;
-      // Only retire once cleanly offscreen (zero ghost pop-out disappearance!).
+      const dir = c.exitDir || 1;
+      const nextCand = c.curX + dir * 44 * dt;
+      const gy = groundYAt(nextCand);
+      const edgeAhead = groundYAt(nextCand + dir * 10);
+      if (gy !== null && edgeAhead !== null && Math.abs(gy - c.y) <= 12 && Math.abs(edgeAhead - c.y) <= 12) {
+        c.facing = dir;
+        c.curX = nextCand;
+        c.curY = gy;
+      } else {
+        // Stop solidly on cliff/waterfall lip and gently fade out behind edge (zero mid-air hovering!).
+        c.facing = p.x < c.curX ? -1 : 1;
+        c.edgeFade -= dt / 0.8;
+        if (c.edgeFade <= 0) {
+          c.active = false;
+          c.done = true;
+        }
+      }
       if (c.curX - runtime.camX > VIRTUAL_W + 72 || c.curX - runtime.camX < -72) {
         c.active = false;
         c.done = true;
+      }
+    }
+  }
+
+  // Grand Village Market Villagers: auto-trigger zero-[E] overhead gossip bubbles about BOTH couples!
+  for (let vi = 0; vi < VILLAGERS.length; vi++) {
+    const v = VILLAGERS[vi];
+    const vs = runtime.villagerStates[vi];
+    vs.facing = p.x < v.x ? -1 : 1;
+    vs.cooldown = Math.max(0, vs.cooldown - dt);
+    if (vs.bubbleTimer > 0) vs.bubbleTimer -= dt;
+    const dist = Math.abs(p.x - v.x);
+    if (dist < 88 && Math.abs(p.y - v.y) < 58 && vs.cooldown <= 0) {
+      vs.lineIdx = (vs.lineIdx + 1) % v.lines.length;
+      vs.bubbleTimer = 5.0;
+      vs.cooldown = 5.6;
+      if (!runtime.stats.heardVillagers.has(v.id)) {
+        runtime.stats.heardVillagers.add(v.id);
+        audio.playPet();
+        saveProgress();
+        if (runtime.stats.heardVillagers.size >= VILLAGERS.length && !runtime.stats.townCheersDone) {
+          runtime.stats.townCheersDone = true;
+          audio.playSidequestDone();
+          buzz([18, 22, 34]);
+          spawnBurstPetals(p.x - runtime.camX, p.y - 24, 16);
+          showWhisper("Town Cheers! All 8 villagers are rooting for you two & Jiya & Dev!", 5.0);
+          saveProgress();
+        }
       }
     }
   }
@@ -3041,13 +3346,15 @@ function physicsStep(dt) {
     runtime.rainCrouchTimer = Math.max(0, runtime.rainCrouchTimer - dt * 0.8);
   }
 
-  // Collectible Task Items (3 Wild Poppies for Note 02, 2 Dusk Dew Crystals for Note 10).
+  // Collectible Task Items (3 Wild Poppies for Note 02, 2 Dusk Dew Crystals for Note 10 - generous 30px pickup!).
   for (const item of TASK_ITEMS) {
     if (runtime.stats.pickedTaskIds.has(item.id)) continue;
-    if (Math.hypot(p.x - item.x, p.y - 16 - item.y) < 20) {
+    if (Math.hypot(p.x - item.x, p.y - 16 - item.y) < 30) {
       runtime.stats.pickedTaskIds.add(item.id);
       setPoppyMood("happy", 2, 1.3);
       buzz(14);
+      spawnRing(item.x, item.y, item.kind === "poppy" ? PAL.poppyRed : PAL.waterBright, 20);
+      spawnDust(item.x, item.y, 7, item.kind === "poppy" ? PAL.goldGlow : PAL.waterFoam, "spark", 2);
       spawnBurstPetals(item.x - runtime.camX, item.y, 7);
       if (item.kind === "poppy") {
         awardItem("poppies", 1, `Picked ${item.label}`);
@@ -3127,6 +3434,22 @@ function physicsStep(dt) {
   if (nextBiome.id !== runtime.lastBiomeId) {
     runtime.lastBiomeId = nextBiome.id;
     showWhisper(`${nextBiome.act}: ${nextBiome.name} - ${nextBiome.whisper}`, 4.4);
+  }
+  // Smooth continuous seasonal crossfade weights, tint RGB+alpha interpolation, & poetic season transition sweep!
+  const targetSeason = seasonAt(p.x);
+  runtime.seasonWeights = computeSeasonWeights(p.x);
+  const w = runtime.seasonWeights;
+  const targetTint = [0, 0, 0, 0];
+  for (const sn of SEASONS) {
+    const wt = w[sn.id] || 0;
+    for (let k = 0; k < 4; k++) targetTint[k] += sn.tint[k] * wt;
+  }
+  for (let k = 0; k < 4; k++) {
+    runtime.seasonTint[k] += (targetTint[k] - runtime.seasonTint[k]) * Math.min(1, dt * 2.2);
+  }
+  if (targetSeason.id !== runtime.lastSeasonId) {
+    runtime.lastSeasonId = targetSeason.id;
+    triggerSeasonTransition(targetSeason, false);
   }
   if (p.x >= SHRINE_FINALE_X && !runtime.stats.finaleShown && !runtime.stats.finaleDismissed && !runtime.modalOpen) {
     startEndingCutscene();
@@ -3237,8 +3560,45 @@ function physicsStep(dt) {
       if (pt.y > VIRTUAL_H) { pt.y = -4; pt.x = Math.random() * VIRTUAL_W; }
     }
   }
+  // Spawn sprint boot wakes + crisp tinted afterimages during top-gear sprint, twirls & updraft soaring!
+  runtime.afterimageCd = Math.max(0, runtime.afterimageCd - dt);
+  if ((Math.abs(p.vx) > 130 && p.onGround) || p.twirlTimer > 0.08 || p.vy < -175) {
+    if (runtime.afterimageCd <= 0) {
+      runtime.afterimageCd = p.twirlTimer > 0 ? 0.045 : 0.065;
+      runtime.afterimages.push({
+        x: p.x, y: p.y, facing: p.facing,
+        col: p.twirlTimer > 0 ? 1 + (Math.floor((0.44 - p.twirlTimer) * 11) % 4) : (Math.abs(p.vx) > 98 ? Math.floor(p.animTime * 12) % 8 : 0),
+        row: p.twirlTimer > 0 ? 4 : (!p.onGround ? 3 : 2),
+        life: 0, maxLife: 0.18,
+      });
+      if (runtime.afterimages.length > 6) runtime.afterimages.shift();
+    }
+    if (p.onGround && Math.abs(p.vx) > 125 && Math.random() < 0.35) {
+      const wakeCol = runtime.seasonWeights.autumn > 0.4 ? "#e5763e"
+        : runtime.seasonWeights.winter > 0.4 ? "#e8f3ff"
+        : p.surface === "mud" ? "#5d3b2b" : PAL.creamPaper;
+      spawnDust(p.x - p.facing * 6, p.y - 1, 1, wakeCol, "puff", 2);
+    }
+  }
+  for (let i = runtime.afterimages.length - 1; i >= 0; i--) {
+    runtime.afterimages[i].life += dt;
+    if (runtime.afterimages[i].life >= runtime.afterimages[i].maxLife) runtime.afterimages.splice(i, 1);
+  }
+  for (let i = runtime.swooshes.length - 1; i >= 0; i--) {
+    runtime.swooshes[i].life += dt;
+    if (runtime.swooshes[i].life >= runtime.swooshes[i].maxLife) runtime.swooshes.splice(i, 1);
+  }
+  for (let i = runtime.rings.length - 1; i >= 0; i--) {
+    runtime.rings[i].life += dt;
+    if (runtime.rings[i].life >= runtime.rings[i].maxLife) runtime.rings.splice(i, 1);
+  }
   for (let i = runtime.dust.length - 1; i >= 0; i--) {
-    const d = runtime.dust[i]; d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 48 * dt;
+    const d = runtime.dust[i];
+    d.life += dt;
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.vy += (d.kind === "spark" ? 18 : d.kind === "drop" ? 110 : 38) * dt;
+    d.vx *= d.kind === "puff" ? Math.pow(0.25, dt) : 1;
     if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
   }
   for (let i = runtime.ripples.length - 1; i >= 0; i--) {
@@ -3438,9 +3798,35 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   } else {
     targetCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
   }
-  // Pop open custom red lacquer umbrella across rainy Lotus Pond (shows in water reflection too!).
-  if (p.umbrellaOpen && withUmbrella) {
-    targetCtx.drawImage(imgs.umbrella, -19, -62);
+  // Helper: map 0..1 umbrella open progress to 6-frame sprite cell (0=furled .. 4=overshoot .. 5=full dome).
+  const umbFrameFor = (prog, isOpening) => {
+    if (prog <= 0.02) return -1;
+    if (isOpening) {
+      if (prog < 0.14) return 0;
+      if (prog < 0.30) return 1;
+      if (prog < 0.48) return 2;
+      if (prog < 0.68) return 3;
+      if (prog < 0.88) return 4;
+      return 5;
+    }
+    if (prog > 0.82) return 5;
+    if (prog > 0.60) return 3;
+    if (prog > 0.38) return 2;
+    if (prog > 0.16) return 1;
+    return 0;
+  };
+  // Animated 6-frame red lacquer dome umbrella with subtle breathing wind tilt (reflected in pond too!).
+  if (p.umbrellaProg > 0.02 && withUmbrella && imgs.umbrellaSheet) {
+    const uf = umbFrameFor(p.umbrellaProg, p.umbrellaOpen);
+    if (uf >= 0) {
+      const sway = p.umbrellaProg > 0.7 ? Math.sin(runtime.time * 2.4) * 0.045 : 0;
+      const liftY = Math.round((1 - Math.min(1, p.umbrellaProg)) * 7);
+      targetCtx.save();
+      targetCtx.translate(5, -24 + liftY);
+      targetCtx.rotate(sway);
+      targetCtx.drawImage(imgs.umbrellaSheet, uf * 48, 0, 48, 40, -24, -38, 48, 40);
+      targetCtx.restore();
+    }
   }
   targetCtx.restore();
 
@@ -3588,8 +3974,12 @@ function drawTerrain(camX) {
 
 function drawLighting(camX) {
   const prog = Math.max(0, Math.min(1, camX / (WORLD_WIDTH - VIRTUAL_W)));
-  const biome = biomeAt(runtime.player.x);
-  if (biome.tint) { ctx.fillStyle = biome.tint; ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H); }
+  // Smooth crossfaded seasonal ambient tint (zero jarring jumps across biome borders!).
+  const [tr, tg, tb, ta] = runtime.seasonTint;
+  if (ta > 0.004) {
+    ctx.fillStyle = `rgba(${Math.round(tr)}, ${Math.round(tg)}, ${Math.round(tb)}, ${ta.toFixed(3)})`;
+    ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+  }
   if (runtime.rainAlpha > 0.02) {
     ctx.fillStyle = `rgba(30, 39, 82, ${(runtime.rainAlpha * 0.28).toFixed(2)})`;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
@@ -3618,6 +4008,12 @@ function drawLighting(camX) {
     punch(13880 - camX, 118, 134 + flk * 1.4);
     for (const ep of ECHO_PEDESTALS) if (runtime.stats.pedestalsLit.has(ep.id)) punch(ep.x + 16 - camX, ep.y - 18, 52 + flk);
     for (const fj of FIREFLY_JARS) punch(fj.x + 16 - camX, fj.y - 16, runtime.stats.jarsOpen.has(fj.id) ? 58 + flk : 32);
+    for (const ms of MARKET_STALLS) {
+      if (ms.cell === 2 || ms.cell === 3) punch(ms.x + 48 - camX, ms.y - 34, 82 + flk);
+    }
+    for (const ma of MARKET_ARCHES) {
+      if (ma.id === "arch-night") punch(ma.x + 64 - camX, ma.y - 44, 92 + flk);
+    }
     punch(9304 - camX, 152, 86);
     punch(10284 - camX, 138, 86);
     if (runtime.player.x > 13800) {
@@ -4027,28 +4423,75 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(mx, my, 1, 1);
   }
-  // Collectible Task Items (3 Wild Poppies & 2 Dusk Dew Crystals!).
+  // Grand Village Market Arches, Colorful Triangle Bunting Garlands & 4 Detailed Stalls!
+  for (const ma of MARKET_ARCHES) {
+    const sx = Math.round(ma.x - camX);
+    if (sx > -140 && sx < VIRTUAL_W + 24) ctx.drawImage(imgs.marketArch, sx, ma.y - 112);
+  }
+  const pennantCols = [PAL.poppyRed, PAL.goldGlow, PAL.sakuraLit, PAL.waterBright, PAL.creamPaper];
+  for (const bs of BUNTING_STRINGS) {
+    const sx0 = bs.x0 - camX;
+    const sx1 = bs.x1 - camX;
+    if (sx1 < -20 || sx0 > VIRTUAL_W + 20) continue;
+    ctx.strokeStyle = "rgba(44, 27, 51, 0.78)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      const x = sx0 + (sx1 - sx0) * t;
+      const sag = Math.sin(t * Math.PI) * 12 + Math.sin(runtime.time * 2.2 + bs.x0 * 0.01) * Math.sin(t * Math.PI) * 1.4;
+      const y = bs.y0 + (bs.y1 - bs.y0) * t + sag;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    for (let i = 1; i < bs.count; i++) {
+      const t = i / bs.count;
+      const px = Math.round(sx0 + (sx1 - sx0) * t);
+      const sag = Math.sin(t * Math.PI) * 12 + Math.sin(runtime.time * 2.2 + bs.x0 * 0.01) * Math.sin(t * Math.PI) * 1.4;
+      const py = Math.round(bs.y0 + (bs.y1 - bs.y0) * t + sag);
+      ctx.fillStyle = pennantCols[i % pennantCols.length];
+      ctx.beginPath();
+      ctx.moveTo(px - 3, py);
+      ctx.lineTo(px + 3, py);
+      ctx.lineTo(px, py + 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  for (const st of MARKET_STALLS) {
+    const sx = Math.round(st.x - camX);
+    if (sx < -104 || sx > VIRTUAL_W + 24) continue;
+    ctx.drawImage(imgs.marketStalls, st.cell * 96, 0, 96, 80, sx, st.y - 80, 96, 80);
+    // Warm rising oven/kettle steam wisps on Bakery & Chai stalls!
+    if (st.cell === 1 || st.cell === 3) {
+      const wispBase = st.cell === 1 ? sx + 22 : sx + 68;
+      for (let wi = 0; wi < 2; wi++) {
+        const wy = st.y - 54 - ((runtime.time * 14 + wi * 9) % 18);
+        ctx.globalAlpha = Math.max(0, 0.52 - ((st.y - 54 - wy) / 18) * 0.45);
+        ctx.fillStyle = PAL.cloudLit;
+        ctx.fillRect(Math.round(wispBase + Math.sin(runtime.time * 3 + wi) * 2), Math.round(wy), 3, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Collectible Task Items (unmistakable glowing 20x24 Wild Poppies & Dusk Dew Crystals!).
   for (const item of TASK_ITEMS) {
     if (runtime.stats.pickedTaskIds.has(item.id)) continue;
     const ix = Math.round(item.x - camX);
-    if (ix < -16 || ix > VIRTUAL_W + 16) continue;
-    const iy = Math.round(item.y + Math.sin(runtime.time * 3.4 + item.x) * 2);
+    if (ix < -20 || ix > VIRTUAL_W + 20) continue;
+    const iy = Math.round(item.y + Math.sin(runtime.time * 3.4 + item.x) * 2.2);
+    const pulse = 0.24 + 0.14 * Math.sin(runtime.time * 4.5 + item.x);
     if (item.kind === "poppy") {
-      ctx.fillStyle = "rgba(216, 62, 59, 0.28)";
-      ctx.fillRect(ix - 5, iy - 5, 11, 11);
-      ctx.fillStyle = "#5c8c42";
-      ctx.fillRect(ix, iy + 1, 1, 5);
-      ctx.fillStyle = PAL.poppyRed;
-      ctx.fillRect(ix - 3, iy - 2, 7, 4);
-      ctx.fillStyle = PAL.goldGlow;
-      ctx.fillRect(ix - 1, iy - 1, 3, 2);
+      ctx.fillStyle = `rgba(250, 214, 114, ${pulse.toFixed(2)})`;
+      ctx.fillRect(ix - 12, iy - 16, 24, 24);
+      ctx.fillStyle = "rgba(216, 62, 59, 0.26)";
+      ctx.fillRect(ix - 9, iy - 13, 18, 18);
+      ctx.drawImage(imgs.collectPoppy, ix - 10, iy - 16);
     } else {
-      ctx.fillStyle = "rgba(88, 160, 196, 0.34)";
-      ctx.fillRect(ix - 5, iy - 6, 11, 12);
-      ctx.fillStyle = PAL.waterBright;
-      ctx.fillRect(ix - 2, iy - 4, 5, 8);
-      ctx.fillStyle = PAL.waterFoam;
-      ctx.fillRect(ix - 1, iy - 2, 2, 4);
+      ctx.fillStyle = `rgba(88, 160, 196, ${(pulse + 0.08).toFixed(2)})`;
+      ctx.fillRect(ix - 12, iy - 16, 24, 24);
+      ctx.drawImage(imgs.collectCrystal, ix - 10, iy - 16);
     }
   }
   for (const letter of LETTERS) {
@@ -4116,19 +4559,56 @@ function render() {
     drawPixelText(ctx, gx - 8, topY - 10 + bob, "SEAL", PAL.goldGlow, PAL.inkDeep);
   }
 
-  // Rare brief Companion NPC cameos (real walk-in -> dynamically faces Poppy -> walks cleanly offscreen!).
+  // Lively animated Bazaar Villagers (dynamic Poppy-facing, violinist floating notes, auto speech-bubble gossip!).
+  const activeBubbles = [];
+  for (let vi = 0; vi < VILLAGERS.length; vi++) {
+    const v = VILLAGERS[vi];
+    const vs = runtime.villagerStates[vi];
+    const vx = Math.round(v.x - camX);
+    if (vx < -48 || vx > VIRTUAL_W + 48) continue;
+    const talking = vs.bubbleTimer > 0;
+    const animF = talking ? (Math.floor(runtime.time * 4.5 + vi) % 2) : (Math.floor(runtime.time * 1.4 + vi) % 2);
+    // Sprite sheet layout: 8 cols x 2 rows of 48x48 (col*2 + frame)!
+    const srcCol = v.col * 2 + animF;
+    ctx.save();
+    ctx.translate(vx, v.y);
+    ctx.scale(vs.facing < 0 ? -1 : 1, 1);
+    ctx.drawImage(imgs.villagers, srcCol * 48, v.row * 48, 48, 48, -24, -44, 48, 48);
+    ctx.restore();
+    // Subtle floating pixel music notes above Violinist Dev!
+    if (v.isMusician) {
+      for (let ni = 0; ni < 2; ni++) {
+        const progN = ((runtime.time * 0.65 + ni * 0.5) % 1);
+        const nx = Math.round(vx + 6 + Math.sin(runtime.time * 3 + ni * 2) * 5 + progN * 6);
+        const ny = Math.round(v.y - 42 - progN * 20);
+        ctx.globalAlpha = Math.max(0, 1 - progN);
+        ctx.fillStyle = PAL.goldGlow;
+        ctx.fillRect(nx, ny, 2, 2);
+        ctx.fillRect(nx + 1, ny - 4, 1, 5);
+        ctx.fillRect(nx + 1, ny - 4, 3, 1);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (talking && vs.lineIdx >= 0) {
+      activeBubbles.push({ v, vs, vx, dist: Math.abs(runtime.player.x - v.x) });
+    }
+  }
+
+  // Rare brief Companion NPC cameos (real walk-in -> faces Poppy -> solid-ground safe fade/walk-out!).
   for (const c of runtime.cameos) {
     if (!c.active) continue;
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
-    const walking = c.phase === "enter" || c.phase === "exit";
+    const walking = c.phase === "enter" || (c.phase === "exit" && (c.edgeFade ?? 1) >= 0.99);
     const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : (COMPANION_FRAMES[c.pose] ?? 0);
     ctx.save();
-    ctx.translate(cx, c.y);
+    ctx.globalAlpha = Math.max(0, Math.min(1, c.edgeFade ?? 1));
+    ctx.translate(cx, Math.round(c.curY ?? c.y));
     ctx.scale(c.facing < 0 ? -1 : 1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
-    if (c.pose === "rain_umbrella" && !walking) {
-      ctx.drawImage(imgs.umbrella, -15, -62);
+    if (c.pose === "rain_umbrella" && !walking && imgs.umbrellaSheet && c.umbrellaProg > 0.04) {
+      const cFrame = Math.min(5, Math.floor(c.umbrellaProg * 5.99));
+      ctx.drawImage(imgs.umbrellaSheet, cFrame * 48, 0, 48, 40, -15, -62, 48, 40);
     }
     if (c.id === "c-ruins") {
       // Companion literally lifts a bright golden shrine lantern lighting the dark twilight ruins!
@@ -4154,7 +4634,52 @@ function render() {
     ctx.restore();
   }
 
+  // Subtle tinted silhouette afterimage trail during sprints, twirls, and thermal soaring!
+  for (const ai of runtime.afterimages) {
+    const fade = Math.max(0, 1 - ai.life / ai.maxLife) * 0.34;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(Math.round(ai.x - camX), Math.round(ai.y));
+    ctx.scale(ai.facing, 1);
+    ctx.drawImage(imgs.poppy, ai.col * DOLL_SIZE, ai.row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
+    ctx.restore();
+  }
+
   drawPoppy(ctx, camX, true);
+
+  // Expanding luminous pixel shock-rings (landings, umbrella pop, mushroom/lantern bounce, pickups)!
+  for (const rg of runtime.rings) {
+    const t = rg.life / rg.maxLife;
+    const rad = Math.max(2, Math.round(3 + t * rg.maxR));
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, (1 - t) * 0.82);
+    ctx.strokeStyle = rg.color;
+    ctx.lineWidth = t < 0.4 ? 2 : 1;
+    ctx.beginPath();
+    ctx.ellipse(Math.round(rg.x - camX), Math.round(rg.y), rad, Math.max(1, Math.round(rad * 0.42)), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Crisp kinetic crescent swoosh arcs (jump takeoff, twirl/double-jump ribbon, wall-jump kick)!
+  for (const sw of runtime.swooshes) {
+    const t = sw.life / sw.maxLife;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - t);
+    ctx.translate(Math.round(sw.x - camX), Math.round(sw.y));
+    ctx.strokeStyle = sw.color;
+    ctx.lineWidth = Math.max(1, 2.6 * (1 - t));
+    ctx.beginPath();
+    if (sw.kind === "twirl") {
+      ctx.ellipse(0, 0, 12 + t * 14, 5 + t * 4, sw.dir * 0.2, t * 2.4, t * 2.4 + Math.PI * 1.3);
+    } else if (sw.kind === "wall") {
+      ctx.arc(0, 0, 7 + t * 9, -Math.PI * 0.45, Math.PI * 0.45);
+    } else {
+      ctx.arc(0, 4, 8 + t * 12, Math.PI * 1.15, Math.PI * 1.85);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Fluttering pixel butterflies (including bow-landed friend!).
   for (const bf of runtime.butterflies) {
@@ -4164,7 +4689,24 @@ function render() {
     ctx.drawImage(imgs.butterfly, (bf.colorRow * 2 + wing) * 12, 0, 12, 12, bx, Math.round(bf.y - 6), 12, 12);
   }
 
-  for (const d of runtime.dust) { ctx.fillStyle = d.color; ctx.fillRect(Math.round(d.x - camX), Math.round(d.y), 2, 2); }
+  // Enhanced shrinking dust puffs, water droplets, and twinkling cross-star sparkles!
+  for (const d of runtime.dust) {
+    const dx = Math.round(d.x - camX);
+    const dy = Math.round(d.y);
+    if (dx < -6 || dx > VIRTUAL_W + 6) continue;
+    const t = d.life / d.maxLife;
+    const alpha = Math.max(0, 1 - t * t);
+    const sz = Math.max(1, Math.round((d.size || 2) * (1 - t * 0.55)));
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = d.color;
+    if (d.kind === "spark") {
+      ctx.fillRect(dx, dy - 1, 1, 3);
+      ctx.fillRect(dx - 1, dy, 3, 1);
+    } else {
+      ctx.fillRect(dx, dy, sz, sz);
+    }
+  }
+  ctx.globalAlpha = 1;
   for (const sl of runtime.skyLanterns) {
     const sx = Math.round(sl.x - camX); const sy = Math.round(sl.y);
     if (sx < -16 || sx > VIRTUAL_W + 16) continue;
@@ -4186,15 +4728,53 @@ function render() {
     }
     ctx.globalAlpha = 1;
   }
-  const activeB = biomeAt(runtime.player.x).id;
-  for (const pt of runtime.petals) {
-    if (activeB === "orchard" && !pt.transient) {
-      ctx.fillStyle = pt.color === PAL.sakuraLit ? PAL.goldGlow : pt.color === PAL.sakuraMid ? "#e5763e" : "#d83e3b";
+  // Smooth crossfaded 4-season particles (Spring sakura -> Autumn maple leaves -> Monsoon mist -> Winter frost snow!).
+  const sw = runtime.seasonWeights;
+  for (let pi = 0; pi < runtime.petals.length; pi++) {
+    const pt = runtime.petals[pi];
+    const kind = pt.seasonKind || (
+      pi / Math.max(1, runtime.petals.length) < sw.autumn ? "autumn"
+      : pi / Math.max(1, runtime.petals.length) < sw.autumn + sw.winter ? "winter"
+      : pi / Math.max(1, runtime.petals.length) < sw.autumn + sw.winter + sw.monsoon ? "monsoon"
+      : "spring"
+    );
+    if (kind === "autumn") {
+      ctx.fillStyle = pi % 3 === 0 ? PAL.goldGlow : pi % 3 === 1 ? "#e5763e" : "#d83e3b";
       ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 3, 2);
+      ctx.fillRect(Math.round(pt.x + 1), Math.round(pt.y + 1), 2, 1);
+    } else if (kind === "winter") {
+      ctx.fillStyle = pi % 2 === 0 ? "#f2f8ff" : "#c9ebf2";
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 2);
+      if (pi % 4 === 0) ctx.fillRect(Math.round(pt.x + 1), Math.round(pt.y - 1), 1, 1);
+    } else if (kind === "monsoon") {
+      ctx.fillStyle = "rgba(201, 235, 242, 0.58)";
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 2);
     } else {
       ctx.fillStyle = pt.color;
       ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 2);
     }
+  }
+
+  // Sweeping diagonal wind-front ribbon sheen during seasonal transitions!
+  if (runtime.seasonSweep) {
+    const s = runtime.seasonSweep;
+    const pNorm = s.t / s.maxT;
+    const alpha = Math.sin(pNorm * Math.PI) * 0.24;
+    const bandX = VIRTUAL_W + 90 - pNorm * (VIRTUAL_W + 220);
+    const col = s.seasonId === "autumn" ? `rgba(250, 198, 102, ${alpha.toFixed(3)})`
+      : s.seasonId === "monsoon" ? `rgba(174, 214, 236, ${alpha.toFixed(3)})`
+      : s.seasonId === "winter" ? `rgba(220, 236, 255, ${alpha.toFixed(3)})`
+      : `rgba(252, 204, 220, ${alpha.toFixed(3)})`;
+    ctx.save();
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(bandX, 0);
+    ctx.lineTo(bandX + 96, 0);
+    ctx.lineTo(bandX - 18, VIRTUAL_H);
+    ctx.lineTo(bandX - 114, VIRTUAL_H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   // Interactive Act IV rain streaks!
@@ -4211,6 +4791,62 @@ function render() {
     drawWrapped(ctx, imgs.foreground, camX * 1.28);
   }
   drawLighting(camX);
+
+  // Draw up to 2 crisp overhead cream villager speech bubbles (rendered ABOVE night dimming for easy reading!).
+  if (activeBubbles.length > 0 && !runtime.cutscene && !runtime.specialCutscene) {
+    activeBubbles.sort((a, b) => a.dist - b.dist);
+    const chosen = activeBubbles.slice(0, 2);
+    ctx.save();
+    ctx.font = "600 7px Manrope, system-ui, sans-serif";
+    ctx.textBaseline = "top";
+    for (const item of chosen) {
+      const { v, vs, vx } = item;
+      const rawText = v.lines[vs.lineIdx] || "";
+      const fade = Math.min(1, vs.bubbleTimer / 0.55);
+      ctx.globalAlpha = fade;
+      // Word-wrap smoothly to max 132px width.
+      const words = rawText.split(" ");
+      const lines = [];
+      let cur = "";
+      for (const wd of words) {
+        const test = cur ? cur + " " + wd : wd;
+        if (ctx.measureText(test).width > 128 && cur) { lines.push(cur); cur = wd; }
+        else cur = test;
+      }
+      if (cur) lines.push(cur);
+      const boxW = Math.min(144, Math.max(64, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12));
+      const boxH = lines.length * 9 + 14;
+      const bx = Math.round(Math.max(8, Math.min(VIRTUAL_W - boxW - 8, vx - boxW * 0.5)));
+      const by = Math.round(Math.max(36, v.y - 52 - boxH));
+      // Shadow + crisp cream vellum card + dark plum frame!
+      ctx.fillStyle = "rgba(20, 12, 28, 0.45)";
+      ctx.fillRect(bx + 2, by + 2, boxW, boxH);
+      ctx.fillStyle = "#fbf3e4";
+      ctx.fillRect(bx, by, boxW, boxH);
+      ctx.strokeStyle = PAL.inkPlum;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+      // Tiny speech tail pointing down toward the speaker.
+      const tailX = Math.max(bx + 8, Math.min(bx + boxW - 8, vx));
+      ctx.fillStyle = "#fbf3e4";
+      ctx.fillRect(tailX - 2, by + boxH - 1, 5, 3);
+      ctx.fillRect(tailX - 1, by + boxH + 2, 3, 2);
+      ctx.fillStyle = PAL.inkPlum;
+      ctx.fillRect(tailX - 3, by + boxH, 1, 2);
+      ctx.fillRect(tailX + 3, by + boxH, 1, 2);
+      ctx.fillRect(tailX - 1, by + boxH + 4, 3, 1);
+      // Speaker name label + dialogue text.
+      ctx.fillStyle = "#9b3d4a";
+      ctx.font = "700 6px ui-monospace, Menlo, Consolas, monospace";
+      ctx.fillText(v.name.toUpperCase(), bx + 6, by + 3);
+      ctx.fillStyle = "#2b1a21";
+      ctx.font = "600 7px Manrope, system-ui, sans-serif";
+      for (let li = 0; li < lines.length; li++) {
+        ctx.fillText(lines[li], bx + 6, by + 11 + li * 9);
+      }
+    }
+    ctx.restore();
+  }
 
   if (runtime.respawnFade > 0.02) {
     ctx.fillStyle = `rgba(252, 228, 188, ${(runtime.respawnFade * 0.55).toFixed(2)})`;
@@ -4323,6 +4959,10 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
       runtime.player.y = groundYAt(startX) ?? 192;
       runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, startX - VIRTUAL_W * 0.4));
       runtime.lastBiomeId = biomeAt(startX).id;
+      const startSn = seasonAt(startX);
+      runtime.lastSeasonId = startSn.id;
+      runtime.seasonWeights = computeSeasonWeights(startX);
+      runtime.seasonTint = [...startSn.tint];
       for (const c of runtime.cameos) {
         if (c.triggerX < startX - 180) c.done = true;
       }

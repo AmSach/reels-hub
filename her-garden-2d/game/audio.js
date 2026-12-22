@@ -393,4 +393,31 @@ export class GardenAudio {
   playUpdraftWhoosh() {
     this._noiseBurst(0.26, 620, 1.4, 0.022);
   }
+
+  // Tactile fabric-pop sound for the opening/closing red lacquer umbrella!
+  playUmbrellaOpen() {
+    this._noiseBurst(0.11, 560, 1.2, 0.042);
+    this._tone(160, 320, 0.09, "triangle", 0.028);
+    this._tone(520, 720, 0.07, "sine", 0.012, 0.05);
+  }
+
+  playUmbrellaClose() {
+    this._noiseBurst(0.09, 440, 1.4, 0.026);
+    this._tone(280, 150, 0.08, "triangle", 0.018);
+  }
+
+  // Warm gentle 4-note seasonal chord swell when crossing Spring -> Autumn -> Monsoon -> Winter!
+  playSeasonShift(seasonIdx = 0) {
+    const chords = [
+      [329.63, 392.0, 493.88, 659.25], // Spring: sunlit Em7/G
+      [293.66, 369.99, 440.0, 587.33], // Autumn: amber Dmaj
+      [261.63, 311.13, 392.0, 466.16], // Monsoon: misty Cm7
+      [293.66, 440.0, 523.25, 659.25], // Winter: starlight crystalline Dm9
+    ];
+    const notes = chords[seasonIdx % chords.length];
+    notes.forEach((n, idx) => {
+      this._tone(n, n, 1.15, idx < 2 ? "triangle" : "sine", 0.022, idx * 0.11);
+    });
+    this._noiseBurst(0.65, seasonIdx === 2 ? 980 : 620, 0.85, 0.018);
+  }
 }
