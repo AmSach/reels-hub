@@ -161,12 +161,12 @@ export const LETTERS = [
     title: "01. SUGAR CUBES OR POWDER",
     salutation: "Before you run off.",
     paragraphs: [
-      "Still makes me laugh that we didn't meet through some polite movie moment. We met at GAEE's induction competition while I was plotting low-grade psychological warfare against my roommate.",
-      "Out of everyone in that room, I walked up to you and asked a deeply serious question: sugar cubes or sugar powder, which one is worse to spread inside a roommate's closet for maximum long-term mental damage?",
-      "A normal person would have laughed awkwardly and walked away. Instead you locked right in and gave me a full structured breakdown with actual reasoning. That was the exact second I knew our vibe matched.",
-      "Sure, there was a funny detour when you got into another \"relationship\" right after, and somehow the next four months still turned out to be the best part of everything. So I tucked twelve notes between here and the tree at the end. Mud sticks to your boots along the banks, water washes it clean, and pressing G lets the wind nudge you east. No rush at all.",
+      "We didn't exactly have a normal first conversation. We were standing around in the open space outside the canteen during GAEE's induction competition, before the canteen had even opened.",
+      "I was trying to figure out how to mess with my roommate, so I randomly turned to you and asked: sugar cubes or powdered sugar, which one would actually ruin his week longer if I spread it inside his closet?",
+      "I half expected you to laugh it off and move on. Instead you actually stopped, thought about it properly, and broke down your whole reasoning. That was pretty much the exact moment I thought, okay, our vibe really matches.",
+      "Even when you ended up with someone else right around then, the next four months with you somehow still turned into my favorite part of the whole year. So I hid twelve notes between here and the tree at the end. Mud sticks along the banks, water washes it off, and G calls the wind east whenever you want. Take your time.",
     ],
-    sign: "still taking notes on the powder method",
+    sign: "still keeping the sugar trick in my back pocket",
   },
   {
     id: "half-a-second",
