@@ -438,6 +438,23 @@ body {
   color: #261620;
 }
 
+.speech-key {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #2c1b33;
+  border: 1px solid #c89442;
+  color: #fad672;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.speech-key[hidden] {
+  display: none;
+}
+
 /* Crisp Retina caption overlay tucked cleanly inside bottom cinema bar during secret/100% cutscenes */
 .scene-caption {
   position: absolute;

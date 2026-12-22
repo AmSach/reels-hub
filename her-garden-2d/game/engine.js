@@ -609,6 +609,8 @@ const runtime = {
   callbackDone: false,
   askNoClicks: 0,
   askRoast: "",
+  hasJumpedOnce: false,
+  doubleJumpUsedCount: 0,
   signBubble: null,
   activePrompt: null,
   wishCoins: [],
@@ -1865,6 +1867,8 @@ function resetWalk(withOpening = true) {
   runtime.chaseIntro = null;
   runtime.rainMoment = null;
   runtime.boss = createPassiveBoss();
+  runtime.hasJumpedOnce = false;
+  runtime.doubleJumpUsedCount = 0;
   runtime.callbackStep = 0;
   runtime.callbackFeedback = "";
   runtime.callbackWrongClicks = {};
@@ -2177,6 +2181,7 @@ function renderStyleDrawer() {
 
 function triggerTwirlOrDoubleJump() {
   const p = runtime.player;
+  runtime.doubleJumpUsedCount = (runtime.doubleJumpUsedCount || 0) + 1;
   p.twirlTimer = 0.44;
   p.scaleX = 1.22;
   p.scaleY = 0.80;
@@ -2871,6 +2876,9 @@ window.addEventListener("keydown", (event) => {
       return;
     }
     if (code === "Enter") return;
+    if (!runtime.modalOpen && !runtime.indoor && (code === "Space" || code === "KeyW" || code === "ArrowUp")) {
+      runtime.hasJumpedOnce = true;
+    }
     if (runtime.craftScene && runtime.craftScene.t > 0.6) {
       runtime.craftScene.t = 9.0;
       return;
@@ -7000,14 +7008,18 @@ function render() {
       const pick = activeBubbles[0];
       const nameEl = document.getElementById("speechName");
       const textEl = document.getElementById("speechText");
+      const keyEl = document.getElementById("speechKey");
       if (nameEl.textContent !== pick.name) nameEl.textContent = pick.name;
       if (textEl.textContent !== pick.text) textEl.textContent = pick.text;
+      if (keyEl) keyEl.hidden = !runtime.opening;
       const pctX = Math.max(16, Math.min(84, (pick.screenX / VIRTUAL_W) * 100));
       const pctY = Math.max(22, Math.min(72, (pick.headY / VIRTUAL_H) * 100));
       bubbleEl.style.left = `${pctX.toFixed(1)}%`;
       bubbleEl.style.top = `${pctY.toFixed(1)}%`;
       bubbleEl.hidden = false;
     } else {
+      const keyEl = document.getElementById("speechKey");
+      if (keyEl) keyEl.hidden = true;
       bubbleEl.hidden = true;
     }
   }
@@ -7072,6 +7084,51 @@ function render() {
   }
   // Flush ONLY the single highest-priority closest [E] prompt on top of world actors!
   flushWorldPrompt();
+  // Explicit eye-level [SPACE] movement cues (NEVER steals runtime.activePrompt from [E] props!).
+  if (
+    !runtime.activePrompt &&
+    !runtime.opening &&
+    !runtime.cutscene &&
+    !runtime.specialCutscene &&
+    !runtime.craftScene &&
+    !runtime.chaseIntro &&
+    !runtime.noteEscape &&
+    !runtime.indoor &&
+    !runtime.spyglassView &&
+    !runtime.modalOpen
+  ) {
+    const p = runtime.player;
+    const facing = p.facing >= 0 ? 1 : -1;
+    let spaceLabel = null;
+    if (p.inWater) {
+      spaceLabel = "SPACE SWIM";
+    } else if (!p.onGround && p.airJumps > 0 && p.vy > -18 && (groundYAt(p.x) === null || (runtime.doubleJumpUsedCount || 0) < 2)) {
+      spaceLabel = "SPACE X2";
+    } else if (p.onGround) {
+      const aheadNear = groundYAt(p.x + facing * 22);
+      const aheadFar = groundYAt(p.x + facing * 42);
+      const gapOrLedge = aheadNear === null || (aheadFar !== null && aheadFar < p.y - 10);
+      const platAbove = PLATFORMS.some(
+        (pl) => p.x >= pl.x - 10 && p.x <= pl.x + pl.w + 10 && p.y - pl.y > 16 && p.y - pl.y < 60
+      );
+      if (gapOrLedge || platAbove || (!runtime.hasJumpedOnce && p.x < 360)) {
+        spaceLabel = "SPACE JUMP";
+      }
+    }
+    if (spaceLabel) {
+      const sx = Math.round(p.x - camX);
+      const sy = Math.round(p.y - (p.umbrellaOpen ? 58 : 42) + Math.sin(runtime.time * 5.0) * 1.4);
+      if (sx > 22 && sx < VIRTUAL_W - 22 && sy > 24) {
+        const sw = spaceLabel.length * 4 + 10;
+        ctx.fillStyle = "rgba(28, 18, 38, 0.90)";
+        ctx.fillRect(Math.round(sx - sw / 2), sy - 9, sw, 9);
+        ctx.strokeStyle = "#fff1d0";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(sx - sw / 2) + 0.5, sy - 8.5, sw - 1, 8);
+        drawPixelText(ctx, Math.round(sx - (spaceLabel.length * 4) / 2), sy - 7, spaceLabel, "#fff4dc", PAL.inkDeep);
+      }
+    }
+  }
   // Real POV brass spyglass lens overlay with compressed-middle optics & frosted rim!
   if (runtime.spyglassView) {
     document.getElementById("speechBubble") && (document.getElementById("speechBubble").hidden = true);

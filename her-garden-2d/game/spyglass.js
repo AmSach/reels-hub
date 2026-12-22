@@ -622,7 +622,7 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
 
   // Step 7: Clean dark-plum & gold stepped pixel caption plate below the bezel.
   if (eased > 0.72) {
-    const hint = "A/D PAN - E CLOSE";
+    const hint = "A/D PAN - SPACE/E CLOSE";
     const hw = hint.length * 4 + 14;
     const hy = centerY + radius + 12;
     const hx = centerX - Math.round(hw * 0.5);
