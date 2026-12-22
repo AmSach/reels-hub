@@ -597,6 +597,8 @@ const runtime = {
   callbackStep: 0,
   callbackFeedback: "",
   signBubble: null,
+  activePrompt: null,
+  wishCoins: [],
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -2101,6 +2103,9 @@ function handleInteract(worldX = null, worldY = null) {
   }
   const rx = worldX !== null ? worldX : runtime.player.x;
   const ry = worldY !== null ? worldY : runtime.player.y - 20;
+  // Lock keyboard E strictly to whichever yellow [E ...] box is currently shown on screen!
+  const lockedLabel = worldX === null && runtime.activePrompt?.label?.startsWith("E ") ? runtime.activePrompt.label : null;
+  const allow = (label) => !lockedLabel || lockedLabel === label;
 
   // Inside cozy Village Tea & Letter Shop interior!
   if (runtime.indoor) {
@@ -2152,7 +2157,7 @@ function handleInteract(worldX = null, worldY = null) {
     return;
   }
   // Enter cozy Village Tea & Letter Shop doorway!
-  if (Math.hypot(INDOOR_DOOR.x - rx, INDOOR_DOOR.y - 20 - ry) < 40) {
+  if (allow("E ENTER") && Math.hypot(INDOOR_DOOR.x - rx, INDOOR_DOOR.y - 20 - ry) < 40) {
     if (runtime.player.dirt > 0.25) {
       runtime.stats.memory.muddyShopVisits += 1;
       saveProgress();
@@ -2170,7 +2175,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // Polaroid photo shrine pickups (press E/click near or walk straight through - never blocks flow!).
   for (const slot of POLAROID_PICKUPS) {
-    if (Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 56) {
+    if (allow("E VIEW") && Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 56) {
       if (!runtime.stats.polaroidIds.has(slot.id)) collectPolaroidQuietly(slot);
       else openPolaroid(slot);
       return;
@@ -2211,7 +2216,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // Stone lanterns (skip already-lit lanterns so nearby toys like stone stacks keep E!)
   for (const lantern of runtime.lanterns) {
-    if (!lantern.lit && Math.hypot(lantern.x + 12 - rx, lantern.y - 22 - ry) < 48) {
+    if (allow("E LIGHT") && !lantern.lit && Math.hypot(lantern.x + 12 - rx, lantern.y - 22 - ry) < 48) {
       lightLantern(lantern);
       return;
     }
@@ -2223,7 +2228,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 2) Shakeable golden apple trees!
   for (const at of runtime.appleTrees) {
-    if (Math.abs(rx - (at.x + 48)) < 56 && Math.abs(ry - (at.y - 24)) < 58) {
+    if (allow("E SHAKE") && Math.abs(rx - (at.x + 48)) < 56 && Math.abs(ry - (at.y - 24)) < 58) {
       at.shake = 0.45;
       audio.playAppleDrop();
       buzz(14);
@@ -2246,7 +2251,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 3) Cozy steaming Tea Stalls (deliver orchard apples OR brew cat's chamomile!).
   for (const ts of TEA_STALLS) {
-    if (Math.abs(rx - (ts.x + 36)) < 56 && Math.abs(ry - (ts.y - 24)) < 48) {
+    if (allow("E SIP") && Math.abs(rx - (ts.x + 36)) < 56 && Math.abs(ry - (ts.y - 24)) < 48) {
       audio.playSip();
       runtime.player.wetness = 0;
       runtime.ciderWarmTimer = 18.0;
@@ -2270,20 +2275,25 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 4) Wishing Well!
+  // 4) Wishing Well -> toss a spinning coin, burst sparkles, heal 1 heart & show wish bubble!
   for (const well of WISHING_WELLS) {
-    if (Math.abs(rx - (well.x + 20)) < 54 && Math.abs(ry - (well.y - 20)) < 44) {
+    if (allow("E WISH") && Math.abs(rx - (well.x + 20)) < 54 && Math.abs(ry - (well.y - 20)) < 44) {
       audio.playWellPlop();
-      buzz(10);
-      spawnDust(well.x + 20, well.y - 16, 6, PAL.sakuraLit);
+      buzz(12);
+      runtime.wishCoins.push({ x: runtime.player.x, y: runtime.player.y - 24, tx: well.x + 20, ty: well.y - 14, t: 0 });
+      spawnRing(well.x + 20, well.y - 18, PAL.goldGlow, 28);
+      spawnBurstPetals(well.x + 20 - runtime.camX, well.y - 26, 12);
+      const maxH = maxHeartsFor(runtime.stats);
+      const healed = runtime.player.hearts < maxH;
+      if (healed) runtime.player.hearts += 1;
       const wish = WELL_WISHES[Math.floor(Math.random() * WELL_WISHES.length)];
-      runtime.signBubble = { name: "Wishing Well", x: well.x + 20, y: well.y - 38, text: wish, timer: 4.5 };
+      runtime.signBubble = { name: healed ? "Wishing Well (+1 Heart)" : "Wishing Well", x: well.x + 20, y: well.y - 42, text: wish, timer: 4.8 };
       return;
     }
   }
   // 5) Brass Lookout Spyglasses -> real POV compressed-middle frosted brass telescope!
   for (const sg of SPYGLASSES) {
-    if (Math.abs(rx - (sg.x + 16)) < 52 && Math.abs(ry - (sg.y - 16)) < 42) {
+    if (allow("E LOOK") && Math.abs(rx - (sg.x + 16)) < 52 && Math.abs(ry - (sg.y - 16)) < 42) {
       runtime.spyglassTimer = 3.2;
       runtime.spyglassView = createSpyglassView(sg, runtime.stats.memory.mountainEyeSeen);
       document.getElementById("whisperBar")?.classList.remove("on");
@@ -2304,7 +2314,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 6) Music-Box Gramophones (cycle 4 procedural cozy melody moods!).
   for (const gm of GRAMOPHONES) {
-    if (Math.abs(rx - (gm.x + 16)) < 52 && Math.abs(ry - (gm.y - 16)) < 40) {
+    if (allow("E MUSIC") && Math.abs(rx - (gm.x + 16)) < 52 && Math.abs(ry - (gm.y - 16)) < 40) {
       runtime.stats.musicModeIdx = (runtime.stats.musicModeIdx + 1) % MUSIC_BOX_MOODS.length;
       audio.playPedestal(runtime.stats.musicModeIdx);
       saveProgress();
@@ -2314,7 +2324,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 7) Firefly Mason Jars (pop open!).
   for (const fj of FIREFLY_JARS) {
-    if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(rx - (fj.x + 16)) < 50 && Math.abs(ry - (fj.y - 16)) < 38) {
+    if (allow("E POP JAR") && !runtime.stats.jarsOpen.has(fj.id) && Math.abs(rx - (fj.x + 16)) < 50 && Math.abs(ry - (fj.y - 16)) < 38) {
       runtime.stats.jarsOpen.add(fj.id);
       audio.playCorkPop();
       buzz(12);
@@ -2326,7 +2336,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 8) Brass Ruin Echo Pedestals (sq-chimes!).
   for (const ep of ECHO_PEDESTALS) {
-    if (Math.abs(rx - (ep.x + 16)) < 50 && Math.abs(ry - (ep.y - 18)) < 40) {
+    if (allow("E RING") && Math.abs(rx - (ep.x + 16)) < 50 && Math.abs(ry - (ep.y - 18)) < 40) {
       runtime.stats.pedestalsLit.add(ep.id);
       audio.playPedestal(ep.note);
       buzz(16);
@@ -2342,7 +2352,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 9) Stackable Zen Stone Cairns!
   for (const cn of STONE_CAIRNS) {
-    if (Math.abs(rx - (cn.x + 16)) < 48 && Math.abs(ry - (cn.y - 12)) < 40) {
+    if (allow("E STACK STONE") && Math.abs(rx - (cn.x + 16)) < 48 && Math.abs(ry - (cn.y - 12)) < 40) {
       const cur = Number(runtime.stats.cairnHeights[cn.id] || 1);
       const next = cur >= 5 ? 1 : cur + 1;
       runtime.stats.cairnHeights[cn.id] = next;
@@ -2356,7 +2366,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 10) Wooden milepost signboards -> crisp speech bubble directly over the board!
   for (const sp of SIGNPOSTS) {
-    if (Math.abs(rx - (sp.x + 16)) < 50 && Math.abs(ry - (sp.y - 16)) < 40) {
+    if (allow("E READ") && Math.abs(rx - (sp.x + 16)) < 50 && Math.abs(ry - (sp.y - 16)) < 40) {
       audio.playStoneClack?.(2);
       buzz(8);
       spawnDust(sp.x + 16, sp.y - 22, 4, PAL.goldGlow);
@@ -2366,7 +2376,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 11) Skip flat pebbles / feed Koi at pond edges (sq-fish!).
   for (const sk of SKIP_SPOTS) {
-    if (Math.abs(rx - sk.x) < 44 && Math.abs(ry - (sk.y - 14)) < 40) {
+    if (allow("E SKIP STONE") && Math.abs(rx - sk.x) < 44 && Math.abs(ry - (sk.y - 14)) < 40) {
       runtime.skippingPebbles.push({
         x: sk.waterX,
         y: sk.waterY - 2,
@@ -2397,7 +2407,7 @@ function handleInteract(worldX = null, worldY = null) {
     }
   }
   // 12) OpenCode Wonder & Narrative Toys (Windmill Crank, Cider Rhythm, Season Graft, Firefly DJ, Fog Pad, Cairn Stack, Choices, Lantern Carry, Point-to-Comment!)
-  if (Math.hypot(WINDMILL_CRANK.x - rx, WINDMILL_CRANK.y - 18 - ry) < 50) {
+  if (allow("E CRANK") && Math.hypot(WINDMILL_CRANK.x - rx, WINDMILL_CRANK.y - 18 - ry) < 50) {
     runtime.stats.memory.windmillCranked = !runtime.stats.memory.windmillCranked;
     audio.playLantern(true);
     addShake(0.14, 1.4);
@@ -2406,7 +2416,7 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  if (Math.hypot(GRAFTED_TREE_SPOT.x - rx, GRAFTED_TREE_SPOT.y - 24 - ry) < 54) {
+  if (allow("E SWITCH LEAF") && Math.hypot(GRAFTED_TREE_SPOT.x - rx, GRAFTED_TREE_SPOT.y - 24 - ry) < 54) {
     runtime.stats.memory.graftMode = (runtime.stats.memory.graftMode + 1) % 3;
     const labels = ["Autumn Cider", "Spring Sakura", "Frost Blossom"];
     audio.playStyleSwap();
@@ -2415,7 +2425,7 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  if (Math.hypot(CIDER_RHYTHM_SPOT.x - rx, CIDER_RHYTHM_SPOT.y - 22 - ry) < 56) {
+  if (allow("E CLAP BEAT") && Math.hypot(CIDER_RHYTHM_SPOT.x - rx, CIDER_RHYTHM_SPOT.y - 22 - ry) < 56) {
     launchCiderRhythmModal(audio, () => {
       runtime.stats.memory.ciderStreakDone = true;
       spawnBurstPetals(CIDER_RHYTHM_SPOT.x - runtime.camX, CIDER_RHYTHM_SPOT.y - 36, 16);
@@ -2423,14 +2433,14 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(FOG_WINDOW_SPOT.x - rx, FOG_WINDOW_SPOT.y - 32 - ry) < 52) {
+  if (allow("E DRAW GLASS") && Math.hypot(FOG_WINDOW_SPOT.x - rx, FOG_WINDOW_SPOT.y - 32 - ry) < 52) {
     launchFogDoodleModal(audio, (label) => {
       runtime.stats.memory.fogDoodleLabel = label;
       saveProgress();
     });
     return;
   }
-  if (Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 52) {
+  if (allow("E BUG BEATS") && Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 52) {
     launchFireflyDjModal(audio, () => {
       runtime.stats.memory.fireflyDjDone = true;
       spawnBurstPetals(FIREFLY_DJ_SPOT.x - runtime.camX, FIREFLY_DJ_SPOT.y - 24, 16);
@@ -2438,7 +2448,7 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(CAIRN_PUZZLE_SPOT.x - rx, CAIRN_PUZZLE_SPOT.y - 18 - ry) < 52) {
+  if (allow("E STONE QUIZ") && Math.hypot(CAIRN_PUZZLE_SPOT.x - rx, CAIRN_PUZZLE_SPOT.y - 18 - ry) < 52) {
     launchCairnMemoryModal(
       audio,
       () => { runtime.stats.memory.cairnPuzzleDone = true; saveProgress(); },
@@ -2446,7 +2456,7 @@ function handleInteract(worldX = null, worldY = null) {
     );
     return;
   }
-  if (Math.hypot(TRUTH_STRETCH_SPOT.x - rx, TRUTH_STRETCH_SPOT.y - 20 - ry) < 50) {
+  if (allow("E FISH STORY") && Math.hypot(TRUTH_STRETCH_SPOT.x - rx, TRUTH_STRETCH_SPOT.y - 20 - ry) < 50) {
     launchStretchTruthModal(audio, (stretched) => {
       if (stretched) {
         runtime.stats.memory.stretchedTruth = true;
@@ -2456,7 +2466,7 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(SENTENCE_FINISH_SPOT.x - rx, SENTENCE_FINISH_SPOT.y - 20 - ry) < 50) {
+  if (allow("E RUMOR") && Math.hypot(SENTENCE_FINISH_SPOT.x - rx, SENTENCE_FINISH_SPOT.y - 20 - ry) < 50) {
     const rumors = [
       "Chirp! Rumor says R. practiced that opening speech in front of two ducks.",
       "Chirp! Dadi caught R. hiding a tangled charger cable by the porch tea tin.",
@@ -2480,7 +2490,7 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  if (Math.hypot(GOSSIP_RELAY_SPOT.x - rx, GOSSIP_RELAY_SPOT.y - 20 - ry) < 50) {
+  if (allow("E GOSSIP") && Math.hypot(GOSSIP_RELAY_SPOT.x - rx, GOSSIP_RELAY_SPOT.y - 20 - ry) < 50) {
     launchChoiceListModal({
       eyebrow: "HOT-POTATO GOSSIP",
       title: "Mira whispers about Jiya & Dev's lantern:",
@@ -2494,14 +2504,14 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
+  if (allow("E SIT & TALK") && Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
     launchSilenceChoiceModal(audio, (stayedQuiet) => {
       if (stayedQuiet) runtime.stats.memory.choseSilenceHonest = true;
       saveProgress();
     });
     return;
   }
-  if (Math.hypot(LANTERN_CARRY_START.x - rx, LANTERN_CARRY_START.y - 20 - ry) < 50 && !runtime.lanternCarry.active) {
+  if (allow("E CARRY LAMP") && Math.hypot(LANTERN_CARRY_START.x - rx, LANTERN_CARRY_START.y - 20 - ry) < 50 && !runtime.lanternCarry.active) {
     runtime.lanternCarry.active = true;
     runtime.lanternCarry.x = rx;
     runtime.lanternCarry.y = runtime.player.y - 26;
@@ -2511,14 +2521,14 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // Vanity Style Mirrors (change dress, hair, scarf & ear flowers live!)
   for (const wm of WARDROBE_MIRRORS) {
-    if (Math.hypot(wm.x - rx, wm.y - 18 - ry) < 38) {
+    if (allow("E STYLE") && Math.hypot(wm.x - rx, wm.y - 18 - ry) < 38) {
       toggleStyleDrawer();
       audio.playStyleSwap();
       return;
     }
   }
   for (const spot of NAMEABLE_SPOTS) {
-    if (Math.hypot(spot.x - rx, spot.y - 16 - ry) < 48) {
+    if (allow("E NAME PLAQUE") && Math.hypot(spot.x - rx, spot.y - 16 - ry) < 48) {
       launchChoiceListModal({
         eyebrow: "CARVE A PLAQUE",
         title: spot.prompt,
@@ -2544,7 +2554,7 @@ function handleInteract(worldX = null, worldY = null) {
     }
   }
   // 13) Forever Pier Infinite Sky-Lantern Launcher!
-  if (runtime.player.x >= FOREVER_PIER_X0 && runtime.player.x <= FOREVER_PIER_X1 && Math.abs(rx - runtime.player.x) < 160) {
+  if (allow("E LANTERN") && runtime.player.x >= FOREVER_PIER_X0 && runtime.player.x <= FOREVER_PIER_X1 && Math.abs(rx - runtime.player.x) < 160) {
     runtime.skyLanterns.push({
       x: Math.max(FOREVER_PIER_X0 - 40, Math.min(FOREVER_PIER_X1, rx)),
       y: 184,
@@ -2577,6 +2587,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // Pet friendly bunnies LAST so following bunnies NEVER hijack E from signs, spyglasses, letters, or props!
   for (const b of runtime.bunnies) {
+    if (!allow("E PET")) break;
     if (worldX === null && b.friendlyTimer > 0) continue;
     if (Math.hypot(b.x + 10 - rx, b.y - 10 - ry) < 48) {
       b.friendlyTimer = 18.0;
@@ -2930,6 +2941,14 @@ function physicsStep(dt) {
   if (runtime.shake <= 0) runtime.shakeAmp = 0;
   runtime.respawnFade = Math.max(0, runtime.respawnFade - dt * 2.2);
 
+  for (let i = runtime.wishCoins.length - 1; i >= 0; i--) {
+    const wc = runtime.wishCoins[i];
+    wc.t += dt;
+    if (wc.t >= 0.72) {
+      spawnSplash(wc.tx, wc.ty, 5);
+      runtime.wishCoins.splice(i, 1);
+    }
+  }
   if (runtime.signBubble) {
     runtime.signBubble.timer -= dt;
     if (runtime.signBubble.timer <= 0 || Math.abs(runtime.player.x - runtime.signBubble.x) > 110) {
@@ -5413,9 +5432,10 @@ function render() {
     promptQueue.push({ worldX, worldY, label, priority, dist });
   };
   const flushWorldPrompt = () => {
-    if (!promptQueue.length) return;
+    if (!promptQueue.length) { runtime.activePrompt = null; return; }
     promptQueue.sort((a, b) => (b.priority - a.priority) || (a.dist - b.dist));
     const win = promptQueue[0];
+    runtime.activePrompt = win;
     const px = Math.round(win.worldX - camX);
     const py = Math.round(win.worldY + Math.sin(runtime.time * 5.2) * 1.5);
     if (px < -10 || px > VIRTUAL_W + 10) return;
@@ -6116,7 +6136,7 @@ function render() {
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
   for (const l of runtime.lanterns) if (!l.lit && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT", 2);
   for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW", 3);
-  for (const sk of SKIP_SPOTS) if (Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 24, "E SKIP STONE", 1);
+  for (const sk of SKIP_SPOTS) if (Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 44, "E SKIP STONE", 1);
   if (pxNow >= FOREVER_PIER_X0 && pxNow <= FOREVER_PIER_X1) drawWorldPrompt(pxNow, runtime.player.y - 54, "E LANTERN", 1);
   // Secret I orbiting golden Cat-Lantern follower!
   if (runtime.stats.secretsFound.has("firefly-parade")) {
@@ -6309,7 +6329,23 @@ function render() {
       });
     }
   }
+  // Spinning golden wish coins arcing into the Wishing Well!
+  for (const wc of runtime.wishCoins) {
+    const u = Math.min(1, wc.t / 0.72);
+    const wx = Math.round(wc.x + (wc.tx - wc.x) * u - camX);
+    const wy = Math.round(wc.y + (wc.ty - wc.y) * u - Math.sin(u * Math.PI) * 34);
+    ctx.fillStyle = PAL.goldGlow;
+    ctx.fillRect(wx - 2, wy - 2, Math.max(1, Math.round(Math.abs(Math.cos(wc.t * 18)) * 4)), 4);
+  }
   // In-world Signpost / Wishing Well reading bubble (right where her eyes are!).
+  for (let i = runtime.wishCoins.length - 1; i >= 0; i--) {
+    const wc = runtime.wishCoins[i];
+    wc.t += dt;
+    if (wc.t >= 0.72) {
+      spawnSplash(wc.tx, wc.ty, 5);
+      runtime.wishCoins.splice(i, 1);
+    }
+  }
   if (runtime.signBubble) {
     activeBubbles.push({
       name: runtime.signBubble.name,

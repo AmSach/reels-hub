@@ -606,7 +606,7 @@ body {
 /* Borderless Ghibli seasonal transition title card (fades gently across sky, clear of top toast!) */
 .season-card {
   position: absolute;
-  top: 72px;
+  top: 96px;
   left: 50%;
   transform: translateX(-50%) translateY(-6px);
   display: flex;
