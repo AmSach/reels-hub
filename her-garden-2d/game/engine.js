@@ -114,6 +114,51 @@ import {
   nearestIndoorStation,
   stepIndoorRoom,
 } from "./indoor.js";
+import {
+  NAMEABLE_SPOTS,
+  buildCallbackQuestions,
+  getMemoryVillagerLine,
+  hydrateMemory,
+  loadMetaState,
+  makeDefaultMemory,
+  saveMetaState,
+} from "./world_memory.js";
+import {
+  LANTERN_CARRY_START,
+  createLanternCarry,
+  createPacingDirector,
+  drawLanternCarry,
+  stepLanternCarry,
+  stepPacingDirector,
+} from "./pace_director.js";
+import {
+  CAIRN_PUZZLE_SPOT,
+  CIDER_RHYTHM_SPOT,
+  FIREFLY_DJ_SPOT,
+  FOG_WINDOW_SPOT,
+  GOSSIP_RELAY_SPOT,
+  GRAFTED_TREE_SPOT,
+  POINT_COMMENTS,
+  SCARAB_JARS,
+  SENTENCE_FINISH_SPOT,
+  SILENCE_CHOICE_SPOT,
+  TRUTH_STRETCH_SPOT,
+  UMBRELLA_SOCKETS,
+  WHISPER_SECRETS,
+  WINDMILL_CRANK,
+  createRainNotes,
+  drawMinigameWorldProps,
+  stepRainNotes,
+} from "./minigames.js";
+import {
+  launchCairnMemoryModal,
+  launchChoiceListModal,
+  launchCiderRhythmModal,
+  launchFireflyDjModal,
+  launchFogDoodleModal,
+  launchSilenceChoiceModal,
+  launchStretchTruthModal,
+} from "./toy_modals.js";
 
 // Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
 let VIRTUAL_W = 480;
@@ -481,6 +526,7 @@ function makeDefaultStats() {
     ripplesCount: 0,
     windCalls: 0,
     openingSeen: false,
+    memory: makeDefaultMemory(),
     finaleShown: false,
     finaleDismissed: false,
   };
@@ -528,6 +574,21 @@ const runtime = {
   deathSeq: null,
   cutscene: null, // null | { t, companionX, zoom, letterbox, shownModal }
   opening: null, // null | { phase, step, compX, letterbox, gifted, exitTimer }
+  meta: loadMetaState(),
+  pacing: createPacingDirector(),
+  lanternCarry: createLanternCarry(),
+  scarabJars: SCARAB_JARS.map((j) => ({ ...j })),
+  umbrellaSockets: UMBRELLA_SOCKETS.map((s) => ({ ...s })),
+  rainNotes: createRainNotes(),
+  umbrellaTilt: 0,
+  raccoonTimer: 0,
+  mountainEyeTimer: 0,
+  noteEscape: null, // null | { active, x, y, phase }
+  noiseLevel: 0,
+  scatterRef: SCATTER,
+  callbackStep: 0,
+  callbackFeedback: "",
+  goalGlitchActive: false,
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -796,6 +857,7 @@ function saveProgress() {
         ripplesCount: runtime.stats.ripplesCount,
         windCalls: runtime.stats.windCalls,
         openingSeen: runtime.stats.openingSeen,
+        memory: runtime.stats.memory,
       })
     );
   } catch (_err) {
@@ -848,6 +910,7 @@ function loadProgress() {
     runtime.stats.ripplesCount = Number(d.ripplesCount || 0);
     runtime.stats.windCalls = Number(d.windCalls || 0);
     runtime.stats.openingSeen = Boolean(d.openingSeen);
+    runtime.stats.memory = hydrateMemory(d.memory);
     for (const l of runtime.lanterns) l.lit = runtime.stats.litLanternIds.has(l.id);
     runtime.player.hearts = maxHeartsFor(runtime.stats);
     runtime.player.airJumps = maxAirJumpsFor(runtime.stats);
@@ -1367,6 +1430,34 @@ function renderClimaxStage(stage) {
   };
 
   // Show unread letters link right inside climax ask if she zipped past any!
+  if (stage === "callback") {
+    const qs = buildCallbackQuestions(runtime.stats.memory, runtime.stats);
+    const curQ = qs[runtime.callbackStep] || qs[0];
+    drawPortrait(climaxPortraitCtx, "happy");
+    document.getElementById("climaxEyebrow").textContent = "CEREMONY CALLBACK";
+    document.getElementById("climaxTitle").textContent = curQ.prompt;
+    document.getElementById("climaxBody").textContent = runtime.callbackFeedback || "Answer from your walk. Wrong guesses only earn a blush.";
+    document.getElementById("climaxExtra").textContent = `Question ${runtime.callbackStep + 1} of ${qs.length}`;
+    for (const opt of curQ.options) {
+      acts.appendChild(mkBtn(opt.text, opt.correct ? "primary" : "", () => {
+        if (opt.correct) {
+          audio.playPedestal?.(runtime.callbackStep + 1);
+          runtime.callbackFeedback = "";
+          if (runtime.callbackStep + 1 >= qs.length) {
+            renderClimaxStage("ask");
+          } else {
+            runtime.callbackStep += 1;
+            renderClimaxStage("callback");
+          }
+        } else {
+          audio.playStoneClack?.(0);
+          runtime.callbackFeedback = opt.wrongLine || "Close! Try again.";
+          renderClimaxStage("callback");
+        }
+      }));
+    }
+    return;
+  }
   if (stage === "ask") {
     drawPortrait(climaxPortraitCtx, "blush");
     document.getElementById("climaxTitle").textContent = payload.question;
@@ -1455,6 +1546,11 @@ function renderClimaxStage(stage) {
 function startEndingCutscene() {
   if (runtime.cutscene || runtime.specialCutscene || runtime.stats.finaleShown || runtime.stats.finaleDismissed) return;
   runtime.stats.finaleShown = true;
+  if (runtime.player.dirt > 0.35) {
+    runtime.stats.memory.muddyShrineArrival = true;
+  }
+  runtime.callbackStep = 0;
+  runtime.callbackFeedback = "";
   const compStart = Math.max(runtime.player.x + 114, 13800);
   runtime.cutscene = { t: 0, companionX: compStart, shownModal: false, letterbox: 0 };
   runtime.whisperTimer = 0;
@@ -1478,7 +1574,7 @@ function startEndingCutscene() {
 function openFinale() {
   runtime.modalOpen = true;
   setPoppyMood("blush", 0, 5.0);
-  renderClimaxStage(runtime.stats.answer === "yes" ? "yes" : "ask");
+  renderClimaxStage(runtime.stats.answer === "yes" ? "yes" : "callback");
   document.getElementById("finaleModal").classList.add("open");
 }
 
@@ -1555,13 +1651,24 @@ function advanceOpeningConversation() {
 function finishOpeningConversation() {
   runtime.opening = null;
   runtime.stats.openingSeen = true;
+  if (runtime.meta.restartCount >= 2 && !runtime.stats.memory.goalPillFixed) {
+    runtime.goalGlitchActive = true;
+  }
+  // Attention-safe Note 01 Breeze Escape: tethered playfully right inside view so she ALWAYS sees and catches it!
+  if (!runtime.stats.memory.openingNoteCaught && !runtime.stats.foundIds.has("l-01")) {
+    runtime.noteEscape = { active: true, x: 248, y: 186, phase: 0 };
+  }
   saveProgress();
   const bar = document.getElementById("openingBar");
   if (bar) bar.hidden = true;
   const bub = document.getElementById("speechBubble");
   if (bub) bub.hidden = true;
   triggerGuidingWind();
-  showToast("Note 01 unlocked by the mailbox! Press [E] or click it.", 3.6);
+  if (runtime.goalGlitchActive) {
+    showToast("Wait... the top-left goal pill is glitching! Click it to fix.", 4.0);
+  } else {
+    showToast("Note 01 slipped into the breeze! Jog right to snag it.", 3.6);
+  }
 }
 
 function computeNextGoalText() {
@@ -1570,6 +1677,8 @@ function computeNextGoalText() {
   const popCount = Number(st.items.poppies || 0);
   const cryCount = Number(st.items.dusk_crystals || 0);
   const comp = computeCompletion(st);
+  if (runtime.goalGlitchActive) return "<- Wait... go left? (click to fix)";
+  if (runtime.noteEscape?.active) return "Goal: Catch Note 01 fluttering right ahead!";
   if (st.foundIds.size === 0 && !st.foundIds.has("l-01")) return "Goal: Open Note 01 by the mailbox [E]";
   if (x < 1800 && popCount < 3) return `Goal: Wild Poppies (${popCount}/3) & east meadow`;
   if (x < 3600 && !st.items.waterfall_mist) return "Goal: Rinse under Waterfall for Note 04";
@@ -1583,8 +1692,21 @@ function computeNextGoalText() {
 }
 
 function resetWalk(withOpening = true) {
+  // Restart Trick: keep persistent cross-run meta (restartCount + last muddy footprint!).
+  runtime.meta.restartCount = (runtime.meta.restartCount || 0) + 1;
+  runtime.meta.lastFootprint = { x: Math.max(196, Math.min(276, runtime.player.x)), y: 208 };
+  saveMetaState(runtime.meta);
   localStorage.removeItem(SAVE_KEY);
   runtime.stats = makeDefaultStats();
+  runtime.pacing = createPacingDirector();
+  runtime.lanternCarry = createLanternCarry();
+  runtime.scarabJars = SCARAB_JARS.map((j) => ({ ...j }));
+  runtime.umbrellaSockets = UMBRELLA_SOCKETS.map((s) => ({ ...s }));
+  runtime.rainNotes = createRainNotes();
+  runtime.noteEscape = null;
+  runtime.raccoonTimer = 0;
+  runtime.mountainEyeTimer = 0;
+  runtime.goalGlitchActive = false;
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
     x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
@@ -1962,6 +2084,11 @@ function handleInteract(worldX = null, worldY = null) {
       audio.playUmbrellaClose?.();
       showToast("Stepped back out to Orchard Village.", 1.6);
     } else if (st.id === "mirror") {
+      if (runtime.player.dirt > 0.28) {
+        runtime.stats.memory.muddyMirrorFogged = true;
+        saveProgress();
+        showToast("Oops, muddy fingertips fogged the mirror edge.", 2.2);
+      }
       toggleStyleDrawer();
       audio.playStyleSwap();
     } else if (st.id === "vinyl") {
@@ -1975,6 +2102,22 @@ function handleInteract(worldX = null, worldY = null) {
       runtime.player.wetness = 0;
       runtime.ciderWarmTimer = 24.0;
       showToast("Hot spiced tea! Dried off & refreshed.", 2.2);
+    } else if (st.id === "confess") {
+      launchChoiceListModal({
+        eyebrow: "TEA SHOP CONFESSIONAL",
+        title: "The shopkeeper leans over the counter:",
+        body: '"Keep quiet about it, okay? Which rumor do you actually want?"',
+        audio,
+        options: [
+          { label: "Where did R. hide Note 12?", reply: "Look past the moonlit bridge. He nearly dropped the envelope twice." },
+          { label: "Why does Dev keep playing flat?", reply: "Because Jiya gives him free samosas every time he smiles badly." },
+          { label: "What does the valley remember?", reply: "Your mud, your bench habits, and any terrible name you carved." },
+        ],
+        onPick: () => {
+          runtime.stats.memory.confessionalDone = true;
+          saveProgress();
+        },
+      });
     } else if (st.id === "book") {
       toggleDrawer(true);
     }
@@ -1982,6 +2125,10 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // Enter cozy Village Tea & Letter Shop doorway!
   if (Math.hypot(INDOOR_DOOR.x - rx, INDOOR_DOOR.y - 20 - ry) < 42) {
+    if (runtime.player.dirt > 0.25) {
+      runtime.stats.memory.muddyShopVisits += 1;
+      saveProgress();
+    }
     runtime.indoor = createIndoorState(INDOOR_DOOR.x, INDOOR_DOOR.y);
     toggleStyleDrawer(false);
     const sb = document.getElementById("speechBubble");
@@ -2129,13 +2276,21 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 5) Brass Lookout Spyglasses!
+  // 5) Brass Lookout Spyglasses (+ Dithered Mountain Eye blink on Glasshouse/Pier!).
   for (const sg of SPYGLASSES) {
     if (Math.abs(rx - (sg.x + 16)) < 30 && Math.abs(ry - (sg.y - 16)) < 36) {
       runtime.spyglassTimer = 3.2;
-      audio.playShutter();
+      if ((sg.id === "sg-glass" || sg.id === "sg-pier") && !runtime.stats.memory.mountainEyeSeen) {
+        runtime.mountainEyeTimer = 3.6;
+        runtime.stats.memory.mountainEyeSeen = true;
+        saveProgress();
+        audio.playSecretChime?.();
+        showWhisper("Wait... the dithered mountain ridge just blinked once.", 4.6);
+      } else {
+        audio.playShutter();
+        showWhisper(sg.vista, 4.4);
+      }
       setPoppyMood("sparkle", 2, 2.2);
-      showWhisper(sg.vista, 4.4);
       return;
     }
   }
@@ -2211,6 +2366,14 @@ function handleInteract(worldX = null, worldY = null) {
         surfaceY: sk.waterY,
       });
       runtime.stats.skipsDone += 1;
+      const prevBest = Number(runtime.stats.memory.skipBest[sk.id] || 0);
+      const thisHops = Math.min(7, 2 + Math.floor(Math.random() * 4) + (runtime.rainAlpha > 0.2 ? 1 : 0));
+      if (thisHops > prevBest) {
+        runtime.stats.memory.skipBest[sk.id] = thisHops;
+        runtime.meta.bestSkipGlobal = Math.max(runtime.meta.bestSkipGlobal || 0, thisHops);
+        saveMetaState(runtime.meta);
+        showToast(`New pond record at ${sk.id}: ${thisHops} hops!`, 2.4);
+      }
       audio.playPebbleSkip();
       buzz(10);
       spawnSplash(sk.waterX, sk.waterY, 4);
@@ -2223,7 +2386,137 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 12) Forever Pier Infinite Sky-Lantern Launcher!
+  // 12) OpenCode Wonder & Narrative Toys (Windmill Crank, Cider Rhythm, Season Graft, Firefly DJ, Fog Pad, Cairn Stack, Choices, Lantern Carry, Point-to-Comment!)
+  if (Math.hypot(WINDMILL_CRANK.x - rx, WINDMILL_CRANK.y - 18 - ry) < 36) {
+    runtime.stats.memory.windmillCranked = !runtime.stats.memory.windmillCranked;
+    audio.playLantern(true);
+    addShake(0.14, 1.4);
+    spawnRing(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 14, PAL.goldGlow, 28);
+    showToast(runtime.stats.memory.windmillCranked ? "Cranked the mill! High tailwind east unlocked." : "Slowed the windmill back down.", 2.6);
+    saveProgress();
+    return;
+  }
+  if (Math.hypot(GRAFTED_TREE_SPOT.x - rx, GRAFTED_TREE_SPOT.y - 24 - ry) < 42) {
+    runtime.stats.memory.graftMode = (runtime.stats.memory.graftMode + 1) % 3;
+    const labels = ["Autumn Cider", "Spring Sakura", "Frost Blossom"];
+    audio.playStyleSwap();
+    spawnBurstPetals(GRAFTED_TREE_SPOT.x - runtime.camX, GRAFTED_TREE_SPOT.y - 44, 14);
+    showToast(`Grafted branch shifted to ${labels[runtime.stats.memory.graftMode]}!`, 2.4);
+    saveProgress();
+    return;
+  }
+  if (Math.hypot(CIDER_RHYTHM_SPOT.x - rx, CIDER_RHYTHM_SPOT.y - 22 - ry) < 46) {
+    launchCiderRhythmModal(audio, () => {
+      runtime.stats.memory.ciderStreakDone = true;
+      spawnBurstPetals(CIDER_RHYTHM_SPOT.x - runtime.camX, CIDER_RHYTHM_SPOT.y - 36, 16);
+      saveProgress();
+    });
+    return;
+  }
+  if (Math.hypot(FOG_WINDOW_SPOT.x - rx, FOG_WINDOW_SPOT.y - 32 - ry) < 44) {
+    launchFogDoodleModal(audio, (label) => {
+      runtime.stats.memory.fogDoodleLabel = label;
+      saveProgress();
+    });
+    return;
+  }
+  if (Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 40) {
+    launchFireflyDjModal(audio, () => {
+      runtime.stats.memory.fireflyDjDone = true;
+      spawnBurstPetals(FIREFLY_DJ_SPOT.x - runtime.camX, FIREFLY_DJ_SPOT.y - 24, 16);
+      saveProgress();
+    });
+    return;
+  }
+  if (Math.hypot(CAIRN_PUZZLE_SPOT.x - rx, CAIRN_PUZZLE_SPOT.y - 18 - ry) < 40) {
+    launchCairnMemoryModal(
+      audio,
+      () => { runtime.stats.memory.cairnPuzzleDone = true; saveProgress(); },
+      () => { runtime.raccoonTimer = 4.2; }
+    );
+    return;
+  }
+  if (Math.hypot(TRUTH_STRETCH_SPOT.x - rx, TRUTH_STRETCH_SPOT.y - 20 - ry) < 42) {
+    launchStretchTruthModal(audio, (stretched) => {
+      if (stretched) {
+        runtime.stats.memory.stretchedTruth = true;
+        runtime.stats.memory.stretchedCount += 1;
+        saveProgress();
+      }
+    });
+    return;
+  }
+  if (Math.hypot(SENTENCE_FINISH_SPOT.x - rx, SENTENCE_FINISH_SPOT.y - 20 - ry) < 42) {
+    launchChoiceListModal({
+      eyebrow: "FINISH MY SENTENCE",
+      title: 'R.: "Wait, and then Dadi caught you-"',
+      body: "Pick the rumor before the breeze carries it off:",
+      audio,
+      options: [
+        { label: "Stealing two warm buns", reply: "Classic. That version is definitely sticking." },
+        { label: "Arguing with a duck", reply: "Dadi will repeat that at dinner tonight." },
+        { label: "Hiding a charger cable", reply: "Too real. Still keeping it." },
+      ],
+      onPick: (opt) => { runtime.stats.memory.sentenceGuess = opt.label; saveProgress(); },
+    });
+    return;
+  }
+  if (Math.hypot(GOSSIP_RELAY_SPOT.x - rx, GOSSIP_RELAY_SPOT.y - 20 - ry) < 42) {
+    launchChoiceListModal({
+      eyebrow: "HOT-POTATO GOSSIP",
+      title: "Mira whispers about Jiya & Dev's lantern:",
+      body: "Pass it accurately down Orchard Square, or twist one detail?",
+      audio,
+      options: [
+        { label: "Pass it fairly", reply: "Sweet. Half the lane nods smiling." },
+        { label: "Exaggerate for chaos", reply: "Oh no, Arjun already sprinted to the well with that." },
+      ],
+      onPick: (opt) => { runtime.stats.memory.gossipFlavor = opt.label.includes("chaos") ? "chaos" : "fair"; saveProgress(); },
+    });
+    return;
+  }
+  if (Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 44) {
+    launchSilenceChoiceModal(audio, (stayedQuiet) => {
+      if (stayedQuiet) runtime.stats.memory.choseSilenceHonest = true;
+      saveProgress();
+    });
+    return;
+  }
+  if (Math.hypot(LANTERN_CARRY_START.x - rx, LANTERN_CARRY_START.y - 20 - ry) < 38 && !runtime.lanternCarry.active) {
+    runtime.lanternCarry.active = true;
+    runtime.lanternCarry.x = rx;
+    runtime.lanternCarry.y = runtime.player.y - 26;
+    audio.playLantern(true);
+    showToast("Carry the paper lantern gently east to Jiya (walk steady!).", 3.2);
+    return;
+  }
+  for (const spot of NAMEABLE_SPOTS) {
+    if (Math.hypot(spot.x - rx, spot.y - 16 - ry) < 34) {
+      launchChoiceListModal({
+        eyebrow: "CARVE A PLAQUE",
+        title: spot.prompt,
+        body: "Whatever you pick stays on record at the Moonlit Shrine.",
+        audio,
+        options: spot.options.map((o) => ({ label: o.label, reply: `Carved "${o.label}" forever.` })),
+        onPick: (opt) => {
+          runtime.stats.memory.namedSpots[spot.id] = opt.label;
+          saveProgress();
+        },
+      });
+      return;
+    }
+  }
+  // Click anywhere on iconic props to Point-to-Comment ("world is the dialogue menu"!).
+  if (worldX !== null) {
+    for (const pt of POINT_COMMENTS) {
+      if (Math.hypot(pt.x - rx, pt.y - ry) < pt.r) {
+        audio.playPet();
+        showWhisper(`${pt.who} "${pt.text}"`, 3.4);
+        return;
+      }
+    }
+  }
+  // 13) Forever Pier Infinite Sky-Lantern Launcher!
   if (runtime.player.x >= FOREVER_PIER_X0 && runtime.player.x <= FOREVER_PIER_X1 && Math.abs(rx - runtime.player.x) < 160) {
     runtime.skyLanterns.push({
       x: Math.max(FOREVER_PIER_X0 - 40, Math.min(FOREVER_PIER_X1, rx)),
@@ -2448,10 +2741,16 @@ window.addEventListener("keydown", (event) => {
     }
   } else if (code === "KeyG") {
     triggerGuidingWind();
+  } else if (code === "KeyQ") {
+    runtime.umbrellaTilt = Math.max(-0.65, (runtime.umbrellaTilt || 0) - 0.25);
+    showToast("Umbrella tilted left", 0.9);
   } else if (code === "KeyE") {
     if (runtime.opening) {
       advanceOpeningConversation();
       return;
+    }
+    if (runtime.player.x > 7350 && runtime.player.x < 8950 && runtime.player.umbrellaOpen) {
+      runtime.umbrellaTilt = Math.min(0.65, (runtime.umbrellaTilt || 0) + 0.25);
     }
     handleInteract();
   } else if (code === "KeyJ") {
@@ -2525,7 +2824,16 @@ if (restartBtnEl) {
     }
   });
 }
-document.getElementById("goalTracker")?.addEventListener("click", triggerGuidingWind);
+document.getElementById("goalTracker")?.addEventListener("click", () => {
+  if (runtime.goalGlitchActive) {
+    runtime.goalGlitchActive = false;
+    runtime.stats.memory.goalPillFixed = true;
+    saveProgress();
+    audio.playTaskUnlock?.();
+    showToast('R.: "Finally. Thought that arrow was possessed."', 2.8);
+  }
+  triggerGuidingWind();
+});
 document.getElementById("openingNextBtn")?.addEventListener("click", () => {
   audio.unlock();
   advanceOpeningConversation();
@@ -3506,6 +3814,14 @@ function physicsStep(dt) {
         x: sk.waterX, y: sk.waterY - 2, vx: sk.dir * 86, vy: -42, hops: 0, surfaceY: sk.waterY,
       });
       runtime.stats.skipsDone += 1;
+      const prevBest = Number(runtime.stats.memory.skipBest[sk.id] || 0);
+      const thisHops = Math.min(7, 2 + Math.floor(Math.random() * 4) + (runtime.rainAlpha > 0.2 ? 1 : 0));
+      if (thisHops > prevBest) {
+        runtime.stats.memory.skipBest[sk.id] = thisHops;
+        runtime.meta.bestSkipGlobal = Math.max(runtime.meta.bestSkipGlobal || 0, thisHops);
+        saveMetaState(runtime.meta);
+        showToast(`New pond record at ${sk.id}: ${thisHops} hops!`, 2.4);
+      }
       audio.playPebbleSkip();
       spawnSplash(sk.waterX, sk.waterY, 4);
       saveProgress();
@@ -3867,6 +4183,7 @@ function physicsStep(dt) {
     }
     if (dist < 120 && Math.abs(p.y - v.y) < 58 && vs.cooldown <= 0) {
       vs.lineIdx = (vs.lineIdx + 1) % v.lines.length;
+      vs.bubbleText = getMemoryVillagerLine(v.id, runtime.stats.memory, v.lines, vs.lineIdx);
       vs.bubbleTimer = 5.2;
       vs.cooldown = 5.8;
       if (!runtime.stats.heardVillagers.has(v.id)) {
@@ -4059,6 +4376,108 @@ function physicsStep(dt) {
   }
   if (p.x >= SHRINE_FINALE_X && !runtime.stats.finaleShown && !runtime.stats.finaleDismissed && !runtime.modalOpen) {
     startEndingCutscene();
+  }
+
+  // Step 90s Pacing Director, Lantern Carry, Scarab Jars, Umbrella Echo, Bamboo Whisper Stealth, Note 01 Escape & Bench Habit!
+  if (runtime.raccoonTimer > 0) runtime.raccoonTimer -= dt;
+  if (runtime.mountainEyeTimer > 0) runtime.mountainEyeTimer -= dt;
+  const paceBeat = stepPacingDirector(runtime.pacing, dt, {
+    paused: runtime.modalOpen || runtime.drawerOpen || Boolean(runtime.opening) || Boolean(runtime.cutscene),
+    playerX: p.x,
+    memory: runtime.stats.memory,
+  });
+  if (paceBeat && runtime.toastTimer <= 0) {
+    showToast(paceBeat.toast, 3.2);
+  }
+  const lcEvent = stepLanternCarry(runtime.lanternCarry, dt, p);
+  if (lcEvent === "dropped") {
+    audio.playStoneClack?.(0);
+    showToast("Whoops! Fireflies scattered (R. pretends he meant to catch them). Pick back up at lantern!", 3.2);
+  } else if (lcEvent === "delivered") {
+    runtime.stats.memory.lanternCarryDone = true;
+    saveProgress();
+    audio.playSidequestDone();
+    spawnBurstPetals(p.x - runtime.camX, p.y - 24, 14);
+    showToast("Delivered Jiya's lantern safely! Whole lane smiles.", 3.2);
+  }
+  for (const sj of runtime.scarabJars) {
+    if (!sj.lit && Math.abs(p.x - sj.x) < 16 && Math.abs(p.y - sj.y) < 16 && Math.abs(p.vx) > 8) {
+      sj.x += Math.sign(p.vx) * 52 * dt;
+      if (Math.abs(sj.x - sj.targetX) < 10) {
+        sj.x = sj.targetX;
+        sj.lit = true;
+        audio.playPedestal?.(2);
+        spawnRing(sj.x, sj.y - 8, PAL.goldGlow, 24);
+        showToast("Firefly jar locked into pad!", 2.2);
+      }
+    }
+  }
+  const rainHit = stepRainNotes(runtime.rainNotes, runtime.umbrellaSockets, dt, p, runtime.umbrellaTilt || 0);
+  if (rainHit?.kind === "bounce") {
+    runtime.stats.memory.umbrellaNotesHit += 1;
+    audio.playPedestal?.(rainHit.note);
+    spawnRing(rainHit.x, rainHit.y, PAL.goldGlow, 16);
+  } else if (rainHit?.kind === "socket") {
+    audio.playSidequestDone();
+    spawnBurstPetals(rainHit.socket.x - runtime.camX, rainHit.socket.y, 12);
+    if (runtime.umbrellaSockets.every((s) => s.lit)) {
+      runtime.stats.memory.umbrellaEchoDone = true;
+      saveProgress();
+      showToast("All 3 rain chime sockets lit! Song echoes across Lotus Pond.", 3.2);
+    }
+  }
+  if (p.x >= 5400 && p.x < 7200) {
+    const rawNoise = p.crouch ? 0.14 : Math.min(1, Math.abs(p.vx) / 145);
+    runtime.noiseLevel = (runtime.noiseLevel || 0) + (rawNoise - (runtime.noiseLevel || 0)) * Math.min(1, dt * 6);
+    if (runtime.noiseLevel < 0.25) {
+      for (const ws of WHISPER_SECRETS) {
+        if (Math.abs(p.x - ws.x) < 42 && (runtime.autoCooldowns["ws-" + ws.x] || 0) <= 0) {
+          runtime.autoCooldowns["ws-" + ws.x] = 20;
+          showWhisper(ws.text, 4.2);
+        }
+      }
+    }
+  }
+  if (runtime.noteEscape?.active) {
+    runtime.noteEscape.phase += dt * 4.2;
+    const ne = runtime.noteEscape;
+    ne.x = 248 + Math.sin(ne.phase * 0.65) * 14;
+    ne.y = 184 + Math.sin(ne.phase * 1.4) * 5;
+    if (Math.hypot(p.x - ne.x, p.y - 18 - ne.y) < 28) {
+      ne.active = false;
+      runtime.stats.memory.openingNoteCaught = true;
+      audio.playItemPickup();
+      spawnBurstPetals(ne.x - runtime.camX, ne.y, 14);
+      saveProgress();
+      showToast("Caught Note 01! Press [E] or click it right away.", 3.0);
+    }
+  }
+  if (p.crouch && p.onGround && !p.inWater) {
+    for (const [bx, by, bk] of SCATTER) {
+      if (bk === "bench" && Math.abs(p.x - (bx + 16)) < 16 && Math.abs(p.y - by) < 10 && (runtime.autoCooldowns["bench-" + bx] || 0) <= 0) {
+        runtime.autoCooldowns["bench-" + bx] = 16;
+        runtime.stats.memory.benchesSat += 1;
+        saveProgress();
+        if (runtime.stats.memory.benchesSat === 3) {
+          showToast("Bench Habit! R. tucked cushions & tea on every bench ahead.", 3.4);
+        } else {
+          showToast(`Rested a second (${runtime.stats.memory.benchesSat}/3 benches)`, 1.6);
+        }
+      }
+    }
+  }
+  if (!runtime.stats.memory.seenBiomes.includes(nextBiome.id)) {
+    runtime.stats.memory.seenBiomes.push(nextBiome.id);
+    const sig = `${runtime.stats.style.dress}-${runtime.stats.style.hair}`;
+    runtime.stats.memory.outfitBiomeLocks.push(sig);
+    if (runtime.stats.memory.outfitBiomeLocks.length >= 2 && !runtime.stats.memory.wantedPosterShown) {
+      const lastTwo = runtime.stats.memory.outfitBiomeLocks.slice(-2);
+      if (lastTwo[0] === lastTwo[1]) {
+        runtime.stats.memory.wantedPosterShown = true;
+        saveProgress();
+        showToast("Villagers noticed your look and sketched a poster by the arch!", 3.2);
+      }
+    }
   }
 
   // Smooth crouch-peek dip + sprint speed-lookahead & cumulative parallax surge!
@@ -5412,7 +5831,36 @@ function render() {
     ctx.fillRect(kx - 10, ky + 4 + Math.round(Math.sin(runtime.time * 8) * 2), 6, 2);
   }
   // Proximity [E] prompts for ALL interactive toys & landmarks!
+  drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
+  drawLanternCarry(ctx, runtime.lanternCarry, camX);
+  if (runtime.noteEscape?.active) {
+    const nx = Math.round(runtime.noteEscape.x - camX);
+    const ny = Math.round(runtime.noteEscape.y);
+    const pxS = Math.round(runtime.player.x - camX);
+    const pyS = Math.round(runtime.player.y - 22);
+    ctx.strokeStyle = "rgba(250, 214, 114, 0.72)";
+    ctx.beginPath();
+    ctx.moveTo(pxS, pyS);
+    ctx.quadraticCurveTo((pxS + nx) * 0.5, Math.min(pyS, ny) - 12, nx, ny);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
+    ctx.beginPath(); ctx.arc(nx, ny, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(imgs.envelope, nx - 10, ny - 8);
+    drawWorldPrompt(runtime.noteEscape.x, runtime.noteEscape.y - 18, "CATCH!");
+  }
   const pxNow = runtime.player.x;
+  if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK");
+  if (Math.abs(pxNow - GRAFTED_TREE_SPOT.x) < 52) drawWorldPrompt(GRAFTED_TREE_SPOT.x, GRAFTED_TREE_SPOT.y - 68, "E GRAFT");
+  if (Math.abs(pxNow - CIDER_RHYTHM_SPOT.x) < 54) drawWorldPrompt(CIDER_RHYTHM_SPOT.x, CIDER_RHYTHM_SPOT.y - 84, "E CLAP");
+  if (Math.abs(pxNow - FOG_WINDOW_SPOT.x) < 50) drawWorldPrompt(FOG_WINDOW_SPOT.x, FOG_WINDOW_SPOT.y - 62, "E DOODLE");
+  if (Math.abs(pxNow - FIREFLY_DJ_SPOT.x) < 50) drawWorldPrompt(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 42, "E DJ");
+  if (Math.abs(pxNow - CAIRN_PUZZLE_SPOT.x) < 50) drawWorldPrompt(CAIRN_PUZZLE_SPOT.x, CAIRN_PUZZLE_SPOT.y - 40, "E STACK QUIZ");
+  if (Math.abs(pxNow - TRUTH_STRETCH_SPOT.x) < 48) drawWorldPrompt(TRUTH_STRETCH_SPOT.x, TRUTH_STRETCH_SPOT.y - 42, "E LIE?");
+  if (Math.abs(pxNow - SENTENCE_FINISH_SPOT.x) < 48) drawWorldPrompt(SENTENCE_FINISH_SPOT.x, SENTENCE_FINISH_SPOT.y - 42, "E FINISH");
+  if (Math.abs(pxNow - GOSSIP_RELAY_SPOT.x) < 48) drawWorldPrompt(GOSSIP_RELAY_SPOT.x, GOSSIP_RELAY_SPOT.y - 54, "E GOSSIP");
+  if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 44, "E TALK");
+  if (!runtime.lanternCarry.active && Math.abs(pxNow - LANTERN_CARRY_START.x) < 48) drawWorldPrompt(LANTERN_CARRY_START.x, LANTERN_CARRY_START.y - 42, "E CARRY");
+  for (const ns of NAMEABLE_SPOTS) if (Math.abs(pxNow - ns.x) < 46) drawWorldPrompt(ns.x, ns.y - 34, "E NAME");
   if (Math.abs(pxNow - INDOOR_DOOR.x) < 52) drawWorldPrompt(INDOOR_DOOR.x, INDOOR_DOOR.y - 46, "E ENTER");
   for (const gm of GRAMOPHONES) if (Math.abs(pxNow - (gm.x + 16)) < 50) drawWorldPrompt(gm.x + 16, gm.y - 34, "E MUSIC");
   for (const sg of SPYGLASSES) if (Math.abs(pxNow - (sg.x + 16)) < 50) drawWorldPrompt(sg.x + 16, sg.y - 34, "E LOOK");
@@ -5573,7 +6021,7 @@ function render() {
     if (talking && vs.lineIdx >= 0) {
       activeBubbles.push({
         name: v.name,
-        text: v.lines[vs.lineIdx] || "",
+        text: vs.bubbleText || v.lines[vs.lineIdx] || "",
         screenX: vx,
         headY: v.y - 52,
         dist: Math.abs(runtime.player.x - vs.curX),
@@ -5933,14 +6381,24 @@ function render() {
     ctx.fillRect(0, 0, VIRTUAL_W, barH);
     ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
   }
-  // Live next-goal compass pill (hidden during cutscenes & indoor shop!).
+  // Live next-goal compass pill (hidden during cutscenes & indoor shop!) + glitch styling on 2nd Restart!
   const goalEl = document.getElementById("goalTracker");
   if (goalEl) {
     const showGoal = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor;
     goalEl.hidden = !showGoal;
+    goalEl.classList.toggle("glitch", Boolean(runtime.goalGlitchActive));
     if (showGoal) {
       const gt = computeNextGoalText();
       if (goalEl.textContent !== gt) goalEl.textContent = gt;
+    }
+  }
+  const stealthEl = document.getElementById("stealthHud");
+  if (stealthEl) {
+    const showStealth = !runtime.cutscene && !runtime.opening && !runtime.indoor && runtime.player.x >= 5400 && runtime.player.x < 7200;
+    stealthEl.hidden = !showStealth;
+    if (showStealth) {
+      const fill = document.getElementById("stealthFill");
+      if (fill) fill.style.width = `${Math.round(Math.min(100, (runtime.noiseLevel || 0) * 100))}%`;
     }
   }
   // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars).

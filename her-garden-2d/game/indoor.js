@@ -14,7 +14,8 @@ export const INDOOR_STATIONS = [
   { id: "mirror", x: 146, label: "E STYLE" },
   { id: "vinyl", x: 214, label: "E MUSIC" },
   { id: "tea", x: 294, label: "E TEA" },
-  { id: "book", x: 376, label: "E JOURNAL" },
+  { id: "confess", x: 338, label: "E GOSSIP" },
+  { id: "book", x: 386, label: "E JOURNAL" },
 ];
 
 export const ROOM_FLOOR_Y = 204;
@@ -139,9 +140,15 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   ctx.fillStyle = "#fad672";
   ctx.fillRect(82, 168, 4, 4);
 
-  // Indoor Gilded Style Mirror (x=130..162)!
+  // Indoor Gilded Style Mirror (fogs slightly if muddy hands touched it!).
   if (imgs.wardrobeMirror) {
     ctx.drawImage(imgs.wardrobeMirror, 130, 164);
+    if (runtime.stats?.memory?.muddyMirrorFogged) {
+      ctx.fillStyle = "rgba(182, 168, 158, 0.34)";
+      ctx.fillRect(138, 174, 15, 16);
+      ctx.fillStyle = "rgba(93, 59, 43, 0.55)";
+      ctx.fillRect(142, 180, 4, 3);
+    }
   }
 
   // Indoor Vinyl Record Player Cabinet (x=196..232)!

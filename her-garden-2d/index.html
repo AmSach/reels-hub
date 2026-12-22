@@ -56,6 +56,11 @@
           <button class="pill-btn" id="openingNextBtn" type="button">Next [Space]</button>
           <button class="pill-btn" id="openingSkipBtn" type="button">Skip</button>
         </div>
+        <!-- Bamboo Grove whisper stealth meter (shown ONLY in Act IV!) -->
+        <div class="stealth-hud" id="stealthHud" hidden>
+          <span>HUSH</span>
+          <div class="stealth-track"><div class="stealth-fill" id="stealthFill"></div></div>
+        </div>
         <!-- Unmistakable top-center Firefly Chase & Chime Gate active objective bar! -->
         <div class="chase-hud" id="chaseHud" hidden aria-live="polite">
           <strong id="chaseHudTitle">CHASE THE GOLDEN SWARM -></strong>
@@ -155,6 +160,17 @@
         <div class="letter-actions">
           <button class="paper-btn primary" id="closePolaroidBtn" type="button">Keep in album</button>
         </div>
+      </article>
+    </div>
+
+    <!-- Reusable playful mini-game & micro-choice modal -->
+    <div class="modal-backdrop" id="toyModal" role="dialog" aria-modal="true" aria-labelledby="toyTitle">
+      <article class="letter-sheet toy-sheet">
+        <div class="letter-meta" id="toyEyebrow"></div>
+        <h2 class="letter-salutation" id="toyTitle"></h2>
+        <div class="letter-paragraphs"><p id="toyBody"></p></div>
+        <div id="toyStage" class="toy-stage"></div>
+        <div class="letter-actions" id="toyActions"></div>
       </article>
     </div>
 
