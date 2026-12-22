@@ -390,7 +390,7 @@ export const LETTERS = [
     salutation: "Before you take the last step.",
     paragraphs: [
       "I built you a whole world because a quick text message never felt big enough for how happy you make me. Every lantern lit along these hills, every quiet bridge in the rain, every small thing tucked under the blossoms is just my loud, slightly stubborn way of saying: I notice you, and I care about you more than I usually know how to say out loud.",
-      "I didn't want a crowded hallway, borrowed lines, or a safe joke to hide behind. I wanted to make a place that feels like being beside you: unhurried, warm around the edges, a little chaotic, and completely safe to just breathe in.",
+      "I didn't want a crowded hallway, borrowed lines, or a safe joke to hide behind. I wanted to make a place that feels like being beside you: unhurried, warm around the edges, gloriously chaotic and a little freaky in the best way (yes, I love that about you more than I probably should), and completely safe to just breathe in.",
       "You don't ever have to rush here, and you don't ever have to pretend with me. Whether we're talking for three hours about nothing, dodging rain under one small umbrella, or just sitting quietly after a long day, you are still my favorite part of the whole week.",
       "So take one more step under the Wishing Tree whenever your heart feels ready. I'll be right there waiting with everything I've been hoping to ask you.",
     ],

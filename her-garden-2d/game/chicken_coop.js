@@ -1,13 +1,14 @@
 // Cooperative-Competitive Barn Mini-Game: "Runaway Chicken Coop Race with R."
 // Located on the wide open Lantern Road clearing (x = 12376..12700, groundY = 208).
 //   - Barn Keeper Govind asks Poppy & R. to pen escaped hens back into wooden coops.
-//   - True Catch -> Carry -> Lock-In loop ([E] or Click to grab; bring to West Coop to latch!).
+//   - Catch -> Carry -> Lock-In loop ([E] or Click to grab; bring to West Coop to latch!).
 //   - 4 distinct chicken personalities (White Clucker, Amber Sprinter, Speckled Hay-Hopper,
 //     Golden Rooster worth 2 pts!).
-//   - Competitive R. AI uses the 14-frame companion_action_sheet (sprint, dive-grab, carry, latch).
-//   - On ANY loss/tie, R. hilariously loses his entire flock by accident (different animated
-//     mishap every attempt: latch_slip -> sneeze_scatter -> trip_tumble), resetting R.'s score
-//     to 0 while escalating the next round's chicken mix!
+//   - Lively human R. AI chases hens one by one with dive lunges that can whiff, stumble
+//     recoveries, flapping hens wriggling free mid-carry, and rotating banter while moving!
+//   - On any loss or tie, R.'s crate bursts in a wide fan across the whole yard (never clumping
+//     beside Govind), R. reacts right away and immediately scrambles back after the loose hens
+//     instead of freezing or teleporting between rounds.
 
 export const COOP_ARENA = {
   x0: 12376,
@@ -17,44 +18,95 @@ export const COOP_ARENA = {
   keeperX: 12456,
   poppyCoopX: 12420,
   heroCoopX: 12654,
+  leftPlayX: 12484,
+  rightPlayX: 12628,
   hayBales: [
     { x: 12492, w: 32, h: 18 },
     { x: 12554, w: 32, h: 18 },
     { x: 12612, w: 32, h: 18 },
   ],
-  roundDuration: 42.0,
+  roundDuration: 46.0,
 };
 
 const MISHAP_KINDS = ["latch_slip", "sneeze_scatter", "trip_tumble"];
 
 const KIND_META = {
-  white:   { row: 0, pts: 1, speed: 58, jumpProb: 0.008, fleeDist: 56 },
-  amber:   { row: 1, pts: 1, speed: 94, jumpProb: 0.012, fleeDist: 68 },
-  speckle: { row: 2, pts: 1, speed: 70, jumpProb: 0.036, fleeDist: 64 },
-  rooster: { row: 3, pts: 2, speed: 84, jumpProb: 0.024, fleeDist: 72 },
+  white:   { row: 0, pts: 1, speed: 58, jumpProb: 0.012, fleeDist: 52, slipChance: 0.14 },
+  amber:   { row: 1, pts: 1, speed: 92, jumpProb: 0.018, fleeDist: 64, slipChance: 0.28 },
+  speckle: { row: 2, pts: 1, speed: 70, jumpProb: 0.038, fleeDist: 60, slipChance: 0.24 },
+  rooster: { row: 3, pts: 2, speed: 82, jumpProb: 0.028, fleeDist: 68, slipChance: 0.34 },
 };
 
+const HERO_BANTER = {
+  chase: [
+    "Hey! Come back here, little sprinter!",
+    "Left flank! No, right flank! Stop zigzagging!",
+    "I swear these hens run faster than I do.",
+    "One down soon... probably... maybe!",
+  ],
+  rooster: [
+    "Eyes on the golden rooster, that one counts double!",
+    "Oh no you don't, shiny feathers!",
+  ],
+  whiff: [
+    "WHOA - okay that hen definitely juked me!",
+    "Missed! Ground was slippery, totally the hay!",
+    "Hey! Hopping over my hands is cheating!",
+    "Face-full of feathers, zero chicken.",
+  ],
+  drop: [
+    "Hey, stop flapping! Come back here!",
+    "Dropped it! Tiny bird, huge attitude!",
+    "Nope, lost my grip - chasing it again!",
+  ],
+  catch: [
+    "Ha! Got one! Hold still, featherball!",
+    "Mine! Off to the East crate we go!",
+    "Quick, don't peek at my footwork!",
+  ],
+  latch: [
+    "In you go! Stay put this time!",
+    "Locked tight! Next bird, coming through!",
+    "Alright, racing straight back out for another!",
+  ],
+};
+
+function pickBanter(coop, key) {
+  const pool = HERO_BANTER[key] || HERO_BANTER.chase;
+  let idx = Math.floor(Math.random() * pool.length);
+  if (idx === coop.lastBanterIdx[key] && pool.length > 1) idx = (idx + 1) % pool.length;
+  coop.lastBanterIdx[key] = idx;
+  coop.heroLine = pool[idx];
+  coop.heroLineTimer = 2.6;
+}
+
 function spawnFlockForRound(attempt) {
-  // Every retry mixes faster / hoppier / 2pt Golden Roosters so no two rounds play alike!
   const roster = attempt <= 1
     ? ["white", "white", "white", "amber", "speckle", "rooster"]
     : attempt === 2
       ? ["white", "amber", "amber", "speckle", "speckle", "rooster", "white"]
       : ["amber", "amber", "speckle", "speckle", "rooster", "rooster", "amber"];
-  return roster.map((kind, idx) => ({
-    id: `ch-${attempt}-${idx}`,
-    kind,
-    x: 12484 + ((idx * 34) % 156),
-    y: COOP_ARENA.groundY,
-    vx: (idx % 2 === 0 ? 1 : -1) * (18 + (idx % 3) * 10),
-    vy: 0,
-    dir: idx % 2 === 0 ? 1 : -1,
-    state: "free", // free | held_poppy | held_hero | penned_poppy | penned_hero
-    animT: idx * 0.7,
-    hopCd: 0.8 + (idx % 3) * 0.6,
-    dashCd: 0,
-    fakeCd: 1.6 + (idx % 3) * 0.5,
-  }));
+  const span = COOP_ARENA.rightPlayX - COOP_ARENA.leftPlayX;
+  const slots = roster.length;
+  return roster.map((kind, idx) => {
+    const baseSlot = COOP_ARENA.leftPlayX + ((idx + 0.5) / slots) * span;
+    const jitter = ((idx % 2 === 0 ? -1 : 1) * 6);
+    return {
+      id: `ch-${attempt}-${idx}`,
+      kind,
+      x: Math.max(COOP_ARENA.leftPlayX, Math.min(COOP_ARENA.rightPlayX, baseSlot + jitter)),
+      y: COOP_ARENA.groundY - (idx % 3 === 1 ? 18 : 0),
+      vx: (idx % 2 === 0 ? 1 : -1) * (20 + (idx % 3) * 10),
+      vy: 0,
+      dir: idx % 2 === 0 ? 1 : -1,
+      state: "free", // free | held_poppy | held_hero | penned_poppy | penned_hero
+      animT: idx * 0.7,
+      hopCd: 0.7 + (idx % 3) * 0.5,
+      dashCd: 0,
+      fakeCd: 1.4 + (idx % 3) * 0.5,
+      escapeLock: 0,
+    };
+  });
 }
 
 export function createChickenCoop() {
@@ -64,6 +116,7 @@ export function createChickenCoop() {
     attempt: 1,
     phase: "idle", // idle | play | mishap | won
     timer: COOP_ARENA.roundDuration,
+    finishDelay: 0,
     mishapTimer: 0,
     mishapKind: "latch_slip",
     mishapBurstDone: false,
@@ -71,16 +124,21 @@ export function createChickenCoop() {
     heroScore: 0,
     poppyCarryId: null,
     heroCarryId: null,
-    heroX: 12582,
-    heroPrevX: 12582,
+    heroCarrySlipChecked: false,
+    heroCarrySlipAt: 0,
+    heroX: 12594,
+    heroPrevX: 12594,
     heroDir: -1,
     heroDelay: 0,
-    heroState: "idle", // idle | chase | dive | carry | return | mishap
+    heroState: "idle", // idle | chase | windup | dive | carry | stumble | mishap
     heroStateTimer: 0,
     heroTargetId: null,
+    heroTargetTime: 0,
     heroMoving: false,
     heroLine: "",
     heroLineTimer: 0,
+    heroChatCd: 1.8,
+    lastBanterIdx: {},
     keeperLine: "My hens slipped the latch again! Grab 'em [E/Click] & race R.?",
     chickens: spawnFlockForRound(1),
     feathers: [],
@@ -113,33 +171,86 @@ function addShockRing(coop, x, y, maxR, color = "#fad672") {
   coop.shockRings.push({ x, y, maxR, color, life: 0, maxLife: 0.48 });
 }
 
-export function startCoopRace(coop, audio, helpers) {
-  if (!coop || coop.phase === "play" || coop.phase === "mishap") return false;
+function scatterFlockEvenly(coop, originX) {
+  const escaped = coop.chickens.filter((ch) => ch.state === "penned_hero" || ch.state === "free" || ch.state === "held_hero");
+  const span = COOP_ARENA.rightPlayX - COOP_ARENA.leftPlayX - 10;
+  escaped.forEach((ch, idx) => {
+    const u = escaped.length <= 1 ? 0.5 : idx / (escaped.length - 1);
+    const targetX = COOP_ARENA.leftPlayX + 6 + u * span;
+    const flightT = 0.65 + (idx % 3) * 0.14;
+    ch.state = "free";
+    ch.x = originX - 8 + (idx % 3 - 1) * 8;
+    ch.y = COOP_ARENA.groundY - 16 - (idx % 2) * 8;
+    ch.vx = (targetX - ch.x) / flightT;
+    ch.vy = -125 - (idx % 3) * 28;
+    ch.dir = ch.vx >= 0 ? 1 : -1;
+    ch.hopCd = 0.6 + (idx % 3) * 0.35;
+    ch.escapeLock = 0.45;
+  });
+}
+
+function separateChickens(chickens, dt) {
+  for (let i = 0; i < chickens.length; i++) {
+    const a = chickens[i];
+    if (a.state !== "free") continue;
+    for (let j = i + 1; j < chickens.length; j++) {
+      const b = chickens[j];
+      if (b.state !== "free") continue;
+      if (Math.abs(a.y - b.y) > 16) continue;
+      const dx = a.x - b.x;
+      if (Math.abs(dx) < 20) {
+        const push = (dx >= 0 ? 1 : -1) * (20 - Math.abs(dx)) * 2.8 * dt;
+        a.x += push;
+        b.x -= push;
+      }
+    }
+  }
+}
+
+export function startCoopRace(coop, audio, helpers, fromMishap = false) {
+  if (!coop) return false;
+  if (!fromMishap && (coop.phase === "play" || coop.phase === "mishap")) return false;
   coop.active = true;
   coop.phase = "play";
   coop.timer = COOP_ARENA.roundDuration;
+  coop.finishDelay = 0;
   coop.mishapTimer = 0;
   coop.mishapBurstDone = false;
   coop.coopBurstTimer = 0;
   coop.poppyCarryId = null;
   coop.heroCarryId = null;
+  coop.heroCarrySlipChecked = false;
   coop.heroScore = 0;
-  coop.poppyScore = coop.attempt > 1 ? Math.max(0, coop.poppyScore) : 0;
-  coop.heroX = 12582;
-  coop.heroDelay = 1.4;
+  coop.poppyScore = fromMishap ? Math.max(0, coop.poppyScore) : 0;
+  // On retry straight out of a mishap, keep R. running continuously where he stands!
+  if (!fromMishap) {
+    coop.heroX = 12594;
+    coop.heroDelay = 0.45;
+    coop.chickens = spawnFlockForRound(coop.attempt);
+  } else {
+    coop.heroDelay = 0;
+    // Keep any already-penned Poppy birds scored, refresh only if none remain free!
+    const remaining = coop.chickens.filter((c) => c.state === "free").length;
+    if (remaining < 3) {
+      coop.chickens = spawnFlockForRound(coop.attempt);
+    }
+  }
   coop.heroState = "chase";
+  coop.heroStateTimer = 0;
   coop.heroTargetId = null;
-  coop.chickens = spawnFlockForRound(coop.attempt);
-  coop.heroLine = coop.attempt === 1
-    ? "Game on! You take West Coop, I take East Crate!"
-    : coop.attempt === 2
-      ? "Round two! Zero broken latches this time, promise."
-      : "Okay, seriously focusing now. Bring it on!";
+  coop.heroTargetTime = 0;
+  coop.heroChatCd = 2.0;
+  coop.heroLine = fromMishap
+    ? "Okay, fresh start! Catching these one by one now!"
+    : coop.attempt === 1
+      ? "Game on! West Coop is yours, East Crate is mine!"
+      : "Rematch! No fumbling latches this round, promise.";
+  coop.heroLineTimer = 2.8;
   coop.keeperLine = "";
-  addFeathers(coop, 12548, COOP_ARENA.groundY - 22, 16, "#fff4e2");
-  audio.playBell?.(1);
+  addFeathers(coop, 12548, COOP_ARENA.groundY - 22, 14, "#fff4e2");
+  audio?.playBell?.(1);
   helpers?.buzz?.([20, 24]);
-  helpers?.showWhisper?.("Catch loose hens [E/Click] -> carry to West Coop! Beat R.'s score!", 4.2);
+  helpers?.showWhisper?.("Catch loose hens [E/Click] -> carry to West Coop! Beat R.'s score!", 4.0);
   return true;
 }
 
@@ -150,7 +261,7 @@ export function interactChickenCoop(coop, player, audio, helpers) {
       coop.attempt += 1;
       coop.poppyScore = 0;
     }
-    return startCoopRace(coop, audio, helpers);
+    return startCoopRace(coop, audio, helpers, false);
   }
   if (coop.phase !== "play") return false;
 
@@ -166,7 +277,7 @@ export function interactChickenCoop(coop, player, audio, helpers) {
         coop.poppyScore += pts;
         addFeathers(coop, COOP_ARENA.poppyCoopX, COOP_ARENA.groundY - 18, pts > 1 ? 14 : 7, pts > 1 ? "#fad672" : "#fff4e2");
         addPopup(coop, COOP_ARENA.poppyCoopX, COOP_ARENA.groundY - 46, pts > 1 ? "+2 ROOSTER!" : "+1 LATCHED!", "#fad672");
-        audio.playPedestal?.(Math.min(4, coop.poppyScore));
+        audio?.playPedestal?.(Math.min(4, coop.poppyScore));
         helpers?.buzz?.(16);
       }
       coop.poppyCarryId = null;
@@ -175,9 +286,9 @@ export function interactChickenCoop(coop, player, audio, helpers) {
     return false;
   }
 
-  // Catch nearest loose chicken within generous 34px grab range!
+  // Catch nearest loose chicken within generous 38px grab range!
   let best = null;
-  let bestDist = 36;
+  let bestDist = 38;
   for (const ch of coop.chickens) {
     if (ch.state !== "free") continue;
     const d = Math.hypot(player.x - ch.x, (player.y - 14) - (ch.y - 10));
@@ -193,7 +304,7 @@ export function interactChickenCoop(coop, player, audio, helpers) {
     player.scaleY = 0.78;
     addFeathers(coop, best.x, best.y - 12, 8, best.kind === "rooster" ? "#fad672" : "#fff4e2");
     addPopup(coop, best.x, best.y - 26, best.kind === "rooster" ? "CAUGHT 2PT!" : "GOT ONE!", "#c9ebf2");
-    audio.playStyleSwap?.();
+    audio?.playStyleSwap?.();
     helpers?.buzz?.(14);
     return true;
   }
@@ -208,13 +319,14 @@ function triggerLossMishap(coop, audio, helpers) {
   coop.heroCarryId = null;
   coop.poppyCarryId = null;
   if (coop.mishapKind === "latch_slip") {
-    coop.heroLine = "Ha! Got the lead! Just leaning right here on my sturdy latch...";
+    coop.heroLine = "Ha! Wait - why is my crate latch rattling like that...?";
   } else if (coop.mishapKind === "sneeze_scatter") {
-    coop.heroLine = "Wait - is that a feather floating by my nose...? uh-oh.";
+    coop.heroLine = "Wait - is that a feather by my nose...? uh-oh!";
   } else {
-    coop.heroLine = "Check out this key spin victory trick-";
+    coop.heroLine = "Watch this smooth victory key spin-";
   }
-  audio.playNoteRing?.(0);
+  coop.heroLineTimer = 2.6;
+  audio?.playNoteRing?.(0);
   helpers?.addShake?.(0.18, 1.8);
 }
 
@@ -223,10 +335,11 @@ function finishRound(coop, audio, helpers) {
     coop.phase = "won";
     coop.won = true;
     coop.heroLine = "Okay, fair win! You're officially the village's chicken champion.";
+    coop.heroLineTimer = 5.0;
     coop.keeperLine = "Ha! Never seen anyone out-catch him. Here's a Barn Ribbon!";
     addFeathers(coop, 12540, COOP_ARENA.groundY - 40, 26, "#fad672");
     addShockRing(coop, COOP_ARENA.poppyCoopX, COOP_ARENA.groundY - 24, 52, "#fad672");
-    audio.playFirework?.();
+    audio?.playFirework?.();
     helpers?.buzz?.([20, 26, 36]);
     helpers?.onWinCoop?.();
     helpers?.triggerMagicCleanse?.(COOP_ARENA.poppyCoopX, COOP_ARENA.groundY, "COOP CHAMPION!", true);
@@ -235,10 +348,171 @@ function finishRound(coop, audio, helpers) {
   }
 }
 
+function chooseHeroTarget(coop) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const ch of coop.chickens) {
+    if (ch.state !== "free") continue;
+    const dist = Math.abs(ch.x - coop.heroX);
+    // Bias slightly toward the golden rooster when nearby, without ignoring closer hens!
+    const score = ch.kind === "rooster" ? dist * 0.78 : dist;
+    if (score < bestScore) {
+      bestScore = score;
+      best = ch;
+    }
+  }
+  coop.heroTargetId = best ? best.id : null;
+  coop.heroTargetTime = 0;
+  return best;
+}
+
+function stepHeroChasingAI(coop, dt, audio) {
+  coop.heroPrevX = coop.heroX;
+  coop.heroDelay = Math.max(0, (coop.heroDelay || 0) - dt);
+  coop.heroChatCd = Math.max(0, (coop.heroChatCd || 0) - dt);
+  const heroSpeed = coop.attempt === 1 ? 60 : coop.attempt === 2 ? 70 : 78;
+
+  if (coop.heroDelay > 0) {
+    coop.heroMoving = true;
+    coop.heroDir = -1;
+    coop.heroX -= 28 * dt;
+    return;
+  }
+
+  // Carrying ONE captured hen toward East Crate (can occasionally wriggle free!)
+  if (coop.heroCarryId) {
+    const ch = coop.chickens.find((c) => c.id === coop.heroCarryId);
+    coop.heroDir = 1;
+    coop.heroX += heroSpeed * 0.84 * dt;
+    coop.heroState = "carry";
+    coop.heroMoving = true;
+    if (ch && !coop.heroCarrySlipChecked && coop.heroX >= coop.heroCarrySlipAt) {
+      coop.heroCarrySlipChecked = true;
+      const slipChance = KIND_META[ch.kind].slipChance;
+      if (Math.random() < slipChance) {
+        ch.state = "free";
+        ch.x = coop.heroX - 6;
+        ch.y = COOP_ARENA.groundY - 28;
+        ch.vx = -76 - Math.random() * 34;
+        ch.vy = -126;
+        ch.dir = -1;
+        ch.escapeLock = 0.8;
+        coop.heroCarryId = null;
+        coop.heroState = "stumble";
+        coop.heroStateTimer = 0.62;
+        addFeathers(coop, ch.x, ch.y, 9, ch.kind === "rooster" ? "#fad672" : "#fff4e2");
+        addPopup(coop, coop.heroX, COOP_ARENA.groundY - 48, "SLIPPED!", "#f26b4a");
+        pickBanter(coop, "drop");
+        audio?.playNoteRing?.(1);
+        return;
+      }
+    }
+    if (coop.heroX >= COOP_ARENA.heroCoopX - 18) {
+      if (ch) {
+        ch.state = "penned_hero";
+        ch.x = COOP_ARENA.heroCoopX;
+        ch.y = COOP_ARENA.groundY;
+        coop.heroScore += KIND_META[ch.kind].pts;
+        addFeathers(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 18, 8, "#fff4e2");
+        addPopup(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 46, `+${KIND_META[ch.kind].pts} R.!`, "#f26b4a");
+        pickBanter(coop, "latch");
+      }
+      coop.heroCarryId = null;
+      coop.heroState = "chase";
+      coop.heroTargetId = null;
+    }
+    return;
+  }
+
+  // Brief comedic stumble recovery after whiffing or losing a struggling bird!
+  if (coop.heroState === "stumble") {
+    coop.heroStateTimer -= dt;
+    coop.heroMoving = false;
+    if (coop.heroStateTimer <= 0) {
+      coop.heroState = "chase";
+      coop.heroTargetId = null;
+    }
+    return;
+  }
+
+  // Telegraph crouch right before R. dives at a hen!
+  if (coop.heroState === "windup") {
+    coop.heroStateTimer -= dt;
+    coop.heroMoving = false;
+    if (coop.heroStateTimer <= 0) {
+      coop.heroState = "dive";
+      coop.heroStateTimer = 0.28;
+      const target = coop.chickens.find((c) => c.id === coop.heroTargetId && c.state === "free");
+      const dir = target ? (target.x >= coop.heroX ? 1 : -1) : coop.heroDir;
+      coop.heroDir = dir;
+      // Give the bird a sporting chance to hop or dash clear of his lunge!
+      if (target && target.y >= COOP_ARENA.groundY - 6 && Math.random() < 0.34) {
+        target.vy = -126;
+        target.vx = dir * (KIND_META[target.kind].speed * 1.15);
+        target.dir = dir;
+      }
+    }
+    return;
+  }
+
+  // Active forward dive grab: hits cleanly OR whiffs into a dusty stumble!
+  if (coop.heroState === "dive") {
+    coop.heroStateTimer -= dt;
+    coop.heroX += coop.heroDir * (heroSpeed * 1.55) * dt;
+    coop.heroMoving = true;
+    const target = coop.chickens.find((c) => c.id === coop.heroTargetId && c.state === "free");
+    if (target && Math.abs(target.x - coop.heroX) < 20 && target.y >= COOP_ARENA.groundY - 18) {
+      target.state = "held_hero";
+      coop.heroCarryId = target.id;
+      coop.heroCarrySlipChecked = false;
+      coop.heroCarrySlipAt = Math.min(COOP_ARENA.heroCoopX - 30, coop.heroX + (COOP_ARENA.heroCoopX - coop.heroX) * 0.48);
+      coop.heroState = "carry";
+      addFeathers(coop, target.x, target.y - 10, 7, target.kind === "rooster" ? "#fad672" : "#fff4e2");
+      pickBanter(coop, "catch");
+      return;
+    }
+    if (coop.heroStateTimer <= 0) {
+      coop.heroState = "stumble";
+      coop.heroStateTimer = 0.58;
+      addFeathers(coop, coop.heroX, COOP_ARENA.groundY - 8, 5, "#fff4e2");
+      addPopup(coop, coop.heroX, COOP_ARENA.groundY - 46, "MISSED!", "#c9ebf2");
+      pickBanter(coop, "whiff");
+      audio?.playSlide?.();
+    }
+    return;
+  }
+
+  // Active non-stop chasing one hen at a time with live banter!
+  let target = coop.chickens.find((c) => c.id === coop.heroTargetId && c.state === "free");
+  coop.heroTargetTime += dt;
+  if (!target || coop.heroTargetTime > 3.6) {
+    target = chooseHeroTarget(coop);
+  }
+  if (target) {
+    const dx = target.x - coop.heroX;
+    coop.heroDir = dx >= 0 ? 1 : -1;
+    coop.heroX += Math.sign(dx) * Math.min(Math.abs(dx), heroSpeed * dt);
+    coop.heroMoving = Math.abs(dx) > 3;
+    if (coop.heroChatCd <= 0) {
+      coop.heroChatCd = 3.2;
+      pickBanter(coop, target.kind === "rooster" ? "rooster" : "chase");
+    }
+    if (Math.abs(dx) < 28 && target.y >= COOP_ARENA.groundY - 22 && (target.escapeLock || 0) <= 0) {
+      coop.heroState = "windup";
+      coop.heroStateTimer = 0.16;
+    }
+  } else {
+    coop.heroMoving = false;
+  }
+}
+
 export function stepChickenCoop(coop, dt, player, audio, helpers) {
   if (!coop) return;
 
   coop.coopBurstTimer = Math.max(0, coop.coopBurstTimer - dt);
+  if (coop.heroLineTimer > 0) {
+    coop.heroLineTimer = Math.max(0, coop.heroLineTimer - dt);
+  }
   for (let i = coop.feathers.length - 1; i >= 0; i--) {
     const f = coop.feathers[i];
     f.life += dt;
@@ -264,7 +538,6 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
   const nearYard = player.x > COOP_ARENA.x0 - 180 && player.x < COOP_ARENA.x1 + 180;
   if (!nearYard && coop.phase === "idle") return;
 
-  // R. shows up warmly beside Poppy once she reaches the barn yard!
   if (coop.phase === "idle" && nearYard) {
     coop.active = true;
     coop.heroDir = player.x < coop.heroX ? -1 : 1;
@@ -272,9 +545,10 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
       if (ch.state !== "free") continue;
       ch.animT += dt * 5;
       ch.x += ch.vx * 0.25 * dt;
-      if (ch.x < COOP_ARENA.x0 + 88) { ch.x = COOP_ARENA.x0 + 88; ch.vx = Math.abs(ch.vx); ch.dir = 1; }
-      if (ch.x > COOP_ARENA.x1 - 76) { ch.x = COOP_ARENA.x1 - 76; ch.vx = -Math.abs(ch.vx); ch.dir = -1; }
+      if (ch.x < COOP_ARENA.leftPlayX) { ch.x = COOP_ARENA.leftPlayX; ch.vx = Math.abs(ch.vx); ch.dir = 1; }
+      if (ch.x > COOP_ARENA.rightPlayX) { ch.x = COOP_ARENA.rightPlayX; ch.vx = -Math.abs(ch.vx); ch.dir = -1; }
     }
+    separateChickens(coop.chickens, dt);
     return;
   }
 
@@ -284,55 +558,61 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
     return;
   }
 
-  // Creative comedic loss-recovery animation (DIFFERENT on every retry, R.'s score resets to 0!)
+  // Creative comedic mishap sequence: bursts hens wide across the whole yard,
+  // R. reacts live AND scrambles back after the flock immediately, then restarts cleanly!
   if (coop.phase === "mishap") {
     coop.mishapTimer += dt;
-    if (coop.mishapTimer >= 1.35 && !coop.mishapBurstDone) {
+    if (coop.mishapTimer >= 1.05 && !coop.mishapBurstDone) {
       coop.mishapBurstDone = true;
-      coop.coopBurstTimer = 2.6;
+      coop.coopBurstTimer = 2.2;
       coop.heroScore = 0;
       addShockRing(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 22, 46, "#fad672");
-      addFeathers(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 26, 28, "#fff4e2");
-      helpers?.addShake?.(0.32, 3.4);
+      addFeathers(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 26, 26, "#fff4e2");
+      helpers?.addShake?.(0.30, 3.2);
       helpers?.buzz?.([28, 22, 36]);
-      audio.playHowlWarning?.();
+      audio?.playHowlWarning?.();
       const shout = coop.mishapKind === "latch_slip"
         ? "SNAP! LATCH BROKE!"
         : coop.mishapKind === "sneeze_scatter"
           ? "ACHOO!"
           : "BONK! FREE!";
       addPopup(coop, COOP_ARENA.heroCoopX - 10, COOP_ARENA.groundY - 58, shout, "#f26b4a");
-
-      // Burst ALL of R.'s penned chickens skyward across the yard!
-      for (const ch of coop.chickens) {
-        if (ch.state === "penned_hero") {
-          ch.state = "free";
-          ch.x = COOP_ARENA.heroCoopX - 18;
-          ch.y = COOP_ARENA.groundY - 12;
-          ch.vx = -90 - Math.random() * 110;
-          ch.vy = -120 - Math.random() * 90;
-          ch.dir = -1;
-        }
-      }
+      scatterFlockEvenly(coop, COOP_ARENA.heroCoopX - 12);
       coop.heroLine = coop.mishapKind === "latch_slip"
-        ? "Wait - did the latch just... okay I never saw that. Your lead!"
+        ? "Wait - did the latch just snap?! Okay, chasing them back!"
         : coop.mishapKind === "sneeze_scatter"
-          ? "Feather allergy. Completely involuntary. Go ahead, take the lead!"
-          : "Showboating is cancelled. I'm handing this one to you!";
+          ? "Feather allergy! Going after them right now - your lead!"
+          : "Showboating cancelled! Getting every single one back!";
+      coop.heroLineTimer = 2.6;
     }
-    // Keep bursting hens bouncing smoothly across the barn floor!
+
+    // Keep loose bursting hens bouncing evenly across the yard (NEVER piling beside Govind!)
     for (const ch of coop.chickens) {
       if (ch.state !== "free") continue;
+      ch.escapeLock = Math.max(0, (ch.escapeLock || 0) - dt);
       ch.animT += dt * 11;
       ch.vy += 260 * dt;
       ch.x += ch.vx * dt;
       ch.y += ch.vy * dt;
-      if (ch.y >= COOP_ARENA.groundY) { ch.y = COOP_ARENA.groundY; ch.vy = 0; ch.vx *= 0.85; }
-      if (ch.x < COOP_ARENA.x0 + 82) { ch.x = COOP_ARENA.x0 + 82; ch.vx = Math.abs(ch.vx) * 0.6; }
+      if (ch.y >= COOP_ARENA.groundY) { ch.y = COOP_ARENA.groundY; ch.vy = 0; ch.vx *= 0.72; }
+      if (ch.x < COOP_ARENA.leftPlayX) { ch.x = COOP_ARENA.leftPlayX; ch.vx = Math.abs(ch.vx) * 0.55; ch.dir = 1; }
+      if (ch.x > COOP_ARENA.rightPlayX) { ch.x = COOP_ARENA.rightPlayX; ch.vx = -Math.abs(ch.vx) * 0.55; ch.dir = -1; }
     }
-    if (coop.mishapTimer >= 3.85) {
+    separateChickens(coop.chickens, dt);
+
+    // After the quick shock beat, R. runs right back into the yard chasing the scattered hens!
+    if (coop.mishapBurstDone && coop.mishapTimer >= 1.95) {
+      coop.heroDir = -1;
+      coop.heroX = Math.max(12560, coop.heroX - 72 * dt);
+      coop.heroMoving = coop.heroX > 12561;
+    } else {
+      coop.heroMoving = false;
+    }
+
+    // Deadlock FIXED: always pass fromMishap = true so startCoopRace restarts cleanly ONCE!
+    if (coop.mishapTimer >= 3.35) {
       coop.attempt += 1;
-      startCoopRace(coop, audio, helpers);
+      startCoopRace(coop, audio, helpers, true);
     }
     return;
   }
@@ -340,16 +620,13 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
   // === ACTIVE PLAY ===
   coop.timer = Math.max(0, coop.timer - dt);
 
-  // Subtle realistic carry weight while holding a flapping chicken!
   if (coop.poppyCarryId && Math.abs(player.vx) > 120) {
     player.vx *= 0.84;
   }
-  // Auto-latch when Poppy brushes straight into her West Coop door while carrying!
   if (coop.poppyCarryId && Math.abs(player.x - COOP_ARENA.poppyCoopX) < 34) {
     interactChickenCoop(coop, player, audio, helpers);
   }
 
-  // Update all chickens (4 distinct personalities + hay-bale jumping + fleeing both players!)
   let freeCount = 0;
   for (const ch of coop.chickens) {
     if (ch.state === "held_poppy") {
@@ -377,16 +654,20 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
     ch.hopCd -= dt;
     ch.fakeCd -= dt;
     ch.dashCd = Math.max(0, ch.dashCd - dt);
+    ch.escapeLock = Math.max(0, (ch.escapeLock || 0) - dt);
 
-    // Closest chaser threat (Poppy or R.)
+    // Closest chaser threat (Poppy or R.), dodging past walls back toward center!
     const dPoppy = ch.x - player.x;
     const dHero = ch.x - coop.heroX;
     const nearest = Math.abs(dPoppy) < Math.abs(dHero) ? dPoppy : dHero;
     if (Math.abs(nearest) < meta.fleeDist) {
-      const runDir = nearest >= 0 ? 1 : -1;
+      let runDir = nearest >= 0 ? 1 : -1;
+      // Avoid pinning straight into Govind or East crate: juke inward past the chaser!
+      if (ch.x < COOP_ARENA.leftPlayX + 18 && runDir < 0) runDir = 1;
+      if (ch.x > COOP_ARENA.rightPlayX - 18 && runDir > 0) runDir = -1;
       if (ch.kind === "rooster" && ch.fakeCd <= 0 && Math.abs(nearest) < 38) {
         ch.fakeCd = 2.6;
-        ch.vx = -runDir * meta.speed * 1.35;
+        ch.vx = -runDir * meta.speed * 1.28;
         ch.dir = -runDir;
         ch.vy = -125;
         addPopup(coop, ch.x, ch.y - 24, "JUKE!", "#fad672");
@@ -396,14 +677,13 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
       }
       if (ch.y >= COOP_ARENA.groundY - 1 && ch.hopCd <= 0 && Math.random() < meta.jumpProb * 10) {
         ch.vy = ch.kind === "speckle" ? -168 : -118;
-        ch.hopCd = 1.6;
+        ch.hopCd = 1.45;
       }
     } else {
       ch.vx *= Math.pow(0.45, dt);
-      if (Math.abs(ch.vx) < 12) ch.vx = ch.dir * 18;
+      if (Math.abs(ch.vx) < 12) ch.vx = ch.dir * 20;
     }
 
-    // Physics + hay-bale top landings!
     ch.vy += 310 * dt;
     ch.x += ch.vx * dt;
     const prevY = ch.y;
@@ -416,71 +696,31 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
       }
     }
     if (ch.y >= COOP_ARENA.groundY) { ch.y = COOP_ARENA.groundY; ch.vy = 0; }
-    if (ch.x < COOP_ARENA.x0 + 74) { ch.x = COOP_ARENA.x0 + 74; ch.vx = Math.abs(ch.vx); ch.dir = 1; }
-    if (ch.x > COOP_ARENA.x1 - 74) { ch.x = COOP_ARENA.x1 - 74; ch.vx = -Math.abs(ch.vx); ch.dir = -1; }
-  }
-
-  // Competitive R. AI: fair 1.4s reaction pause on round start, then chases, dives, carries & locks!
-  coop.heroPrevX = coop.heroX;
-  coop.heroDelay = Math.max(0, (coop.heroDelay || 0) - dt);
-  const heroSpeed = coop.attempt === 1 ? 62 : coop.attempt === 2 ? 74 : 84;
-  if (coop.heroDelay > 0) {
-    coop.heroMoving = false;
-  } else if (coop.heroCarryId) {
-    coop.heroDir = 1;
-    coop.heroX += heroSpeed * 0.86 * dt;
-    coop.heroState = "carry";
-    coop.heroMoving = true;
-    if (coop.heroX >= COOP_ARENA.heroCoopX - 18) {
-      const ch = coop.chickens.find((c) => c.id === coop.heroCarryId);
-      if (ch) {
-        ch.state = "penned_hero";
-        ch.x = COOP_ARENA.heroCoopX;
-        ch.y = COOP_ARENA.groundY;
-        coop.heroScore += KIND_META[ch.kind].pts;
-        addFeathers(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 18, 8, "#fff4e2");
-        addPopup(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 46, `+${KIND_META[ch.kind].pts} R.!`, "#f26b4a");
-      }
-      coop.heroCarryId = null;
-      coop.heroState = "chase";
+    if (ch.x < COOP_ARENA.leftPlayX) {
+      ch.x = COOP_ARENA.leftPlayX;
+      ch.vx = Math.max(38, Math.abs(ch.vx));
+      if (ch.y >= COOP_ARENA.groundY - 1) ch.vy = -88;
+      ch.dir = 1;
     }
-  } else if (coop.heroState === "dive") {
-    coop.heroStateTimer -= dt;
-    coop.heroMoving = false;
-    if (coop.heroStateTimer <= 0) coop.heroState = "chase";
-  } else {
-    let target = coop.chickens.find((c) => c.id === coop.heroTargetId && c.state === "free");
-    if (!target) {
-      let bestDist = Infinity;
-      for (const ch of coop.chickens) {
-        if (ch.state !== "free") continue;
-        const d = Math.abs(ch.x - coop.heroX);
-        if (d < bestDist) { bestDist = d; target = ch; }
-      }
-      coop.heroTargetId = target ? target.id : null;
-    }
-    if (target) {
-      const dx = target.x - coop.heroX;
-      coop.heroDir = dx >= 0 ? 1 : -1;
-      coop.heroX += Math.sign(dx) * Math.min(Math.abs(dx), heroSpeed * dt);
-      coop.heroMoving = Math.abs(dx) > 4;
-      if (Math.abs(dx) < 22 && target.y >= COOP_ARENA.groundY - 22) {
-        target.state = "held_hero";
-        coop.heroCarryId = target.id;
-        coop.heroState = "dive";
-        coop.heroStateTimer = 0.25;
-        addFeathers(coop, target.x, target.y - 10, 6, "#fff4e2");
-        coop.heroLine = target.kind === "rooster" ? "Ooh, got the golden rooster!" : "Ha! Mine now!";
-      }
-    } else {
-      coop.heroMoving = false;
+    if (ch.x > COOP_ARENA.rightPlayX) {
+      ch.x = COOP_ARENA.rightPlayX;
+      ch.vx = -Math.max(38, Math.abs(ch.vx));
+      if (ch.y >= COOP_ARENA.groundY - 1) ch.vy = -88;
+      ch.dir = -1;
     }
   }
+  separateChickens(coop.chickens, dt);
 
-  coop.heroX = Math.max(COOP_ARENA.x0 + 62, Math.min(COOP_ARENA.x1 - 36, coop.heroX));
+  stepHeroChasingAI(coop, dt, audio);
+  coop.heroX = Math.max(COOP_ARENA.leftPlayX - 10, Math.min(COOP_ARENA.x1 - 36, coop.heroX));
 
-  if (coop.timer <= 0 || freeCount === 0) {
+  if (coop.timer <= 0) {
     finishRound(coop, audio, helpers);
+  } else if (freeCount === 0) {
+    coop.finishDelay += dt;
+    if (coop.finishDelay >= 0.45) {
+      finishRound(coop, audio, helpers);
+    }
   }
 }
 
@@ -489,25 +729,21 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
   const gx0 = Math.round(COOP_ARENA.barnX - camX);
   if (gx0 < -420 || gx0 > virtualW + 240) return;
 
-  // 1) Rustic Timber Barn Facade!
   if (imgs.barnHouse) {
     ctx.drawImage(imgs.barnHouse, Math.round(COOP_ARENA.barnX - camX), COOP_ARENA.groundY - 88);
   }
 
-  // 2) Wooden fence posts framing the yard cleanly
   ctx.fillStyle = "#1b1224";
   ctx.fillRect(Math.round(COOP_ARENA.x0 + 18 - camX), COOP_ARENA.groundY - 12, COOP_ARENA.x1 - COOP_ARENA.x0 - 36, 3);
   ctx.fillStyle = "#864f3b";
   ctx.fillRect(Math.round(COOP_ARENA.x0 + 19 - camX), COOP_ARENA.groundY - 11, COOP_ARENA.x1 - COOP_ARENA.x0 - 38, 1);
 
-  // 3) 3 Golden Hay Bales (hens hop right on top!)
   if (imgs.hayBale) {
     for (const hb of COOP_ARENA.hayBales) {
       ctx.drawImage(imgs.hayBale, Math.round(hb.x - camX), COOP_ARENA.groundY - 20);
     }
   }
 
-  // 4) West Coop (Poppy) & East Crate (R., pops open during comedic loss mishap!)
   if (imgs.coopPen) {
     ctx.drawImage(imgs.coopPen, 0, 0, 60, 48, Math.round(COOP_ARENA.poppyCoopX - 30 - camX), COOP_ARENA.groundY - 46, 60, 48);
     const rFrame = coop.coopBurstTimer > 0 ? 1 : 0;
@@ -529,7 +765,6 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     drawScorePill(COOP_ARENA.heroCoopX - camX, COOP_ARENA.groundY - 58, `R.:${coop.heroScore}`, "#f26b4a");
   }
 
-  // 5) Friendly Barn Keeper Govind waving right beside the barn (48x48 villager cell!).
   if (imgs.villagers) {
     const vx = Math.round(COOP_ARENA.keeperX - camX);
     ctx.drawImage(imgs.villagers, 2 * 48, 1 * 48, 48, 48, vx - 24, COOP_ARENA.groundY - 44, 48, 48);
@@ -548,7 +783,6 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     }
   }
 
-  // 6) R. inside the Barn Coop Yard (full 14-frame sprite choreography!)
   const actSheet = imgs.companionAction || imgs.companion;
   const useAct = Boolean(imgs.companionAction);
   if (actSheet && coop.active && !hideHero) {
@@ -557,10 +791,12 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     if (useAct) {
       if (coop.phase === "won") frame = 10;
       else if (coop.phase === "mishap") {
-        frame = coop.mishapBurstDone
-          ? (coop.mishapKind === "trip_tumble" ? 12 : 11)
-          : (coop.mishapKind === "sneeze_scatter" ? 7 : 10);
-      } else if (coop.heroState === "dive") frame = 3;
+        if (coop.mishapBurstDone && coop.heroMoving) frame = Math.floor(time * 12) % 2;
+        else if (coop.mishapBurstDone) frame = coop.mishapKind === "trip_tumble" ? 12 : 11;
+        else frame = coop.mishapKind === "sneeze_scatter" ? 7 : 10;
+      } else if (coop.heroState === "stumble") frame = 12;
+      else if (coop.heroState === "windup") frame = 6;
+      else if (coop.heroState === "dive") frame = 3;
       else if (coop.heroMoving) frame = Math.floor(time * 11) % 2;
       else frame = 6;
     } else {
@@ -571,7 +807,7 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     ctx.scale(coop.heroDir, 1);
     ctx.drawImage(actSheet, frame * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
-    if (activeBubbles && coop.heroLine && coop.phase !== "idle") {
+    if (activeBubbles && coop.heroLine && coop.phase !== "idle" && (coop.heroLineTimer > 0 || coop.phase === "won")) {
       activeBubbles.push({
         name: heroName || "R.",
         text: coop.heroLine,
@@ -583,7 +819,6 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     }
   }
 
-  // 7) All 4 expressive animated chicken personalities!
   if (imgs.chicken) {
     for (const ch of coop.chickens) {
       if (ch.state === "penned_poppy" || ch.state === "penned_hero") continue;
@@ -607,36 +842,30 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     }
   }
 
-  // Carry prompt right above West Coop!
   if (coop.phase === "play" && coop.poppyCarryId) {
     drawWorldPrompt(COOP_ARENA.poppyCoopX, COOP_ARENA.groundY - 58, "E LATCH!", 4);
   }
 
-  // Floating feathers, shock rings & popups!
   for (const sr of coop.shockRings) {
     const u = Math.min(1, sr.life / sr.maxLife);
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - u);
     ctx.strokeStyle = sr.color;
-    ctx.lineWidth = Math.max(1, 3 * (1 - u));
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(Math.round(sr.x - camX), Math.round(sr.y), 6 + u * sr.maxR, 0, Math.PI * 2);
+    ctx.arc(Math.round(sr.x - camX), Math.round(sr.y), sr.maxR * u, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
   for (const f of coop.feathers) {
-    const a = Math.max(0, 1 - f.life / f.maxLife);
-    ctx.globalAlpha = a;
     ctx.fillStyle = f.color;
+    ctx.globalAlpha = Math.max(0, 1 - f.life / f.maxLife);
     ctx.fillRect(Math.round(f.x - camX), Math.round(f.y), 3, 2);
-    ctx.globalAlpha = 1;
   }
+  ctx.globalAlpha = 1;
   if (drawPixelText) {
     for (const pp of coop.popups) {
-      const a = Math.max(0, 1 - pp.life / pp.maxLife);
-      ctx.globalAlpha = a;
-      drawPixelText(ctx, Math.round(pp.x - camX - (pp.text.length * 4) * 0.5), Math.round(pp.y), pp.text, pp.color, "#1b1224");
-      ctx.globalAlpha = 1;
+      drawPixelText(ctx, Math.round(pp.x - camX - pp.text.length * 2), Math.round(pp.y), pp.text, pp.color, "#1b1224");
     }
   }
 }

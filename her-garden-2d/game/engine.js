@@ -122,6 +122,7 @@ import {
   stepSpyglassView,
 } from "./spyglass.js";
 import {
+  LANTERN_STEPS,
   comfortPassiveBoss,
   createPassiveBoss,
   drawPassiveBoss,
@@ -138,6 +139,7 @@ import {
   DOG_ARENA,
   createDogBoss,
   drawDogBoss,
+  resetDogBossRound,
   scoopFromDrift,
   startPatchUpR,
   stepDogBoss,
@@ -2469,6 +2471,16 @@ function handleInteract(worldX = null, worldY = null) {
       triggerSpecialCutscene("firefly-parade", true);
       return;
     }
+    if (runtime.stats.bonusCatRead) {
+      runtime.signBubble = {
+        name: "Sleepy Giant Cat",
+        x: runtime.cat.x + 22,
+        y: runtime.cat.y - 48,
+        text: "Purr... I already saved your bonus note in the Journal and a window seat by the tea stall!",
+        timer: 3.6,
+      };
+      return;
+    }
     runtime.stats.bonusCatRead = true;
     runtime.player.hearts = maxHeartsFor(runtime.stats);
     runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 35.0);
@@ -2616,7 +2628,7 @@ function handleInteract(worldX = null, worldY = null) {
           ? "Wish 3/3: 5 lanterns lit! Secret tip: crouch calmly by the willow in Act V rain."
           : !runtime.stats.secretsFound.has("firefly-parade")
             ? "Wish 3/3: 5 lanterns lit! Secret tip: catch the golden firefly swarm in Act IV."
-            : "Wish 3/3: 5 lanterns lit! Watch the snowy overlook ahead and the barn road east.";
+            : "Wish 3/3: 5 lanterns lit! Barn road sits east, then the final walk to the Wishing Tree.";
         triggerMagicCleanse(runtime.player.x, runtime.player.y, "WISH 3/3 - FINAL!", true);
         runtime.signBubble = { name: "Wishing Well (3/3)", x: well.x + 20, y: well.y - 44, text: tip, timer: 5.4 };
       }
@@ -2801,8 +2813,14 @@ function handleInteract(worldX = null, worldY = null) {
   })) {
     return;
   }
-  // Shy Storm Lantern Passive Boss comfort ending ([E] COMFORT)!
-  if (allow("E COMFORT") && comfortPassiveBoss(runtime.boss, runtime.player, audio, { triggerMagicCleanse, showWhisper })) {
+  // Shy Sky-Lantern co-op lighting cutscene ([E] or quick button advances each beat!).
+  if (runtime.boss?.active && runtime.boss.phase === 1 && comfortPassiveBoss(runtime.boss, runtime.player, audio, {
+    buzz,
+    spawnRing,
+    triggerMagicCleanse,
+    showToast,
+    showWhisper,
+  })) {
     saveProgress();
     return;
   }
@@ -3035,9 +3053,18 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   const startCompX = liveHero ? liveHero.x : (meetX + actualSide * 116);
   const startCompY = liveHero ? liveHero.y : safe.y;
   const continuous = Boolean(liveHero);
+  // Real loseable boss round: losing all hearts vs Barkus triggers R.'s rescue AND resets Barkus to 14/14!
+  const lostToDog = reason === "dog" && runtime.dogBoss?.active && !runtime.dogBoss?.defeated;
+  if (lostToDog) resetDogBossRound(runtime.dogBoss);
   const fallLine = "Gotcha! Hold tight - never letting you drop down there.";
+  const dogRetryLine = "Close call! He caught his nerve back - let's take him from the top!";
   runtime.rescueCount = (runtime.rescueCount || 0) + 1;
-  const line = isFall ? fallLine : HERO_RESCUE_LINES[(runtime.rescueCount - 1) % HERO_RESCUE_LINES.length];
+  const line = isFall ? fallLine : lostToDog ? dogRetryLine : HERO_RESCUE_LINES[(runtime.rescueCount - 1) % HERO_RESCUE_LINES.length];
+  const clampedReturnX = liveHero
+    ? (liveHero.owner === "dog"
+      ? Math.max(DOG_ARENA.x0 + 36, Math.min(DOG_ARENA.x1 - 36, Math.max(safe.x - 110, Math.min(safe.x + 110, liveHero.x))))
+      : liveHero.x)
+    : (meetX + actualSide * 116);
   runtime.deathSeq = {
     t: 0,
     reason,
@@ -3046,7 +3073,7 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     heroOwner: liveHero ? liveHero.owner : null,
     startCompX,
     startCompY,
-    returnX: liveHero ? liveHero.x : (meetX + actualSide * 116),
+    returnX: clampedReturnX,
     returnY: liveHero ? liveHero.y : safe.y,
     chasmSide,
     chasmX: safe.x + chasmSide * 26,
@@ -3266,7 +3293,14 @@ function updateDeathSequence(dt) {
 function damageFromHazard(sourceX, reason = "thorns") {
   const p = runtime.player;
   if (runtime.deathSeq) return;
-  if (reason !== "fall" && p.invulnTimer > 0) return;
+  if (reason !== "fall" && (
+    p.invulnTimer > 0
+    || runtime.opening
+    || runtime.craftScene
+    || runtime.rainMoment
+    || runtime.modalOpen
+    || (runtime.boss?.active && runtime.boss.phase === 1)
+  )) return;
 
   runtime.stats.thornHits += reason === "thorns" ? 1 : 0;
   p.hearts = Math.max(0, p.hearts - 1);
@@ -3276,11 +3310,11 @@ function damageFromHazard(sourceX, reason = "thorns") {
     return;
   }
   if (p.hearts <= 0) {
-    startDeathSequence("thorns", true);
+    startDeathSequence(reason === "dog" ? "dog" : "thorns", true);
     return;
   }
 
-  p.invulnTimer = 1.25;
+  p.invulnTimer = 1.65;
   p.hurtTimer = 0.28;
   runtime.hitstop = 0.085;
   addShake(0.24, 3.2);
@@ -3399,6 +3433,18 @@ window.addEventListener("keydown", (event) => {
     }
     if (runtime.cutscene && !runtime.modalOpen) {
       runtime.cutscene.t = 99;
+      return;
+    }
+    if (runtime.boss?.active && runtime.boss.phase === 1 && !runtime.modalOpen) {
+      if (comfortPassiveBoss(runtime.boss, runtime.player, audio, {
+        buzz,
+        spawnRing,
+        triggerMagicCleanse,
+        showToast,
+        showWhisper,
+      })) {
+        saveProgress();
+      }
       return;
     }
     if (!runtime.modalOpen && !runtime.drawerOpen) {
@@ -3621,6 +3667,18 @@ document.getElementById("openingNextBtn")?.addEventListener("click", () => {
 document.getElementById("openingSkipBtn")?.addEventListener("click", () => {
   audio.unlock();
   finishOpeningConversation();
+});
+document.getElementById("lanternStepBtn")?.addEventListener("click", () => {
+  audio.unlock();
+  if (runtime.boss?.active && runtime.boss.phase === 1 && comfortPassiveBoss(runtime.boss, runtime.player, audio, {
+    buzz,
+    spawnRing,
+    triggerMagicCleanse,
+    showToast,
+    showWhisper,
+  })) {
+    saveProgress();
+  }
 });
 document.getElementById("closeLetterBtn").addEventListener("click", closeLetterModal);
 document.getElementById("closePolaroidBtn").addEventListener("click", closePolaroidModal);
@@ -4270,11 +4328,9 @@ function physicsStep(dt) {
     if (runtime.boss?.active && runtime.boss.phase <= 3) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
-      const label = runtime.boss.phase === 3
-        ? "SHY STORM LANTERN - PRESS [E] COMFORT"
-        : `SHY STORM LANTERN (${runtime.boss.warmth}/6 WARMTH)`;
-      document.getElementById("chaseHudTitle").textContent = label;
-      document.getElementById("chaseFill").style.width = `${Math.min(100, (runtime.boss.warmth / 7) * 100).toFixed(1)}%`;
+      const curStep = Math.min(3, runtime.boss.step || 0);
+      document.getElementById("chaseHudTitle").textContent = `SHY SKY-LANTERN (${curStep}/3) - PRESS [E] OR BUTTON`;
+      document.getElementById("chaseFill").style.width = `${Math.min(100, (curStep / 3) * 100).toFixed(1)}%`;
     } else if (runtime.chase.active) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
@@ -4309,7 +4365,17 @@ function physicsStep(dt) {
       chaseHud.hidden = true;
     }
   }
-  // 2-Person Team Dog Boss ("Barkus the Fierce Courtyard Hound" on flat snowy overlook x=10340..10720)!
+  const lanternBarEl = document.getElementById("lanternBar");
+  const lanternStepBtnEl = document.getElementById("lanternStepBtn");
+  if (lanternBarEl && lanternStepBtnEl) {
+    const showLanternBar = Boolean(runtime.boss?.active && runtime.boss.phase === 1 && !runtime.modalOpen);
+    lanternBarEl.hidden = !showLanternBar;
+    if (showLanternBar) {
+      const meta = LANTERN_STEPS[Math.min(runtime.boss.step || 0, LANTERN_STEPS.length - 1)];
+      if (lanternStepBtnEl.textContent !== meta.label) lanternStepBtnEl.textContent = meta.label;
+    }
+  }
+  // Final Climax Team Dog Boss right before the Wishing Tree (x=13410..13750)!
   if (!runtime.deathSeq) {
     stepDogBoss(runtime.dogBoss, dt, runtime.player, audio, {
       addShake,
@@ -4321,6 +4387,12 @@ function physicsStep(dt) {
       onRBandaid: () => {
         runtime.stats.memory.rBandaid = true;
         saveProgress();
+      },
+      onHandNote11: () => {
+        if (!runtime.modalOpen && LETTERS[10]) {
+          if (!runtime.stats.foundIds.has(LETTERS[10].id)) openLetter(LETTERS[10]);
+          else showToast("Note 11 is kept safely in your Journal.", 2.4);
+        }
       },
     });
   }
@@ -6472,7 +6544,7 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
     return 0;
   };
   // Animated 6-frame red lacquer dome umbrella with subtle breathing wind tilt (reflected in pond too!).
-  if (p.umbrellaProg > 0.02 && withUmbrella && imgs.umbrellaSheet) {
+  if (p.umbrellaProg > 0.02 && withUmbrella && !runtime.rainMoment && imgs.umbrellaSheet) {
     const uf = umbFrameFor(p.umbrellaProg, p.umbrellaOpen);
     if (uf >= 0) {
       const sway = p.umbrellaProg > 0.7 ? Math.sin(runtime.time * 2.4) * 0.045 + (runtime.umbrellaTilt || 0) : (runtime.umbrellaTilt || 0);
@@ -7993,7 +8065,7 @@ function render() {
         ctx.globalAlpha = 1;
       }
     }
-    if (talking && vs.lineIdx >= 0) {
+    if (talking && vs.lineIdx >= 0 && vx >= 16 && vx <= VIRTUAL_W - 16) {
       activeBubbles.push({
         name: v.name,
         text: vs.bubbleText || v.lines[vs.lineIdx] || "",
@@ -8663,7 +8735,8 @@ function render() {
       if (keyEl) keyEl.hidden = !runtime.opening;
       bubbleEl.hidden = false;
       const stageW = bubbleEl.parentElement?.clientWidth || 480;
-      const halfW = Math.min(stageW * 0.44, (bubbleEl.offsetWidth || 200) * 0.5);
+      const measuredW = Math.min(stageW - 24, bubbleEl.getBoundingClientRect().width || bubbleEl.offsetWidth || 200);
+      const halfW = Math.min(stageW * 0.45, measuredW * 0.5);
       const rawX = (pick.screenX / VIRTUAL_W) * stageW;
       const clampedX = Math.max(halfW + 10, Math.min(stageW - halfW - 10, rawX));
       const pctY = Math.max(22, Math.min(72, (pick.headY / VIRTUAL_H) * 100));

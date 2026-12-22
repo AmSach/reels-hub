@@ -60,7 +60,7 @@ export const WORLD_GATES = [
   },
   {
     id: "gate-shrine",
-    x: 13448,
+    x: 13396,
     y: 192,
     title: "WISHING PATH",
     hint: "R.'s note: Open 6 notes (or 3 cozy sidequests) before taking the final steps under the tree.",

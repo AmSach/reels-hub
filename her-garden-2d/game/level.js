@@ -176,7 +176,6 @@ export const THORNS = [
   { x: 8832, y: 192, count: 2 },
   { x: 10964, y: 192, count: 2 },
   { x: 11364, y: 192, count: 2 },
-  { x: 11768, y: 176, count: 2 },
   { x: 12160, y: 176, count: 2 },
   { x: 12724, y: 192, count: 2 },
 ];
@@ -332,7 +331,7 @@ export const POLAROID_PICKUPS = [
   { id: "p1", x: 1280, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "A keepsake frame waiting for our very first snapshot together.", fileHint: "" },
   { id: "p2", x: 4128, y: 116, title: "PHOTO 02 - GOLDEN ORCHARD", caption: "A keepsake frame waiting for an easy afternoon outdoors.", fileHint: "" },
   { id: "p3", x: 8196, y: 158, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
-  { id: "p4", x: 11952, y: 130, title: "PHOTO 04 - ALMOST THERE", caption: "One quiet keepsake frame right before the Wishing Tree.", fileHint: "" },
+  { id: "p4", x: 11842, y: 176, title: "PHOTO 04 - ALMOST THERE", caption: "One quiet keepsake frame right before the Wishing Tree.", fileHint: "" },
 ];
 
 // Collectible Task Items for core Letters 02 & 10 (wide-open clear spots, zero prop overlap!).
