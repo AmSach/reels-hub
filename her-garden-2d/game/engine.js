@@ -4080,7 +4080,6 @@ function drawBackdrop(targetCtx, camX) {
   }
 
   // Slanted golden sunbeams / god-rays drifting across sunlit Meadow, Orchard & Glasshouse!
-  const curBiomeId = biomeAt(runtime.player.x).id;
   if (curBiomeId === "meadow" || curBiomeId === "orchard" || curBiomeId === "glasshouse") {
     targetCtx.save();
     targetCtx.fillStyle = curBiomeId === "orchard" ? "rgba(255, 224, 152, 0.085)" : "rgba(255, 240, 200, 0.065)";
