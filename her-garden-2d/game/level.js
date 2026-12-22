@@ -339,7 +339,7 @@ export const POLAROID_PICKUPS = [
 export const TASK_ITEMS = [
   { id: "pop-1", kind: "poppy", x: 342, y: 192, label: "Wild Poppy 1/3" },
   { id: "pop-2", kind: "poppy", x: 998, y: 192, label: "Wild Poppy 2/3" },
-  { id: "pop-3", kind: "poppy", x: 1602, y: 136, label: "Wild Poppy 3/3" },
+  { id: "pop-3", kind: "poppy", x: 1324, y: 176, label: "Wild Poppy 3/3" },
   { id: "cry-1", kind: "crystal", x: 11816, y: 136, label: "Dusk Crystal 1/2" },
   { id: "cry-2", kind: "crystal", x: 12146, y: 134, label: "Dusk Crystal 2/2" },
 ];

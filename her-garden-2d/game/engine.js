@@ -3562,8 +3562,8 @@ function physicsStep(dt) {
     } else {
       cs.compX += 72 * dt;
     }
-    const compFloor = groundYAt(cs.compX);
-    if (compFloor !== null) cs.compY = compFloor;
+    // Keep R. strictly at Poppy's exact standing elevation (never drops to lower grass beneath a ledge!).
+    cs.compY = cs.groundY ?? p.y;
 
     const popCount = cs.t >= 3.3 ? 3 : cs.t >= 2.6 ? 2 : cs.t >= 1.9 ? 1 : 0;
     if (popCount > (cs.poppyPop || 0)) {
@@ -7821,8 +7821,8 @@ function render() {
       activeBubbles.push({
         name: PERSONAL_CONFIG.yourName || "R.",
         text: txt,
-        screenX: cx,
-        headY: baseY - 54,
+        screenX: cx + 26,
+        headY: Math.min(baseY, p.y) - 70,
         dist: 0,
         priority: -2,
       });
