@@ -983,7 +983,7 @@ function loadProgress() {
 
 // Step 5: Clean UI overlays (zero quiz pills inside envelopes!).
 function showWhisper(text, duration = 4.2) {
-  if (runtime.activeGate || runtime.chase.active) return;
+  if (runtime.activeGate || runtime.chase.active || (runtime.dogBoss?.active && !runtime.dogBoss?.defeated)) return;
   runtime.whisperTimer = duration;
   const el = document.getElementById("whisperBar");
   el.textContent = text;
@@ -3893,13 +3893,15 @@ function physicsStep(dt) {
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / FIREFLY_CHASE.duration) * 100).toFixed(1)}%`;
     } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
       chaseHud.hidden = false;
+      document.getElementById("whisperBar")?.classList.remove("on");
       document.getElementById("chaseHudTitle").textContent = `BARKUS (${runtime.dogBoss.bravery}/7) - PRESS [E]/[F] SNOWBALL!`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.dogBoss.bravery / 7) * 100)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
       const got = runtime.activeGate.hit.filter(Boolean).length;
-      document.getElementById("chaseHudTitle").textContent = `${runtime.activeGate.gate.label.toUpperCase()} (${got}/3)`;
+      const total = runtime.activeGate.gate.targets.length;
+      document.getElementById("chaseHudTitle").textContent = `${runtime.activeGate.gate.label.toUpperCase()} (${got}/${total})`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.activeGate.timer / runtime.activeGate.gate.duration) * 100).toFixed(1)}%`;
     } else {
       chaseHud.hidden = true;
