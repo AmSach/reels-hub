@@ -29,6 +29,11 @@ export function createPassiveBoss() {
     hitFlash: 0,
     calmedT: 0,
     buzzCd: 0,
+    heroX: 11732,
+    heroY: BOSS_ARENA.groundY,
+    heroEntryT: 0,
+    heroArrived: false,
+    heroTrail: [],
   };
 }
 
@@ -43,6 +48,11 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
     boss.orbs = [];
     boss.hazards = [];
     boss.spawnCd = 0.5;
+    boss.heroX = 11732;
+    boss.heroY = BOSS_ARENA.groundY;
+    boss.heroEntryT = 0;
+    boss.heroArrived = false;
+    boss.heroTrail = [];
     helpers.addShake(0.28, 2.4);
     helpers.buzz([20, 30, 20]);
     helpers.showWhisper("A shy storm lantern blocks the pass. Gather golden warmth to calm it.", 4.2);
@@ -53,6 +63,34 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
   boss.phaseTimer += dt;
   boss.hitFlash = Math.max(0, boss.hitFlash - dt * 3);
   boss.buzzCd = Math.max(0, boss.buzzCd - dt);
+
+  // R. sprints in from the west ruin cliff, leaps gracefully up onto the pass, and lands with dust!
+  for (let i = boss.heroTrail.length - 1; i >= 0; i--) {
+    boss.heroTrail[i].life += dt;
+    if (boss.heroTrail[i].life >= boss.heroTrail[i].maxLife) boss.heroTrail.splice(i, 1);
+  }
+  if (!boss.heroArrived) {
+    boss.heroEntryT += dt;
+    if (boss.heroEntryT < 0.72) {
+      const u = boss.heroEntryT / 0.72;
+      boss.heroX = 11728 + (11788 - 11728) * u;
+      boss.heroY = BOSS_ARENA.groundY - Math.sin(u * Math.PI) * 38;
+      if (Math.random() < 0.55) boss.heroTrail.push({ x: boss.heroX, y: boss.heroY, frame: 9, life: 0, maxLife: 0.24 });
+    } else if (boss.heroEntryT < 1.38) {
+      const u = (boss.heroEntryT - 0.72) / 0.66;
+      boss.heroX = 11788 + (11836 - 11788) * u;
+      boss.heroY = BOSS_ARENA.groundY;
+      if (u < 0.14) helpers.spawnDust?.(11788, BOSS_ARENA.groundY, 5, "#c9ebf2");
+    } else {
+      boss.heroX = 11836;
+      boss.heroY = BOSS_ARENA.groundY;
+      boss.heroArrived = true;
+    }
+  } else {
+    const goalX = boss.phase >= 3 ? Math.max(11836, boss.x - 42) : 11836;
+    boss.heroX += (goalX - boss.heroX) * Math.min(1, dt * 4.2);
+    boss.heroY = BOSS_ARENA.groundY;
+  }
 
   if (boss.phase === 1 || boss.phase === 2) {
     // Spirit drifts gracefully across the ruined arch above Poppy!
@@ -178,26 +216,49 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
   if (!boss || boss.defeated) return;
   if (!boss.active && boss.x - camX > virtualW + 80) return;
 
-  // Mutual-care reversal: R. stands on the cold ruin pass with his trembling flickering lantern!
-  // After Poppy gathers 1+ warmth ember, she shares warmth with him first so BOTH calm the storm together!
+  // Mutual-care reversal: R. leaps in over the west gap, shivers holding his lantern, and walks smoothly forward!
   if (boss.active) {
-    const rWorldX = boss.phase >= 3 ? Math.max(11836, boss.x - 42) : 11836;
+    const rWorldX = boss.heroX ?? 11836;
     const rx = Math.round(rWorldX - camX);
-    const ry = BOSS_ARENA.groundY;
+    const ry = Math.round(boss.heroY ?? BOSS_ARENA.groundY);
     const rWarmed = boss.warmth >= 1;
-    const rShiver = rWarmed ? 0 : (Math.floor(time * 24) % 2 === 0 ? -1 : 1);
+    const entering = !boss.heroArrived;
+    const jumpingIn = entering && boss.heroEntryT < 0.72;
+    const rShiver = (!entering && !rWarmed) ? (Math.floor(time * 24) % 2 === 0 ? -1 : 1) : 0;
+    const actSheet = imgs?.companionAction || imgs?.companion;
+    const useAct = Boolean(imgs?.companionAction);
+
+    // Afterimage vault trail during R.'s leap up onto the pass!
+    if (actSheet && boss.heroTrail) {
+      for (const tr of boss.heroTrail) {
+        const a = Math.max(0, 1 - tr.life / tr.maxLife) * 0.34;
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.translate(Math.round(tr.x - camX), Math.round(tr.y));
+        ctx.drawImage(actSheet, (useAct ? tr.frame : 1) * 48, 0, 48, 48, -24, -42, 48, 48);
+        ctx.restore();
+      }
+    }
+
     if (rx > -48 && rx < virtualW + 48) {
       const rGlow = ctx.createRadialGradient(rx + 6, ry - 20, 4, rx + 6, ry - 20, rWarmed ? 42 : 24);
       rGlow.addColorStop(0, rWarmed ? "rgba(250, 214, 114, 0.42)" : "rgba(168, 199, 255, 0.24)");
       rGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
       ctx.fillStyle = rGlow;
       ctx.fillRect(rx - 40, ry - 64, 92, 84);
-      if (imgs?.companion) {
+      if (actSheet) {
         ctx.save();
         ctx.translate(rx + rShiver, ry);
-        const rFrame = boss.phase === 4 ? 3 : rWarmed ? 0 : 6;
-        ctx.drawImage(imgs.companion, rFrame * 48, 0, 48, 48, -24, -42, 48, 48);
+        const movingPhase3 = boss.heroArrived && boss.phase >= 3 && Math.abs((boss.x - 42) - rWorldX) > 4;
+        let sprite = imgs.companion;
+        let rFrame = boss.phase === 4 ? 3 : rWarmed ? 0 : 6;
+        if (useAct && jumpingIn) { sprite = actSheet; rFrame = 9; }
+        else if (useAct && entering) { sprite = actSheet; rFrame = Math.floor(time * 12) % 2; }
+        else if (movingPhase3) { sprite = useAct ? actSheet : imgs.companion; rFrame = useAct ? (Math.floor(time * 9) % 2) : (Math.floor(time * 8) % 2 === 0 ? 1 : 2); }
+        ctx.drawImage(sprite, rFrame * 48, 0, 48, 48, -24, -42, 48, 48);
         // Tiny trembling or glowing hand lantern held by R.
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(9, -25, 7, 7);
         ctx.fillStyle = rWarmed ? "#fad672" : "#a8c7ff";
         ctx.fillRect(10, -24, 5, 5);
         // Persistent cute cheek band-aid if Poppy patched him up after Barkus!
@@ -209,7 +270,7 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
         }
         ctx.restore();
       }
-      if (activeBubbles && (boss.warmth === 0 || boss.warmth === 1 || boss.phase === 3)) {
+      if (activeBubbles && !entering && (boss.warmth === 0 || boss.warmth === 1 || boss.phase === 3)) {
         const line = boss.phase === 3
           ? "Ready? Let's calm this lantern together."
           : boss.warmth === 0
@@ -321,19 +382,26 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
     ctx.fillRect(ox - 2, oy - 2, 4, 4);
   }
 
-  // Gentle cool mist ring projectiles!
+  // Outlined 16-bit swirling frost-wind gusts (replaced ugly flat blue hollow soap bubbles!).
   for (const hz of boss.hazards) {
     const hx = Math.round(hz.x - camX);
-    const hy = Math.round(hz.y);
-    ctx.strokeStyle = "#a8c7ff";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(hx, hy, hz.r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(168, 199, 255, 0.25)";
-    ctx.beginPath();
-    ctx.arc(hx, hy, hz.r - 2, 0, Math.PI * 2);
-    ctx.fill();
+    const hy = Math.round(hz.y + Math.sin(time * 10 + hz.x * 0.08) * 1.5);
+    const dir = hz.vx >= 0 ? 1 : -1;
+    // Trailing crisp mist ribbons behind gust
+    ctx.fillStyle = "rgba(201, 235, 242, 0.55)";
+    ctx.fillRect(hx - dir * 13, hy - 2, 7, 1);
+    ctx.fillRect(hx - dir * 10, hy + 2, 6, 1);
+    // Outlined diamond frost-petal core matching palette.json
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(hx - 4, hy - 4, 8, 8);
+    ctx.fillRect(hx - 6, hy - 2, 12, 4);
+    ctx.fillStyle = "#58a0c4";
+    ctx.fillRect(hx - 3, hy - 3, 6, 6);
+    ctx.fillRect(hx - 5, hy - 1, 10, 2);
+    ctx.fillStyle = "#c9ebf2";
+    ctx.fillRect(hx - 2, hy - 2, 4, 3);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(hx + (dir > 0 ? 1 : -2), hy - 1, 2, 1);
   }
 
   if (boss.phase === 3) {

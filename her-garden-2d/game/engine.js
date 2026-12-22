@@ -2981,20 +2981,28 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     ? preferredMeetX
     : safe.x - startFromSide * 28;
   const actualSide = meetX >= safe.x ? 1 : -1;
+  const isFall = reason === "fall";
+  const chasmSide = -actualSide;
+  const fallLine = "Gotcha! Hold tight - never letting you drop down there.";
   runtime.rescueCount = (runtime.rescueCount || 0) + 1;
-  const line = HERO_RESCUE_LINES[(runtime.rescueCount - 1) % HERO_RESCUE_LINES.length];
+  const line = isFall ? fallLine : HERO_RESCUE_LINES[(runtime.rescueCount - 1) % HERO_RESCUE_LINES.length];
   runtime.deathSeq = {
     t: 0,
     reason,
+    isFall,
+    chasmSide,
+    chasmX: safe.x + chasmSide * 26,
     safeX: safe.x,
     safeY: safe.y,
     startX: p.x,
     startY: Math.min(p.y, 240),
     meetX,
     compX: meetX + actualSide * 116,
+    compY: safe.y,
     compSide: actualSide,
     healedCount: 0,
     skidded: false,
+    landedRope: false,
     bandaidPopped: false,
     letterbox: 0,
     line,
@@ -3018,63 +3026,150 @@ function updateDeathSequence(dt) {
   const ds = runtime.deathSeq;
   const p = runtime.player;
   ds.t += dt;
-  ds.letterbox = Math.min(1, ds.t < 3.9 ? ds.letterbox + dt * 3.0 : ds.letterbox - dt * 2.8);
-
-  const swoopU = Math.min(1, ds.t / 0.52);
-  const swoopEase = swoopU * swoopU * (3 - 2 * swoopU);
-  p.x = ds.startX + (ds.safeX - ds.startX) * swoopEase;
-  p.y = ds.startY + (ds.safeY - ds.startY) * swoopEase - Math.sin(swoopU * Math.PI) * 18;
-  p.onGround = swoopU >= 1;
-  p.inWater = false;
-  p.facing = ds.compSide;
-  runtime.camX += (Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, ds.safeX - VIRTUAL_W * 0.45)) - runtime.camX) * Math.min(1, dt * 6.0);
+  const exitAt = ds.isFall ? 4.55 : 3.95;
+  const endAt = ds.isFall ? 5.40 : 4.75;
+  ds.letterbox = Math.min(1, ds.t < exitAt ? ds.letterbox + dt * 3.0 : ds.letterbox - dt * 2.8);
 
   const meetX = ds.meetX ?? (ds.safeX + ds.compSide * 28);
-  if (ds.t < 0.80) {
-    const du = Math.min(1, ds.t / 0.80);
-    const dease = 1 - Math.pow(1 - du, 3);
-    const startCompX = meetX + ds.compSide * 116;
-    ds.compX = startCompX + (meetX - startCompX) * dease;
-    ds.trail.push({ x: ds.compX, y: ds.safeY, frame: Math.floor(ds.t * 14) % 2 });
-    if (ds.trail.length > 5) ds.trail.shift();
-  } else if (ds.t < 3.60) {
-    ds.compX = meetX;
-    if (!ds.skidded) {
-      ds.skidded = true;
-      audio.playSlide?.();
-      spawnDust(meetX, ds.safeY, 10, PAL.creamPaper);
-      spawnRing(meetX, ds.safeY - 12, PAL.goldGlow, 26);
-      addShake(0.16, 2.0);
+  const targetMax = maxHeartsFor(runtime.stats);
+
+  if (ds.isFall) {
+    // REAL ABYSS ROPE RESCUE: drop into chasm -> R. sprints to edge -> throws golden rope -> hauls her up!
+    if (ds.t < 0.55) {
+      const fu = ds.t / 0.55;
+      p.x = ds.chasmX;
+      p.y = ds.safeY + 12 + fu * 44;
+      p.onGround = false;
+      const du = fu;
+      const dease = 1 - Math.pow(1 - du, 3);
+      ds.compX = (meetX + ds.compSide * 116) + (meetX - (meetX + ds.compSide * 116)) * dease;
+      const gY = groundYAt(ds.compX);
+      ds.compY = gY !== null ? gY : ds.safeY - Math.sin(du * Math.PI) * 18;
+      ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
+      if (ds.trail.length > 5) ds.trail.shift();
+    } else if (ds.t < 1.05) {
+      p.x = ds.chasmX;
+      p.y = ds.safeY + 56 + Math.sin(ds.t * 16) * 1.5;
+      p.onGround = false;
+      ds.compX = meetX;
+      ds.compY = ds.safeY;
+      if (!ds.skidded) {
+        ds.skidded = true;
+        audio.playSlide?.();
+        spawnDust(meetX, ds.safeY, 10, PAL.creamPaper);
+        addShake(0.18, 2.2);
+      }
+    } else if (ds.t < 2.35) {
+      const hu = (ds.t - 1.05) / 1.30;
+      const ease = hu * hu * (3 - 2 * hu);
+      p.x = ds.chasmX + (ds.safeX - ds.chasmX) * ease + Math.sin(hu * Math.PI * 3) * (1 - hu) * 4;
+      p.y = (ds.safeY + 56) + ((ds.safeY - 6) - (ds.safeY + 56)) * ease;
+      p.onGround = false;
+      ds.compX = meetX;
+      ds.compY = ds.safeY;
+      if (Math.random() < 0.25) spawnDust(meetX + ds.compSide * 4, ds.safeY, 1, PAL.creamPaper);
+    } else if (ds.t < exitAt) {
+      const lu = Math.min(1, (ds.t - 2.35) / 0.35);
+      p.x = ds.safeX;
+      p.y = (ds.safeY - 6) + 6 * lu;
+      p.onGround = lu >= 1;
+      if (!ds.landedRope) {
+        ds.landedRope = true;
+        spawnDust(ds.safeX, ds.safeY, 10, PAL.goldGlow);
+        spawnRing(ds.safeX, ds.safeY - 12, PAL.goldGlow, 24);
+        audio.playLand?.("grass", 1.0);
+        runtime.magicPopups.push({ x: ds.safeX, y: ds.safeY - 40, text: "GOTCHA!", timer: 1.0, maxLife: 1.0, color: PAL.goldGlow });
+      }
+      ds.compX = meetX;
+      ds.compY = ds.safeY;
+    } else {
+      ds.compX += ds.compSide * 144 * dt;
+      const gY = groundYAt(ds.compX);
+      ds.compY = gY !== null ? gY : ds.safeY - 10;
+      ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
+      if (ds.trail.length > 5) ds.trail.shift();
+    }
+    p.inWater = false;
+    p.facing = ds.compSide;
+    runtime.camX += (Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, ds.safeX - VIRTUAL_W * 0.45)) - runtime.camX) * Math.min(1, dt * 6.0);
+
+    if (ds.t >= 3.20 && !ds.bandaidPopped) {
+      ds.bandaidPopped = true;
+      runtime.bandaidTimer = 24.0;
+      audio.playStyleSwap?.();
+      setPoppyMood("blush", 0, 3.2);
+      spawnDust(ds.safeX, ds.safeY - 22, 12, PAL.sakuraLit, "spark", 1.8);
+    }
+    const healStage = ds.t >= 4.00 ? targetMax : ds.t >= 3.55 ? Math.min(targetMax, 2) : ds.t >= 3.10 ? 1 : 0;
+    if (healStage > ds.healedCount) {
+      ds.healedCount = healStage;
+      p.hearts = Math.max(p.hearts, healStage);
+      audio.playNoteRing?.(healStage * 2);
+      spawnRing(ds.safeX, ds.safeY - 20, healStage === targetMax ? PAL.goldGlow : PAL.sakuraLit, 22 + healStage * 5);
+      spawnBurstPetals(ds.safeX - runtime.camX, ds.safeY - 24, 10);
+      if (healStage >= targetMax) setPoppyMood("blush", 0, 2.8);
     }
   } else {
-    ds.compX += ds.compSide * 144 * dt;
-    ds.trail.push({ x: ds.compX, y: ds.safeY, frame: Math.floor(ds.t * 14) % 2 });
-    if (ds.trail.length > 5) ds.trail.shift();
-  }
+    // Non-abyss rescue (thorns / Barkus): R. sprints & vaults over real ground elevation to kneel beside her!
+    const swoopU = Math.min(1, ds.t / 0.45);
+    const swoopEase = swoopU * swoopU * (3 - 2 * swoopU);
+    p.x = ds.startX + (ds.safeX - ds.startX) * swoopEase;
+    p.y = ds.startY + (ds.safeY - ds.startY) * swoopEase - Math.sin(swoopU * Math.PI) * 14;
+    p.onGround = swoopU >= 1;
+    p.inWater = false;
+    p.facing = ds.compSide;
+    runtime.camX += (Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, ds.safeX - VIRTUAL_W * 0.45)) - runtime.camX) * Math.min(1, dt * 6.0);
 
-  if (ds.t >= 2.20 && !ds.bandaidPopped) {
-    ds.bandaidPopped = true;
-    runtime.bandaidTimer = 24.0;
-    audio.playStyleSwap?.();
-    setPoppyMood("blush", 0, 3.2);
-    spawnDust(ds.safeX, ds.safeY - 22, 12, PAL.sakuraLit, "spark", 1.8);
-  }
+    if (ds.t < 0.80) {
+      const du = Math.min(1, ds.t / 0.80);
+      const dease = 1 - Math.pow(1 - du, 3);
+      const startCompX = meetX + ds.compSide * 116;
+      ds.compX = startCompX + (meetX - startCompX) * dease;
+      const gY = groundYAt(ds.compX);
+      ds.compY = gY !== null ? gY : ds.safeY - Math.sin(du * Math.PI) * 20;
+      ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
+      if (ds.trail.length > 5) ds.trail.shift();
+    } else if (ds.t < exitAt) {
+      ds.compX = meetX;
+      ds.compY = ds.safeY;
+      if (!ds.skidded) {
+        ds.skidded = true;
+        audio.playSlide?.();
+        spawnDust(meetX, ds.safeY, 10, PAL.creamPaper);
+        spawnRing(meetX, ds.safeY - 12, PAL.goldGlow, 26);
+        addShake(0.16, 2.0);
+      }
+    } else {
+      ds.compX += ds.compSide * 144 * dt;
+      const gY = groundYAt(ds.compX);
+      ds.compY = gY !== null ? gY : ds.safeY - 12;
+      ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
+      if (ds.trail.length > 5) ds.trail.shift();
+    }
 
-  const targetMax = maxHeartsFor(runtime.stats);
-  const healStage = ds.t >= 3.25 ? targetMax : ds.t >= 2.75 ? Math.min(targetMax, 2) : ds.t >= 2.25 ? 1 : 0;
-  if (healStage > ds.healedCount) {
-    ds.healedCount = healStage;
-    p.hearts = Math.max(p.hearts, healStage);
-    audio.playNoteRing?.(healStage * 2);
-    spawnRing(ds.safeX, ds.safeY - 20, healStage === targetMax ? PAL.goldGlow : PAL.sakuraLit, 22 + healStage * 5);
-    spawnBurstPetals(ds.safeX - runtime.camX, ds.safeY - 24, 10);
-    if (healStage >= targetMax) {
-      setPoppyMood("blush", 0, 2.8);
-      runtime.magicPopups.push({ x: ds.safeX, y: ds.safeY - 40, text: "PATCHED UP!", timer: 1.2, maxLife: 1.2, color: PAL.goldGlow });
+    if (ds.t >= 2.20 && !ds.bandaidPopped) {
+      ds.bandaidPopped = true;
+      runtime.bandaidTimer = 24.0;
+      audio.playStyleSwap?.();
+      setPoppyMood("blush", 0, 3.2);
+      spawnDust(ds.safeX, ds.safeY - 22, 12, PAL.sakuraLit, "spark", 1.8);
+    }
+
+    const healStage = ds.t >= 3.25 ? targetMax : ds.t >= 2.75 ? Math.min(targetMax, 2) : ds.t >= 2.25 ? 1 : 0;
+    if (healStage > ds.healedCount) {
+      ds.healedCount = healStage;
+      p.hearts = Math.max(p.hearts, healStage);
+      audio.playNoteRing?.(healStage * 2);
+      spawnRing(ds.safeX, ds.safeY - 20, healStage === targetMax ? PAL.goldGlow : PAL.sakuraLit, 22 + healStage * 5);
+      spawnBurstPetals(ds.safeX - runtime.camX, ds.safeY - 24, 10);
+      if (healStage >= targetMax) {
+        setPoppyMood("blush", 0, 2.8);
+        runtime.magicPopups.push({ x: ds.safeX, y: ds.safeY - 40, text: "PATCHED UP!", timer: 1.2, maxLife: 1.2, color: PAL.goldGlow });
+      }
     }
   }
 
-  if (ds.t >= 4.75) {
+  if (ds.t >= endAt) {
     p.x = ds.safeX;
     p.y = ds.safeY;
     p.vx = 0;
@@ -8448,13 +8543,42 @@ function render() {
     const px = Math.round(runtime.player.x - camX);
     const py = Math.round(runtime.player.y);
     const cx = Math.round(ds.compX - camX);
-    const cy = Math.round(ds.safeY);
+    const cy = Math.round(ds.compY ?? ds.safeY);
     const actSheet = imgs.companionAction || imgs.companion;
     const useAct = Boolean(imgs.companionAction);
+    const exitAt = ds.isFall ? 4.55 : 3.95;
+
+    // Draw golden braided rescue rope arcing down into the abyss & hauling Poppy hand-over-hand!
+    if (ds.isFall && ds.t >= 0.55 && ds.t < 2.40) {
+      const handX = Math.round(cx - ds.compSide * 8);
+      const handY = Math.round(cy - 18);
+      const castU = Math.min(1, (ds.t - 0.55) / 0.50);
+      const tipX = Math.round(handX + (px - handX) * castU);
+      const tipY = Math.round(handY + ((py - 18) - handY) * castU + Math.sin(castU * Math.PI) * (ds.t < 1.05 ? -18 : 2));
+      ctx.strokeStyle = "#1b1224";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(handX, handY);
+      ctx.quadraticCurveTo(Math.round((handX + tipX) * 0.5), Math.round((handY + tipY) * 0.5 + (ds.t < 1.05 ? 10 : 4)), tipX, tipY);
+      ctx.stroke();
+      ctx.strokeStyle = "#fad672";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(handX, handY);
+      ctx.quadraticCurveTo(Math.round((handX + tipX) * 0.5), Math.round((handY + tipY) * 0.5 + (ds.t < 1.05 ? 10 : 4)), tipX, tipY);
+      ctx.stroke();
+      // Glowing brass loop knotted securely around Poppy as she rides upward!
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(tipX - 4, tipY - 4, 8, 8);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(tipX - 3, tipY - 3, 6, 6);
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(tipX - 1, tipY - 1, 2, 2);
+    }
 
     // Soft warm vignette spotlight isolating just Poppy & R. during this private tender rescue!
     const midX = Math.round((px + cx) * 0.5);
-    const midY = Math.round(py - 20);
+    const midY = Math.round(Math.min(cy, py) - 20);
     const spotAlpha = Math.min(0.42, (ds.letterbox || 0) * 0.44);
     const vig = ctx.createRadialGradient(midX, midY, 24, midX, midY, 175);
     vig.addColorStop(0, "rgba(27, 18, 36, 0)");
@@ -8471,8 +8595,8 @@ function render() {
     ctx.fillRect(midX - 80, midY - 76, 160, 148);
 
     // Sprint afterimages & horizontal speed streaks on entry and exit!
-    if (ds.t < 0.80 || ds.t > 3.95) {
-      const faceDash = ds.t > 3.95 ? ds.compSide : -ds.compSide;
+    if (ds.t < (ds.isFall ? 0.55 : 0.80) || ds.t > exitAt) {
+      const faceDash = ds.t > exitAt ? ds.compSide : -ds.compSide;
       for (let ti = 0; ti < ds.trail.length; ti++) {
         const tp = ds.trail[ti];
         const ghostFrame = useAct ? (tp.frame ?? 0) : 1;
@@ -8489,24 +8613,33 @@ function render() {
       }
     }
 
-    // 7-beat unhurried tender frame selection:
-    // sprint (0/1) -> skid_stop (2) -> hero_kneel (3) -> satchel_reach (4) -> bandaid_apply (5) -> heart_smile (10) -> sprint (0/1)!
+    // Dynamic frame selection for BOTH Abyss Rope Rescue and Terrain-Hopping Band-Aid Rescue!
     let hfi = 0;
+    let strainLean = 0;
     if (useAct) {
-      if (ds.t < 0.80 || ds.t > 3.95) hfi = Math.floor(ds.t * 14) % 2;
-      else if (ds.t < 1.10) hfi = 2;
-      else if (ds.t < 1.55) hfi = 3;
-      else if (ds.t < 2.20) hfi = 4;
-      else if (ds.t < 3.15) hfi = 5;
-      else hfi = 10;
+      if (ds.isFall) {
+        if (ds.t < 0.55 || ds.t > exitAt) hfi = Math.abs(cy - ds.safeY) > 4 ? 9 : Math.floor(ds.t * 14) % 2;
+        else if (ds.t < 0.80) hfi = 2; // skid at cliff rim!
+        else if (ds.t < 1.08) hfi = 7; // coil back & whip rope down!
+        else if (ds.t < 2.35) { hfi = 6; strainLean = -0.18 + Math.sin(ds.t * 14) * 0.05; } // brace & haul!
+        else if (ds.t < 2.90) hfi = 3; // kneel catching breath!
+        else if (ds.t < 3.40) hfi = 4; // satchel reach!
+        else if (ds.t < 4.05) hfi = 5; // gentle band-aid!
+        else hfi = 10; // warm smile!
+      } else {
+        if (ds.t < 0.80 || ds.t > exitAt) hfi = Math.abs(cy - ds.safeY) > 4 ? 9 : Math.floor(ds.t * 14) % 2;
+        else if (ds.t < 1.10) hfi = 2;
+        else if (ds.t < 1.55) hfi = 3;
+        else if (ds.t < 2.20) hfi = 4;
+        else if (ds.t < 3.15) hfi = 5;
+        else hfi = 10;
+      }
     } else {
-      hfi = ds.t < 0.80 || ds.t > 3.95 ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
+      hfi = ds.t < 0.80 || ds.t > exitAt ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2) : 0;
     }
 
-    // Soft gentle breathing lift while kneeling close & checking on her!
-    const breathY = (ds.t >= 1.10 && ds.t < 3.95) ? (Math.sin(ds.t * 3.2) > 0.45 ? -1 : 0) : 0;
+    const breathY = (ds.t >= 1.10 && ds.t < exitAt) ? (Math.sin(ds.t * 3.2) > 0.45 ? -1 : 0) : 0;
 
-    // Grounded soft contact shadow under R.
     ctx.globalAlpha = 0.28;
     ctx.fillStyle = PAL.inkDeep;
     ctx.fillRect(cx - 10, cy - 2, 20, 3);
@@ -8514,13 +8647,16 @@ function render() {
 
     ctx.save();
     ctx.translate(cx, cy + breathY);
-    ctx.scale(ds.t > 3.95 ? ds.compSide : -ds.compSide, 1);
+    ctx.scale(ds.t > exitAt ? ds.compSide : -ds.compSide, 1);
+    if (strainLean) ctx.rotate(strainLean);
     ctx.drawImage(actSheet, hfi * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
 
-    // Twin braking dust puffs during skid_stop!
-    if (ds.t >= 0.80 && ds.t < 1.15) {
-      const su = (ds.t - 0.80) / 0.35;
+    const healStart = ds.isFall ? 3.15 : 2.15;
+    const healEnd = ds.isFall ? 4.10 : 3.15;
+    const skidStart = ds.isFall ? 0.55 : 0.80;
+    if (ds.t >= skidStart && ds.t < skidStart + 0.35) {
+      const su = (ds.t - skidStart) / 0.35;
       ctx.globalAlpha = Math.max(0, 1 - su);
       ctx.fillStyle = PAL.creamPaper;
       ctx.fillRect(Math.round(cx + ds.compSide * (8 + su * 10)), cy - 5, 5, 4);
@@ -8528,9 +8664,8 @@ function render() {
       ctx.globalAlpha = 1;
     }
 
-    // Warm heartbeat pulse rings + rose-gold silk ribbon arc + tiny heart band-aid!
-    if (ds.t >= 1.85 && ds.t < 3.55) {
-      const pulse = (ds.t - 1.85) % 0.85;
+    if (ds.t >= healStart - 0.3 && ds.t < exitAt - 0.4) {
+      const pulse = (ds.t - (healStart - 0.3)) % 0.85;
       const pu = pulse / 0.85;
       ctx.save();
       ctx.globalAlpha = Math.max(0, (1 - pu) * 0.55);
@@ -8541,8 +8676,8 @@ function render() {
       ctx.stroke();
       ctx.restore();
     }
-    if (ds.t >= 2.15 && ds.t < 3.15) {
-      const u = (ds.t - 2.15) / 1.0;
+    if (ds.t >= healStart && ds.t < healEnd) {
+      const u = (ds.t - healStart) / (healEnd - healStart);
       for (let bi = 0; bi < 10; bi++) {
         const ang = u * Math.PI * 3.6 + bi * 0.62;
         const rx = Math.round(midX + Math.cos(ang) * (18 - u * 6));
@@ -8565,8 +8700,8 @@ function render() {
       }
     }
 
-    if (ds.t >= 2.55 && ds.t < 3.95) {
-      const hu = (ds.t - 2.55) / 1.4;
+    if (ds.t >= healStart + 0.4 && ds.t < exitAt) {
+      const hu = (ds.t - (healStart + 0.4)) / (exitAt - (healStart + 0.4));
       for (let hi = 0; hi < 6; hi++) {
         const hx = Math.round(midX + Math.sin(hu * Math.PI * 2 + hi * 1.1) * (14 + (hi % 2) * 5));
         const hy = Math.round(py - 22 - hu * 32 - hi * 4);
@@ -8585,7 +8720,7 @@ function render() {
       ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
     }
 
-    if (ds.t >= 0.85 && ds.t < 3.85) {
+    if (ds.t >= (ds.isFall ? 0.95 : 0.85) && ds.t < exitAt - 0.1) {
       activeBubbles.push({
         name: PERSONAL_CONFIG.yourName || "R.",
         text: ds.line,
