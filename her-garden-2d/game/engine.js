@@ -84,11 +84,35 @@ import {
 } from "./sidequests.js";
 import {
   BUNTING_STRINGS,
+  LADDERS,
   MARKET_ARCHES,
   MARKET_STALLS,
   VILLAGERS,
   VILLAGE_HOUSES,
 } from "./market.js";
+import {
+  DEFAULT_STYLE,
+  DRESS_STYLES,
+  EAR_ACCESSORIES,
+  HAIR_STYLES,
+  SCARF_STYLES,
+  WARDROBE_MIRRORS,
+  buildStyledPoppySheet,
+  drawEarAccessory,
+} from "./wardrobe.js";
+import {
+  CHIME_GATES,
+  KITE_RIBBONS,
+  MESSENGER_CRANE_WAYPOINTS,
+  NOTE_RINGS,
+} from "./world_fun.js";
+import {
+  INDOOR_DOOR,
+  createIndoorState,
+  drawIndoorRoom,
+  nearestIndoorStation,
+  stepIndoorRoom,
+} from "./indoor.js";
 
 // Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
 let VIRTUAL_W = 480;
@@ -315,6 +339,12 @@ const ASSET_MANIFEST = {
   collectPoppy: "./assets/world/collect_poppy.png",
   collectCrystal: "./assets/world/collect_crystal.png",
   villageHouses: "./assets/world/village_houses.png",
+  bgOrchard: "./assets/world/bg_orchard.png",
+  bgBamboo: "./assets/world/bg_bamboo.png",
+  bgLotus: "./assets/world/bg_lotus.png",
+  bgWinter: "./assets/world/bg_winter.png",
+  wardrobeMirror: "./assets/world/wardrobe_mirror.png",
+  groundStrata: "./assets/world/ground_strata.png",
 };
 
 function loadImage(url) {
@@ -397,7 +427,13 @@ climaxPortraitCtx.imageSmoothingEnabled = false;
 
 const audio = new GardenAudio();
 const imgs = {};
+let styledPoppyImg = null;
 const keys = new Set();
+
+function refreshStyledPoppy() {
+  if (!imgs.poppy) return;
+  styledPoppyImg = buildStyledPoppySheet(imgs.poppy, runtime.stats.style || DEFAULT_STYLE);
+}
 
 function makeDefaultStats() {
   return {
@@ -428,6 +464,10 @@ function makeDefaultStats() {
     grand100Seen: false,
     heardVillagers: new Set(),
     townCheersDone: false,
+    collectedRings: new Set(),
+    caughtKites: new Set(),
+    gatesCleared: new Set(),
+    style: { ...DEFAULT_STYLE },
     routeScore: { highroad: 0, waterside: 0 },
     chaseWon: false,
     bonusCatRead: false,
@@ -459,6 +499,13 @@ const runtime = {
   seasonSweep: null,
   seasonTint: [255, 232, 200, 0.03],
   seasonWeights: { spring: 1, autumn: 0, monsoon: 0, winter: 0 },
+  windCd: 0,
+  styleOpen: false,
+  indoor: null,
+  crane: { x: 204, y: 170, idx: 0, wing: 0 },
+  activeGate: null,
+  ringCombo: 0,
+  ringComboTimer: 0,
   whisperTimer: 0,
   toastTimer: 0,
   respawnFade: 0,
@@ -531,6 +578,12 @@ const runtime = {
     umbrellaProg: 0,
     umbrellaPhase: "closed",
     umbrellaPopBurstDone: false,
+    manualUmbrella: false,
+    dashTimer: 0,
+    dashCd: 0,
+    airDashReady: true,
+    diving: false,
+    slideTimer: 0,
     sheltered: false,
   },
   // Dynamic Cliffside gust cycle: calm -> warn -> blast!
@@ -673,11 +726,12 @@ function addShake(duration, amp = 2.4) {
 }
 
 function drawPortrait(targetCtx, exprName) {
-  if (!imgs.poppy) return;
+  const sheet = styledPoppyImg || imgs.poppy;
+  if (!sheet) return;
   const [col, row] = POPPY_EXPRS[exprName] || POPPY_EXPRS.happy;
   targetCtx.clearRect(0, 0, 96, 96);
   targetCtx.imageSmoothingEnabled = false;
-  targetCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, 0, 0, 96, 96);
+  targetCtx.drawImage(sheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, 0, 0, 96, 96);
 }
 
 // Step 4: Persistence helpers.
@@ -713,6 +767,10 @@ function saveProgress() {
         grand100Seen: runtime.stats.grand100Seen,
         heardVillagers: Array.from(runtime.stats.heardVillagers),
         townCheersDone: runtime.stats.townCheersDone,
+        collectedRings: Array.from(runtime.stats.collectedRings),
+        caughtKites: Array.from(runtime.stats.caughtKites),
+        gatesCleared: Array.from(runtime.stats.gatesCleared),
+        style: runtime.stats.style,
         routeScore: runtime.stats.routeScore,
         chaseWon: runtime.stats.chaseWon,
         bonusCatRead: runtime.stats.bonusCatRead,
@@ -759,6 +817,11 @@ function loadProgress() {
     runtime.stats.grand100Seen = Boolean(d.grand100Seen);
     runtime.stats.heardVillagers = new Set(d.heardVillagers || []);
     runtime.stats.townCheersDone = Boolean(d.townCheersDone);
+    runtime.stats.collectedRings = new Set(d.collectedRings || []);
+    runtime.stats.caughtKites = new Set(d.caughtKites || []);
+    runtime.stats.gatesCleared = new Set(d.gatesCleared || []);
+    if (d.style && typeof d.style === "object") runtime.stats.style = { ...DEFAULT_STYLE, ...d.style };
+    refreshStyledPoppy();
     runtime.stats.routeScore = d.routeScore || { highroad: 0, waterside: 0 };
     runtime.stats.chaseWon = Boolean(d.chaseWon);
     runtime.stats.bonusCatRead = Boolean(d.bonusCatRead);
@@ -853,7 +916,6 @@ function maxHeartsFor(stats) {
   let max = 3;
   if (stats.sidequestsDone?.has("sq-mail")) max += 1;
   if (stats.sidequestsDone?.has("sq-lanterns")) max += 1;
-  if (stats.secretsFound?.has("firefly-parade")) max += 1;
   return max;
 }
 
@@ -1551,8 +1613,9 @@ function spawnSplash(x, y, count = 7) {
 }
 
 function spawnBurstPetals(screenX, screenY, count = 10) {
-  for (let i = 0; i < count; i++) {
-    const ang = (i / count) * Math.PI * 2;
+  const n = Math.min(12, count);
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * Math.PI * 2;
     runtime.petals.push({
       x: screenX + Math.cos(ang) * 8,
       y: screenY + Math.sin(ang) * 6,
@@ -1563,6 +1626,12 @@ function spawnBurstPetals(screenX, screenY, count = 10) {
       transient: true,
       life: 0,
     });
+  }
+  // Strict spam cap so rapid button presses NEVER flood Poppy's face with particles!
+  while (runtime.petals.length > 68) {
+    const ti = runtime.petals.findIndex((pt) => pt.transient);
+    if (ti >= 0) runtime.petals.splice(ti, 1);
+    else break;
   }
 }
 
@@ -1578,28 +1647,33 @@ function nearestUnopenedLetter() {
 }
 
 function triggerGuidingWind() {
+  if (runtime.windCd > 0) return;
+  runtime.windCd = 0.72;
   audio.unlock();
   runtime.stats.windCalls += 1;
   const target = nearestUnopenedLetter();
   const dir = target ? (target.x >= runtime.player.x ? 1 : -1) : 1;
   const verticalPull = target ? Math.max(-18, Math.min(18, (target.y - (runtime.player.y - 24)) * 0.15)) : -6;
-  for (let i = 0; i < 4; i++) {
+  // Refresh smoothly & strictly cap ribbon count to prevent screen-covering wind soup!
+  runtime.windRibbons.length = Math.min(runtime.windRibbons.length, 2);
+  for (let i = 0; i < 3; i++) {
     runtime.windRibbons.push({
       x: runtime.player.x - dir * (28 + i * 24),
-      y: 108 + i * 20 + verticalPull * 0.4,
+      y: 96 + i * 22 + verticalPull * 0.4,
       dir,
       verticalPull,
-      span: 44 + i * 8,
+      span: 42 + i * 6,
       life: 0,
-      maxLife: 1.5 + i * 0.15,
-      amp: 3.5 + (i % 2) * 1.8,
+      maxLife: 1.35 + i * 0.1,
+      amp: 3.0 + (i % 2) * 1.4,
       phase: Math.random() * Math.PI * 2,
     });
   }
+  while (runtime.windRibbons.length > 5) runtime.windRibbons.shift();
   for (const p of runtime.petals) {
-    if (!p.transient) p.vx = dir * (58 + Math.random() * 28);
+    if (!p.transient) p.vx = dir * (58 + Math.random() * 24);
   }
-  setPoppyMood("thoughtful", 4, 1.1);
+  setPoppyMood("thoughtful", 4, 1.0);
   audio.playWind();
   buzz(12);
   if (target) {
@@ -1607,6 +1681,86 @@ function triggerGuidingWind() {
     showToast(`Wind pulls ${label} toward ${target.landmark}`, 2.4);
   } else {
     showToast("Every letter found. Walk east to the Wishing Tree.", 2.6);
+  }
+}
+
+// Celeste-style snappy directional Petal Dash!
+function triggerPetalDash() {
+  const p = runtime.player;
+  if (p.dashCd > 0 || (!p.onGround && !p.airDashReady) || p.inWater) return;
+  p.dashTimer = 0.16;
+  p.dashCd = 0.48;
+  if (!p.onGround) p.airDashReady = false;
+  const dir = keys.has("KeyA") || keys.has("ArrowLeft") ? -1 : keys.has("KeyD") || keys.has("ArrowRight") ? 1 : p.facing;
+  p.facing = dir;
+  p.vx = dir * 285;
+  p.vy = 0;
+  p.twirlTimer = 0.24;
+  p.diving = false;
+  p.scaleX = 1.32;
+  p.scaleY = 0.72;
+  addShake(0.08, 1.6);
+  audio.playDash();
+  buzz(12);
+  const starTrail = runtime.stats.secretsFound.has("starlight-echo");
+  spawnSwoosh(p.x, p.y - 16, "twirl", dir, starTrail ? PAL.goldGlow : PAL.sakuraLit);
+  spawnRing(p.x - dir * 8, p.y - 16, starTrail ? PAL.waterBright : PAL.sakuraLit, 20);
+  spawnDust(p.x - dir * 6, p.y - 10, 6, starTrail ? PAL.goldGlow : PAL.sakuraLit, "spark", 2);
+}
+
+// Live Vanity Style Mirror Drawer builder!
+function toggleStyleDrawer(force) {
+  const el = document.getElementById("styleDrawer");
+  if (!el) return;
+  const next = typeof force === "boolean" ? force : !runtime.styleOpen;
+  runtime.styleOpen = next;
+  el.hidden = !next;
+  if (next) renderStyleDrawer();
+}
+
+function renderStyleDrawer() {
+  const st = runtime.stats.style || DEFAULT_STYLE;
+  const buildSwatches = (elId, items, key) => {
+    const row = document.getElementById(elId);
+    if (!row) return;
+    row.innerHTML = "";
+    for (const it of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `swatch-btn ${st[key] === it.id ? "active" : ""}`;
+      btn.title = it.label;
+      btn.style.background = it.swatch;
+      btn.addEventListener("click", () => {
+        st[key] = it.id;
+        refreshStyledPoppy();
+        audio.playStyleSwap();
+        saveProgress();
+        spawnRing(runtime.player.x, runtime.player.y - 22, it.swatch, 24);
+        renderStyleDrawer();
+      });
+      row.appendChild(btn);
+    }
+  };
+  buildSwatches("styleDressRow", DRESS_STYLES, "dress");
+  buildSwatches("styleHairRow", HAIR_STYLES, "hair");
+  buildSwatches("styleScarfRow", SCARF_STYLES, "scarf");
+  const accRow = document.getElementById("styleAccRow");
+  if (accRow) {
+    accRow.innerHTML = "";
+    for (const acc of EAR_ACCESSORIES) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `acc-btn ${st.accessory === acc.id ? "active" : ""}`;
+      btn.textContent = acc.label;
+      btn.addEventListener("click", () => {
+        st.accessory = acc.id;
+        audio.playStyleSwap();
+        saveProgress();
+        spawnDust(runtime.player.x, runtime.player.y - 30, 5, PAL.goldGlow, "spark", 2);
+        renderStyleDrawer();
+      });
+      accRow.appendChild(btn);
+    }
   }
 }
 
@@ -1674,6 +1828,52 @@ function handleInteract(worldX = null, worldY = null) {
   const rx = worldX !== null ? worldX : runtime.player.x;
   const ry = worldY !== null ? worldY : runtime.player.y - 20;
 
+  // Inside cozy Village Tea & Letter Shop interior!
+  if (runtime.indoor) {
+    const st = nearestIndoorStation(runtime.indoor);
+    if (!st) return;
+    if (st.id === "door") {
+      runtime.indoor = null;
+      runtime.respawnFade = 0.65;
+      audio.playUmbrellaClose?.();
+      showToast("Stepped back out to Orchard Village.", 1.6);
+    } else if (st.id === "mirror") {
+      toggleStyleDrawer();
+      audio.playStyleSwap();
+    } else if (st.id === "vinyl") {
+      runtime.stats.musicModeIdx = (runtime.stats.musicModeIdx + 1) % MUSIC_BOX_MOODS.length;
+      audio.playStyleSwap();
+      showToast(`Vinyl playing: ${MUSIC_BOX_MOODS[runtime.stats.musicModeIdx].label}`, 2.2);
+      saveProgress();
+    } else if (st.id === "tea") {
+      audio.playSip();
+      runtime.player.hearts = maxHeartsFor(runtime.stats);
+      runtime.player.wetness = 0;
+      runtime.ciderWarmTimer = 24.0;
+      showToast("Hot spiced tea! Dried off & refreshed.", 2.2);
+    } else if (st.id === "book") {
+      toggleDrawer(true);
+    }
+    return;
+  }
+  // Enter cozy Village Tea & Letter Shop doorway!
+  if (Math.hypot(INDOOR_DOOR.x - rx, INDOOR_DOOR.y - 20 - ry) < 42) {
+    runtime.indoor = createIndoorState(INDOOR_DOOR.x, INDOOR_DOOR.y);
+    toggleStyleDrawer(false);
+    const sb = document.getElementById("speechBubble");
+    if (sb) sb.hidden = true;
+    audio.playLantern(true);
+    showToast("Inside the Tea & Letter Shop (E near items or Exit).", 2.8);
+    return;
+  }
+  // Vanity Style Mirrors (change dress, hair, scarf & ear flowers live!)
+  for (const wm of WARDROBE_MIRRORS) {
+    if (Math.hypot(wm.x - rx, wm.y - 18 - ry) < 34) {
+      toggleStyleDrawer();
+      audio.playStyleSwap();
+      return;
+    }
+  }
   // Polaroid photo shrine pickups (press E/click near or walk straight through - never blocks flow!).
   for (const slot of POLAROID_PICKUPS) {
     if (Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 34) {
@@ -2090,7 +2290,29 @@ window.addEventListener("keydown", (event) => {
       }
     }
   } else if (code === "ShiftLeft" || code === "ShiftRight") {
-    if (!runtime.modalOpen && !runtime.drawerOpen && !runtime.cutscene) triggerTwirlOrDoubleJump();
+    if (!runtime.modalOpen && !runtime.drawerOpen && !runtime.cutscene) triggerPetalDash();
+  } else if (code === "KeyU") {
+    if (runtime.stats.secretsFound.has("rainy-bench")) {
+      runtime.player.manualUmbrella = !runtime.player.manualUmbrella;
+      showToast(runtime.player.manualUmbrella ? "Red umbrella popped open!" : "Umbrella folded away.", 1.6);
+    } else {
+      showToast("Find Secret II (crouch under Act V rain willow) to summon anytime!", 2.4);
+    }
+  } else if ((code === "KeyS" || code === "ArrowDown") && !runtime.modalOpen && !runtime.drawerOpen && !runtime.cutscene) {
+    const p = runtime.player;
+    if (!p.onGround && !p.inWater && !p.diving) {
+      p.diving = true;
+      p.dashTimer = 0;
+      p.vy = 370;
+      p.vx *= 0.25;
+      audio.playDive();
+      spawnSwoosh(p.x, p.y - 18, "jump", p.facing, PAL.waterFoam);
+    } else if (p.onGround && Math.abs(p.vx) > 110 && p.slideTimer <= 0) {
+      p.slideTimer = 0.28;
+      p.vx = p.facing * 195;
+      audio.playSlide();
+      spawnDust(p.x - p.facing * 6, p.y, 4, p.surface === "mud" ? "#5d3b2b" : PAL.creamPaper);
+    }
   } else if (code === "KeyG") {
     triggerGuidingWind();
   } else if (code === "KeyE") {
@@ -2141,6 +2363,7 @@ function toggleCrt() {
 document.getElementById("windBtn").addEventListener("click", triggerGuidingWind);
 document.getElementById("journalBtn").addEventListener("click", () => toggleDrawer());
 document.getElementById("closeDrawerBtn").addEventListener("click", () => toggleDrawer(false));
+document.getElementById("closeStyleBtn")?.addEventListener("click", () => toggleStyleDrawer(false));
 document.getElementById("muteBtn").addEventListener("click", toggleMute);
 document.getElementById("crtBtn").addEventListener("click", toggleCrt);
 document.getElementById("closeLetterBtn").addEventListener("click", closeLetterModal);
@@ -2226,6 +2449,14 @@ function physicsStep(dt) {
     return;
   }
 
+  // Cozy indoor Tea & Letter Shop movement loop (music stays warm & gentle inside!).
+  if (runtime.indoor) {
+    if (!runtime.modalOpen && !runtime.drawerOpen) {
+      stepIndoorRoom(runtime.indoor, dt, keys);
+    }
+    return;
+  }
+
   // Special Secret / 100% Grand Dawn Cutscene (runs separately from Prom-posal!).
   if (runtime.specialCutscene) {
     stepSpecialCutscene(runtime.specialCutscene, dt, runtime, VIRTUAL_W);
@@ -2234,13 +2465,16 @@ function physicsStep(dt) {
       runtime.specialCutscene = null;
       const capEl = document.getElementById("sceneCaption");
       if (capEl) capEl.hidden = true;
-      // Grant REAL gameplay rewards on finishing secret cutscenes!
+      // Grant fun cosmetic & expressive rewards on finishing secret cutscenes (no boring extra heart!).
       if (finishedKind === "firefly-parade") {
-        runtime.player.hearts = maxHeartsFor(runtime.stats);
-        showToast("Secret I complete: +1 Bonus Max Heart & Firefly Ring!", 3.6);
+        runtime.stats.style.accessory = "lantern";
+        saveProgress();
+        showToast("Secret I complete: Glowing Firefly Hairpin & Orbiting Cat-Lantern!", 3.8);
       } else if (finishedKind === "rainy-bench") {
-        runtime.ciderWarmTimer = 60.0;
-        showToast("Secret II complete: Warm Chai speed glow active!", 3.4);
+        runtime.player.manualUmbrella = true;
+        showToast("Secret II complete: Press [U] anytime to summon the Red Umbrella!", 3.8);
+      } else if (finishedKind === "starlight-echo") {
+        showToast("Secret III complete: Starlight Petal Dash trail unlocked!", 3.8);
       } else if (finishedKind === "grand-100") {
         showWhisper("100% Complete - Curtain Call saved in your Journal [J].", 5.0);
       } else {
@@ -2299,7 +2533,7 @@ function physicsStep(dt) {
   // Rain intensity & 6-frame smooth opening/closing red lacquer umbrella animation across Act V Lotus Pond!
   const inRain = runtime.player.x >= RAIN_ZONE.x0 && runtime.player.x <= RAIN_ZONE.x1;
   runtime.rainAlpha += ((inRain ? 1 : 0) - runtime.rainAlpha) * Math.min(1, dt * 1.8);
-  const wantUmbrella = runtime.rainAlpha > 0.28 && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene;
+  const wantUmbrella = (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene;
   const rp = runtime.player;
   if (wantUmbrella && !rp.umbrellaOpen) {
     rp.umbrellaOpen = true;
@@ -2426,6 +2660,112 @@ function physicsStep(dt) {
   p.skidTimer = Math.max(0, p.skidTimer - dt);
   p.shakeOffTimer = Math.max(0, p.shakeOffTimer - dt);
   p.dropThroughTimer = Math.max(0, p.dropThroughTimer - dt);
+  p.dashCd = Math.max(0, p.dashCd - dt);
+  p.slideTimer = Math.max(0, p.slideTimer - dt);
+  runtime.windCd = Math.max(0, runtime.windCd - dt);
+  runtime.ringComboTimer = Math.max(0, runtime.ringComboTimer - dt);
+  if (runtime.ringComboTimer <= 0) runtime.ringCombo = 0;
+  // Golden Messenger Crane fluttering smoothly east along the opening sightline!
+  if (runtime.crane.idx < MESSENGER_CRANE_WAYPOINTS.length) {
+    runtime.crane.wing += dt * 9.5;
+    const wp = MESSENGER_CRANE_WAYPOINTS[runtime.crane.idx];
+    const cdx = wp.x - runtime.crane.x;
+    const cdy = wp.y - runtime.crane.y;
+    const cdist = Math.hypot(cdx, cdy);
+    if (runtime.player.x > runtime.crane.x - 165) {
+      if (cdist < 8) runtime.crane.idx += 1;
+      else {
+        runtime.crane.x += (cdx / cdist) * 76 * dt;
+        runtime.crane.y += (cdy / cdist) * 76 * dt;
+      }
+    }
+  }
+  // Musical Firefly-Note Ring trails (play ascending piano notes + refresh air dash!).
+  for (const nr of NOTE_RINGS) {
+    if (runtime.stats.collectedRings.has(nr.id)) continue;
+    if (Math.hypot(p.x - nr.x, p.y - 16 - nr.y) < 18) {
+      runtime.stats.collectedRings.add(nr.id);
+      p.airDashReady = true;
+      p.airJumps = maxAirJumpsFor(runtime.stats);
+      runtime.ringCombo = Math.min(7, runtime.ringCombo + 1);
+      runtime.ringComboTimer = 2.6;
+      audio.playNoteRing(runtime.ringCombo - 1);
+      buzz(8);
+      spawnRing(nr.x, nr.y, PAL.goldGlow, 16);
+      spawnDust(nr.x, nr.y, 4, PAL.goldGlow, "spark", 2);
+      saveProgress();
+    }
+  }
+  // 3 Timed Chime Gates (brush arch -> hit 3 golden rings -> fireworks burst!).
+  if (!runtime.activeGate) {
+    for (const cg of CHIME_GATES) {
+      if (!runtime.stats.gatesCleared.has(cg.id) && Math.abs(p.x - cg.x) < 18 && Math.abs(p.y - cg.y) < 30) {
+        runtime.activeGate = {
+          gate: cg,
+          timer: cg.duration,
+          hit: cg.targets.map(() => false),
+        };
+        audio.playBell(0);
+        showToast(`${cg.label}! Hit all 3 rings!`, 2.4);
+      }
+    }
+  } else {
+    const ag = runtime.activeGate;
+    ag.timer -= dt;
+    for (let ti = 0; ti < ag.gate.targets.length; ti++) {
+      if (ag.hit[ti]) continue;
+      const tg = ag.gate.targets[ti];
+      if (Math.hypot(p.x - tg.x, p.y - 16 - tg.y) < 22) {
+        ag.hit[ti] = true;
+        p.airDashReady = true;
+        audio.playNoteRing(ti * 2 + 2);
+        spawnRing(tg.x, tg.y, PAL.sakuraLit, 22);
+        spawnDust(tg.x, tg.y, 8, PAL.goldGlow, "spark", 2);
+      }
+    }
+    if (ag.hit.every(Boolean)) {
+      runtime.stats.gatesCleared.add(ag.gate.id);
+      runtime.activeGate = null;
+      audio.playFirework();
+      buzz([18, 22, 34]);
+      spawnBurstPetals(p.x - runtime.camX, p.y - 36, 12);
+      showToast("Chime Gate cleared! Fireworks!", 2.8);
+      saveProgress();
+    } else if (ag.timer <= 0) {
+      runtime.activeGate = null;
+      showToast("Timer ended. Brush the gate to try again!", 2.0);
+    }
+  }
+  // 3 Wind-Carried Kite Ribbons drifting overhead!
+  for (const kr of KITE_RIBBONS) {
+    if (runtime.stats.caughtKites.has(kr.id)) continue;
+    const kx = kr.baseX + Math.sin(runtime.time * 1.1 + kr.baseX * 0.01) * kr.spanX;
+    const ky = kr.baseY + Math.cos(runtime.time * 1.8 + kr.baseX * 0.02) * kr.spanY;
+    if (Math.hypot(p.x - kx, p.y - 18 - ky) < 24) {
+      runtime.stats.caughtKites.add(kr.id);
+      p.airDashReady = true;
+      audio.playFirework();
+      spawnBurstPetals(kx - runtime.camX, ky, 12);
+      showToast(`Caught ${kr.label}!`, 2.6);
+      saveProgress();
+    }
+  }
+  // Update crystal-clear top-center Firefly Chase / Chime Gate bar!
+  const chaseHud = document.getElementById("chaseHud");
+  if (chaseHud) {
+    if (runtime.chase.active) {
+      chaseHud.hidden = false;
+      document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM ->";
+      document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / FIREFLY_CHASE.duration) * 100).toFixed(1)}%`;
+    } else if (runtime.activeGate) {
+      chaseHud.hidden = false;
+      const got = runtime.activeGate.hit.filter(Boolean).length;
+      document.getElementById("chaseHudTitle").textContent = `${runtime.activeGate.gate.label.toUpperCase()} (${got}/3)`;
+      document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.activeGate.timer / runtime.activeGate.gate.duration) * 100).toFixed(1)}%`;
+    } else {
+      chaseHud.hidden = true;
+    }
+  }
   runtime.lockNoticeCd = Math.max(0, runtime.lockNoticeCd - dt);
   runtime.ciderWarmTimer = Math.max(0, runtime.ciderWarmTimer - dt);
   runtime.spyglassTimer = Math.max(0, runtime.spyglassTimer - dt);
@@ -2749,7 +3089,26 @@ function physicsStep(dt) {
   p.coyote = p.onGround ? 0.12 : Math.max(0, p.coyote - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
 
-  if (p.inWater) {
+  // Climbable wooden balcony ladders (hold W/Up or S/Down near a ladder to climb smoothly!).
+  const onLadder = LADDERS.find((ld) => Math.abs(p.x - ld.x) < 12 && p.y >= ld.topY - 6 && p.y <= ld.bottomY + 4);
+  if (onLadder && (keys.has("KeyW") || keys.has("ArrowUp") || keys.has("KeyS") || keys.has("ArrowDown"))) {
+    const climbDir = (keys.has("KeyS") || keys.has("ArrowDown")) ? 1 : -1;
+    p.vy = climbDir * 88;
+    p.vx *= 0.6;
+    p.onGround = false;
+    p.diving = false;
+    p.airDashReady = true;
+    p.y = Math.max(onLadder.topY - 2, Math.min(onLadder.bottomY, p.y + p.vy * dt));
+  }
+  if (p.dashTimer > 0) {
+    p.dashTimer -= dt;
+    p.vy = 0;
+    if (Math.random() < 0.65) {
+      const starTrail = runtime.stats.secretsFound.has("starlight-echo");
+      const cols = [PAL.sakuraLit, PAL.goldGlow, PAL.waterBright];
+      spawnDust(p.x - p.facing * 6, p.y - 16, 1, starTrail ? cols[Math.floor(runtime.time * 24) % 3] : PAL.sakuraLit, "spark", 2);
+    }
+  } else if (p.inWater) {
     const buoy = (water.surfaceY + 10 - p.y) * 5.2;
     p.vy += (buoy + 28) * dt;
     p.vy *= Math.pow(0.08, dt);
@@ -3113,7 +3472,16 @@ function physicsStep(dt) {
         if (landSurf === "mud") p.dirt = Math.min(1, p.dirt + 0.16);
         if (p.vy > 270) { addShake(0.09, 1.2); buzz(12); }
       }
-      p.y = groundTop; p.vy = 0; p.onGround = true; p.airJumps = maxAirJumpsFor(runtime.stats);
+      p.y = groundTop; p.vy = 0; p.onGround = true; p.airJumps = maxAirJumpsFor(runtime.stats); p.airDashReady = true;
+      if (p.diving) {
+        p.diving = false;
+        addShake(0.16, 2.8);
+        spawnLandingPuffs(p.x, groundTop, PAL.goldGlow, true);
+        spawnRing(p.x, groundTop, PAL.creamPaper, 28);
+        for (const at of runtime.appleTrees) {
+          if (Math.abs(at.x + 48 - p.x) < 120) at.shake = 0.45;
+        }
+      }
     }
   } else if (water && water.mode === "shallow" && p.y >= water.surfaceY + 8) {
     p.y = water.surfaceY + 8; p.vy = 0; p.onGround = true; p.airJumps = maxAirJumpsFor(runtime.stats);
@@ -3695,9 +4063,21 @@ function drawBackdrop(targetCtx, camX) {
     targetCtx.drawImage(imgs.bird, bf * 12, 0, 12, 12, Math.round(s.x - 16), Math.round(s.y + Math.sin(s.phase) * 2), 12, 12);
   }
   drawWrapped(targetCtx, imgs.clouds, camX * 0.08 + runtime.cloudDrift);
-  drawWrapped(targetCtx, imgs.horizon, camX * 0.16);
-  drawWrapped(targetCtx, imgs.midHills, camX * 0.32);
-  drawWrapped(targetCtx, imgs.nearTerrace, camX * 0.58);
+  // Distinct biome parallax silhouettes (Spring hills -> Autumn Cider Barn -> Bamboo Mist -> Lotus Peaks -> Snowy Shrine!)
+  const curBiomeId = biomeAt(runtime.player.x).id;
+  if (curBiomeId === "meadow" || curBiomeId === "cliffside") {
+    drawWrapped(targetCtx, imgs.horizon, camX * 0.16);
+    drawWrapped(targetCtx, imgs.midHills, camX * 0.32);
+    drawWrapped(targetCtx, imgs.nearTerrace, camX * 0.58);
+  } else if (curBiomeId === "orchard") {
+    drawWrapped(targetCtx, imgs.bgOrchard, camX * 0.24, 92);
+  } else if (curBiomeId === "bamboo") {
+    drawWrapped(targetCtx, imgs.bgBamboo, camX * 0.26, 92);
+  } else if (curBiomeId === "lotus") {
+    drawWrapped(targetCtx, imgs.bgLotus, camX * 0.22, 92);
+  } else {
+    drawWrapped(targetCtx, imgs.bgWinter, camX * 0.20, 92);
+  }
 
   // Slanted golden sunbeams / god-rays drifting across sunlit Meadow, Orchard & Glasshouse!
   const curBiomeId = biomeAt(runtime.player.x).id;
@@ -3786,11 +4166,12 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   const skidLean = p.skidTimer > 0 ? -0.14 : (Math.abs(p.vx) > 120 && p.onGround ? 0.06 : 0);
 
   // Silhouette-clipped mud spatters & wet darkening tint via 48x48 offscreen canvas.
+  const poppySheet = styledPoppyImg || imgs.poppy;
   const useFx = p.dirt > 0.14 || p.wetness > 0.22;
   if (useFx) {
     poppyFxCtx.globalCompositeOperation = "source-over";
     poppyFxCtx.clearRect(0, 0, DOLL_SIZE, DOLL_SIZE);
-    poppyFxCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, 0, 0, DOLL_SIZE, DOLL_SIZE);
+    poppyFxCtx.drawImage(poppySheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, 0, 0, DOLL_SIZE, DOLL_SIZE);
     poppyFxCtx.globalCompositeOperation = "source-atop";
     if (p.wetness > 0.22) {
       const wetAlpha = Math.min(0.28, p.wetness * 0.25);
@@ -3834,8 +4215,10 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   if (useFx) {
     targetCtx.drawImage(poppyFxCanvas, -24, -42);
   } else {
-    targetCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
+    targetCtx.drawImage(poppySheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
   }
+  // Live ear flower / daisy crown / star clip / glowing lantern hairpin accessory!
+  drawEarAccessory(targetCtx, runtime.stats.style?.accessory, p.crouch, runtime.time);
   // Helper: map 0..1 umbrella open progress to 6-frame sprite cell (0=furled .. 4=overshoot .. 5=full dome).
   const umbFrameFor = (prog, isOpening) => {
     if (prog <= 0.02) return -1;
@@ -3995,17 +4378,27 @@ function drawTerrain(camX) {
       else if (biome.id === "shrine") { col = isLeft ? 4 : isRight ? 7 : 5 + (Math.abs(hash) % 2); row = 5; }
       ctx.drawImage(imgs.tiles, col * TILE, row * TILE, TILE, TILE, sx, span.y, TILE, TILE);
 
-      for (let wy = span.y + TILE; wy < VIRTUAL_H; wy += TILE) {
-        const subHash = Math.abs((wx / TILE) * 13 + (wy / TILE) * 5) % 10;
-        if (isDarkRock) {
+      // Replace flat repeating brown bricks with lush organic layered soil/slate strata + subtle depth vignette!
+      if (imgs.groundStrata && !isDarkRock) {
+        const subX = ((wx % 64) + 64) % 64;
+        const depth = Math.max(0, VIRTUAL_H - (span.y + TILE));
+        ctx.drawImage(imgs.groundStrata, subX, 0, TILE, Math.min(48, depth), sx, span.y + TILE, TILE, Math.min(48, depth));
+        if (depth > 48) {
+          ctx.fillStyle = "#22161c";
+          ctx.fillRect(sx, span.y + TILE + 48, TILE, depth - 48);
+        }
+      } else {
+        for (let wy = span.y + TILE; wy < VIRTUAL_H; wy += TILE) {
+          const subHash = Math.abs((wx / TILE) * 13 + (wy / TILE) * 5) % 10;
           const rockPat = [3, 1, 3, 0, 3, 2, 1, 3, 0, 3];
           ctx.drawImage(imgs.tiles, (10 + rockPat[subHash]) * TILE, TILE, TILE, TILE, sx, wy, TILE, TILE);
-        } else if (subHash === 0) {
-          ctx.drawImage(imgs.tiles, (8 + (Math.abs(hash) % 4)) * TILE, 0, TILE, TILE, sx, wy, TILE, TILE);
-        } else {
-          ctx.drawImage(imgs.tiles, (subHash % 6) * TILE, TILE, TILE, TILE, sx, wy, TILE, TILE);
         }
       }
+      // Lush overhanging bottom grass shadow edge & subtle dark depth fade for natural weight.
+      ctx.fillStyle = "rgba(18, 12, 24, 0.28)";
+      ctx.fillRect(sx, span.y + TILE, TILE, 2);
+      ctx.fillStyle = "rgba(14, 10, 22, 0.32)";
+      ctx.fillRect(sx, VIRTUAL_H - 18, TILE, 18);
     }
   }
 }
@@ -4479,6 +4872,25 @@ function render() {
     }
   }
 
+  // Climbable wooden ladders linking street stalls up to multi-floor shop balcony perches!
+  for (const ld of LADDERS) {
+    const lx = Math.round(ld.x - camX);
+    if (lx < -16 || lx > VIRTUAL_W + 16) continue;
+    ctx.fillStyle = "#3a221d";
+    ctx.fillRect(lx - 5, ld.topY, 2, ld.bottomY - ld.topY);
+    ctx.fillRect(lx + 3, ld.topY, 2, ld.bottomY - ld.topY);
+    ctx.fillStyle = "#864f3b";
+    ctx.fillRect(lx - 4, ld.topY, 1, ld.bottomY - ld.topY);
+    ctx.fillRect(lx + 4, ld.topY, 1, ld.bottomY - ld.topY);
+    for (let ry = ld.topY + 5; ry < ld.bottomY; ry += 7) {
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(lx - 5, ry, 10, 2);
+      ctx.fillStyle = "#c99464";
+      ctx.fillRect(lx - 4, ry, 8, 1);
+    }
+    if (Math.abs(runtime.player.x - ld.x) < 28) drawWorldPrompt(ld.x, ld.topY - 6, "W CLIMB");
+  }
+
   // Grand Village Market Arches, Colorful Triangle Bunting Garlands & 4 Detailed Stalls!
   for (const ma of MARKET_ARCHES) {
     const sx = Math.round(ma.x - camX);
@@ -4531,23 +4943,170 @@ function render() {
     }
   }
 
-  // Collectible Task Items (unmistakable glowing 20x24 Wild Poppies & Dusk Dew Crystals!).
+  // Render cozy enterable indoor Tea & Letter Shop when inside!
+  if (runtime.indoor) {
+    const sb = document.getElementById("speechBubble");
+    if (sb) sb.hidden = true;
+    drawIndoorRoom(ctx, runtime.indoor, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText, styledPoppyImg, drawEarAccessory);
+    ctx.restore();
+    return;
+  }
+
+  // Crisp floating diegetic proximity key prompt (ONLY shown when Poppy is close to interactable!).
+  const drawWorldPrompt = (worldX, worldY, label) => {
+    const px = Math.round(worldX - camX);
+    const py = Math.round(worldY + Math.sin(runtime.time * 5.2) * 1.5);
+    if (px < -10 || px > VIRTUAL_W + 10) return;
+    const w = label.length * 4 + 8;
+    ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+    ctx.fillRect(Math.round(px - w / 2), py - 9, w, 9);
+    ctx.strokeStyle = PAL.goldGlow;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(px - w / 2) + 0.5, py - 8.5, w - 1, 8);
+    drawPixelText(ctx, Math.round(px - (label.length * 4) / 2), py - 7, label, PAL.goldGlow, PAL.inkDeep);
+  };
+
+  // Gilded Vanity Style Mirrors (change dress, hair, scarf & ear flower!).
+  for (const wm of WARDROBE_MIRRORS) {
+    const mx = Math.round(wm.x - camX);
+    if (mx < -32 || mx > VIRTUAL_W + 32) continue;
+    ctx.drawImage(imgs.wardrobeMirror, mx - 16, wm.y - 38);
+    if (Math.abs(runtime.player.x - wm.x) < 52) drawWorldPrompt(wm.x, wm.y - 44, "E STYLE");
+  }
+  // Golden Messenger Crane fluttering east out of spawn!
+  if (runtime.crane.idx < MESSENGER_CRANE_WAYPOINTS.length) {
+    const crX = Math.round(runtime.crane.x - camX);
+    const crY = Math.round(runtime.crane.y + Math.sin(runtime.time * 4) * 3);
+    if (crX > -24 && crX < VIRTUAL_W + 24) {
+      ctx.fillStyle = "rgba(250, 214, 114, 0.25)";
+      ctx.fillRect(crX - 8, crY - 6, 16, 12);
+      ctx.fillStyle = PAL.goldGlow;
+      const flap = Math.sin(runtime.crane.wing) > 0 ? -3 : 2;
+      ctx.fillRect(crX - 4, crY, 8, 3);
+      ctx.fillRect(crX - 2, crY + flap, 5, 2);
+      ctx.fillStyle = PAL.cloudLit;
+      ctx.fillRect(crX + 3, crY - 1, 2, 2);
+    }
+  }
+  // Musical Firefly-Note Rings (curving welcome trail & sky arcs!).
+  for (const nr of NOTE_RINGS) {
+    if (runtime.stats.collectedRings.has(nr.id)) continue;
+    const nx = Math.round(nr.x - camX);
+    if (nx < -14 || nx > VIRTUAL_W + 14) continue;
+    const ny = Math.round(nr.y + Math.sin(runtime.time * 3.8 + nr.x * 0.05) * 2);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.22)";
+    ctx.fillRect(nx - 6, ny - 6, 12, 12);
+    ctx.strokeStyle = PAL.goldGlow;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(nx, ny, 4.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = PAL.cloudLit;
+    ctx.fillRect(nx - 1, ny - 1, 2, 2);
+  }
+  // 3 Timed Chime Gate arches + active golden target rings!
+  for (const cg of CHIME_GATES) {
+    if (runtime.stats.gatesCleared.has(cg.id)) continue;
+    const gx = Math.round(cg.x - camX);
+    if (gx > -24 && gx < VIRTUAL_W + 24) {
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 2, cg.y - 36, 4, 36);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 8, cg.y - 40, 16, 4);
+      ctx.fillStyle = PAL.sakuraLit;
+      ctx.fillRect(gx - 1, cg.y - 34, 2, 34);
+      if (Math.abs(runtime.player.x - cg.x) < 62) drawWorldPrompt(cg.x, cg.y - 46, "RACE");
+    }
+  }
+  if (runtime.activeGate) {
+    for (let ti = 0; ti < runtime.activeGate.gate.targets.length; ti++) {
+      if (runtime.activeGate.hit[ti]) continue;
+      const tg = runtime.activeGate.gate.targets[ti];
+      const tx = Math.round(tg.x - camX);
+      ctx.fillStyle = "rgba(248, 188, 200, 0.35)";
+      ctx.fillRect(tx - 9, tg.y - 9, 18, 18);
+      ctx.strokeStyle = PAL.goldGlow;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, tg.y, 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  // 3 Wind-Carried Kite Ribbons drifting overhead!
+  for (const kr of KITE_RIBBONS) {
+    if (runtime.stats.caughtKites.has(kr.id)) continue;
+    const kx = Math.round(kr.baseX + Math.sin(runtime.time * 1.1 + kr.baseX * 0.01) * kr.spanX - camX);
+    const ky = Math.round(kr.baseY + Math.cos(runtime.time * 1.8 + kr.baseX * 0.02) * kr.spanY);
+    if (kx < -20 || kx > VIRTUAL_W + 20) continue;
+    ctx.fillStyle = PAL.poppyRed;
+    ctx.beginPath();
+    ctx.moveTo(kx, ky - 6); ctx.lineTo(kx + 6, ky); ctx.lineTo(kx, ky + 6); ctx.lineTo(kx - 6, ky);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = PAL.goldGlow;
+    ctx.fillRect(kx - 1, ky - 1, 2, 2);
+    ctx.fillStyle = PAL.sakuraLit;
+    ctx.fillRect(kx - 10, ky + 4 + Math.round(Math.sin(runtime.time * 8) * 2), 6, 2);
+  }
+  // Proximity [E] prompts for ALL interactive toys & landmarks!
+  const pxNow = runtime.player.x;
+  if (Math.abs(pxNow - INDOOR_DOOR.x) < 52) drawWorldPrompt(INDOOR_DOOR.x, INDOOR_DOOR.y - 46, "E ENTER");
+  for (const gm of GRAMOPHONES) if (Math.abs(pxNow - (gm.x + 16)) < 50) drawWorldPrompt(gm.x + 16, gm.y - 34, "E MUSIC");
+  for (const sg of SPYGLASSES) if (Math.abs(pxNow - (sg.x + 16)) < 50) drawWorldPrompt(sg.x + 16, sg.y - 34, "E LOOK");
+  for (const sp of SIGNPOSTS) if (Math.abs(pxNow - (sp.x + 16)) < 48) drawWorldPrompt(sp.x + 16, sp.y - 34, "E READ");
+  for (const fj of FIREFLY_JARS) if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(pxNow - (fj.x + 16)) < 48) drawWorldPrompt(fj.x + 16, fj.y - 32, "E POP");
+  for (const ep of ECHO_PEDESTALS) if (!runtime.stats.pedestalsLit.has(ep.id) && Math.abs(pxNow - (ep.x + 16)) < 48) drawWorldPrompt(ep.x + 16, ep.y - 32, "E RING");
+  for (const cn of STONE_CAIRNS) if (Math.abs(pxNow - (cn.x + 16)) < 46) drawWorldPrompt(cn.x + 16, cn.y - 32, "E STACK");
+  for (const wl of WISHING_WELLS) if (Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH");
+  for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP");
+  for (const at of runtime.appleTrees) if (at.applesLeft > 0 && Math.abs(pxNow - (at.x + 48)) < 54) drawWorldPrompt(at.x + 48, at.y - 68, "E SHAKE");
+  for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET");
+  for (const l of runtime.lanterns) if (!l.lit && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT");
+  for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW");
+  for (const sk of SKIP_SPOTS) if (Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 24, "E SKIP");
+  if (pxNow >= FOREVER_PIER_X0 && pxNow <= FOREVER_PIER_X1) drawWorldPrompt(pxNow, runtime.player.y - 54, "E LANTERN");
+  // Secret I orbiting golden Cat-Lantern follower!
+  if (runtime.stats.secretsFound.has("firefly-parade")) {
+    const ox = Math.round(runtime.player.x - camX + Math.cos(runtime.time * 2.6) * 20);
+    const oy = Math.round(runtime.player.y - 26 + Math.sin(runtime.time * 3.8) * 6);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.34)";
+    ctx.fillRect(ox - 5, oy - 5, 11, 11);
+    ctx.fillStyle = PAL.goldGlow;
+    ctx.fillRect(ox - 2, oy - 2, 5, 5);
+    ctx.fillStyle = PAL.cloudLit;
+    ctx.fillRect(ox - 1, oy - 1, 2, 2);
+  }
+  // Golden directional arrow pulsing near Poppy during Firefly Chase!
+  if (runtime.chase.active) {
+    const dirC = runtime.chase.x >= runtime.player.x ? 1 : -1;
+    const ax = Math.round(runtime.player.x - camX + dirC * 26);
+    const ay = Math.round(runtime.player.y - 22);
+    ctx.fillStyle = PAL.goldGlow;
+    ctx.fillRect(ax, ay - 1, 6 * dirC, 3);
+    ctx.fillRect(ax + 5 * dirC, ay - 3, 2 * dirC, 7);
+  }
+
+  // Collectible Task Items (unmistakable glowing 20x24 Wild Poppies & Dusk Dew Crystals + beacon & label!).
   for (const item of TASK_ITEMS) {
     if (runtime.stats.pickedTaskIds.has(item.id)) continue;
     const ix = Math.round(item.x - camX);
     if (ix < -20 || ix > VIRTUAL_W + 20) continue;
     const iy = Math.round(item.y + Math.sin(runtime.time * 3.4 + item.x) * 2.2);
     const pulse = 0.24 + 0.14 * Math.sin(runtime.time * 4.5 + item.x);
+    // Subtle vertical light beam so collectibles NEVER blend into grass or fences!
+    ctx.fillStyle = item.kind === "poppy" ? `rgba(250, 214, 114, ${(pulse * 0.45).toFixed(2)})` : `rgba(88, 160, 196, ${(pulse * 0.5).toFixed(2)})`;
+    ctx.fillRect(ix - 3, iy - 46, 6, 42);
     if (item.kind === "poppy") {
       ctx.fillStyle = `rgba(250, 214, 114, ${pulse.toFixed(2)})`;
       ctx.fillRect(ix - 12, iy - 16, 24, 24);
       ctx.fillStyle = "rgba(216, 62, 59, 0.26)";
       ctx.fillRect(ix - 9, iy - 13, 18, 18);
       ctx.drawImage(imgs.collectPoppy, ix - 10, iy - 16);
+      if (Math.abs(pxNow - item.x) < 110) drawWorldPrompt(item.x, iy - 22, "POPPY");
     } else {
       ctx.fillStyle = `rgba(88, 160, 196, ${(pulse + 0.08).toFixed(2)})`;
       ctx.fillRect(ix - 12, iy - 16, 24, 24);
       ctx.drawImage(imgs.collectCrystal, ix - 10, iy - 16);
+      if (Math.abs(pxNow - item.x) < 110) drawWorldPrompt(item.x, iy - 22, "CRYSTAL");
     }
   }
   for (const letter of LETTERS) {
@@ -4708,14 +5267,15 @@ function render() {
     ctx.restore();
   }
 
-  // Subtle tinted silhouette afterimage trail during sprints, twirls, and thermal soaring!
+  // Subtle tinted silhouette afterimage trail during sprints, petal dashes, twirls, and thermal soaring!
+  const activePoppySheet = styledPoppyImg || imgs.poppy;
   for (const ai of runtime.afterimages) {
     const fade = Math.max(0, 1 - ai.life / ai.maxLife) * 0.34;
     ctx.save();
     ctx.globalAlpha = fade;
     ctx.translate(Math.round(ai.x - camX), Math.round(ai.y));
     ctx.scale(ai.facing, 1);
-    ctx.drawImage(imgs.poppy, ai.col * DOLL_SIZE, ai.row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
+    ctx.drawImage(activePoppySheet, ai.col * DOLL_SIZE, ai.row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
     ctx.restore();
   }
 
@@ -4859,11 +5419,34 @@ function render() {
     }
   }
 
-  // Keep hanging purple wisteria foreground strictly inside Lotus Pond & Glasshouse (open pure skies everywhere else!).
+  // Subtle flat-2D atmospheric foreground grass tufts & hanging blossoms along bottom rim (never covers Poppy's face!).
   const fgBiome = biomeAt(runtime.player.x).id;
   if (fgBiome === "lotus" || fgBiome === "glasshouse") {
     drawWrapped(ctx, imgs.foreground, camX * 1.28);
   }
+  const fgScroll = camX * 1.22;
+  ctx.save();
+  ctx.fillStyle = fgBiome === "winter" || fgBiome === "ruins" || fgBiome === "shrine" ? "#161a2e" : fgBiome === "bamboo" ? "#182c2c" : fgBiome === "orchard" ? "#2d201c" : "#1c2d24";
+  const fgSpan = 42;
+  const fgStart = -(((Math.round(fgScroll) % fgSpan) + fgSpan) % fgSpan);
+  for (let fx = fgStart; fx < VIRTUAL_W + fgSpan; fx += fgSpan) {
+    const h = 8 + (Math.abs(Math.round(fx + fgScroll)) % 7);
+    ctx.beginPath();
+    ctx.moveTo(fx, VIRTUAL_H);
+    ctx.lineTo(fx + 6, VIRTUAL_H - h);
+    ctx.lineTo(fx + 14, VIRTUAL_H - Math.round(h * 0.55));
+    ctx.lineTo(fx + 22, VIRTUAL_H - h - 2);
+    ctx.lineTo(fx + 32, VIRTUAL_H);
+    ctx.closePath();
+    ctx.fill();
+    // Tiny accent wildflower/petal silhouettes along the bottom framing edge.
+    if (fgBiome === "meadow" || fgBiome === "orchard") {
+      ctx.fillStyle = fgBiome === "orchard" ? "#e59638" : "#f8bcc8";
+      ctx.fillRect(fx + 12, VIRTUAL_H - Math.round(h * 0.55) - 2, 2, 2);
+      ctx.fillStyle = fgBiome === "orchard" ? "#2d201c" : "#1c2d24";
+    }
+  }
+  ctx.restore();
   drawLighting(camX);
 
   // Razor-sharp Retina HTML DOM speech bubble tracked directly over Companion or closest Villager!
@@ -4965,6 +5548,17 @@ function render() {
       ctx.fillStyle = PAL.waterFoam;
       ctx.fillRect(chipX + 3, 28, 2, 2);
     }
+    // Contextual Poppy / Crystal task chip (ONLY shown when collecting in Meadow or Ruins!)
+    const popCount = Number(runtime.stats.items.poppies || 0);
+    if (runtime.player.x < 1850 && popCount < 3) {
+      const pTxt = `POPPIES ${popCount}/3`;
+      drawPixelText(ctx, 10, 42, pTxt, PAL.goldGlow, PAL.inkDeep);
+    }
+    const cryCount = Number(runtime.stats.items.dusk_crystals || 0);
+    if (runtime.player.x > 10800 && runtime.player.x < 12600 && cryCount < 2) {
+      const cTxt = `CRYSTALS ${cryCount}/2`;
+      drawPixelText(ctx, 10, 42, cTxt, PAL.waterFoam, PAL.inkDeep);
+    }
 
     const countText = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
     const cw = countText.length * 4 + 24;
@@ -5004,6 +5598,7 @@ function loop(ts) {
 Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((img) => { imgs[k] = img; })))
   .then(() => {
     loadProgress();
+    refreshStyledPoppy();
     const params = new URLSearchParams(window.location.search);
     if (params.has("x")) {
       const startX = Math.max(24, Math.min(WORLD_WIDTH - 48, Number(params.get("x")) || 152));

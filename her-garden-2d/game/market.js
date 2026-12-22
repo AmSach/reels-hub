@@ -9,16 +9,30 @@
 //   Couple 2: Lantern-Maker Jiya & Street Violinist Dev
 
 export const VILLAGE_HOUSES = [
-  // Orchard Village Square (forms a real inhabited street behind the market stalls!)
-  { id: "vh-orch-1", x: 4724, y: 208, cell: 0 }, // Terracotta plaster cottage
-  { id: "vh-orch-2", x: 4932, y: 208, cell: 2 }, // Two-story bakery & post house
-  { id: "vh-orch-3", x: 5176, y: 208, cell: 1 }, // Blue-slate tea house
-  // Bamboo Lantern Lane
-  { id: "vh-bamb-1", x: 6726, y: 192, cell: 1 }, // Lantern alley tea house
-  { id: "vh-bamb-2", x: 6964, y: 192, cell: 0 }, // Terracotta lantern workshop home
-  // Glasshouse Evening Market
-  { id: "vh-glas-1", x: 9382, y: 208, cell: 0 }, // Conservatory cottage
-  { id: "vh-glas-2", x: 9612, y: 208, cell: 2 }, // Late-night stationery & chai house
+  // Orchard Village Square: dense tightly packed multi-story Ghibli street (zero empty gaps!)
+  { id: "vh-orch-0", x: 4688, y: 208, cell: 1 }, // West corner tea house
+  { id: "vh-orch-1", x: 4786, y: 208, cell: 0 }, // Terracotta plaster cottage
+  { id: "vh-orch-2", x: 4888, y: 208, cell: 2 }, // Two-story bakery & post house
+  { id: "vh-orch-3", x: 5000, y: 208, cell: 0 }, // Florist upper-floor townhouse
+  { id: "vh-orch-4", x: 5118, y: 208, cell: 2 }, // Corner bookshop & attic dormer
+  { id: "vh-orch-5", x: 5232, y: 208, cell: 1 }, // East blue-slate tea house
+  // Bamboo Lantern Lane (tightly layered alley)
+  { id: "vh-bamb-1", x: 6684, y: 192, cell: 1 },
+  { id: "vh-bamb-2", x: 6802, y: 192, cell: 0 },
+  { id: "vh-bamb-3", x: 6916, y: 192, cell: 2 },
+  { id: "vh-bamb-4", x: 7026, y: 192, cell: 1 },
+  // Glasshouse Evening Market (dense evening terrace!)
+  { id: "vh-glas-1", x: 9328, y: 208, cell: 2 },
+  { id: "vh-glas-2", x: 9444, y: 208, cell: 0 },
+  { id: "vh-glas-3", x: 9560, y: 208, cell: 1 },
+  { id: "vh-glas-4", x: 9672, y: 208, cell: 2 },
+];
+
+// Climbable wooden ladders connecting street plazas straight up to upper balcony perches!
+export const LADDERS = [
+  { id: "lad-orch-1", x: 5024, topY: 162, bottomY: 208 },
+  { id: "lad-bamb-1", x: 6908, topY: 168, bottomY: 192 },
+  { id: "lad-glas-1", x: 9472, topY: 160, bottomY: 208 },
 ];
 
 export const MARKET_ARCHES = [

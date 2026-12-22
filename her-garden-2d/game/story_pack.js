@@ -535,7 +535,6 @@ export function getClimaxPayload(mode, stats) {
 
 export function buildPathSummary(stats) {
   const lCount = stats.litLanternIds.size;
-  const tCount = stats.thornHits;
   const tags = [`${stats.foundIds.size}/${LETTERS.length} letters`];
   if (stats.memoryIds.size > 0) tags.push(`${stats.memoryIds.size}/${MEMORY_STARS.length} stars`);
   if (stats.polaroidIds?.size > 0) tags.push(`${stats.polaroidIds.size}/4 photos`);
@@ -546,7 +545,6 @@ export function buildPathSummary(stats) {
   if (stats.routeScore?.highroad > stats.routeScore?.waterside) tags.push("Highroad walker");
   else if (stats.routeScore?.waterside > 0) tags.push("Waterside wanderer");
   if (lCount > 0) tags.push(`${lCount} lantern${lCount === 1 ? "" : "s"} lit`);
-  if (tCount > 0) tags.push(`${tCount} thorn hit${tCount === 1 ? "" : "s"}`);
   if (stats.returnedIds.size > 0) tags.push(`Went back for ${stats.returnedIds.size}`);
   return tags;
 }

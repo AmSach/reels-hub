@@ -372,6 +372,134 @@ body {
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
 }
 
+/* Unmistakable top-center objective bar for Firefly Chase & Chime Gates */
+.chase-hud {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 210px;
+  padding: 6px 14px 7px;
+  background: rgba(24, 16, 36, 0.92);
+  border: 1.5px solid #fad672;
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  z-index: 17;
+  text-align: center;
+  pointer-events: none;
+}
+
+.chase-hud[hidden] { display: none; }
+
+.chase-hud strong {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: #fad672;
+  margin-bottom: 4px;
+}
+
+.chase-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 244, 226, 0.18);
+  overflow: hidden;
+}
+
+.chase-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #e59638, #fad672);
+  transition: width 80ms linear;
+}
+
+/* Compact floating Vanity Mirror Drawer */
+.style-drawer {
+  position: absolute;
+  right: 12px;
+  top: 44px;
+  width: min(252px, 84%);
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #e6c69e;
+  background: rgba(27, 18, 36, 0.94);
+  color: #fff6e6;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  z-index: 22;
+}
+
+.style-drawer[hidden] { display: none; }
+
+.style-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.style-head strong {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 20px;
+  color: #fad672;
+}
+
+.style-group {
+  margin-bottom: 7px;
+}
+
+.style-label {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #f2d6cc;
+  margin-bottom: 4px;
+}
+
+.style-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.swatch-btn {
+  appearance: none;
+  border: 1.5px solid rgba(255, 244, 226, 0.35);
+  border-radius: 999px;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 100ms ease, border-color 120ms ease;
+}
+
+.swatch-btn.active {
+  border-color: #fad672;
+  transform: scale(1.18);
+  box-shadow: 0 0 0 2px rgba(250, 214, 114, 0.32);
+}
+
+.acc-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 244, 226, 0.32);
+  background: rgba(44, 27, 51, 0.9);
+  color: #f7ecd8;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.acc-btn.active {
+  border-color: #fad672;
+  background: rgba(216, 62, 59, 0.38);
+  color: #fad672;
+}
+
 /* Borderless Ghibli seasonal transition title card (fades gently across sky, clear of top toast!) */
 .season-card {
   position: absolute;

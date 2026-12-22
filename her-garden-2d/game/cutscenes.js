@@ -117,33 +117,33 @@ export function createSpecialCutscene(kind, runtime) {
 
   if (kind === "firefly-parade") {
     base.banner = "SECRET I - THE CALICO CAT & FIREFLIES";
-    base.rewardLabel = "Bonus Unlocked: +1 Max Heart & Golden Firefly Ring";
+    base.rewardLabel = "Unlocked: Glowing Firefly Hairpin + Orbiting Cat-Lantern";
     base.beats = [
       { from: 0.4, to: 2.9, title: "Remember the stray cat by the stairs?", text: "You stopped mid-sentence just to pet it while the shuttle pulled away without us." },
       { from: 2.9, to: 5.5, title: "Photo Slot A (assets/photos/secret_cat.png)", text: "Placeholder frame ready: drop your favorite stray-cat, coffee, or night-walk photo here." },
-      { from: 5.5, to: 8.1, title: "Reward Unlocked", text: "The sleepy calico yawns aside and hands you a bonus heart charm for staying curious." },
+      { from: 5.5, to: 8.1, title: "Cosmetic Reward Unlocked", text: "You got a glowing Firefly Hairpin (Style Mirror) + an orbiting golden cat-lantern!" },
     ];
     for (let i = 0; i < 40; i++) {
       base.particles.push({ angle: (i / 40) * Math.PI * 2, radius: 14 + (i % 5) * 10, speed: 1.0 + (i % 4) * 0.25 });
     }
   } else if (kind === "rainy-bench") {
     base.banner = "SECRET II - BLUE AWNING CALLBACK";
-    base.rewardLabel = "Bonus Unlocked: Warm Chai Speed Glow";
+    base.rewardLabel = "Unlocked: Summonable Red Umbrella [U] Anywhere";
     base.beats = [
       { from: 0.4, to: 3.0, title: "Reference: Note 07 - The Rain Walk", text: "Zero umbrella, one wobbling steel bench, and half a jacket trying to fight a monsoon." },
       { from: 3.0, to: 5.6, title: "Photo Slot B (assets/photos/secret_rain.png)", text: "Placeholder frame ready: drop your rainwalk, fogged glasses, or chai-shop photo here." },
-      { from: 5.6, to: 8.1, title: "Reward Unlocked", text: "Two steaming paper cups later - you earned permanent Warm Chai speed across the valley." },
+      { from: 5.6, to: 8.1, title: "Cosmetic Reward Unlocked", text: "Press [U] anytime to pop open the red lacquer umbrella anywhere in the valley!" },
     ];
     for (let i = 0; i < 24; i++) {
       base.particles.push({ x: (runtime.player.x - 160) + i * 16, y: 204 - (i % 3) * 4, phase: i * 0.5 });
     }
   } else if (kind === "starlight-echo") {
     base.banner = "SECRET III - FOUR CANDID STOPS";
-    base.rewardLabel = "Album Complete: Starlight Trail Active";
+    base.rewardLabel = "Unlocked: Starlight Petal Dash Trail";
     base.beats = [
       { from: 0.4, to: 3.0, title: "Stop 01 -> 02", text: "8% battery panic with a tangled Type-C charger, straight into lukewarm canteen momos." },
       { from: 3.0, to: 5.8, title: "Stop 03 -> 04", text: "One earphone each outside the metro, crooked bakery signs, and soaked cuffs by Raju's stall." },
-      { from: 5.8, to: 8.7, title: "Real Photos Go Here", text: "Swap assets/photos/photo_01..04.png anytime to turn these 4 frames into your real memories." },
+      { from: 5.8, to: 8.7, title: "Cosmetic Reward Unlocked", text: "Your Petal Dash [Shift] now leaves a glowing rainbow-gold starlight trail!" },
     ];
     for (let i = 0; i < 14; i++) {
       base.meteors.push({ x: 80 + i * 36, y: -12 - (i % 4) * 26, vx: -140 - (i % 3) * 28, vy: 82 + (i % 2) * 18, delay: i * 0.32 });

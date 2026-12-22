@@ -689,4 +689,37 @@ export class GardenAudio {
     });
     this._noiseBurst(0.65, seasonIdx === 2 ? 980 : 620, 0.85, 0.018);
   }
+
+  // Movement variations & active mini-challenge audio cues!
+  playDash() {
+    this._noiseBurst(0.14, 980, 1.1, 0.042);
+    this._tone(440, 260, 0.11, "triangle", 0.022);
+  }
+
+  playDive() {
+    this._noiseBurst(0.16, 480, 1.3, 0.032);
+    this._tone(360, 140, 0.15, "sine", 0.024);
+  }
+
+  playSlide() {
+    this._noiseBurst(0.12, 620, 1.6, 0.024);
+  }
+
+  playNoteRing(comboIdx = 0) {
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+    const f = scale[Math.min(scale.length - 1, comboIdx)];
+    this._feltPiano(f, 1.4, 0.042, 0);
+  }
+
+  playFirework() {
+    this._noiseBurst(0.28, 1280, 0.9, 0.04);
+    [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((n, idx) => {
+      this._feltPiano(n, 1.8, 0.032, idx * 0.055);
+    });
+  }
+
+  playStyleSwap() {
+    this._feltPiano(659.25, 0.9, 0.032, 0);
+    this._feltPiano(880.0, 1.1, 0.028, 0.06);
+  }
 }

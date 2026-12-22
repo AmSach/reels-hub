@@ -48,6 +48,22 @@
           <strong id="sceneCaptionTitle"></strong>
           <span id="sceneCaptionText"></span>
         </div>
+        <!-- Unmistakable top-center Firefly Chase & Chime Gate active objective bar! -->
+        <div class="chase-hud" id="chaseHud" hidden aria-live="polite">
+          <strong id="chaseHudTitle">CHASE THE GOLDEN SWARM -></strong>
+          <div class="chase-track"><div class="chase-fill" id="chaseFill"></div></div>
+        </div>
+        <!-- Compact floating Vanity Mirror Customizer (Dress, Hair, Scarf, Flower-by-Ear!) -->
+        <aside class="style-drawer" id="styleDrawer" hidden aria-label="Poppy wardrobe and flower mirror">
+          <div class="style-head">
+            <strong>Style Mirror</strong>
+            <button class="pill-btn" id="closeStyleBtn" type="button">Done</button>
+          </div>
+          <div class="style-group"><span class="style-label">Dress</span><div class="style-row" id="styleDressRow"></div></div>
+          <div class="style-group"><span class="style-label">Hair</span><div class="style-row" id="styleHairRow"></div></div>
+          <div class="style-group"><span class="style-label">Scarf</span><div class="style-row" id="styleScarfRow"></div></div>
+          <div class="style-group"><span class="style-label">Ear / Hair Pin</span><div class="style-row" id="styleAccRow"></div></div>
+        </aside>
         <!-- Non-blocking slide-up mini card for Polaroids & Letter previews (zero gameplay freeze, zero missed memories!) -->
         <button class="mini-card" id="miniCard" type="button" hidden>
           <img class="mini-card-img" id="miniCardImg" alt="" hidden />
@@ -66,8 +82,9 @@
     <footer class="bottombar">
       <span><kbd>A</kbd><kbd>D</kbd> Move</span>
       <span><kbd>Space</kbd> x2 Double Jump</span>
-      <span><kbd>Shift</kbd> Twirl</span>
-      <span><kbd>S</kbd> Crouch</span>
+      <span><kbd>Shift</kbd> Petal Dash</span>
+      <span><kbd>S</kbd> Crouch / Dive</span>
+      <span><kbd>U</kbd> Umbrella</span>
       <span><kbd>E</kbd> / Click Open</span>
       <span><kbd>G</kbd> Guiding Wind</span>
       <span><kbd>J</kbd> Journal</span>
