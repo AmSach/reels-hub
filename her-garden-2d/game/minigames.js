@@ -131,30 +131,36 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
   // 2b. Grounded visual props for Fish Story, Rumor Bird Post, Silence Lantern Seat, Firefly DJ Crate, Cairn Pedestal & Carry Lamp!
   const drawTinyPost = (wx, wy, kind) => {
     const px = Math.round(wx - camX);
-    if (px < -32 || px > virtualW + 32) return;
+    if (px < -40 || px > virtualW + 40) return;
     if (kind === "fish") {
-      // Wooden angling story-board with a painted blue-and-cream fish!
+      // Wooden angling story-board placed clearly beside her with a painted blue-and-cream trout!
+      const fx = px + 22;
       ctx.fillStyle = "#3a221d";
-      ctx.fillRect(px - 2, wy - 20, 4, 20);
+      ctx.fillRect(fx - 2, wy - 28, 4, 28);
       ctx.fillStyle = "#8a5a3c";
-      ctx.fillRect(px - 12, wy - 30, 24, 14);
+      ctx.fillRect(fx - 13, wy - 38, 26, 16);
       ctx.strokeStyle = "#3a221d";
-      ctx.strokeRect(px - 11.5, wy - 29.5, 23, 13);
+      ctx.strokeRect(fx - 12.5, wy - 37.5, 25, 15);
       ctx.fillStyle = "#58a0c4";
-      ctx.fillRect(px - 5, wy - 25, 9, 5);
-      ctx.fillRect(px + 4, wy - 26, 3, 7);
+      ctx.fillRect(fx - 6, wy - 32, 10, 6);
+      ctx.fillRect(fx + 4, wy - 33, 3, 8);
       ctx.fillStyle = "#fff9ee";
-      ctx.fillRect(px - 3, wy - 24, 2, 1);
+      ctx.fillRect(fx - 4, wy - 31, 2, 1);
     } else if (kind === "rumor") {
-      // Charming little blue rumor-bird perched on a cedar post!
+      // Charming bobbing blue rumor-bird perched clearly beside her on a taller cedar post!
+      const rx = px + 22;
+      const bob = Math.round(Math.sin(time * 4.2) * 1.2);
       ctx.fillStyle = "#3a221d";
-      ctx.fillRect(px - 2, wy - 20, 4, 20);
+      ctx.fillRect(rx - 2, wy - 28, 4, 28);
+      ctx.fillRect(rx - 5, wy - 28, 10, 2);
       ctx.fillStyle = "#316794";
-      ctx.fillRect(px - 5, wy - 27, 10, 7);
+      ctx.fillRect(rx - 5, wy - 35 + bob, 11, 7);
+      ctx.fillStyle = "#58a0c4";
+      ctx.fillRect(rx - 3, wy - 33 + bob, 6, 3);
       ctx.fillStyle = "#fad672";
-      ctx.fillRect(px + 5, wy - 25, 3, 2);
+      ctx.fillRect(rx + 6, wy - 33 + bob, 3, 2);
       ctx.fillStyle = "#fff9ee";
-      ctx.fillRect(px + 1, wy - 25, 2, 2);
+      ctx.fillRect(rx + 2, wy - 33 + bob, 2, 2);
     } else if (kind === "seat") {
       // Warm cushioned sanctuary stone stool beside glowing mini lantern!
       ctx.fillStyle = "#565a78";
@@ -190,18 +196,19 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
       ctx.fillStyle = "#6fa07c";
       ctx.fillRect(px - 4, wy - 20, 8, 4);
     } else if (kind === "lamp") {
-      // Hanging warm festival lantern on a bamboo pole (Carry Lamp station)!
+      // Hanging warm festival lantern on a taller bamboo pole placed beside Poppy!
+      const lx = px - 18;
       ctx.fillStyle = "#2e5c5c";
-      ctx.fillRect(px - 10, wy - 36, 3, 36);
-      ctx.fillRect(px - 10, wy - 36, 14, 3);
-      ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
-      ctx.beginPath(); ctx.arc(px + 3, wy - 24, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(lx - 2, wy - 44, 3, 44);
+      ctx.fillRect(lx - 2, wy - 44, 14, 3);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.30)";
+      ctx.beginPath(); ctx.arc(lx + 11, wy - 31, 11, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#2c1b33";
-      ctx.fillRect(px - 1, wy - 30, 8, 12);
+      ctx.fillRect(lx + 7, wy - 37, 8, 12);
       ctx.fillStyle = "#f29d38";
-      ctx.fillRect(px, wy - 29, 6, 10);
+      ctx.fillRect(lx + 8, wy - 36, 6, 10);
       ctx.fillStyle = "#fae078";
-      ctx.fillRect(px + 1, wy - 26, 4, 4);
+      ctx.fillRect(lx + 9, wy - 33, 4, 4);
     }
   };
   drawTinyPost(TRUTH_STRETCH_SPOT.x, TRUTH_STRETCH_SPOT.y, "fish");

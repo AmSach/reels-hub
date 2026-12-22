@@ -115,6 +115,11 @@ import {
   stepIndoorRoom,
 } from "./indoor.js";
 import {
+  createSpyglassView,
+  drawSpyglassPOV,
+  stepSpyglassView,
+} from "./spyglass.js";
+import {
   NAMEABLE_SPOTS,
   buildCallbackQuestions,
   getMemoryVillagerLine,
@@ -585,6 +590,7 @@ const runtime = {
   umbrellaTilt: 0,
   raccoonTimer: 0,
   mountainEyeTimer: 0,
+  spyglassView: null,
   noteEscape: null, // null | { active, x, y, phase }
   noiseLevel: 0,
   scatterRef: SCATTER,
@@ -929,6 +935,7 @@ function loadProgress() {
 
 // Step 5: Clean UI overlays (zero quiz pills inside envelopes!).
 function showWhisper(text, duration = 4.2) {
+  if (runtime.activeGate || runtime.chase.active) return;
   runtime.whisperTimer = duration;
   const el = document.getElementById("whisperBar");
   el.textContent = text;
@@ -1735,6 +1742,7 @@ function resetWalk(withOpening = true) {
   runtime.noteEscape = null;
   runtime.raccoonTimer = 0;
   runtime.mountainEyeTimer = 0;
+  runtime.spyglassView = null;
   runtime.goalGlitchActive = false;
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
@@ -2081,6 +2089,11 @@ function lightLantern(lantern) {
 
 function handleInteract(worldX = null, worldY = null) {
   audio.unlock();
+  if (runtime.spyglassView && !runtime.spyglassView.closing) {
+    runtime.spyglassView.closing = true;
+    audio.playUmbrellaClose?.();
+    return;
+  }
   if (runtime.specialCutscene) {
     runtime.specialCutscene.done = true;
     return;
@@ -2210,9 +2223,9 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  // Stone lanterns
+  // Stone lanterns (skip already-lit lanterns so nearby toys like stone stacks keep E!)
   for (const lantern of runtime.lanterns) {
-    if (Math.hypot(lantern.x + 12 - rx, lantern.y - 22 - ry) < 48) {
+    if (!lantern.lit && Math.hypot(lantern.x + 12 - rx, lantern.y - 22 - ry) < 48) {
       lightLantern(lantern);
       return;
     }
@@ -2282,16 +2295,19 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 5) Brass Lookout Spyglasses (+ Dithered Mountain Eye blink on Glasshouse/Pier!).
+  // 5) Brass Lookout Spyglasses -> real POV compressed-middle frosted brass telescope!
   for (const sg of SPYGLASSES) {
     if (Math.abs(rx - (sg.x + 16)) < 52 && Math.abs(ry - (sg.y - 16)) < 42) {
       runtime.spyglassTimer = 3.2;
+      runtime.spyglassView = createSpyglassView(sg, runtime.stats.memory.mountainEyeSeen);
+      document.getElementById("whisperBar")?.classList.remove("on");
+      runtime.whisperTimer = 0;
       if ((sg.id === "sg-glass" || sg.id === "sg-pier") && !runtime.stats.memory.mountainEyeSeen) {
-        runtime.mountainEyeTimer = 3.6;
+        runtime.mountainEyeTimer = 4.2;
         runtime.stats.memory.mountainEyeSeen = true;
         saveProgress();
         audio.playSecretChime?.();
-        showWhisper("Wait... the dithered mountain ridge just blinked once.", 4.6);
+        showWhisper("Wait... did that ridge just blink back at you?", 4.6);
       } else {
         audio.playShutter();
         showWhisper(sg.vista, 4.4);
@@ -2717,6 +2733,11 @@ window.addEventListener("keydown", (event) => {
       return;
     }
     if (code === "Enter") return;
+    if (runtime.spyglassView && !runtime.spyglassView.closing) {
+      runtime.spyglassView.closing = true;
+      audio.playUmbrellaClose?.();
+      return;
+    }
     if (runtime.specialCutscene) {
       runtime.specialCutscene.done = true;
       return;
@@ -2793,6 +2814,11 @@ window.addEventListener("keydown", (event) => {
   } else if (code === "KeyC") {
     toggleCrt();
   } else if (code === "Escape") {
+    if (runtime.spyglassView && !runtime.spyglassView.closing) {
+      runtime.spyglassView.closing = true;
+      audio.playUmbrellaClose?.();
+      return;
+    }
     const toyEl = document.getElementById("toyModal");
     if (toyEl && toyEl.classList.contains("open")) { toyEl.classList.remove("open"); }
     else if (document.getElementById("polaroidModal").classList.contains("open")) closePolaroidModal();
@@ -3296,16 +3322,23 @@ function physicsStep(dt) {
   if (chaseHud) {
     if (runtime.chase.active) {
       chaseHud.hidden = false;
+      document.getElementById("whisperBar")?.classList.remove("on");
       document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM ->";
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / FIREFLY_CHASE.duration) * 100).toFixed(1)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
+      document.getElementById("whisperBar")?.classList.remove("on");
       const got = runtime.activeGate.hit.filter(Boolean).length;
       document.getElementById("chaseHudTitle").textContent = `${runtime.activeGate.gate.label.toUpperCase()} (${got}/3)`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.activeGate.timer / runtime.activeGate.gate.duration) * 100).toFixed(1)}%`;
     } else {
       chaseHud.hidden = true;
     }
+  }
+  if (runtime.spyglassView) {
+    const panLeft = keys.has("KeyA") || keys.has("ArrowLeft");
+    const panRight = keys.has("KeyD") || keys.has("ArrowRight");
+    runtime.spyglassView = stepSpyglassView(runtime.spyglassView, dt, panLeft, panRight);
   }
   runtime.lockNoticeCd = Math.max(0, runtime.lockNoticeCd - dt);
   runtime.ciderWarmTimer = Math.max(0, runtime.ciderWarmTimer - dt);
@@ -3380,7 +3413,7 @@ function physicsStep(dt) {
     p.ridingId = null;
   }
 
-  const activeInput = !runtime.modalOpen && !runtime.drawerOpen;
+  const activeInput = !runtime.modalOpen && !runtime.drawerOpen && !runtime.spyglassView;
   const moveLeft = activeInput && (keys.has("KeyA") || keys.has("ArrowLeft"));
   const moveRight = activeInput && (keys.has("KeyD") || keys.has("ArrowRight"));
   const holdJump = activeInput && (keys.has("Space") || keys.has("KeyW") || keys.has("ArrowUp"));
@@ -6523,10 +6556,15 @@ function render() {
   }
   // Flush ONLY the single highest-priority closest [E] prompt on top of world actors!
   flushWorldPrompt();
-  // Live next-goal compass pill (hidden during cutscenes & indoor shop!) + glitch styling on 2nd Restart!
+  // Real POV brass spyglass lens overlay with compressed-middle optics & frosted rim!
+  if (runtime.spyglassView) {
+    document.getElementById("speechBubble") && (document.getElementById("speechBubble").hidden = true);
+    drawSpyglassPOV(ctx, runtime.spyglassView, drawBackdrop, runtime.time, drawPixelText, WORLD_WIDTH);
+  }
+  // Live next-goal compass pill (hidden during cutscenes, spyglass POV & indoor shop!) + glitch styling on 2nd Restart!
   const goalEl = document.getElementById("goalTracker");
   if (goalEl) {
-    const showGoal = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor;
+    const showGoal = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor && !runtime.spyglassView;
     goalEl.hidden = !showGoal;
     goalEl.classList.toggle("glitch", Boolean(runtime.goalGlitchActive));
     if (showGoal) {
