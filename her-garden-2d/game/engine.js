@@ -251,6 +251,7 @@ const runtime = {
   whisperTimer: 0,
   toastTimer: 0,
   respawnFade: 0,
+  deathSeq: null, // null | { phase: 'tumble'|'iris_close'|'iris_open', timer, reason, fullReset, cx, cy }
   climaxStage: "ask", // ask | oneMore | yes | talk
   climaxExpr: "blush",
   stats: makeDefaultStats(),
@@ -280,6 +281,7 @@ const runtime = {
     ridingId: null,
     scaleX: 1,
     scaleY: 1,
+    deathSpin: 0,
     // Poppy's live facial expression & floating emote bubble!
     expr: null,
     exprTimer: 0,
@@ -435,46 +437,13 @@ function syncHeaderCounters() {
   document.getElementById("journalBtn").textContent = kept > 0 ? `Journal (${kept})` : "Journal [J]";
 }
 
-function renderLetterChoices(letter) {
+function renderLetterChoices(_letter) {
+  // Letters stay pure clean stationery (no quiz pill boxes inside envelopes).
   const box = document.getElementById("choiceBox");
-  box.innerHTML = "";
-  if (!letter.choice) {
+  if (box) {
+    box.innerHTML = "";
     box.hidden = true;
-    return;
   }
-  box.hidden = false;
-  const promptEl = document.createElement("div");
-  promptEl.className = "choice-prompt";
-  promptEl.textContent = letter.choice.prompt;
-  box.appendChild(promptEl);
-
-  const row = document.createElement("div");
-  row.className = "choice-row";
-  const selected = runtime.stats.choices[letter.choice.key];
-  const replyEl = document.createElement("p");
-  replyEl.className = "choice-reply";
-
-  for (const opt of letter.choice.options) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `choice-pill ${selected === opt.id ? "picked" : ""}`;
-    btn.textContent = opt.label;
-    btn.addEventListener("click", () => {
-      runtime.stats.choices[letter.choice.key] = opt.id;
-      setPoppyMood(opt.expr || "blush", opt.emote ?? 0, 2.8);
-      drawPortrait(letterPortraitCtx, opt.expr || "blush");
-      audio.playLantern(true);
-      row.querySelectorAll(".choice-pill").forEach((b) => b.classList.remove("picked"));
-      btn.classList.add("picked");
-      replyEl.textContent = opt.reply;
-      if (letter.choice.key === "atmosphere") applyAtmosphereChoice(opt.id);
-      saveProgress();
-    });
-    row.appendChild(btn);
-    if (selected === opt.id) replyEl.textContent = opt.reply;
-  }
-  box.appendChild(row);
-  box.appendChild(replyEl);
 }
 
 function applyAtmosphereChoice(choiceId) {
@@ -777,7 +746,9 @@ function resetWalk() {
   runtime.player.vx = 0;
   runtime.player.vy = 0;
   runtime.player.hearts = 3;
+  runtime.player.deathSpin = 0;
   runtime.player.celebrating = false;
+  runtime.deathSeq = null;
   runtime.camX = 0;
   runtime.skyLanterns = [];
   runtime.confetti = [];
@@ -956,13 +927,106 @@ function handleInteract(worldX = null, worldY = null) {
   }
 }
 
+function startDeathSequence(reason = "thorns", fullReset = false) {
+  if (runtime.deathSeq) return;
+  const p = runtime.player;
+  // Lock iris center onto the last visible point so canyon falls close smoothly inside screen.
+  const screenX = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
+  const screenY = Math.max(24, Math.min(VIRTUAL_H - 24, p.y - 16));
+  runtime.deathSeq = {
+    phase: "tumble",
+    timer: reason === "fall" ? 0.34 : 0.62,
+    totalTumble: reason === "fall" ? 0.34 : 0.62,
+    reason,
+    fullReset,
+    cx: screenX,
+    cy: screenY,
+  };
+  p.vx = 0;
+  p.vy = reason === "fall" ? -120 : -185;
+  p.onGround = false;
+  p.ridingId = null;
+  p.deathSpin = 0;
+  setPoppyMood("ouch", 7, 1.4);
+  runtime.shake = 0.24;
+  audio.playDeath();
+  spawnDust(p.x, Math.min(p.y - 12, VIRTUAL_H - 8), 12, PAL.poppyRed);
+  spawnBurstPetals(screenX, screenY, 10);
+}
+
+function updateDeathSequence(dt) {
+  const ds = runtime.deathSeq;
+  const p = runtime.player;
+  ds.timer -= dt;
+  if (ds.phase === "tumble") {
+    p.vy += 490 * dt;
+    p.y += p.vy * dt;
+    p.deathSpin += dt * 11.0;
+    if (ds.timer <= 0) {
+      ds.phase = "iris_close";
+      ds.timer = 0.36;
+      ds.cx = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
+      ds.cy = Math.max(24, Math.min(VIRTUAL_H - 24, p.y - 16));
+    }
+  } else if (ds.phase === "iris_close") {
+    if (ds.timer <= 0) {
+      // Teleport cleanly to last lit checkpoint lantern while screen is dark!
+      p.x = runtime.checkpoint.x;
+      p.y = runtime.checkpoint.y;
+      p.vx = 0;
+      p.vy = 0;
+      p.ridingId = null;
+      p.onGround = true;
+      p.inWater = false;
+      p.airJumps = 1;
+      p.deathSpin = 0;
+      p.invulnTimer = 1.45;
+      p.hurtTimer = 0;
+      p.hearts = ds.fullReset ? 3 : Math.max(1, p.hearts);
+      runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4));
+      ds.cx = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
+      ds.cy = Math.max(24, Math.min(VIRTUAL_H - 24, p.y - 18));
+      ds.phase = "iris_open";
+      ds.timer = 0.44;
+      setPoppyMood("sad", 5, 1.8);
+      spawnDust(p.x, p.y - 14, 10, PAL.goldGlow);
+      showWhisper(
+        ds.reason === "fall"
+          ? "Caught by the wind and brought back to the last lantern."
+          : "Too many briars. Back at the warm lantern.",
+        3.6
+      );
+    }
+  } else if (ds.phase === "iris_open") {
+    if (ds.timer <= 0) {
+      runtime.deathSeq = null;
+      p.deathSpin = 0;
+    }
+  }
+}
+
 function damageFromHazard(sourceX, reason = "thorns") {
   const p = runtime.player;
-  if (p.invulnTimer > 0) return;
+  if (runtime.deathSeq) return;
+  if (reason !== "fall" && p.invulnTimer > 0) return;
+
   runtime.stats.thornHits += reason === "thorns" ? 1 : 0;
   p.hearts = Math.max(0, p.hearts - 1);
+
+  if (reason === "fall") {
+    // Always rescue immediately out of any pit/abyss (never bounce invisibly offscreen!).
+    startDeathSequence("fall", p.hearts <= 0);
+    return;
+  }
+
+  if (p.hearts <= 0) {
+    startDeathSequence("thorns", true);
+    return;
+  }
+
+  // Non-fatal thorn poke: hitstop, knockback hop, wince face, i-frames.
   p.invulnTimer = 1.25;
-  p.hurtTimer = 0.25;
+  p.hurtTimer = 0.28;
   runtime.hitstop = 0.085;
   runtime.shake = 0.22;
   p.scaleX = 0.84;
@@ -970,29 +1034,11 @@ function damageFromHazard(sourceX, reason = "thorns") {
   setPoppyMood("ouch", 7, 1.5);
   audio.playThornHit();
   spawnDust(p.x, p.y - 14, 8, PAL.poppyRed);
-
-  if (p.hearts <= 0) {
-    runtime.respawnFade = 1.0;
-    p.x = runtime.checkpoint.x;
-    p.y = runtime.checkpoint.y;
-    p.vx = 0;
-    p.vy = 0;
-    p.hearts = 3;
-    p.onGround = true;
-    setPoppyMood("sad", 5, 2.0);
-    showWhisper(
-      reason === "fall"
-        ? "The wind caught Poppy and brought her back to the last warm lantern."
-        : "Too many briars. The wind gently carried Poppy back to the lantern.",
-      3.8
-    );
-  } else {
-    const pushDir = p.x >= sourceX ? 1 : -1;
-    p.vx = pushDir * 128;
-    p.vy = -170;
-    p.onGround = false;
-    p.airJumps = 1;
-  }
+  const pushDir = p.x >= sourceX ? 1 : -1;
+  p.vx = pushDir * 128;
+  p.vy = -170;
+  p.onGround = false;
+  p.airJumps = 1;
 }
 
 // Step 7: Keyboard & button listeners.
@@ -1094,6 +1140,19 @@ function update(dt) {
 
   if (runtime.hitstop > 0) {
     runtime.hitstop -= dt;
+    return;
+  }
+  if (runtime.deathSeq) {
+    updateDeathSequence(dt);
+    // Keep dust and petals animating during the KO tumble and iris wipe.
+    for (let i = runtime.dust.length - 1; i >= 0; i--) {
+      const d = runtime.dust[i];
+      d.life += dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.vy += 45 * dt;
+      if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
+    }
     return;
   }
 
@@ -1260,8 +1319,17 @@ function update(dt) {
     }
   }
 
+  const prevX = p.x;
   const prevY = p.y;
-  p.x = Math.max(20, Math.min(WORLD_WIDTH - 28, p.x + p.vx * dt));
+  const nextX = Math.max(20, Math.min(WORLD_WIDTH - 28, p.x + p.vx * dt));
+  const nextGround = groundYAt(nextX);
+  // Solid vertical cliff wall check so Poppy can never drift sideways inside/under cliff dirt.
+  if (nextGround !== null && prevY > nextGround + 16) {
+    p.vx = 0;
+    p.x = prevX;
+  } else {
+    p.x = nextX;
+  }
   p.y += p.vy * dt;
   p.onGround = false;
 
@@ -1365,8 +1433,11 @@ function update(dt) {
   } else if (water && water.mode === "deep" && p.y >= 262) {
     p.y = 262;
     p.vy = Math.min(0, p.vy);
-  } else if (!water && p.y > VIRTUAL_H + 22) {
+  }
+  // Unconditional abyss failsafe: rescue from ANY pit fall regardless of horizontal drift or hearts left.
+  if (p.y > VIRTUAL_H + 10) {
     damageFromHazard(p.x, "fall");
+    return;
   }
 
   // Bramble thorns (forgiving inset hitbox).
@@ -1635,6 +1706,11 @@ function drawPoppy(targetCtx, camX, withEmote = true) {
   const footY = Math.round(p.y);
   targetCtx.save();
   targetCtx.translate(footX, footY);
+  if (p.deathSpin !== 0) {
+    targetCtx.translate(0, -18);
+    targetCtx.rotate(p.deathSpin);
+    targetCtx.translate(0, 18);
+  }
   targetCtx.scale(p.facing * p.scaleX, p.scaleY);
   targetCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
   targetCtx.restore();
@@ -2011,6 +2087,24 @@ function render() {
   if (runtime.respawnFade > 0.02) {
     ctx.fillStyle = `rgba(252, 228, 188, ${(runtime.respawnFade * 0.55).toFixed(2)})`;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+  }
+
+  // Classic 16-bit circle iris wipe during KO / pit-fall respawn!
+  if (runtime.deathSeq && (runtime.deathSeq.phase === "iris_close" || runtime.deathSeq.phase === "iris_open")) {
+    const ds = runtime.deathSeq;
+    const progress =
+      ds.phase === "iris_close"
+        ? Math.max(0, ds.timer / 0.36)
+        : 1 - Math.max(0, ds.timer / 0.44);
+    const maxR = 320;
+    const radius = Math.max(0, Math.round(progress * maxR));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, VIRTUAL_W, VIRTUAL_H);
+    if (radius > 1) ctx.arc(ds.cx, ds.cy, radius, 0, Math.PI * 2, true);
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fill("evenodd");
+    ctx.restore();
   }
 
   // Pixel HUD: Act/Biome banner + petal-hearts + dynamic wax-seal count (ZERO mini-map).

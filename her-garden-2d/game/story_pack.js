@@ -122,15 +122,6 @@ export const LETTERS = [
       "Still funny to me that all of this started because my phone died at 8% in the second-floor library and you looked annoyed before handing me your spare charger anyway.",
       "I left twelve short notes between here and the tree at the end. Watch the thorns and the deep water, they aren't bad. Press G anytime if you want the wind to show which way the next one is.",
     ],
-    choice: {
-      key: "pace",
-      prompt: "How are you running this?",
-      options: [
-        { id: "breeze", label: "Follow the wind", reply: "Easy. Let it drag you east.", emote: 2, expr: "sparkle" },
-        { id: "highroad", label: "Find every secret", reply: "Check up above the mushrooms.", emote: 4, expr: "happy" },
-        { id: "slow", label: "Just take my time", reply: "Best way to read it anyway.", emote: 0, expr: "blush" },
-      ],
-    },
     sign: "yes, i still owe you a charger cable",
   },
   {
@@ -165,15 +156,6 @@ export const LETTERS = [
       "We took the long route back from the metro station just because we didn't want to pause the album halfway through. One wired earphone tucked in each side, getting yanked out every time you pointed at a dog across the street.",
       "Honestly, that's still my favorite kind of evening. No big reservation, no plan, just walking slower on purpose.",
     ],
-    choice: {
-      key: "memoryVibe",
-      prompt: "Which kind of evening wins for you?",
-      options: [
-        { id: "quiet", label: "Long walk, no plan", reply: "Same. Best pace.", emote: 0, expr: "blush" },
-        { id: "laughs", label: "Late-night dumb jokes", reply: "Still my favorite sound.", emote: 6, expr: "happy" },
-        { id: "talks", label: "2 AM coffee rants", reply: "Always runs past 3 AM.", emote: 2, expr: "thoughtful" },
-      ],
-    },
     sign: "queue the same song next time",
   },
   {
@@ -225,15 +207,6 @@ export const LETTERS = [
       "Half your texts start with 'sorry for bothering you' right before telling me the highlight of my whole day. You ramble for four minutes on a voice note and then apologize like you gave me homework.",
       "I actually put it on 1x speed and listen. Don't shrink down just to stay polite.",
     ],
-    choice: {
-      key: "atmosphere",
-      prompt: "Pick what the sky does from here:",
-      options: [
-        { id: "fireflies", label: "More fireflies", reply: "Extra fireflies lit up ahead.", emote: 2, expr: "sparkle" },
-        { id: "lanterns", label: "Floating lanterns", reply: "Sending warm lanterns up.", emote: 0, expr: "happy" },
-        { id: "petals", label: "More petals", reply: "Turned the breeze up for you.", emote: 1, expr: "blush" },
-      ],
-    },
     sign: "seriously mean it",
   },
   {
@@ -291,15 +264,6 @@ export const LETTERS = [
       "Not gonna throw fake movie vows at you. Here's what I can actually promise: when something bugs me, I'll tell you straight instead of going quiet for three days.",
       "And if I screw up, I'll drop the ego and fix it instead of trying to win an argument against someone I care about.",
     ],
-    choice: {
-      key: "promise",
-      prompt: "When things get messy, what matters most to you?",
-      options: [
-        { id: "honest", label: "Tell me straight", reply: "Deal. Zero mind games.", emote: 0, expr: "thoughtful" },
-        { id: "laugh", label: "Don't lose the humor", reply: "Fair. I'll stay goofy when it helps.", emote: 6, expr: "happy" },
-        { id: "gentle", label: "Stay patient", reply: "Soft voice first. Always.", emote: 1, expr: "blush" },
-      ],
-    },
     sign: "plain and simple",
   },
   {

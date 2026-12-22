@@ -136,6 +136,12 @@ export class GardenAudio {
     this._noiseBurst(0.12, 1100, 1.8, 0.04);
   }
 
+  playDeath() {
+    this._tone(330, 260, 0.14, "triangle", 0.042, 0);
+    this._tone(260, 196, 0.16, "triangle", 0.04, 0.11);
+    this._tone(196, 130, 0.28, "sine", 0.038, 0.22);
+  }
+
   playCrumble() {
     this._noiseBurst(0.24, 340, 1.6, 0.042);
     this._tone(150, 90, 0.18, "square", 0.016);
