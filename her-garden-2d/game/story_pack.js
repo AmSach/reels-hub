@@ -62,7 +62,7 @@ export const BIOMES = [
     whisper: "Golden trees full of ripe apples. Run or jump near trunks to shake them down.",
     x0: 3600,
     x1: 5400,
-    music: "meadow",
+    music: "orchard",
     groundRow: 0,
     tint: "rgba(229, 150, 56, 0.09)",
   },

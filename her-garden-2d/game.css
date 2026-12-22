@@ -268,6 +268,110 @@ body {
   opacity: 1;
 }
 
+/* Crisp Retina HTML speech bubble for village townsfolk (zero low-res canvas font blur!) */
+.speech-bubble {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -100%);
+  max-width: min(260px, 68%);
+  min-width: 112px;
+  padding: 7px 11px 8px;
+  background: #fff9ee;
+  color: #261620;
+  border: 2px solid #2c1b33;
+  border-radius: 9px;
+  box-shadow: 0 5px 16px rgba(14, 8, 22, 0.42), inset 0 1px 0 #ffffff;
+  pointer-events: none;
+  z-index: 15;
+  text-align: left;
+  transition: opacity 140ms ease;
+}
+
+.speech-bubble[hidden] {
+  display: none;
+}
+
+.speech-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%);
+  border-width: 8px 7px 0;
+  border-style: solid;
+  border-color: #2c1b33 transparent transparent;
+}
+
+.speech-bubble::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  border-width: 6px 5px 0;
+  border-style: solid;
+  border-color: #fff9ee transparent transparent;
+  z-index: 1;
+}
+
+.speech-name {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9e3142;
+  margin-bottom: 2px;
+}
+
+.speech-text {
+  display: block;
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.32;
+  color: #261620;
+}
+
+/* Crisp Retina caption overlay tucked cleanly inside bottom cinema bar during secret/100% cutscenes */
+.scene-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  width: min(88%, 680px);
+  text-align: center;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.scene-caption[hidden] {
+  display: none;
+}
+
+.scene-caption strong {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fad672;
+  margin-bottom: 2px;
+  text-shadow: 0 1px 4px #000;
+}
+
+.scene-caption span {
+  display: block;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #fff6e6;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
 /* Borderless Ghibli seasonal transition title card (fades gently across sky, clear of top toast!) */
 .season-card {
   position: absolute;

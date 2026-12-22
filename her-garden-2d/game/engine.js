@@ -54,6 +54,7 @@ import {
 } from "./level.js";
 import { GardenAudio } from "./audio.js";
 import {
+  activeBeatForCutscene,
   computeCompletion,
   createSpecialCutscene,
   drawSpecialCutscene,
@@ -86,6 +87,7 @@ import {
   MARKET_ARCHES,
   MARKET_STALLS,
   VILLAGERS,
+  VILLAGE_HOUSES,
 } from "./market.js";
 
 // Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
@@ -312,6 +314,7 @@ const ASSET_MANIFEST = {
   villagers: "./assets/world/villagers_sheet.png",
   collectPoppy: "./assets/world/collect_poppy.png",
   collectCrystal: "./assets/world/collect_crystal.png",
+  villageHouses: "./assets/world/village_houses.png",
 };
 
 function loadImage(url) {
@@ -555,6 +558,9 @@ const runtime = {
   })),
   villagerStates: VILLAGERS.map((v) => ({
     id: v.id,
+    curX: v.x,
+    patrolDir: v.id.length % 2 === 0 ? 1 : -1,
+    walking: false,
     bubbleTimer: 0,
     lineIdx: -1,
     cooldown: 0,
@@ -847,6 +853,7 @@ function maxHeartsFor(stats) {
   let max = 3;
   if (stats.sidequestsDone?.has("sq-mail")) max += 1;
   if (stats.sidequestsDone?.has("sq-lanterns")) max += 1;
+  if (stats.secretsFound?.has("firefly-parade")) max += 1;
   return max;
 }
 
@@ -1462,7 +1469,9 @@ function resetWalk() {
   for (const c of runtime.cameos) {
     c.active = false; c.done = false; c.phase = "idle"; c.timer = 0; c.curX = c.x + 88; c.curY = c.y; c.facing = -1; c.gifted = false; c.umbrellaProg = 0; c.edgeFade = 1;
   }
-  for (const vs of runtime.villagerStates) {
+  for (let vi = 0; vi < VILLAGERS.length; vi++) {
+    const vs = runtime.villagerStates[vi];
+    vs.curX = VILLAGERS[vi].x; vs.walking = false;
     vs.bubbleTimer = 0; vs.lineIdx = -1; vs.cooldown = 0; vs.facing = -1;
   }
   for (const l of runtime.lanterns) l.lit = l.id === "l-meadow-1";
@@ -2223,11 +2232,22 @@ function physicsStep(dt) {
     if (runtime.specialCutscene.done) {
       const finishedKind = runtime.specialCutscene.kind;
       runtime.specialCutscene = null;
-      if (finishedKind === "grand-100") {
-        showWhisper("100% Complete - Dawn of a Hundred Lanterns saved in your Journal [J].", 5.0);
+      const capEl = document.getElementById("sceneCaption");
+      if (capEl) capEl.hidden = true;
+      // Grant REAL gameplay rewards on finishing secret cutscenes!
+      if (finishedKind === "firefly-parade") {
+        runtime.player.hearts = maxHeartsFor(runtime.stats);
+        showToast("Secret I complete: +1 Bonus Max Heart & Firefly Ring!", 3.6);
+      } else if (finishedKind === "rainy-bench") {
+        runtime.ciderWarmTimer = 60.0;
+        showToast("Secret II complete: Warm Chai speed glow active!", 3.4);
+      } else if (finishedKind === "grand-100") {
+        showWhisper("100% Complete - Curtain Call saved in your Journal [J].", 5.0);
       } else {
         showWhisper("Secret cutscene saved in your Journal [J] for replay anytime.", 4.2);
       }
+      saveProgress();
+      syncHeaderCounters();
     }
     return;
   }
@@ -3189,7 +3209,7 @@ function physicsStep(dt) {
       c.facing = -1;
       c.umbrellaProg = 0;
       c.edgeFade = 1;
-      showWhisper(c.whisper, 4.6);
+      // Companion now speaks via razor-sharp overhead #speechBubble (no looking down at bottom bar!).
     }
     if (!c.active) continue;
     if (c.pose === "rain_umbrella" && c.phase === "meet") {
@@ -3254,18 +3274,33 @@ function physicsStep(dt) {
     }
   }
 
-  // Grand Village Market Villagers: auto-trigger zero-[E] overhead gossip bubbles about BOTH couples!
+  // Bustling Village Townsfolk: strolling patrols + crisp auto overhead gossip (single closest #speechBubble!).
   for (let vi = 0; vi < VILLAGERS.length; vi++) {
     const v = VILLAGERS[vi];
     const vs = runtime.villagerStates[vi];
-    vs.facing = p.x < v.x ? -1 : 1;
     vs.cooldown = Math.max(0, vs.cooldown - dt);
     if (vs.bubbleTimer > 0) vs.bubbleTimer -= dt;
-    const dist = Math.abs(p.x - v.x);
-    if (dist < 126 && Math.abs(p.y - v.y) < 58 && vs.cooldown <= 0) {
+    // Gentle strolling patrol when not actively talking near Poppy!
+    const dist = Math.abs(p.x - vs.curX);
+    if (v.patrol > 0 && vs.bubbleTimer <= 0 && dist > 38) {
+      const nextVx = vs.curX + vs.patrolDir * (v.speed || 16) * dt;
+      const gy = groundYAt(nextVx);
+      if (Math.abs(nextVx - v.x) <= v.patrol && gy !== null && Math.abs(gy - v.y) <= 4) {
+        vs.curX = nextVx;
+        vs.facing = vs.patrolDir;
+        vs.walking = true;
+      } else {
+        vs.patrolDir = -vs.patrolDir;
+        vs.walking = false;
+      }
+    } else {
+      vs.walking = false;
+      vs.facing = p.x < vs.curX ? -1 : 1;
+    }
+    if (dist < 120 && Math.abs(p.y - v.y) < 58 && vs.cooldown <= 0) {
       vs.lineIdx = (vs.lineIdx + 1) % v.lines.length;
-      vs.bubbleTimer = 5.0;
-      vs.cooldown = 5.6;
+      vs.bubbleTimer = 5.2;
+      vs.cooldown = 5.8;
       if (!runtime.stats.heardVillagers.has(v.id)) {
         runtime.stats.heardVillagers.add(v.id);
         audio.playPet();
@@ -3275,7 +3310,7 @@ function physicsStep(dt) {
           audio.playSidequestDone();
           buzz([18, 22, 34]);
           spawnBurstPetals(p.x - runtime.camX, p.y - 24, 16);
-          showWhisper("Town Cheers! All 8 villagers are rooting for you two & Jiya & Dev!", 5.0);
+          showToast("Whole village heard! Everybody is rooting for you two.", 4.2);
           saveProgress();
         }
       }
@@ -4426,6 +4461,24 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(mx, my, 1, 1);
   }
+  // Cozy Ghibli village cottages, tea houses & bakeries behind every market street (+ rising chimney smoke!).
+  for (const vh of VILLAGE_HOUSES) {
+    const hx = Math.round(vh.x - camX);
+    if (hx < -136 || hx > VIRTUAL_W + 16) continue;
+    ctx.drawImage(imgs.villageHouses, vh.cell * 128, 0, 128, 112, hx, vh.y - 110, 128, 112);
+    if (vh.cell === 0 || vh.cell === 2) {
+      const chX = vh.cell === 0 ? hx + 92 : hx + 30;
+      const chTop = vh.cell === 0 ? vh.y - 96 : vh.y - 104;
+      for (let si = 0; si < 2; si++) {
+        const sy = chTop - ((runtime.time * 12 + si * 10) % 20);
+        ctx.globalAlpha = Math.max(0, 0.55 - ((chTop - sy) / 20) * 0.45);
+        ctx.fillStyle = PAL.cloudLit;
+        ctx.fillRect(Math.round(chX + Math.sin(runtime.time * 2.2 + si) * 2), Math.round(sy), 4, 3);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   // Grand Village Market Arches, Colorful Triangle Bunting Garlands & 4 Detailed Stalls!
   for (const ma of MARKET_ARCHES) {
     const sx = Math.round(ma.x - camX);
@@ -4562,23 +4615,23 @@ function render() {
     drawPixelText(ctx, gx - 8, topY - 10 + bob, "SEAL", PAL.goldGlow, PAL.inkDeep);
   }
 
-  // Lively animated Bazaar Villagers (dynamic Poppy-facing, violinist floating notes, auto speech-bubble gossip!).
+  // Lively animated Bazaar Villagers (strolling patrols, Poppy-facing, violinist floating notes, crisp DOM bubbles!).
   const activeBubbles = [];
   for (let vi = 0; vi < VILLAGERS.length; vi++) {
     const v = VILLAGERS[vi];
     const vs = runtime.villagerStates[vi];
-    const vx = Math.round(v.x - camX);
+    const vx = Math.round(vs.curX - camX);
     if (vx < -48 || vx > VIRTUAL_W + 48) continue;
     const talking = vs.bubbleTimer > 0;
-    const animF = talking ? (Math.floor(runtime.time * 4.5 + vi) % 2) : (Math.floor(runtime.time * 1.4 + vi) % 2);
-    // Sprite sheet layout: 8 cols x 2 rows of 48x48 (col*2 + frame)!
+    const bob = vs.walking ? Math.round(Math.abs(Math.sin(runtime.time * 7 + vi)) * -2) : 0;
+    const animF = talking ? (Math.floor(runtime.time * 4.5 + vi) % 2) : (vs.walking ? (Math.floor(runtime.time * 5.2 + vi) % 2) : (Math.floor(runtime.time * 1.4 + vi) % 2));
     const srcCol = v.col * 2 + animF;
     ctx.save();
-    ctx.translate(vx, v.y);
+    ctx.translate(vx, v.y + bob);
     ctx.scale(vs.facing < 0 ? -1 : 1, 1);
     ctx.drawImage(imgs.villagers, srcCol * 48, v.row * 48, 48, 48, -24, -44, 48, 48);
     ctx.restore();
-    // Subtle floating pixel music notes above Violinist Dev!
+    // Subtle floating pixel music notes above musicians (Rohan & Dev)!
     if (v.isMusician) {
       for (let ni = 0; ni < 2; ni++) {
         const progN = ((runtime.time * 0.65 + ni * 0.5) % 1);
@@ -4593,7 +4646,14 @@ function render() {
       }
     }
     if (talking && vs.lineIdx >= 0) {
-      activeBubbles.push({ v, vs, vx, dist: Math.abs(runtime.player.x - v.x) });
+      activeBubbles.push({
+        name: v.name,
+        text: v.lines[vs.lineIdx] || "",
+        screenX: vx,
+        headY: v.y - 52,
+        dist: Math.abs(runtime.player.x - vs.curX),
+        priority: 2,
+      });
     }
   }
 
@@ -4621,6 +4681,17 @@ function render() {
       ctx.fillRect(13, -25, 6, 6);
     }
     ctx.restore();
+    // Companion speaks right above his head via razor-sharp DOM #speechBubble (priority 1!).
+    if (c.whisper && (c.edgeFade ?? 1) > 0.25 && cx > 8 && cx < VIRTUAL_W - 8) {
+      activeBubbles.push({
+        name: PERSONAL_CONFIG.yourName || "Him",
+        text: c.whisper,
+        screenX: cx,
+        headY: (c.curY ?? c.y) - (c.pose === "rain_umbrella" ? 66 : 50),
+        dist: Math.abs(runtime.player.x - c.curX),
+        priority: 1,
+      });
+    }
   }
   // Cutscene companion walking forward -> shy neck-rub -> bouquet offer!
   if (runtime.cutscene) {
@@ -4795,60 +4866,24 @@ function render() {
   }
   drawLighting(camX);
 
-  // Draw the single closest active villager speech bubble (zero overlapping text boxes, Stardew/Ghibli clean!).
-  if (activeBubbles.length > 0 && !runtime.cutscene && !runtime.specialCutscene) {
-    activeBubbles.sort((a, b) => a.dist - b.dist);
-    const chosen = activeBubbles.slice(0, 1);
-    ctx.save();
-    ctx.font = "600 7px Manrope, system-ui, sans-serif";
-    ctx.textBaseline = "top";
-    for (const item of chosen) {
-      const { v, vs, vx } = item;
-      const rawText = v.lines[vs.lineIdx] || "";
-      const fade = Math.min(1, vs.bubbleTimer / 0.55);
-      ctx.globalAlpha = fade;
-      // Word-wrap smoothly to max 132px width.
-      const words = rawText.split(" ");
-      const lines = [];
-      let cur = "";
-      for (const wd of words) {
-        const test = cur ? cur + " " + wd : wd;
-        if (ctx.measureText(test).width > 128 && cur) { lines.push(cur); cur = wd; }
-        else cur = test;
-      }
-      if (cur) lines.push(cur);
-      const boxW = Math.min(144, Math.max(64, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12));
-      const boxH = lines.length * 9 + 14;
-      const bx = Math.round(Math.max(8, Math.min(VIRTUAL_W - boxW - 8, vx - boxW * 0.5)));
-      const by = Math.round(Math.max(36, v.y - 52 - boxH));
-      // Shadow + crisp cream vellum card + dark plum frame!
-      ctx.fillStyle = "rgba(20, 12, 28, 0.45)";
-      ctx.fillRect(bx + 2, by + 2, boxW, boxH);
-      ctx.fillStyle = "#fbf3e4";
-      ctx.fillRect(bx, by, boxW, boxH);
-      ctx.strokeStyle = PAL.inkPlum;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
-      // Tiny speech tail pointing down toward the speaker.
-      const tailX = Math.max(bx + 8, Math.min(bx + boxW - 8, vx));
-      ctx.fillStyle = "#fbf3e4";
-      ctx.fillRect(tailX - 2, by + boxH - 1, 5, 3);
-      ctx.fillRect(tailX - 1, by + boxH + 2, 3, 2);
-      ctx.fillStyle = PAL.inkPlum;
-      ctx.fillRect(tailX - 3, by + boxH, 1, 2);
-      ctx.fillRect(tailX + 3, by + boxH, 1, 2);
-      ctx.fillRect(tailX - 1, by + boxH + 4, 3, 1);
-      // Speaker name label + dialogue text.
-      ctx.fillStyle = "#9b3d4a";
-      ctx.font = "700 6px ui-monospace, Menlo, Consolas, monospace";
-      ctx.fillText(v.name.toUpperCase(), bx + 6, by + 3);
-      ctx.fillStyle = "#2b1a21";
-      ctx.font = "600 7px Manrope, system-ui, sans-serif";
-      for (let li = 0; li < lines.length; li++) {
-        ctx.fillText(lines[li], bx + 6, by + 11 + li * 9);
-      }
+  // Razor-sharp Retina HTML DOM speech bubble tracked directly over Companion or closest Villager!
+  const bubbleEl = document.getElementById("speechBubble");
+  if (bubbleEl) {
+    if (activeBubbles.length > 0 && !runtime.cutscene && !runtime.specialCutscene && !runtime.modalOpen) {
+      activeBubbles.sort((a, b) => (a.priority - b.priority) || (a.dist - b.dist));
+      const pick = activeBubbles[0];
+      const nameEl = document.getElementById("speechName");
+      const textEl = document.getElementById("speechText");
+      if (nameEl.textContent !== pick.name) nameEl.textContent = pick.name;
+      if (textEl.textContent !== pick.text) textEl.textContent = pick.text;
+      const pctX = Math.max(16, Math.min(84, (pick.screenX / VIRTUAL_W) * 100));
+      const pctY = Math.max(22, Math.min(72, (pick.headY / VIRTUAL_H) * 100));
+      bubbleEl.style.left = `${pctX.toFixed(1)}%`;
+      bubbleEl.style.top = `${pctY.toFixed(1)}%`;
+      bubbleEl.hidden = false;
+    } else {
+      bubbleEl.hidden = true;
     }
-    ctx.restore();
   }
 
   if (runtime.respawnFade > 0.02) {
@@ -4875,11 +4910,25 @@ function render() {
     ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
   }
 
-  // Separate Secret & Grand 100% Dawn Cutscene Overlay!
+  // Separate Secret & Grand 100% Dawn Cutscene Overlay + crisp HTML #sceneCaption!
+  const capEl = document.getElementById("sceneCaption");
   if (runtime.specialCutscene) {
+    document.getElementById("speechBubble") && (document.getElementById("speechBubble").hidden = true);
     drawSpecialCutscene(ctx, runtime.specialCutscene, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText);
+    if (capEl) {
+      const beat = activeBeatForCutscene(runtime.specialCutscene);
+      if (beat) {
+        document.getElementById("sceneCaptionTitle").textContent = beat.title;
+        document.getElementById("sceneCaptionText").textContent = beat.text;
+        capEl.hidden = false;
+      } else {
+        capEl.hidden = true;
+      }
+    }
     ctx.restore();
     return;
+  } else if (capEl) {
+    capEl.hidden = true;
   }
 
   // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars).

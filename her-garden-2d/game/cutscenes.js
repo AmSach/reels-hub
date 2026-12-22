@@ -1,6 +1,6 @@
 // Modular Task Unlock Engine, True 100% Completion Calculator,
-// 3 Separate Secret Cutscenes, and the 5-Phase Grand 100% Dawn Cutscene.
-// Keeping this isolated from engine.js preserves strict layering & clarity.
+// 3 Story-Linked Secret Cutscenes (with Polaroid photo reference slots & rewards),
+// and the Full-Cast 5-Phase Grand 100% Dawn Curtain Call.
 
 import { LETTERS, MEMORY_STARS, WORLD_WIDTH } from "./story_pack.js";
 import { LANTERNS, POLAROID_PICKUPS } from "./level.js";
@@ -99,15 +99,16 @@ export function computeCompletion(stats) {
   };
 }
 
-// Step 3: Spawn & tick 4 separate cinematic cutscenes (3 Secret + 1 Grand 100% Finale!).
+// Step 3: Spawn & tick 4 story-linked cinematic cutscenes w/ memory callbacks & photo slots!
 export function createSpecialCutscene(kind, runtime) {
   const base = {
     kind, // "firefly-parade" | "rainy-bench" | "starlight-echo" | "grand-100"
     t: 0,
-    duration: kind === "grand-100" ? 14.0 : 5.6,
+    duration: kind === "grand-100" ? 14.5 : kind === "starlight-echo" ? 8.6 : 8.0,
     letterbox: 0,
     banner: "",
-    subBanner: "",
+    beats: [],
+    rewardLabel: "",
     particles: [],
     meteors: [],
     birds: [],
@@ -115,27 +116,48 @@ export function createSpecialCutscene(kind, runtime) {
   };
 
   if (kind === "firefly-parade") {
-    base.banner = "SECRET I - FIREFLY PARADE";
-    base.subBanner = "The Jade Pool remembers everyone who stays curious.";
-    for (let i = 0; i < 38; i++) {
-      base.particles.push({ angle: (i / 38) * Math.PI * 2, radius: 14 + (i % 5) * 10, speed: 1.2 + (i % 4) * 0.25 });
+    base.banner = "SECRET I - THE CALICO CAT & FIREFLIES";
+    base.rewardLabel = "Bonus Unlocked: +1 Max Heart & Golden Firefly Ring";
+    base.beats = [
+      { from: 0.4, to: 2.9, title: "Remember the stray cat by the stairs?", text: "You stopped mid-sentence just to pet it while the shuttle pulled away without us." },
+      { from: 2.9, to: 5.5, title: "Photo Slot A (assets/photos/secret_cat.png)", text: "Placeholder frame ready: drop your favorite stray-cat, coffee, or night-walk photo here." },
+      { from: 5.5, to: 8.1, title: "Reward Unlocked", text: "The sleepy calico yawns aside and hands you a bonus heart charm for staying curious." },
+    ];
+    for (let i = 0; i < 40; i++) {
+      base.particles.push({ angle: (i / 40) * Math.PI * 2, radius: 14 + (i % 5) * 10, speed: 1.0 + (i % 4) * 0.25 });
     }
   } else if (kind === "rainy-bench") {
-    base.banner = "SECRET II - RAINY BENCH";
-    base.subBanner = "No rush. Just quiet rain, warm tea, and good company.";
+    base.banner = "SECRET II - BLUE AWNING CALLBACK";
+    base.rewardLabel = "Bonus Unlocked: Warm Chai Speed Glow";
+    base.beats = [
+      { from: 0.4, to: 3.0, title: "Reference: Note 07 - The Rain Walk", text: "Zero umbrella, one wobbling steel bench, and half a jacket trying to fight a monsoon." },
+      { from: 3.0, to: 5.6, title: "Photo Slot B (assets/photos/secret_rain.png)", text: "Placeholder frame ready: drop your rainwalk, fogged glasses, or chai-shop photo here." },
+      { from: 5.6, to: 8.1, title: "Reward Unlocked", text: "Two steaming paper cups later - you earned permanent Warm Chai speed across the valley." },
+    ];
     for (let i = 0; i < 24; i++) {
       base.particles.push({ x: (runtime.player.x - 160) + i * 16, y: 204 - (i % 3) * 4, phase: i * 0.5 });
     }
   } else if (kind === "starlight-echo") {
-    base.banner = "SECRET III - STARLIGHT ECHO";
-    base.subBanner = "Every candid stop stayed bright behind you.";
-    for (let i = 0; i < 12; i++) {
-      base.meteors.push({ x: 80 + i * 38, y: -12 - (i % 4) * 26, vx: -140 - (i % 3) * 28, vy: 82 + (i % 2) * 18, delay: i * 0.35 });
+    base.banner = "SECRET III - FOUR CANDID STOPS";
+    base.rewardLabel = "Album Complete: Starlight Trail Active";
+    base.beats = [
+      { from: 0.4, to: 3.0, title: "Stop 01 -> 02", text: "8% battery panic with a tangled Type-C charger, straight into lukewarm canteen momos." },
+      { from: 3.0, to: 5.8, title: "Stop 03 -> 04", text: "One earphone each outside the metro, crooked bakery signs, and soaked cuffs by Raju's stall." },
+      { from: 5.8, to: 8.7, title: "Real Photos Go Here", text: "Swap assets/photos/photo_01..04.png anytime to turn these 4 frames into your real memories." },
+    ];
+    for (let i = 0; i < 14; i++) {
+      base.meteors.push({ x: 80 + i * 36, y: -12 - (i % 4) * 26, vx: -140 - (i % 3) * 28, vy: 82 + (i % 2) * 18, delay: i * 0.32 });
     }
   } else if (kind === "grand-100") {
-    base.banner = "100% - DAWN OF A HUNDRED LANTERNS";
-    base.subBanner = "Every letter, star, lantern, and photo found.";
-    // 96 rising sky lanterns sweeping across every parallax band!
+    base.banner = "100% - FULL VALLEY CURTAIN CALL";
+    base.rewardLabel = "Everything found. Replay anytime from Journal [J].";
+    base.beats = [
+      { from: 0.4, to: 3.1, title: "From 8% battery and a tangled white cable...", text: "You read all 12 notes, lit every lantern, and explored every corner." },
+      { from: 3.1, to: 6.0, title: "...past awful momos, mud banks, and gusty cliffs...", text: "Dadi, Maya, Kabir, Uncle, Jiya, Dev, Raju, and Tara came out to wave." },
+      { from: 6.0, to: 8.9, title: "...while Dev still missed his E-string...", text: "Jiya hung the yellow lantern anyway. The whole street knew both stories." },
+      { from: 8.9, to: 11.7, title: "Final Slot (assets/photos/secret_finale.png)", text: "Placeholder frame ready: put your favorite photo of you two right here." },
+      { from: 11.7, to: 14.6, title: "Thanks for walking the whole valley.", text: "Stay on the Forever Pier as long as you like. Sky lanterns stay open." },
+    ];
     for (let i = 0; i < 96; i++) {
       base.particles.push({
         x: 10 + ((i * 53) % 460),
@@ -145,7 +167,6 @@ export function createSpecialCutscene(kind, runtime) {
         big: i % 5 === 0,
       });
     }
-    // 20 golden dawn meteors!
     for (let i = 0; i < 20; i++) {
       base.meteors.push({
         x: 140 + ((i * 47) % 380),
@@ -155,7 +176,6 @@ export function createSpecialCutscene(kind, runtime) {
         delay: 5.4 + i * 0.22,
       });
     }
-    // 7 V-formation birds flying across the dawn crescent!
     for (let i = 0; i < 7; i++) {
       base.birds.push({
         x: -24 - Math.abs(i - 3) * 14,
@@ -168,9 +188,14 @@ export function createSpecialCutscene(kind, runtime) {
   return base;
 }
 
+export function activeBeatForCutscene(sc) {
+  if (!sc || !sc.beats) return null;
+  return sc.beats.find((b) => sc.t >= b.from && sc.t < b.to) || null;
+}
+
 export function stepSpecialCutscene(sc, dt, runtime, virtualW = 480) {
   sc.t += dt;
-  sc.letterbox = Math.min(1, sc.t / 0.7);
+  sc.letterbox = Math.min(1, sc.t / 0.65);
   if (sc.kind === "grand-100") {
     const targetCam = Math.max(0, Math.min(WORLD_WIDTH - virtualW, 13720 - virtualW * 0.5));
     runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 2.5);
@@ -193,7 +218,30 @@ export function stepSpecialCutscene(sc, dt, runtime, virtualW = 480) {
   if (sc.t >= sc.duration) sc.done = true;
 }
 
-// Step 4: Crisp 16-bit pixel rendering for all 4 special cutscenes!
+// Helper: draw crisp tilted vintage Polaroid frame containing actual photo_placeholder.png!
+function drawPolaroidCard(ctx, imgs, cx, cy, w, h, tilt, tag) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(tilt);
+  ctx.fillStyle = "rgba(10, 6, 18, 0.52)";
+  ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w, h);
+  ctx.fillStyle = "#fbf5e8";
+  ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.strokeStyle = "#2c1b33";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1);
+  if (imgs.photoPlaceholder) {
+    ctx.drawImage(imgs.photoPlaceholder, -w / 2 + 4, -h / 2 + 4, w - 8, h - 16);
+  } else {
+    ctx.fillStyle = "#4b436e";
+    ctx.fillRect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 16);
+  }
+  ctx.fillStyle = "#6e3d4c";
+  ctx.fillRect(-Math.min(w - 16, tag.length * 2) / 2, h / 2 - 7, Math.min(w - 16, tag.length * 2), 2);
+  ctx.restore();
+}
+
+// Step 4: Story-rich pixel scene staging + Polaroid reference frames!
 export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, drawPixelText) {
   const PAL = {
     inkDeep: "#1b1224",
@@ -201,69 +249,85 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
     goldAmber: "#e59638",
     cream: "#fff4e2",
     sakura: "#f8bcc8",
-    poppy: "#d83e3b",
-    waterBright: "#58a0c4",
   };
+  const midX = Math.round(virtualW * 0.5);
 
   if (sc.kind === "firefly-parade") {
-    // Glowing spiral vortex of golden fireflies forming a pulsing heart above Jade Pool!
-    ctx.fillStyle = "rgba(18, 42, 48, 0.34)";
+    ctx.fillStyle = "rgba(16, 36, 44, 0.48)";
     ctx.fillRect(0, 0, virtualW, virtualH);
-    const cx = Math.round(virtualW * 0.5);
-    const cy = 112;
+    // Warm rising fireflies behind the real cast!
     const grow = Math.min(1, sc.t / 2.2);
     for (const pt of sc.particles) {
       const ang = pt.angle + sc.t * pt.speed;
       const hx = 16 * Math.pow(Math.sin(ang), 3);
       const hy = -(13 * Math.cos(ang) - 5 * Math.cos(2 * ang) - 2 * Math.cos(3 * ang) - Math.cos(4 * ang));
-      const x = Math.round(cx + hx * (2.4 + grow * 1.4) + Math.cos(ang * 2) * (1 - grow) * 60);
-      const y = Math.round(cy + hy * (2.2 + grow * 1.1));
-      ctx.fillStyle = "rgba(250,214,114,0.3)";
+      const x = Math.round(midX + hx * (2.6 + grow * 1.4) + Math.cos(ang * 2) * (1 - grow) * 48);
+      const y = Math.round(92 + hy * (2.1 + grow * 0.8));
+      ctx.fillStyle = "rgba(250,214,114,0.28)";
       ctx.fillRect(x - 2, y - 2, 5, 5);
       ctx.fillStyle = PAL.goldGlow;
       ctx.fillRect(x - 1, y - 1, 2, 2);
     }
-  } else if (sc.kind === "rainy-bench") {
-    // Warm golden break in the clouds + glowing lotus blooms rising one by one!
-    const warmth = Math.min(0.32, sc.t * 0.08);
-    ctx.fillStyle = `rgba(252, 220, 178, ${warmth.toFixed(2)})`;
-    ctx.fillRect(0, 0, virtualW, virtualH);
-    for (let i = 0; i < sc.particles.length; i++) {
-      if (sc.t < i * 0.14) continue;
-      const lx = Math.round(sc.particles[i].x - runtime.camX);
-      const ly = Math.round(sc.particles[i].y - Math.sin(sc.t * 3 + sc.particles[i].phase) * 2);
-      if (lx < -10 || lx > virtualW + 10) continue;
-      ctx.fillStyle = "rgba(248, 188, 200, 0.35)";
-      ctx.fillRect(lx - 4, ly - 4, 9, 9);
-      ctx.fillStyle = PAL.sakura;
-      ctx.fillRect(lx - 2, ly - 1, 4, 3);
-      ctx.fillStyle = PAL.goldGlow;
-      ctx.fillRect(lx - 1, ly - 2, 2, 1);
+    // Stage Poppy, Companion & awake Giant Cat right together!
+    if (imgs.giantCat) ctx.drawImage(imgs.giantCat, 3 * 48, 0, 48, 48, midX - 24, 152, 48, 48);
+    if (imgs.poppy) ctx.drawImage(imgs.poppy, 6 * 48, 5 * 48, 48, 48, midX - 68, 152, 48, 48);
+    if (imgs.companion) {
+      ctx.save();
+      ctx.translate(midX + 52, 194);
+      ctx.scale(-1, 1);
+      ctx.drawImage(imgs.companion, 3 * 48, 0, 48, 48, -24, -42, 48, 48);
+      ctx.restore();
     }
-    // Warm teacup icon beside player & bench!
-    const tx = Math.round(runtime.player.x - runtime.camX + 16);
-    const ty = Math.round(runtime.player.y - 6);
-    ctx.fillStyle = PAL.cream;
-    ctx.fillRect(tx, ty, 5, 4);
-    ctx.fillStyle = PAL.goldAmber;
-    ctx.fillRect(tx + 1, ty, 3, 1);
-  } else if (sc.kind === "starlight-echo") {
-    // Twilight aurora ribbons + 4 glowing drifting Polaroid frames centered on any aspect ratio!
-    ctx.fillStyle = "rgba(24, 20, 56, 0.42)";
+    // Center Polaroid placeholder slot drops in during beat 2!
+    if (sc.t >= 2.7 && sc.t < 5.7) {
+      drawPolaroidCard(ctx, imgs, midX, 102, 76, 62, -0.04, "SECRET CAT");
+    }
+  } else if (sc.kind === "rainy-bench") {
+    ctx.fillStyle = "rgba(32, 34, 62, 0.44)";
     ctx.fillRect(0, 0, virtualW, virtualH);
-    const gap = Math.min(96, Math.max(58, Math.floor((virtualW - 60) / 4)));
-    const startX = Math.round(virtualW * 0.5 - gap * 1.5 - 12);
+    // Warm golden chai glow pool + glowing lotus blooms!
+    const gr = ctx.createRadialGradient(midX, 158, 12, midX, 158, 130);
+    gr.addColorStop(0, "rgba(250, 214, 114, 0.28)");
+    gr.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, virtualW, virtualH);
+    // Bench + Poppy & Companion sharing ONE red lacquer umbrella + two steaming paper chai cups!
+    if (imgs.tiles) {
+      ctx.drawImage(imgs.tiles, 12 * 16, 80, 16, 16, midX - 16, 180, 16, 16);
+      ctx.drawImage(imgs.tiles, 13 * 16, 80, 16, 16, midX, 180, 16, 16);
+    }
+    if (imgs.poppy) ctx.drawImage(imgs.poppy, 1 * 48, 5 * 48, 48, 48, midX - 38, 152, 48, 48);
+    if (imgs.companion) {
+      ctx.save();
+      ctx.translate(midX + 18, 194);
+      ctx.scale(-1, 1);
+      ctx.drawImage(imgs.companion, 5 * 48, 0, 48, 48, -24, -42, 48, 48);
+      ctx.restore();
+    }
+    if (imgs.umbrella) ctx.drawImage(imgs.umbrella, midX - 24, 122);
+    // Two steaming paper cups!
+    for (const ox of [-6, 4]) {
+      ctx.fillStyle = PAL.cream;
+      ctx.fillRect(midX + ox, 184, 5, 5);
+      ctx.fillStyle = PAL.goldAmber;
+      ctx.fillRect(midX + ox + 1, 184, 3, 1);
+      const sy = 178 - Math.floor((sc.t * 10 + ox) % 8);
+      ctx.fillStyle = "rgba(255,244,226,0.65)";
+      ctx.fillRect(midX + ox + 2, sy, 2, 2);
+    }
+    if (sc.t >= 2.8 && sc.t < 5.7) {
+      drawPolaroidCard(ctx, imgs, midX, 86, 76, 62, 0.03, "RAIN WALK");
+    }
+  } else if (sc.kind === "starlight-echo") {
+    ctx.fillStyle = "rgba(20, 18, 48, 0.54)";
+    ctx.fillRect(0, 0, virtualW, virtualH);
+    const gap = Math.min(98, Math.max(66, Math.floor((virtualW - 56) / 4)));
+    const startX = Math.round(midX - gap * 1.5);
     for (let i = 0; i < 4; i++) {
       const fx = startX + i * gap;
-      const fy = Math.round(78 + Math.sin(sc.t * 2 + i) * 7);
-      ctx.fillStyle = "rgba(252,228,188,0.22)";
-      ctx.fillRect(fx - 3, fy - 3, 30, 34);
-      ctx.fillStyle = PAL.cream;
-      ctx.fillRect(fx, fy, 24, 28);
-      ctx.fillStyle = i % 2 === 0 ? "#8a6d9c" : "#d87d7d";
-      ctx.fillRect(fx + 2, fy + 2, 20, 17);
-      ctx.fillStyle = PAL.goldGlow;
-      ctx.fillRect(fx + 14, fy + 5, 4, 4);
+      const fy = Math.round(112 + Math.sin(sc.t * 2 + i * 1.3) * 6);
+      const tilt = (i % 2 === 0 ? -1 : 1) * 0.06;
+      drawPolaroidCard(ctx, imgs, fx, fy, 56, 48, tilt, `PHOTO 0${i + 1}`);
     }
     for (const m of sc.meteors) {
       if (sc.t < m.delay) continue;
@@ -274,11 +338,8 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       ctx.fillRect(Math.round(m.x + 8), Math.round(m.y - 4), 5, 1);
     }
   } else if (sc.kind === "grand-100") {
-    // 5-PHASE GRAND 100% FINALE: DAWN OF A HUNDRED LANTERNS!
     const dawnAmt = Math.min(1, sc.t / 4.2);
     const sunriseAmt = Math.max(0, Math.min(1, (sc.t - 6.0) / 5.0));
-
-    // Phase 1: Midnight -> Rose Dawn -> Golden Sunrise sky wash + 96 sky lanterns!
     if (dawnAmt > 0.02) {
       ctx.fillStyle = `rgba(219, 128, 162, ${(dawnAmt * 0.28).toFixed(2)})`;
       ctx.fillRect(0, 0, virtualW, virtualH);
@@ -298,9 +359,7 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       ctx.fillStyle = PAL.cream;
       ctx.fillRect(lx - 1, ly - 1, 2, 2);
     }
-
-    const midX = Math.round(virtualW * 0.5);
-    // Phase 2 (2.8s+): V-formation dawn birds + gathering cat & bunnies beneath Wishing Tree!
+    // Full cast curtain call: Giant Cat, Bunnies, AND cheering Village Cast!
     if (sc.t >= 2.8) {
       for (const bd of sc.birds) {
         const bx = Math.round(bd.x);
@@ -311,17 +370,31 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
         ctx.fillRect(bx - 4, by - (Math.floor(sc.t * 12) % 2 ? 2 : -1), 3, 1);
         ctx.fillRect(bx + 2, by - (Math.floor(sc.t * 12) % 2 ? 2 : -1), 3, 1);
       }
-      if (imgs.giantCat) {
-        ctx.drawImage(imgs.giantCat, 3 * 48, 0, 48, 48, midX - 112, 148, 48, 48);
-      }
+      if (imgs.giantCat) ctx.drawImage(imgs.giantCat, 3 * 48, 0, 48, 48, midX - 118, 148, 48, 48);
       if (imgs.bunny) {
         const hop = Math.floor(sc.t * 6) % 4;
-        ctx.drawImage(imgs.bunny, hop * 24, 0, 24, 20, midX - 62, 173, 24, 20);
-        ctx.drawImage(imgs.bunny, ((hop + 2) % 4) * 24, 0, 24, 20, midX + 46, 173, 24, 20);
+        ctx.drawImage(imgs.bunny, hop * 24, 0, 24, 20, midX - 68, 173, 24, 20);
+        ctx.drawImage(imgs.bunny, ((hop + 2) % 4) * 24, 0, 24, 20, midX + 54, 173, 24, 20);
+      }
+      if (imgs.villagers) {
+        const vf = Math.floor(sc.t * 4) % 2;
+        // Dadi, Maya, Kabir, Jiya, Dev, Raju waving across both sides!
+        const cast = [
+          { dx: -176, row: 0, col: 0, flip: false },
+          { dx: -144, row: 0, col: 1, flip: false },
+          { dx: 112, row: 0, col: 3, flip: true },
+          { dx: 144, row: 1, col: 1, flip: true },
+          { dx: 176, row: 1, col: 0, flip: true },
+        ];
+        for (const member of cast) {
+          ctx.save();
+          ctx.translate(midX + member.dx, 192);
+          if (member.flip) ctx.scale(-1, 1);
+          ctx.drawImage(imgs.villagers, (member.col * 2 + vf) * 48, member.row * 48, 48, 48, -24, -44, 48, 48);
+          ctx.restore();
+        }
       }
     }
-
-    // Phase 3 (5.4s+): 20 meteors + glowing pulsing pixel HEART constellation above Wishing Tree!
     if (sc.t >= 5.4) {
       for (const m of sc.meteors) {
         if (sc.t < m.delay) continue;
@@ -331,39 +404,10 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
         ctx.fillRect(Math.round(m.x + 3), Math.round(m.y - 2), 9, 1);
         ctx.fillRect(Math.round(m.x + 10), Math.round(m.y - 4), 7, 1);
       }
-      const pulse = 1 + Math.sin(sc.t * 5) * 0.08;
-      const hCx = Math.round(virtualW * 0.52);
-      const hCy = 86;
-      const hAlpha = Math.min(1, (sc.t - 5.4) / 1.4);
-      ctx.globalAlpha = hAlpha;
-      for (let i = 0; i < 42; i++) {
-        const ang = (i / 42) * Math.PI * 2;
-        const hx = 16 * Math.pow(Math.sin(ang), 3);
-        const hy = -(13 * Math.cos(ang) - 5 * Math.cos(2 * ang) - 2 * Math.cos(3 * ang) - Math.cos(4 * ang));
-        const px = Math.round(hCx + hx * 2.5 * pulse);
-        const py = Math.round(hCy + hy * 2.1 * pulse);
-        ctx.fillStyle = i % 2 === 0 ? PAL.goldGlow : PAL.sakura;
-        ctx.fillRect(px - 1, py - 1, 2, 2);
-      }
-      ctx.globalAlpha = 1;
     }
-
-    // Phase 4 (8.8s+): Golden shockwave ring + Poppy & Companion standing together w/ bouquet + petal blizzard!
-    if (sc.t >= 8.8) {
-      const ringT = Math.min(1, (sc.t - 8.8) / 1.8);
-      if (ringT < 1) {
-        ctx.strokeStyle = `rgba(250, 214, 114, ${(1 - ringT).toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(midX, 166, 12 + ringT * Math.max(185, virtualW * 0.45), 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      for (let i = 0; i < 64; i++) {
-        const px = ((i * 29 + Math.floor(sc.t * 140)) % (virtualW + 30)) - 15;
-        const py = ((i * 41 + Math.floor(sc.t * 68)) % virtualH);
-        ctx.fillStyle = i % 3 === 0 ? PAL.sakura : i % 3 === 1 ? PAL.goldGlow : PAL.cream;
-        ctx.fillRect(px, py, 2, 2);
-      }
+    // Center Polaroid finale slot!
+    if (sc.t >= 8.9 && sc.t < 12.2) {
+      drawPolaroidCard(ctx, imgs, midX, 92, 84, 68, -0.02, "OUR FINALE");
     }
     if (imgs.companion && imgs.poppy) {
       const popFrameX = sc.t >= 8.8 ? 7 * 48 : 0;
@@ -378,19 +422,15 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
     }
   }
 
-  // Letterbox cinema bars & crisp title card!
-  const barH = Math.round(sc.letterbox * 28);
+  // Letterbox cinema bars (captions rendered cleanly via razor-sharp HTML #sceneCaption!).
+  const barH = Math.round(sc.letterbox * 32);
   ctx.fillStyle = PAL.inkDeep;
   ctx.fillRect(0, 0, virtualW, barH);
   ctx.fillRect(0, virtualH - barH, virtualW, barH);
-
-  if (sc.t > 0.6) {
+  if (sc.t > 0.5) {
     const bw = sc.banner.length * 4;
     drawPixelText(ctx, Math.round((virtualW - bw) * 0.5), 11, sc.banner, PAL.goldGlow, PAL.inkDeep);
     const sw = "SPACE TO SKIP";
-    drawPixelText(ctx, virtualW - sw.length * 4 - 10, virtualH - 15, sw, PAL.cream, PAL.inkDeep);
-  }
-  if (sc.kind === "grand-100" && sc.t >= 11.4) {
-    drawPixelText(ctx, Math.round(virtualW * 0.5 - 64), virtualH - 15, "THANK YOU FOR PLAYING", PAL.sakura, PAL.inkDeep);
+    drawPixelText(ctx, virtualW - sw.length * 4 - 10, 11, sw, PAL.cream, PAL.inkDeep);
   }
 }

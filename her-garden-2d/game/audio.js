@@ -1,25 +1,106 @@
-// Cozy 16-bit SNES/FM-inspired procedural Web Audio synth.
+// Soothing Studio-Ghibli / C418-inspired procedural Web Audio soundscape.
+// Features: generated stereo hall reverb, warm low-pass master bus, soft limiter,
+// layered felt-piano voices, slow breathing string pads, gentle chord progressions
+// unique to every biome, sparse unhurried melody phrasing, and natural breeze ambience.
 // Zero external MP3 dependencies; unlocks strictly after user gesture.
 
-const SCALES = {
-  meadow: [261.63, 293.66, 329.63, 392.0, 440.0, 523.25],
-  cliffside: [293.66, 329.63, 392.0, 440.0, 493.88, 587.33],
-  bamboo: [261.63, 293.66, 311.13, 392.0, 415.3, 523.25], // Hirajoshi tint
-  lotus: [293.66, 349.23, 392.0, 440.0, 523.25, 659.25], // D minor 9 warmth
-  ruins: [246.94, 293.66, 329.63, 369.99, 440.0, 493.88],
-  shrine: [261.63, 329.63, 392.0, 493.88, 523.25, 659.25], // Music-box maj7
+const BIOME_PROGRESSIONS = {
+  // Each progression has 4 warm 7th/9th chords: { pad: [Hz...], melody: [Hz...] }
+  meadow: [
+    // Fmaj7 -> Dm9 -> Bbmaj7 -> C6 (bright sunlit spring nostalgia)
+    { pad: [174.61, 220.0, 261.63, 329.63], melody: [349.23, 440.0, 523.25, 659.25, 698.46, 880.0] },
+    { pad: [146.83, 220.0, 261.63, 329.63], melody: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25] },
+    { pad: [116.54, 174.61, 220.0, 293.66], melody: [349.23, 392.0, 440.0, 523.25, 587.33, 698.46] },
+    { pad: [130.81, 196.0, 220.0, 261.63], melody: [329.63, 392.0, 440.0, 523.25, 587.33, 783.99] },
+  ],
+  cliffside: [
+    // Gmaj7 -> Em9 -> Cmaj7 -> D9sus4 (airy sky-ridge wonder)
+    { pad: [196.0, 246.94, 293.66, 369.99], melody: [392.0, 493.88, 587.33, 739.99, 783.99] },
+    { pad: [164.81, 246.94, 293.66, 369.99], melody: [369.99, 392.0, 493.88, 587.33, 659.25] },
+    { pad: [130.81, 196.0, 246.94, 329.63], melody: [392.0, 493.88, 523.25, 659.25, 783.99] },
+    { pad: [146.83, 196.0, 261.63, 329.63], melody: [329.63, 392.0, 440.0, 523.25, 587.33] },
+  ],
+  orchard: [
+    // Dmaj9 -> Bm7 -> Gmaj7 -> A6 (golden autumn hearth warmth)
+    { pad: [146.83, 220.0, 277.18, 329.63], melody: [369.99, 440.0, 554.37, 587.33, 659.25] },
+    { pad: [123.47, 185.0, 220.0, 293.66], melody: [329.63, 369.99, 440.0, 493.88, 587.33] },
+    { pad: [196.0, 246.94, 293.66, 369.99], melody: [369.99, 392.0, 493.88, 587.33, 739.99] },
+    { pad: [110.0, 164.81, 220.0, 277.18], melody: [329.63, 369.99, 440.0, 554.37, 659.25] },
+  ],
+  bamboo: [
+    // Am9 -> Fmaj7 -> Dm9 -> Em7 (calm misty bamboo lullaby)
+    { pad: [110.0, 164.81, 196.0, 246.94], melody: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25] },
+    { pad: [174.61, 220.0, 261.63, 329.63], melody: [329.63, 349.23, 440.0, 523.25, 659.25] },
+    { pad: [146.83, 220.0, 261.63, 329.63], melody: [293.66, 329.63, 392.0, 440.0, 523.25] },
+    { pad: [164.81, 196.0, 246.94, 293.66], melody: [293.66, 329.63, 392.0, 493.88, 587.33] },
+  ],
+  lotus: [
+    // Dm9 -> Bbmaj7 -> Gm9 -> A7sus4 (cozy monsoon rain-on-window)
+    { pad: [146.83, 220.0, 261.63, 329.63], melody: [349.23, 440.0, 523.25, 587.33, 659.25] },
+    { pad: [116.54, 174.61, 220.0, 293.66], melody: [349.23, 440.0, 466.16, 523.25, 587.33] },
+    { pad: [196.0, 233.08, 293.66, 349.23], melody: [349.23, 392.0, 466.16, 523.25, 587.33] },
+    { pad: [110.0, 164.81, 196.0, 293.66], melody: [329.63, 392.0, 440.0, 523.25, 587.33] },
+  ],
+  ruins: [
+    // Cmaj9 -> Am9 -> Fmaj7 -> G6 (crystalline twilight frost)
+    { pad: [130.81, 196.0, 246.94, 293.66], melody: [392.0, 493.88, 523.25, 587.33, 659.25, 783.99] },
+    { pad: [110.0, 164.81, 196.0, 246.94], melody: [329.63, 392.0, 493.88, 523.25, 659.25] },
+    { pad: [174.61, 220.0, 261.63, 329.63], melody: [349.23, 440.0, 523.25, 659.25, 698.46] },
+    { pad: [196.0, 246.94, 293.66, 329.63], melody: [392.0, 440.0, 493.88, 587.33, 659.25] },
+  ],
+  shrine: [
+    // Emaj9 -> C#m9 -> Amaj7 -> B9sus4 (tender moonlit wishing tree)
+    { pad: [164.81, 246.94, 311.13, 369.99], melody: [415.3, 493.88, 622.25, 659.25, 739.99] },
+    { pad: [138.59, 207.65, 246.94, 311.13], melody: [369.99, 415.3, 493.88, 554.37, 622.25] },
+    { pad: [110.0, 164.81, 207.65, 277.18], melody: [329.63, 415.3, 440.0, 554.37, 659.25] },
+    { pad: [123.47, 185.0, 220.0, 329.63], melody: [369.99, 415.3, 493.88, 554.37, 659.25] },
+  ],
 };
+
+// Gentle felt-piano phrasing patterns (null = natural breathing rest!).
+const PHRASE_PATTERNS = [
+  [0, null, 2, 4, null, 3, 2, null],
+  [2, 4, null, 3, 1, null, 2, null],
+  [0, 1, 2, null, 4, null, 3, null],
+  [4, null, 3, 2, 0, null, 2, null],
+];
 
 export class GardenAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
     this.noiseBuffer = null;
-    this.musicTimer = 0;
-    this.noteIdx = 0;
+    this.musicBus = null;
+    this.reverbSend = null;
+    this.masterGain = null;
+    this.musicTimer = 0.2;
+    this.padTimer = 0.05;
+    this.stepIdx = 0;
+    this.chordIdx = 0;
+    this.patternIdx = 0;
+    this.lastMusicKey = "";
     this.rainNode = null;
     this.rainGain = null;
     this.rainTarget = 0;
+    this.breezeGain = null;
+  }
+
+  _buildHallImpulse(ctx, seconds = 2.6) {
+    // Exponentially decaying soft filtered stereo noise -> lush warm concert-room tail.
+    const rate = ctx.sampleRate;
+    const frames = Math.floor(rate * seconds);
+    const impulse = ctx.createBuffer(2, frames, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      let prev = 0;
+      for (let i = 0; i < frames; i++) {
+        const decay = Math.pow(1 - i / frames, 2.5);
+        const white = Math.random() * 2 - 1;
+        prev = prev * 0.72 + white * 0.28;
+        data[i] = prev * decay * 0.65;
+      }
+    }
+    return impulse;
   }
 
   unlock() {
@@ -27,31 +108,93 @@ export class GardenAudio {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return false;
-        this.ctx = new AudioCtx();
-        // Precompute short pink-tinted noise buffer for wind gust & splashes.
-        const length = this.ctx.sampleRate * 1.2;
-        const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+        const ctx = new AudioCtx();
+        this.ctx = ctx;
+
+        // Warm master low-pass + soft compressor so audio stays silky & fatigue-free on headphones.
+        const masterLP = ctx.createBiquadFilter();
+        masterLP.type = "lowpass";
+        masterLP.frequency.value = 2650;
+        masterLP.Q.value = 0.55;
+
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -16;
+        limiter.knee.value = 18;
+        limiter.ratio.value = 3.5;
+
+        const masterGain = ctx.createGain();
+        masterGain.gain.value = 0.92;
+        masterLP.connect(limiter);
+        limiter.connect(masterGain);
+        masterGain.connect(ctx.destination);
+        this.masterGain = masterGain;
+
+        // Dedicated soft music bus (dry 72% + lush stereo hall reverb 46%).
+        const musicBus = ctx.createGain();
+        musicBus.gain.value = 0.95;
+        const dryGain = ctx.createGain();
+        dryGain.gain.value = 0.62;
+        musicBus.connect(dryGain);
+        dryGain.connect(masterLP);
+        this.musicBus = musicBus;
+
+        const convolver = ctx.createConvolver();
+        convolver.buffer = this._buildHallImpulse(ctx, 2.7);
+        const reverbReturn = ctx.createGain();
+        reverbReturn.gain.value = 0.48;
+        const reverbLP = ctx.createBiquadFilter();
+        reverbLP.type = "lowpass";
+        reverbLP.frequency.value = 1850;
+        const reverbSend = ctx.createGain();
+        reverbSend.gain.value = 0.9;
+        musicBus.connect(reverbSend);
+        reverbSend.connect(convolver);
+        convolver.connect(reverbLP);
+        reverbLP.connect(reverbReturn);
+        reverbReturn.connect(masterLP);
+        this.reverbSend = reverbSend;
+
+        // Precompute soft pink-tinted noise buffer for breeze, wind gusts, splashes & rain.
+        const length = ctx.sampleRate * 2.0;
+        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
         const data = buffer.getChannelData(0);
         let prev = 0;
         for (let i = 0; i < length; i++) {
           const white = Math.random() * 2 - 1;
-          prev = (prev + 0.04 * white) / 1.04;
-          data[i] = prev * 2.4;
+          prev = (prev + 0.03 * white) / 1.03;
+          data[i] = prev * 2.6;
         }
         this.noiseBuffer = buffer;
-        // Prepare continuous looping soft rain bed (starts silent, fades in during Act IV Lotus Pond).
-        const rSrc = this.ctx.createBufferSource();
+
+        // Soft looping meadow/valley breeze bed (ultra-subtle living air!).
+        const bSrc = ctx.createBufferSource();
+        bSrc.buffer = buffer;
+        bSrc.loop = true;
+        const bFilter = ctx.createBiquadFilter();
+        bFilter.type = "bandpass";
+        bFilter.frequency.value = 460;
+        bFilter.Q.value = 0.45;
+        const bGain = ctx.createGain();
+        bGain.gain.value = 0.0;
+        bSrc.connect(bFilter);
+        bFilter.connect(bGain);
+        bGain.connect(masterLP);
+        bSrc.start();
+        this.breezeGain = bGain;
+
+        // Soft looping rain-on-window bed (fades smoothly in Act V Lotus Pond).
+        const rSrc = ctx.createBufferSource();
         rSrc.buffer = buffer;
         rSrc.loop = true;
-        const rFilter = this.ctx.createBiquadFilter();
+        const rFilter = ctx.createBiquadFilter();
         rFilter.type = "bandpass";
-        rFilter.frequency.value = 1150;
-        rFilter.Q.value = 0.65;
-        const rGain = this.ctx.createGain();
+        rFilter.frequency.value = 1100;
+        rFilter.Q.value = 0.6;
+        const rGain = ctx.createGain();
         rGain.gain.value = 0;
         rSrc.connect(rFilter);
         rFilter.connect(rGain);
-        rGain.connect(this.ctx.destination);
+        rGain.connect(masterLP);
         rSrc.start();
         this.rainNode = rSrc;
         this.rainGain = rGain;
@@ -67,6 +210,97 @@ export class GardenAudio {
 
   setMuted(flag) {
     this.muted = Boolean(flag);
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.92, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  _feltPiano(freq, duration = 2.4, velocity = 0.042, delay = 0) {
+    // Warm layered felt-piano note: soft sine body + detuned gentle overtone + damped hammer click.
+    if (this.muted || !this.ctx || !this.musicBus || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime + delay;
+
+    const noteFilter = this.ctx.createBiquadFilter();
+    noteFilter.type = "lowpass";
+    noteFilter.frequency.setValueAtTime(Math.min(2200, freq * 3.8), now);
+    noteFilter.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 1.4), now + duration * 0.8);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0006, now);
+    env.gain.linearRampToValueAtTime(velocity, now + 0.028);
+    env.gain.exponentialRampToValueAtTime(velocity * 0.34, now + duration * 0.32);
+    env.gain.exponentialRampToValueAtTime(0.0006, now + duration);
+
+    const oscBody = this.ctx.createOscillator();
+    oscBody.type = "sine";
+    oscBody.frequency.setValueAtTime(freq, now);
+
+    const oscWarm = this.ctx.createOscillator();
+    oscWarm.type = "triangle";
+    oscWarm.frequency.setValueAtTime(freq * 1.0018, now);
+    const warmGain = this.ctx.createGain();
+    warmGain.gain.value = 0.24;
+
+    const oscOct = this.ctx.createOscillator();
+    oscOct.type = "sine";
+    oscOct.frequency.setValueAtTime(freq * 2.0, now);
+    const octGain = this.ctx.createGain();
+    octGain.gain.value = 0.08;
+
+    oscBody.connect(noteFilter);
+    oscWarm.connect(warmGain);
+    warmGain.connect(noteFilter);
+    oscOct.connect(octGain);
+    octGain.connect(noteFilter);
+
+    noteFilter.connect(env);
+    env.connect(this.musicBus);
+
+    oscBody.start(now);
+    oscWarm.start(now);
+    oscOct.start(now);
+    oscBody.stop(now + duration + 0.05);
+    oscWarm.stop(now + duration + 0.05);
+    oscOct.stop(now + duration + 0.05);
+  }
+
+  _warmPad(freqs, duration = 6.2, peakGain = 0.015) {
+    // Slow breathing string/choir chord bed with gentle detune shimmer.
+    if (this.muted || !this.ctx || !this.musicBus || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.linearRampToValueAtTime(760, now + duration * 0.42);
+    filter.frequency.linearRampToValueAtTime(380, now + duration);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0005, now);
+    env.gain.linearRampToValueAtTime(peakGain, now + 1.45);
+    env.gain.setValueAtTime(peakGain * 0.85, now + duration * 0.62);
+    env.gain.exponentialRampToValueAtTime(0.0005, now + duration);
+
+    filter.connect(env);
+    env.connect(this.musicBus);
+
+    for (let i = 0; i < freqs.length; i++) {
+      const f = freqs[i];
+      const o1 = this.ctx.createOscillator();
+      o1.type = "triangle";
+      o1.frequency.setValueAtTime(f * (i % 2 === 0 ? 0.9985 : 1.0015), now);
+      const o2 = this.ctx.createOscillator();
+      o2.type = "sine";
+      o2.frequency.setValueAtTime(f, now);
+      const vg = this.ctx.createGain();
+      vg.gain.value = i === 0 ? 0.34 : 0.24;
+      o1.connect(vg);
+      o2.connect(vg);
+      vg.connect(filter);
+      o1.start(now);
+      o2.start(now);
+      o1.stop(now + duration + 0.08);
+      o2.stop(now + duration + 0.08);
+    }
   }
 
   _tone(freqStart, freqEnd, duration, type, peakGain, delay = 0) {
@@ -83,7 +317,7 @@ export class GardenAudio {
     gain.gain.linearRampToValueAtTime(peakGain, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain || this.ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.03);
   }
@@ -96,7 +330,7 @@ export class GardenAudio {
     const filter = this.ctx.createBiquadFilter();
     filter.type = "bandpass";
     filter.frequency.setValueAtTime(centerHz, now);
-    filter.frequency.exponentialRampToValueAtTime(centerHz * 1.6, now + duration * 0.6);
+    filter.frequency.exponentialRampToValueAtTime(centerHz * 1.5, now + duration * 0.6);
     filter.Q.value = q;
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0008, now);
@@ -104,7 +338,7 @@ export class GardenAudio {
     gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain || this.ctx.destination);
     src.start(now);
     src.stop(now + duration + 0.05);
   }
@@ -112,29 +346,64 @@ export class GardenAudio {
   setRainLevel(level) {
     this.rainTarget = this.muted ? 0 : Math.max(0, Math.min(1, level)) * 0.055;
     if (this.rainGain && this.ctx && this.ctx.state === "running") {
-      this.rainGain.gain.setTargetAtTime(this.rainTarget, this.ctx.currentTime, 0.25);
+      this.rainGain.gain.setTargetAtTime(this.rainTarget, this.ctx.currentTime, 0.35);
     }
   }
 
   tickAmbience(dt, musicKey, paused) {
-    if (this.rainGain && this.ctx && this.ctx.state === "running") {
-      const target = this.muted ? 0 : this.rainTarget;
-      this.rainGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const targetRain = this.muted ? 0 : this.rainTarget;
+    if (this.rainGain) this.rainGain.gain.setTargetAtTime(targetRain, this.ctx.currentTime, 0.35);
+    if (this.breezeGain) {
+      const breezeTarget = this.muted || paused ? 0 : 0.011;
+      this.breezeGain.gain.setTargetAtTime(breezeTarget, this.ctx.currentTime, 0.6);
     }
-    if (paused || this.muted || !this.ctx || this.ctx.state !== "running") return;
+    if (this.muted) return;
+
+    const key = BIOME_PROGRESSIONS[musicKey] ? musicKey : "meadow";
+    if (key !== this.lastMusicKey) {
+      this.lastMusicKey = key;
+      this.chordIdx = 0;
+      this.padTimer = Math.min(this.padTimer, 0.25);
+    }
+    const prog = BIOME_PROGRESSIONS[key];
+    const chord = prog[this.chordIdx % prog.length];
+
+    // 1. Slow breathing harmonic string pad (gentle even while reading letters!).
+    this.padTimer -= dt;
+    if (this.padTimer <= 0) {
+      this._warmPad(chord.pad, 6.8, paused ? 0.009 : 0.017);
+      // Deep warm root piano bass note opening every new bar!
+      this._feltPiano(chord.pad[0], 4.2, paused ? 0.016 : 0.028, 0.02);
+      // Soft rolling left-hand 5th interval for acoustic piano intimacy.
+      this._feltPiano(chord.pad[1], 3.1, paused ? 0.010 : 0.017, 0.62);
+      this.padTimer = 5.6;
+      this.chordIdx = (this.chordIdx + 1) % prog.length;
+      if (this.chordIdx === 0) {
+        this.patternIdx = (this.patternIdx + 1) % PHRASE_PATTERNS.length;
+      }
+    }
+
+    // 2. Unhurried felt-piano top melody with organic breathing rests (quieter when letter open).
     this.musicTimer -= dt;
-    if (this.musicTimer > 0) return;
-    const scale = SCALES[musicKey] || SCALES.meadow;
-    const pattern = [0, 2, 4, 3, 1, 5, 4, 2];
-    const deg = pattern[this.noteIdx % pattern.length];
-    this.noteIdx += 1;
-    const freq = scale[deg];
-    const slow = musicKey === "lotus" || musicKey === "shrine" || musicKey === "ruins";
-    this._tone(freq, freq, slow ? 0.95 : 0.62, "triangle", slow ? 0.022 : 0.017);
-    if (this.noteIdx % 4 === 1) {
-      this._tone(scale[0] * 0.5, scale[0] * 0.5, 1.4, "sine", 0.018);
+    if (this.musicTimer <= 0) {
+      const pat = PHRASE_PATTERNS[this.patternIdx % PHRASE_PATTERNS.length];
+      const deg = pat[this.stepIdx % pat.length];
+      this.stepIdx += 1;
+      if (deg !== null && deg !== undefined) {
+        const noteHz = chord.melody[deg % chord.melody.length];
+        const velBase = paused ? 0.016 : 0.032;
+        const vel = velBase * (0.84 + Math.random() * 0.28);
+        this._feltPiano(noteHz, 2.8, vel, 0);
+        // Occasional soft delicate upper grace shimmer (~22% chance) for Ghibli warmth!
+        if (!paused && Math.random() < 0.22) {
+          const graceHz = chord.melody[(deg + 2) % chord.melody.length];
+          this._feltPiano(graceHz, 2.1, vel * 0.42, 0.14);
+        }
+      }
+      const slow = key === "lotus" || key === "shrine" || key === "ruins" || key === "bamboo";
+      this.musicTimer = (slow ? 0.86 : 0.72) + Math.random() * 0.18;
     }
-    this.musicTimer = slow ? 0.92 : 0.68;
   }
 
   playJump() {

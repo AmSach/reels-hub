@@ -32,12 +32,22 @@
         <canvas id="game" width="480" height="270" aria-label="Poppy's Garden 6-biome interactive adventure"></canvas>
         <div class="crt-overlay" id="crtOverlay"></div>
         <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        <!-- Razor-sharp retina HTML speech bubble for village dialogue (zero pixelated canvas blur!) -->
+        <div class="speech-bubble" id="speechBubble" hidden role="status" aria-live="polite">
+          <span class="speech-name" id="speechName"></span>
+          <span class="speech-text" id="speechText"></span>
+        </div>
         <div class="season-card" id="seasonCard" aria-live="polite">
           <span class="season-eyebrow" id="seasonEyebrow"></span>
           <strong class="season-title" id="seasonTitle"></strong>
           <span class="season-sub" id="seasonSub"></span>
         </div>
         <div class="whisper-bar" id="whisperBar" role="status" aria-live="polite"></div>
+        <!-- Razor-sharp HTML cutscene story caption bar (references + photo slot hints!) -->
+        <div class="scene-caption" id="sceneCaption" hidden aria-live="polite">
+          <strong id="sceneCaptionTitle"></strong>
+          <span id="sceneCaptionText"></span>
+        </div>
         <!-- Non-blocking slide-up mini card for Polaroids & Letter previews (zero gameplay freeze, zero missed memories!) -->
         <button class="mini-card" id="miniCard" type="button" hidden>
           <img class="mini-card-img" id="miniCardImg" alt="" hidden />
