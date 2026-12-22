@@ -211,19 +211,12 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
       ctx.fillRect(lx + 9, wy - 33, 4, 4);
     }
   };
-  drawTinyPost(TRUTH_STRETCH_SPOT.x, TRUTH_STRETCH_SPOT.y, "fish");
-  drawTinyPost(SENTENCE_FINISH_SPOT.x, SENTENCE_FINISH_SPOT.y, "rumor");
   drawTinyPost(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y, "seat");
   drawTinyPost(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y, "dj");
-  drawTinyPost(CAIRN_PUZZLE_SPOT.x, CAIRN_PUZZLE_SPOT.y, "cairn");
   drawTinyPost(6630, 192, "lamp");
 
-  // 3. Nameable Landmark Blank Plaques ("Name It Wrong On Purpose")
-  const plaques = [
-    { id: "name-cloud", x: 1922, y: 192 },
-    { id: "name-orchard", x: 4168, y: 192 },
-    { id: "name-ruins", x: 11060, y: 208 },
-  ];
+  // 3. Personal keepsake plaques hidden until real story memories are added later.
+  const plaques = [];
   for (const pl of plaques) {
     const px = Math.round(pl.x - camX);
     if (px < -24 || px > virtualW + 24) continue;

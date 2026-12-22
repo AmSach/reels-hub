@@ -344,13 +344,13 @@ export const TASK_ITEMS = [
   { id: "cry-2", kind: "crystal", x: 12146, y: 134, label: "Dusk Crystal 2/2" },
 ];
 
-// 5 Rare brief Companion NPC cameos (2 gift key charms for Letters 07 & 11!).
+// 5 Rare brief Companion NPC cameos (warm check-ins; 2 gift key charms for Letters 07 & 11!).
 export const COMPANION_CAMEOS = [
-  { id: "c-meadow", triggerX: 556, x: 704, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Over here! Gather 3 poppies around the meadow to open note 02." },
-  { id: "c-gust", triggerX: 2690, x: 2772, y: 192, duration: 6.2, pose: "crouch", exitDir: 1, whisper: "Hold S behind the stone walls when the ridge wind whistles." },
-  { id: "c-bamboo", triggerX: 5460, x: 5584, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Three wind-bells overhead. Ring all three and chase the golden swarm." },
-  { id: "c-rain", triggerX: 7970, x: 8080, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Still raining like that evening by the chai shop. Take this umbrella charm (unlocks Note 07)." },
-  { id: "c-ruins", triggerX: 12360, x: 12464, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Take this Wishing Ribbon for Note 11. The pier stays open past the tree too." },
+  { id: "c-meadow", triggerX: 556, x: 704, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Hey, glad you came. Saved a tiny detour east if you feel like picking 3 poppies." },
+  { id: "c-gust", triggerX: 2690, x: 2772, y: 192, duration: 6.2, pose: "crouch", exitDir: 1, whisper: "Wind gets silly up here - tuck down by the stone wall with me till it calms." },
+  { id: "c-bamboo", triggerX: 5460, x: 5584, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Quiet out here, right? Tap those three wind-bells whenever you want to hear the valley wake up." },
+  { id: "c-rain", triggerX: 7970, x: 8080, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Made sure you wouldn't get soaked. Keep this umbrella charm - no rush at all." },
+  { id: "c-ruins", triggerX: 12360, x: 12464, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the end of the walk. Kept a wishing ribbon for you - take your time." },
 ];
 
 export const ROUTE_ZONES = [

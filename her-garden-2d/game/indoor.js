@@ -1,7 +1,7 @@
 // Cozy Enterable Indoor Village Tea & Letter Shop!
 // Walk up to the glowing doorway on Orchard Village Square (x=4952) and press [E] ENTER
-// to step inside a warm fireplace bookshop w/ music player, style mirror, steaming tea,
-// curled sleeping cat, window view of drifting petals, and keepsake guestbook.
+// to step inside a warm fireplace bookshop w/ music player, style mirror, magical steaming tea,
+// pettable purring fireplace cat, window view of drifting petals, and keepsake journal lectern.
 
 export const INDOOR_DOOR = {
   x: 4952,
@@ -10,12 +10,12 @@ export const INDOOR_DOOR = {
 };
 
 export const INDOOR_STATIONS = [
-  { id: "door", x: 76, label: "E EXIT" },
-  { id: "mirror", x: 146, label: "E STYLE" },
-  { id: "vinyl", x: 214, label: "E MUSIC" },
-  { id: "tea", x: 294, label: "E TEA" },
-  { id: "confess", x: 338, label: "E GOSSIP" },
-  { id: "book", x: 386, label: "E JOURNAL" },
+  { id: "door", x: 72, label: "E EXIT" },
+  { id: "mirror", x: 138, label: "E STYLE" },
+  { id: "vinyl", x: 198, label: "E MUSIC" },
+  { id: "tea", x: 264, label: "E TEA" },
+  { id: "book", x: 326, label: "E JOURNAL" },
+  { id: "cat", x: 388, label: "E PET" },
 ];
 
 export const ROOM_FLOOR_Y = 204;
@@ -30,12 +30,85 @@ export function createIndoorState(returnX = 4952, returnY = 208) {
     animTime: 0,
     returnX,
     returnY,
+    teaTimer: 0,
+    shake: 0,
+    cleanseParticles: [],
+    mirrorSpark: 0,
+    catHappy: 0,
+    catBubble: null,
+    magicPopup: null,
+    musicNoteTimer: 0,
   };
+}
+
+export function triggerIndoorTeaMagic(room, labelText = "+HEART & WARM!") {
+  room.teaTimer = 1.65;
+  room.shake = 0.34;
+  room.magicPopup = { text: labelText, y: ROOM_FLOOR_Y - 48, timer: 1.65, maxTimer: 1.65 };
+  room.cleanseParticles = [];
+  // Swirling golden, rose, and cream star-motes rising around Poppy!
+  const cols = ["#fad672", "#fff6e2", "#f8bcc8", "#8ce0d2"];
+  for (let i = 0; i < 24; i++) {
+    const ang = (i / 24) * Math.PI * 2;
+    room.cleanseParticles.push({
+      ang,
+      radius: 10 + (i % 4) * 5,
+      yOff: -4 - (i % 5) * 6,
+      speed: 2.8 + (i % 3) * 0.9,
+      rise: 18 + (i % 4) * 9,
+      life: 0,
+      maxLife: 1.25 + (i % 3) * 0.25,
+      color: cols[i % cols.length],
+      size: i % 3 === 0 ? 3 : 2,
+    });
+  }
+}
+
+export function triggerIndoorCatPet(room, hintText) {
+  room.catHappy = 2.6;
+  room.shake = 0.14;
+  room.catBubble = { text: hintText, timer: 4.8 };
+  room.magicPopup = { text: "PURR~", y: ROOM_FLOOR_Y - 44, timer: 1.35, maxTimer: 1.35 };
+  for (let i = 0; i < 8; i++) {
+    room.cleanseParticles.push({
+      ang: (i / 8) * Math.PI * 2,
+      radius: 8 + (i % 3) * 4,
+      yOff: -10,
+      speed: 1.8,
+      rise: 22,
+      life: 0,
+      maxLife: 1.0,
+      color: i % 2 === 0 ? "#f8bcc8" : "#fad672",
+      size: 2,
+      anchorX: 386,
+    });
+  }
 }
 
 export function stepIndoorRoom(room, dt, keys) {
   room.fade = Math.max(0, room.fade - dt * 2.8);
   room.animTime += dt;
+  room.shake = Math.max(0, room.shake - dt);
+  room.teaTimer = Math.max(0, room.teaTimer - dt);
+  room.mirrorSpark = Math.max(0, room.mirrorSpark - dt);
+  room.catHappy = Math.max(0, room.catHappy - dt);
+  room.musicNoteTimer = Math.max(0, room.musicNoteTimer - dt);
+  if (room.catBubble) {
+    room.catBubble.timer -= dt;
+    if (room.catBubble.timer <= 0) room.catBubble = null;
+  }
+  if (room.magicPopup) {
+    room.magicPopup.timer -= dt;
+    room.magicPopup.y -= 14 * dt;
+    if (room.magicPopup.timer <= 0) room.magicPopup = null;
+  }
+  for (let i = room.cleanseParticles.length - 1; i >= 0; i--) {
+    const pt = room.cleanseParticles[i];
+    pt.life += dt;
+    pt.ang += pt.speed * dt;
+    pt.yOff -= pt.rise * dt;
+    if (pt.life >= pt.maxLife) room.cleanseParticles.splice(i, 1);
+  }
   const moveL = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveR = keys.has("KeyD") || keys.has("ArrowRight");
   const dir = (moveR ? 1 : 0) - (moveL ? 1 : 0);
@@ -46,7 +119,7 @@ export function stepIndoorRoom(room, dt, keys) {
 
 export function nearestIndoorStation(room) {
   let best = null;
-  let bestD = 36;
+  let bestD = 32;
   for (const st of INDOOR_STATIONS) {
     const d = Math.abs(room.x - st.x);
     if (d < bestD) { bestD = d; best = st; }
@@ -56,13 +129,15 @@ export function nearestIndoorStation(room) {
 
 export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, drawPixelText, styledPoppySheet, drawEarAccFn) {
   const time = runtime.time;
-  // Center the cozy 480x270 interior room cleanly on any aspect ratio!
   const offX = Math.round((virtualW - 480) * 0.5);
+  const shX = room.shake > 0 ? Math.round((Math.random() - 0.5) * 4 * (room.shake / 0.34)) : 0;
+  const shY = room.shake > 0 ? Math.round((Math.random() - 0.5) * 3 * (room.shake / 0.34)) : 0;
+
   ctx.fillStyle = "#160f1a";
   ctx.fillRect(0, 0, virtualW, virtualH);
 
   ctx.save();
-  ctx.translate(offX, 0);
+  ctx.translate(offX + shX, shY);
 
   // Back wall: warm amber cream plaster + cedar wainscoting paneling.
   ctx.fillStyle = "#e8d2b2";
@@ -75,19 +150,16 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   for (let px = 38; px < 444; px += 22) {
     ctx.fillRect(px, 152, 16, 46);
   }
-  // Wooden ceiling beams & cozy roof trim.
   ctx.fillStyle = "#3a221d";
   ctx.fillRect(22, 26, 436, 12);
   for (let bx = 64; bx < 430; bx += 84) {
     ctx.fillRect(bx, 38, 10, 12);
   }
-
-  // Side timber walls.
   ctx.fillStyle = "#3a221d";
   ctx.fillRect(22, 26, 10, 186);
   ctx.fillRect(448, 26, 10, 186);
 
-  // Two tall mullion windows showing soft twilight sky & drifting sakura petals outside!
+  // Two tall mullion windows showing soft twilight sky & drifting sakura petals outside.
   for (const wx of [112, 326]) {
     ctx.fillStyle = "#3a221d";
     ctx.fillRect(wx - 3, 62, 54, 62);
@@ -97,14 +169,12 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     ctx.fillRect(wx, 95, 48, 26);
     ctx.fillStyle = "#fce4bc";
     ctx.fillRect(wx + 34, 72, 8, 8);
-    // Drifting outside petals seen through window glass!
     for (let pi = 0; pi < 3; pi++) {
       const py = 68 + Math.floor((time * 14 + pi * 19 + wx) % 50);
       const px = wx + 4 + Math.floor((time * 9 + pi * 17) % 40);
       ctx.fillStyle = "#f8bcc8";
       ctx.fillRect(px, py, 2, 2);
     }
-    // Cross mullions & sill flower pots.
     ctx.fillStyle = "#3a221d";
     ctx.fillRect(wx + 23, 65, 2, 56);
     ctx.fillRect(wx, 92, 48, 2);
@@ -116,82 +186,101 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     ctx.fillRect(wx + 5, 119, 6, 2);
   }
 
-  // Tall colorful oak Bookshelf packed with book spines (x=242..306)!
+  // Tall colorful oak Bookshelf packed with book spines.
   ctx.fillStyle = "#3a221d";
-  ctx.fillRect(240, 56, 70, 94);
+  ctx.fillRect(230, 56, 70, 94);
   ctx.fillStyle = "#5c362c";
-  ctx.fillRect(244, 60, 62, 86);
+  ctx.fillRect(234, 60, 62, 86);
   const bookCols = ["#b83a3f", "#3d8ea8", "#e5a038", "#5c8c42", "#9874c8", "#f2d6cc"];
   for (let sy = 76; sy <= 140; sy += 16) {
     ctx.fillStyle = "#864f3b";
-    ctx.fillRect(244, sy, 62, 3);
-    for (let bx = 247; bx < 301; bx += 6) {
+    ctx.fillRect(234, sy, 62, 3);
+    for (let bx = 237; bx < 291; bx += 6) {
       const h = 9 + ((bx + sy) % 4);
       ctx.fillStyle = bookCols[((bx + sy) / 3 | 0) % bookCols.length];
       ctx.fillRect(bx, sy - h, 5, h);
     }
   }
 
-  // Front wooden Door back outside (left side, x=60..92).
+  // Front wooden Door back outside.
   ctx.fillStyle = "#3a221d";
-  ctx.fillRect(58, 128, 36, 76);
+  ctx.fillRect(54, 128, 36, 76);
   ctx.fillStyle = "#7a4a3a";
-  ctx.fillRect(62, 132, 28, 72);
+  ctx.fillRect(58, 132, 28, 72);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(82, 168, 4, 4);
+  ctx.fillRect(78, 168, 4, 4);
 
-  // Indoor Gilded Style Mirror (fogs slightly if muddy hands touched it!).
+  // Indoor Gilded Style Mirror (+ sparkle when styling!).
   if (imgs.wardrobeMirror) {
-    ctx.drawImage(imgs.wardrobeMirror, 130, 164);
+    ctx.drawImage(imgs.wardrobeMirror, 122, 164);
     if (runtime.stats?.memory?.muddyMirrorFogged) {
       ctx.fillStyle = "rgba(182, 168, 158, 0.34)";
-      ctx.fillRect(138, 174, 15, 16);
-      ctx.fillStyle = "rgba(93, 59, 43, 0.55)";
-      ctx.fillRect(142, 180, 4, 3);
+      ctx.fillRect(130, 174, 15, 16);
+    }
+    if (room.mirrorSpark > 0) {
+      ctx.strokeStyle = `rgba(250, 214, 114, ${Math.min(1, room.mirrorSpark).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(138, 178, 18 + (1 - room.mirrorSpark) * 10, 0, Math.PI * 2); ctx.stroke();
     }
   }
 
-  // Indoor Vinyl Record Player Cabinet (x=196..232)!
+  // Indoor Vinyl Record Player Cabinet (+ drifting gold music notes!).
   ctx.fillStyle = "#3a221d";
-  ctx.fillRect(196, 174, 36, 30);
+  ctx.fillRect(180, 174, 36, 30);
   ctx.fillStyle = "#864f3b";
-  ctx.fillRect(198, 176, 32, 26);
+  ctx.fillRect(182, 176, 32, 26);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(202, 170, 24, 5);
+  ctx.fillRect(186, 170, 24, 5);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(206, 169 + Math.round(Math.sin(time * 8) * 0.5), 14, 1);
-  if (imgs.worldProps) ctx.drawImage(imgs.worldProps, 64, 0, 32, 32, 198, 144, 32, 32);
+  ctx.fillRect(190, 169 + Math.round(Math.sin(time * 8) * 0.5), 14, 1);
+  if (imgs.worldProps) ctx.drawImage(imgs.worldProps, 64, 0, 32, 32, 182, 144, 32, 32);
+  if (runtime.stats.musicModeIdx > 0 || room.musicNoteTimer > 0) {
+    for (let ni = 0; ni < 2; ni++) {
+      const ny = Math.round(142 - ((time * 18 + ni * 16) % 28));
+      const nx = Math.round(196 + Math.sin(time * 3 + ni * 2.2) * 8);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(nx, ny, 3, 2);
+      ctx.fillRect(nx + 2, ny - 4, 1, 5);
+    }
+  }
 
-  // Cozy Tea Counter with steaming kettle & two cups (x=264..328)!
+  // Cozy Tea Counter with steaming brass kettle & two ceramic mugs!
   ctx.fillStyle = "#3a221d";
-  ctx.fillRect(264, 176, 62, 28);
+  ctx.fillRect(234, 176, 62, 28);
   ctx.fillStyle = "#7a4a3a";
-  ctx.fillRect(266, 178, 58, 24);
+  ctx.fillRect(236, 178, 58, 24);
   ctx.fillStyle = "#cbb08c";
-  ctx.fillRect(262, 173, 66, 5);
-  // Brass kettle + curl of steam + two ceramic mugs!
+  ctx.fillRect(232, 173, 66, 5);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(288, 164, 10, 9);
+  ctx.fillRect(258, 164, 10, 9);
   ctx.fillStyle = "#e59638";
-  ctx.fillRect(289, 165, 8, 7);
+  ctx.fillRect(259, 165, 8, 7);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(290, 166, 3, 2);
-  const stmY = 158 - Math.floor((time * 12) % 10);
-  ctx.fillStyle = "rgba(255, 244, 226, 0.7)";
-  ctx.fillRect(293 + Math.round(Math.sin(time * 3) * 2), stmY, 3, 2);
-  for (const cx of [274, 308]) {
+  ctx.fillRect(260, 166, 3, 2);
+  for (let si = 0; si < 2; si++) {
+    const stmY = 158 - Math.floor((time * 14 + si * 7) % 12);
+    ctx.fillStyle = "rgba(255, 244, 226, 0.72)";
+    ctx.fillRect(262 + Math.round(Math.sin(time * 3 + si * 2) * 2), stmY, 3, 2);
+  }
+  for (const cx of [244, 278]) {
     ctx.fillStyle = "#fff4e2";
     ctx.fillRect(cx, 168, 5, 5);
   }
 
-  // Flickering Brick Fireplace Hearth (far right wall, x=394..442) + curled calico cat!
+  // Keepsake Journal Lectern (x=315..337).
+  ctx.fillStyle = "#3a221d";
+  ctx.fillRect(315, 174, 22, 30);
+  ctx.fillStyle = "#f7ecd8";
+  ctx.fillRect(317, 170, 18, 6);
+  ctx.fillStyle = "#d83e3b";
+  ctx.fillRect(325, 171, 2, 4);
+
+  // Flickering Brick Fireplace Hearth (far right wall, x=394..442)!
   ctx.fillStyle = "#4d3538";
   ctx.fillRect(392, 126, 50, 78);
   ctx.fillStyle = "#6e4e52";
   ctx.fillRect(390, 124, 54, 6);
   ctx.fillStyle = "#1b1224";
   ctx.fillRect(402, 164, 30, 38);
-  // Animated dancing hearth flame!
   const flk = Math.sin(time * 11) * 2;
   ctx.fillStyle = "#d83e3b";
   ctx.fillRect(407, Math.round(182 - Math.abs(flk)), 20, 18 + Math.round(Math.abs(flk)));
@@ -200,36 +289,40 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   ctx.fillStyle = "#fad672";
   ctx.fillRect(414, 190, 6, 9);
 
-  // Keepsake Guestbook Lectern (x=366..388).
-  ctx.fillStyle = "#3a221d";
-  ctx.fillRect(366, 174, 22, 30);
-  ctx.fillStyle = "#f7ecd8";
-  ctx.fillRect(368, 170, 18, 6);
-  ctx.fillStyle = "#d83e3b";
-  ctx.fillRect(376, 171, 2, 4);
-
-  // Warm plank floor + plush woven crimson rug!
+  // Warm plank floor + plush woven crimson rug.
   ctx.fillStyle = "#4f2e2b";
   ctx.fillRect(22, ROOM_FLOOR_Y, 436, 40);
   ctx.fillStyle = "#6e4236";
   for (let fx = 28; fx < 450; fx += 36) ctx.fillRect(fx, ROOM_FLOOR_Y + 2, 32, 8);
   ctx.fillStyle = "#3a221d";
   ctx.fillRect(22, ROOM_FLOOR_Y + 36, 436, 30);
-  // Woven rug.
   ctx.fillStyle = "#8c3342";
-  ctx.fillRect(156, ROOM_FLOOR_Y + 1, 214, 8);
+  ctx.fillRect(140, ROOM_FLOOR_Y + 1, 224, 8);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(160, ROOM_FLOOR_Y + 2, 206, 1);
-  ctx.fillRect(160, ROOM_FLOOR_Y + 7, 206, 1);
+  ctx.fillRect(144, ROOM_FLOOR_Y + 2, 216, 1);
+  ctx.fillRect(144, ROOM_FLOOR_Y + 7, 216, 1);
 
-  // Curled sleeping calico cat basking by the fireplace!
+  // Pettable calico cat basking by the fireplace! (Wakes up happily when petted!)
   if (imgs.giantCat) {
-    const cf = Math.floor(time * 1.4) % 2;
-    ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, 366, ROOM_FLOOR_Y - 36, 40, 40);
+    const awake = room.catHappy > 0;
+    const bounce = awake ? Math.round(Math.abs(Math.sin(time * 10)) * 3) : 0;
+    const cf = awake ? (Math.floor(time * 6) % 2 === 0 ? 2 : 3) : (Math.floor(time * 1.4) % 2);
+    ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, 366, ROOM_FLOOR_Y - 36 - bounce, 40, 40);
+    if (!awake) {
+      drawPixelText(ctx, 384, ROOM_FLOOR_Y - 40 - Math.round(Math.sin(time * 2) * 2), "ZZZ", "#fce4bc", "#2c1b33");
+    } else {
+      ctx.fillStyle = "#d83e3b";
+      const hy = ROOM_FLOOR_Y - 44 - Math.round((2.6 - room.catHappy) * 5) % 14;
+      ctx.fillRect(384, hy, 2, 2);
+      ctx.fillRect(388, hy, 2, 2);
+      ctx.fillRect(383, hy + 1, 8, 2);
+      ctx.fillRect(384, hy + 3, 6, 1);
+      ctx.fillRect(385, hy + 4, 4, 1);
+    }
   }
 
-  // Hanging warm pendant paper lamps casting cozy cones across the room!
-  for (const lx of [158, 294]) {
+  // Hanging warm pendant paper lamps casting cozy cones across the room.
+  for (const lx of [158, 268]) {
     ctx.fillStyle = "#2c1b33";
     ctx.fillRect(lx, 36, 2, 26);
     const gr = ctx.createRadialGradient(lx + 1, 68, 4, lx + 1, 68, 76);
@@ -243,7 +336,18 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     ctx.fillRect(lx - 4, 63, 10, 8);
   }
 
-  // Draw Poppy walking happily inside the warm room (with her live Style Mirror outfit & ear flower!).
+  // Golden radial aura blooming around Poppy during her magical tea sip!
+  if (room.teaTimer > 0) {
+    const a = Math.sin((room.teaTimer / 1.65) * Math.PI);
+    const aura = ctx.createRadialGradient(room.x, ROOM_FLOOR_Y - 22, 4, room.x, ROOM_FLOOR_Y - 22, 44);
+    aura.addColorStop(0, `rgba(250, 214, 114, ${(a * 0.55).toFixed(2)})`);
+    aura.addColorStop(0.55, `rgba(248, 188, 200, ${(a * 0.28).toFixed(2)})`);
+    aura.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = aura;
+    ctx.fillRect(room.x - 46, ROOM_FLOOR_Y - 68, 92, 92);
+  }
+
+  // Draw Poppy walking or sipping her steaming ceramic mug!
   const walkMoving = Math.abs(room.vx) > 6;
   const col = walkMoving ? Math.floor(room.animTime * 8) % 6 : Math.floor(room.animTime * 2) % 3;
   const row = walkMoving ? 1 : 0;
@@ -252,9 +356,38 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   ctx.scale(room.facing, 1);
   ctx.drawImage(styledPoppySheet || imgs.poppy, col * 48, row * 48, 48, 48, -24, -42, 48, 48);
   if (drawEarAccFn) drawEarAccFn(ctx, runtime.stats.style?.accessory, false, time);
+  if (room.teaTimer > 0) {
+    const sipLift = Math.round(Math.abs(Math.sin(room.teaTimer * 5.2)) * 5);
+    ctx.fillStyle = "#261624";
+    ctx.fillRect(7, -23 - sipLift, 7, 7);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(8, -22 - sipLift, 5, 5);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(12, -20 - sipLift, 2, 2);
+  }
   ctx.restore();
 
-  // Crisp floating proximity keycap for nearest indoor station!
+  // Swirling magical dust motes orbiting Poppy (or floating up off the cat!).
+  for (const pt of room.cleanseParticles) {
+    const alpha = Math.max(0, 1 - pt.life / pt.maxLife);
+    const cx = pt.anchorX !== undefined ? pt.anchorX : room.x;
+    const px = Math.round(cx + Math.cos(pt.ang) * pt.radius);
+    const py = Math.round(ROOM_FLOOR_Y + pt.yOff + Math.sin(pt.ang) * 4);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(px, py, pt.size, pt.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // Floating magical feedback popup (+HEART & WARM! / PURR~) right over Poppy/cat!
+  if (room.magicPopup) {
+    const lbl = room.magicPopup.text;
+    const px = Math.round((lbl === "PURR~" ? 386 : room.x) - (lbl.length * 4) / 2);
+    const py = Math.round(room.magicPopup.y);
+    drawPixelText(ctx, px, py, lbl, "#fad672", "#1b1224");
+  }
+
+  // Crisp floating proximity keycap for nearest indoor station.
   const near = nearestIndoorStation(room);
   if (near) {
     const label = near.label;
@@ -267,7 +400,7 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     drawPixelText(ctx, Math.round(near.x - (label.length * 4) / 2), py - 7, label, "#fad672", "#1b1224");
   }
 
-  // Cozy top sign plate!
+  // Cozy top sign plate.
   const title = "VILLAGE TEA & LETTER SHOP";
   const tw = title.length * 4 + 14;
   ctx.fillStyle = "rgba(24, 16, 34, 0.9)";
@@ -278,7 +411,6 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
 
   ctx.restore();
 
-  // Smooth warm iris fade-in when entering/leaving!
   if (room.fade > 0.02) {
     ctx.fillStyle = `rgba(22, 14, 28, ${room.fade.toFixed(2)})`;
     ctx.fillRect(0, 0, virtualW, virtualH);

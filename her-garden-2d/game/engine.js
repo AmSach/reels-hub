@@ -113,6 +113,8 @@ import {
   drawIndoorRoom,
   nearestIndoorStation,
   stepIndoorRoom,
+  triggerIndoorCatPet,
+  triggerIndoorTeaMagic,
 } from "./indoor.js";
 import {
   createSpyglassView,
@@ -599,6 +601,9 @@ const runtime = {
   signBubble: null,
   activePrompt: null,
   wishCoins: [],
+  magicPopups: [],
+  magicHelix: [],
+  cairnHealedIds: new Set(),
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -949,6 +954,37 @@ function showToast(text, duration = 2.4) {
   const el = document.getElementById("toast");
   el.textContent = text;
   el.classList.add("on");
+}
+
+// Reusable magical heal & cleanse burst: camera shake + swirling star-mote helix + glowing ring + floating label!
+function triggerMagicCleanse(worldX, worldY, labelText = "+HEART & CLEAN!", refillFull = false) {
+  const p = runtime.player;
+  const maxH = maxHeartsFor(runtime.stats);
+  p.hearts = refillFull ? maxH : Math.min(maxH, p.hearts + 1);
+  p.dirt = 0;
+  p.wetness = 0;
+  runtime.ciderWarmTimer = Math.max(runtime.ciderWarmTimer, 20.0);
+  addShake(0.32, 2.2);
+  setPoppyMood("sparkle", 0, 2.0);
+  audio.playTaskUnlock?.();
+  buzz([12, 16]);
+  spawnRing(worldX, worldY - 18, PAL.goldGlow, 34);
+  spawnBurstPetals(worldX - runtime.camX, worldY - 22, 16);
+  const cols = [PAL.goldGlow, PAL.cloudLit, PAL.sakuraLit, "#8ce0d2"];
+  for (let i = 0; i < 20; i++) {
+    runtime.magicHelix.push({
+      ang: (i / 20) * Math.PI * 2,
+      radius: 10 + (i % 4) * 5,
+      yOff: -4 - (i % 5) * 6,
+      speed: 3.1 + (i % 3) * 0.8,
+      rise: 22 + (i % 4) * 8,
+      life: 0,
+      maxLife: 1.2 + (i % 3) * 0.25,
+      color: cols[i % cols.length],
+      size: i % 3 === 0 ? 3 : 2,
+    });
+  }
+  runtime.magicPopups.push({ x: worldX, y: worldY - 46, text: labelText, timer: 1.65 });
 }
 
 function triggerSeasonTransition(season, silent = false) {
@@ -1731,6 +1767,9 @@ function resetWalk(withOpening = true) {
   runtime.mountainEyeTimer = 0;
   runtime.spyglassView = null;
   runtime.signBubble = null;
+  runtime.magicPopups = [];
+  runtime.magicHelix = [];
+  runtime.cairnHealedIds = new Set();
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
     x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
@@ -2122,35 +2161,32 @@ function handleInteract(worldX = null, worldY = null) {
         saveProgress();
         showToast("Oops, muddy fingertips fogged the mirror edge.", 2.2);
       }
+      runtime.indoor.mirrorSpark = 0.85;
       toggleStyleDrawer();
       audio.playStyleSwap();
     } else if (st.id === "vinyl") {
       runtime.stats.musicModeIdx = (runtime.stats.musicModeIdx + 1) % MUSIC_BOX_MOODS.length;
+      runtime.indoor.musicNoteTimer = 3.0;
       audio.playStyleSwap();
       showToast(`Vinyl playing: ${MUSIC_BOX_MOODS[runtime.stats.musicModeIdx].label}`, 2.2);
       saveProgress();
     } else if (st.id === "tea") {
       audio.playSip();
+      audio.playTaskUnlock?.();
+      const wasDirtyOrHurt = runtime.player.dirt > 0.05 || runtime.player.wetness > 0.05 || runtime.player.hearts < maxHeartsFor(runtime.stats);
       runtime.player.hearts = maxHeartsFor(runtime.stats);
       runtime.player.wetness = 0;
-      runtime.ciderWarmTimer = 24.0;
-      showToast("Hot spiced tea! Dried off & refreshed.", 2.2);
-    } else if (st.id === "confess") {
-      launchChoiceListModal({
-        eyebrow: "TEA SHOP CONFESSIONAL",
-        title: "The shopkeeper leans over the counter:",
-        body: '"Keep quiet about it, okay? Which rumor do you actually want?"',
-        audio,
-        options: [
-          { label: "Where did R. hide Note 12?", reply: "Look past the moonlit bridge. He nearly dropped the envelope twice." },
-          { label: "Why does Dev keep playing flat?", reply: "Because Jiya gives him free samosas every time he smiles badly." },
-          { label: "What does the valley remember?", reply: "Your mud, your bench habits, and any terrible name you carved." },
-        ],
-        onPick: () => {
-          runtime.stats.memory.confessionalDone = true;
-          saveProgress();
-        },
-      });
+      runtime.player.dirt = 0;
+      runtime.ciderWarmTimer = 26.0;
+      triggerIndoorTeaMagic(runtime.indoor, wasDirtyOrHurt ? "CLEAN & FULL HEARTS!" : "TOASTY & WARM!");
+      buzz([12, 16]);
+    } else if (st.id === "cat") {
+      audio.playPurr?.();
+      const nextHint = runtime.stats.teaBrewed
+        ? "Purr... take chamomile straight to the Giant Cat in the Bamboo Grove!"
+        : `Purr! ${computeNextGoalText().replace(/^Goal:\s*/i, "")}`;
+      triggerIndoorCatPet(runtime.indoor, nextHint);
+      buzz(14);
     } else if (st.id === "book") {
       toggleDrawer(true);
     }
@@ -2189,10 +2225,23 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Sleepy giant cat note once woken (or share midnight chamomile tea -> sq-tea!).
-  if (runtime.cat.awake && Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 48) {
+  // Sleepy giant cat outside (pettable anytime! Gives clear mint-leaf chamomile clue before waking).
+  if (Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 52) {
+    audio.playPurr();
+    buzz(14);
+    spawnDust(runtime.cat.x + 22, runtime.cat.y - 26, 8, PAL.goldGlow);
+    if (!runtime.cat.awake) {
+      runtime.signBubble = {
+        name: "Sleepy Giant Cat",
+        x: runtime.cat.x + 22,
+        y: runtime.cat.y - 48,
+        text: `Purr... bring 3 mint leaves (${runtime.stats.mintLeaves}/3) to the Bamboo Tea Stall for chamomile to wake me!`,
+        timer: 4.8,
+      };
+      return;
+    }
     if (runtime.stats.teaBrewed && !runtime.stats.sidequestsDone.has("sq-tea")) {
-      audio.playPurr();
+      triggerMagicCleanse(runtime.player.x, runtime.player.y, "CAT BLESSING!", true);
       completeSidequest("sq-tea", "Golden Cat Bell");
       return;
     }
@@ -2249,43 +2298,54 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 3) Cozy steaming Tea Stalls (deliver orchard apples OR brew cat's chamomile!).
+  // 3) Cozy steaming Tea Stalls (magical cleanse + full heart refill + apples/mint tracker!).
   for (const ts of TEA_STALLS) {
     if (allow("E SIP") && Math.abs(rx - (ts.x + 36)) < 56 && Math.abs(ry - (ts.y - 24)) < 48) {
       audio.playSip();
-      runtime.player.wetness = 0;
-      runtime.ciderWarmTimer = 18.0;
-      setPoppyMood("blush", 0, 1.8);
-      spawnDust(ts.x + 30, ts.y - 36, 8, PAL.cloudLit);
+      triggerMagicCleanse(runtime.player.x, runtime.player.y, "CLEAN & WARM!", true);
       if (ts.kind === "cider") {
         if (runtime.stats.apples >= 4 && !runtime.stats.sidequestsDone.has("sq-cider")) {
           completeSidequest("sq-cider", "Warm Apple Cider");
         } else {
-          showToast(`Warm spiced sip! Apples for cider: ${runtime.stats.apples}/4`, 2.4);
+          runtime.signBubble = {
+            name: "Orchard Cider Cart",
+            x: ts.x + 36,
+            y: ts.y - 60,
+            text: `Clean & warm! Shake ${Math.max(0, 4 - runtime.stats.apples)} more apples (${runtime.stats.apples}/4) for the Cider perk.`,
+            timer: 4.4,
+          };
         }
       } else {
         if (runtime.stats.mintLeaves >= 3 && !runtime.stats.teaBrewed) {
           runtime.stats.teaBrewed = true;
           saveProgress();
-          showToast("Brewed Midnight Chamomile! Bring it to the Giant Cat.", 2.8);
+          runtime.signBubble = {
+            name: "Bamboo Tea Stall",
+            x: ts.x + 36,
+            y: ts.y - 60,
+            text: "Brewed Midnight Chamomile! Bring it to the Giant Cat beside you!",
+            timer: 4.8,
+          };
         } else {
-          showToast(`Chamomile steam dries you right up! Mint leaves: ${runtime.stats.mintLeaves}/3`, 2.4);
+          runtime.signBubble = {
+            name: "Bamboo Tea Stall",
+            x: ts.x + 36,
+            y: ts.y - 60,
+            text: `Steaming clean & warm! Mint leaves for the Giant Cat: ${runtime.stats.mintLeaves}/3`,
+            timer: 4.4,
+          };
         }
       }
       return;
     }
   }
-  // 4) Wishing Well -> toss a spinning coin, burst sparkles, heal 1 heart & show wish bubble!
+  // 4) Wishing Well -> toss a spinning coin, magical cleanse starburst, heal 1 heart & wish bubble!
   for (const well of WISHING_WELLS) {
     if (allow("E WISH") && Math.abs(rx - (well.x + 20)) < 54 && Math.abs(ry - (well.y - 20)) < 44) {
       audio.playWellPlop();
-      buzz(12);
       runtime.wishCoins.push({ x: runtime.player.x, y: runtime.player.y - 24, tx: well.x + 20, ty: well.y - 14, t: 0 });
-      spawnRing(well.x + 20, well.y - 18, PAL.goldGlow, 28);
-      spawnBurstPetals(well.x + 20 - runtime.camX, well.y - 26, 12);
-      const maxH = maxHeartsFor(runtime.stats);
-      const healed = runtime.player.hearts < maxH;
-      if (healed) runtime.player.hearts += 1;
+      const healed = runtime.player.hearts < maxHeartsFor(runtime.stats);
+      triggerMagicCleanse(runtime.player.x, runtime.player.y, healed ? "+1 HEART & CLEAN!" : "WISH GRANTED!", false);
       const wish = WELL_WISHES[Math.floor(Math.random() * WELL_WISHES.length)];
       runtime.signBubble = { name: healed ? "Wishing Well (+1 Heart)" : "Wishing Well", x: well.x + 20, y: well.y - 42, text: wish, timer: 4.8 };
       return;
@@ -2350,17 +2410,28 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 9) Stackable Zen Stone Cairns!
+  // 9) Stackable Zen Stone Cairns! Reaching 5/5 gives a magical heal & permanent golden firefly!
   for (const cn of STONE_CAIRNS) {
     if (allow("E STACK STONE") && Math.abs(rx - (cn.x + 16)) < 48 && Math.abs(ry - (cn.y - 12)) < 40) {
       const cur = Number(runtime.stats.cairnHeights[cn.id] || 1);
       const next = cur >= 5 ? 1 : cur + 1;
       runtime.stats.cairnHeights[cn.id] = next;
       audio.playStoneClack(next - 1);
-      buzz(8);
-      spawnDust(cn.x + 16, cn.y - next * 5, 3, PAL.creamPaper);
+      buzz(10);
+      spawnDust(cn.x + 16, cn.y - next * 5, 5, PAL.goldGlow);
       saveProgress();
-      showToast(next === 5 ? "Balanced a 5-stone wish tower!" : `Stacked wish stone (${next}/5) - pure chill toy`, 1.8);
+      if (next === 5) {
+        if (!runtime.cairnHealedIds.has(cn.id)) {
+          runtime.cairnHealedIds.add(cn.id);
+          triggerMagicCleanse(cn.x + 16, cn.y, "ZEN 5/5! +HEART", false);
+        } else {
+          spawnRing(cn.x + 16, cn.y - 22, PAL.goldGlow, 26);
+          runtime.magicPopups.push({ x: cn.x + 16, y: cn.y - 44, text: "BALANCED!", timer: 1.3 });
+        }
+        showToast("5-stone wish tower lit a guiding firefly!", 2.4);
+      } else {
+        showToast(`Wish stone ${next}/5 (hit 5 for a blessing + firefly!)`, 1.8);
+      }
       return;
     }
   }
@@ -2399,9 +2470,12 @@ function handleInteract(worldX = null, worldY = null) {
       spawnSplash(sk.waterX, sk.waterY, 4);
       saveProgress();
       if (runtime.stats.skipsDone >= 3 && !runtime.stats.sidequestsDone.has("sq-fish")) {
-        completeSidequest("sq-fish", "Paper Boat Fleet");
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "FAST SWIM + BOATS!", false);
+        completeSidequest("sq-fish", "Paper Boat Fleet (Fast Swim!)");
+      } else if (runtime.stats.skipsDone < 3) {
+        showToast(`Skipped ${runtime.stats.skipsDone}/3 -> 3 unlocks Fast Swim & Boat Fleet!`, 2.4);
       } else {
-        showToast(`Skipped a pebble across the water! (${Math.min(3, runtime.stats.skipsDone)}/3)`, 2.0);
+        showToast(`Skipped! (${thisHops} hops across the pond)`, 1.9);
       }
       return;
     }
@@ -2425,82 +2499,11 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  if (allow("E CLAP BEAT") && Math.hypot(CIDER_RHYTHM_SPOT.x - rx, CIDER_RHYTHM_SPOT.y - 22 - ry) < 56) {
-    launchCiderRhythmModal(audio, () => {
-      runtime.stats.memory.ciderStreakDone = true;
-      spawnBurstPetals(CIDER_RHYTHM_SPOT.x - runtime.camX, CIDER_RHYTHM_SPOT.y - 36, 16);
-      saveProgress();
-    });
-    return;
-  }
-  if (allow("E DRAW GLASS") && Math.hypot(FOG_WINDOW_SPOT.x - rx, FOG_WINDOW_SPOT.y - 32 - ry) < 52) {
-    launchFogDoodleModal(audio, (label) => {
-      runtime.stats.memory.fogDoodleLabel = label;
-      saveProgress();
-    });
-    return;
-  }
   if (allow("E BUG BEATS") && Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 52) {
     launchFireflyDjModal(audio, () => {
       runtime.stats.memory.fireflyDjDone = true;
-      spawnBurstPetals(FIREFLY_DJ_SPOT.x - runtime.camX, FIREFLY_DJ_SPOT.y - 24, 16);
+      triggerMagicCleanse(runtime.player.x, runtime.player.y, "HARMONY BONUS!", true);
       saveProgress();
-    });
-    return;
-  }
-  if (allow("E STONE QUIZ") && Math.hypot(CAIRN_PUZZLE_SPOT.x - rx, CAIRN_PUZZLE_SPOT.y - 18 - ry) < 52) {
-    launchCairnMemoryModal(
-      audio,
-      () => { runtime.stats.memory.cairnPuzzleDone = true; saveProgress(); },
-      () => { runtime.raccoonTimer = 4.2; }
-    );
-    return;
-  }
-  if (allow("E FISH STORY") && Math.hypot(TRUTH_STRETCH_SPOT.x - rx, TRUTH_STRETCH_SPOT.y - 20 - ry) < 50) {
-    launchStretchTruthModal(audio, (stretched) => {
-      if (stretched) {
-        runtime.stats.memory.stretchedTruth = true;
-        runtime.stats.memory.stretchedCount += 1;
-        saveProgress();
-      }
-    });
-    return;
-  }
-  if (allow("E RUMOR") && Math.hypot(SENTENCE_FINISH_SPOT.x - rx, SENTENCE_FINISH_SPOT.y - 20 - ry) < 50) {
-    const rumors = [
-      "Chirp! Rumor says R. practiced that opening speech in front of two ducks.",
-      "Chirp! Dadi caught R. hiding a tangled charger cable by the porch tea tin.",
-      "Chirp! Jiya only sits through Dev's off-key violin for free warm samosas.",
-      "Chirp! Kabir swears two warm buns vanished straight off his bakery sill.",
-      "Chirp! Word east: look through the glasshouse spyglass at dusk. Something blinks.",
-    ];
-    const idx = Number(runtime.stats.memory.rumorIdx || 0) % rumors.length;
-    runtime.stats.memory.rumorIdx = idx + 1;
-    runtime.stats.memory.sentenceGuess = rumors[idx];
-    audio.playPet?.();
-    buzz(8);
-    spawnDust(SENTENCE_FINISH_SPOT.x + 22, SENTENCE_FINISH_SPOT.y - 32, 4, PAL.goldGlow);
-    runtime.signBubble = {
-      name: "Rumor Bird",
-      x: SENTENCE_FINISH_SPOT.x + 22,
-      y: SENTENCE_FINISH_SPOT.y - 44,
-      text: rumors[idx],
-      timer: 5.2,
-    };
-    saveProgress();
-    return;
-  }
-  if (allow("E GOSSIP") && Math.hypot(GOSSIP_RELAY_SPOT.x - rx, GOSSIP_RELAY_SPOT.y - 20 - ry) < 50) {
-    launchChoiceListModal({
-      eyebrow: "HOT-POTATO GOSSIP",
-      title: "Mira whispers about Jiya & Dev's lantern:",
-      body: "Pass it accurately down Orchard Square, or twist one detail?",
-      audio,
-      options: [
-        { label: "Pass it fairly", reply: "Sweet. Half the lane nods smiling." },
-        { label: "Exaggerate for chaos", reply: "Oh no, Arjun already sprinted to the well with that." },
-      ],
-      onPick: (opt) => { runtime.stats.memory.gossipFlavor = opt.label.includes("chaos") ? "chaos" : "fair"; saveProgress(); },
     });
     return;
   }
@@ -2527,22 +2530,7 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  for (const spot of NAMEABLE_SPOTS) {
-    if (allow("E NAME PLAQUE") && Math.hypot(spot.x - rx, spot.y - 16 - ry) < 48) {
-      launchChoiceListModal({
-        eyebrow: "CARVE A PLAQUE",
-        title: spot.prompt,
-        body: "Whatever you pick stays on record at the Moonlit Shrine.",
-        audio,
-        options: spot.options.map((o) => ({ label: o.label, reply: `Carved "${o.label}" forever.` })),
-        onPick: (opt) => {
-          runtime.stats.memory.namedSpots[spot.id] = opt.label;
-          saveProgress();
-        },
-      });
-      return;
-    }
-  }
+  // (Personal keepsake plaques will plug in here once the user adds his real story.)
   // Click anywhere on iconic props to Point-to-Comment ("world is the dialogue menu"!).
   if (worldX !== null) {
     for (const pt of POINT_COMMENTS) {
@@ -2949,10 +2937,31 @@ function physicsStep(dt) {
       runtime.wishCoins.splice(i, 1);
     }
   }
+  for (let i = runtime.magicHelix.length - 1; i >= 0; i--) {
+    const pt = runtime.magicHelix[i];
+    pt.life += dt;
+    pt.ang += pt.speed * dt;
+    pt.yOff -= pt.rise * dt;
+    if (pt.life >= pt.maxLife) runtime.magicHelix.splice(i, 1);
+  }
+  for (let i = runtime.magicPopups.length - 1; i >= 0; i--) {
+    const mp = runtime.magicPopups[i];
+    mp.timer -= dt;
+    mp.y -= 14 * dt;
+    if (mp.timer <= 0) runtime.magicPopups.splice(i, 1);
+  }
+  // Auto-close Style Mirror drawer whenever Poppy walks away from the mirror!
+  if (runtime.styleOpen) {
+    const nearAnyMirror = WARDROBE_MIRRORS.some((wm) => Math.abs(runtime.player.x - wm.x) < 58);
+    if (!nearAnyMirror) toggleStyleDrawer(false);
+  }
   if (runtime.signBubble) {
     runtime.signBubble.timer -= dt;
     if (runtime.signBubble.timer <= 0 || Math.abs(runtime.player.x - runtime.signBubble.x) > 110) {
       runtime.signBubble = null;
+  runtime.magicPopups = [];
+  runtime.magicHelix = [];
+  runtime.cairnHealedIds = new Set();
     }
   }
   if (runtime.whisperTimer > 0) {
@@ -2999,10 +3008,13 @@ function physicsStep(dt) {
     return;
   }
 
-  // Cozy indoor Tea & Letter Shop movement loop (music stays warm & gentle inside!).
+  // Cozy indoor Tea & Letter Shop movement loop (+ auto-close Style Mirror when stepping away!).
   if (runtime.indoor) {
     if (!runtime.modalOpen && !runtime.drawerOpen) {
       stepIndoorRoom(runtime.indoor, dt, keys);
+    }
+    if (runtime.styleOpen && Math.abs(runtime.indoor.x - 138) > 54) {
+      toggleStyleDrawer(false);
     }
     return;
   }
@@ -5415,10 +5427,22 @@ function render() {
   ctx.save();
   ctx.translate(0, shakeY);
 
-  // Render cozy enterable indoor Tea & Letter Shop cleanly without drawing outdoor layers first!
+  // Render cozy enterable indoor Tea & Letter Shop cleanly (+ cat speech bubble!).
   if (runtime.indoor) {
     const sb = document.getElementById("speechBubble");
-    if (sb) sb.hidden = true;
+    if (sb) {
+      if (runtime.indoor.catBubble) {
+        document.getElementById("speechName").textContent = "Fireplace Cat";
+        document.getElementById("speechText").textContent = runtime.indoor.catBubble.text;
+        const offX = (VIRTUAL_W - 480) * 0.5;
+        const pctX = Math.max(18, Math.min(82, ((offX + 386) / VIRTUAL_W) * 100));
+        sb.style.left = `${pctX.toFixed(1)}%`;
+        sb.style.top = "52%";
+        sb.hidden = false;
+      } else {
+        sb.hidden = true;
+      }
+    }
     document.getElementById("whisperBar")?.classList.remove("on");
     drawIndoorRoom(ctx, runtime.indoor, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText, styledPoppyImg, drawEarAccessory);
     ctx.restore();
@@ -5694,6 +5718,14 @@ function render() {
       const count = Number(runtime.stats.cairnHeights[cn.id] || 1);
       for (let st = 0; st < count; st++) {
         ctx.drawImage(imgs.worldProps, 5 * 32, 32, 32, 32, sx, cn.y - 29 - st * 4, 32, 32);
+      }
+      if (count >= 5) {
+        const fx = Math.round(sx + 16 + Math.cos(runtime.time * 3.2 + cn.x) * 10);
+        const fy = Math.round(cn.y - 34 + Math.sin(runtime.time * 4.5 + cn.x) * 4);
+        ctx.fillStyle = "rgba(250, 214, 114, 0.34)";
+        ctx.fillRect(fx - 3, fy - 3, 7, 7);
+        ctx.fillStyle = PAL.goldGlow;
+        ctx.fillRect(fx - 1, fy - 1, 3, 3);
       }
     }
   }
@@ -6113,16 +6145,12 @@ function render() {
   const pxNow = runtime.player.x;
   if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK", 2);
   if (Math.abs(pxNow - GRAFTED_TREE_SPOT.x) < 52) drawWorldPrompt(GRAFTED_TREE_SPOT.x, GRAFTED_TREE_SPOT.y - 54, "E SWITCH LEAF", 2);
-  if (Math.abs(pxNow - CIDER_RHYTHM_SPOT.x) < 54) drawWorldPrompt(CIDER_RHYTHM_SPOT.x, CIDER_RHYTHM_SPOT.y - 84, "E CLAP BEAT", 2);
-  if (Math.abs(pxNow - FOG_WINDOW_SPOT.x) < 50) drawWorldPrompt(FOG_WINDOW_SPOT.x, FOG_WINDOW_SPOT.y - 62, "E DRAW GLASS", 2);
   if (Math.abs(pxNow - FIREFLY_DJ_SPOT.x) < 50) drawWorldPrompt(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 34, "E BUG BEATS", 2);
-  if (Math.abs(pxNow - CAIRN_PUZZLE_SPOT.x) < 50) drawWorldPrompt(CAIRN_PUZZLE_SPOT.x, CAIRN_PUZZLE_SPOT.y - 34, "E STONE QUIZ", 2);
-  if (Math.abs(pxNow - TRUTH_STRETCH_SPOT.x) < 48) drawWorldPrompt(TRUTH_STRETCH_SPOT.x, TRUTH_STRETCH_SPOT.y - 42, "E FISH STORY", 2);
-  if (Math.abs(pxNow - SENTENCE_FINISH_SPOT.x) < 48) drawWorldPrompt(SENTENCE_FINISH_SPOT.x, SENTENCE_FINISH_SPOT.y - 42, "E RUMOR", 2);
-  if (Math.abs(pxNow - GOSSIP_RELAY_SPOT.x) < 48) drawWorldPrompt(GOSSIP_RELAY_SPOT.x, GOSSIP_RELAY_SPOT.y - 54, "E GOSSIP", 2);
   if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 34, "E SIT & TALK", 2);
   if (!runtime.lanternCarry.active && Math.abs(pxNow - LANTERN_CARRY_START.x) < 48) drawWorldPrompt(LANTERN_CARRY_START.x, LANTERN_CARRY_START.y - 44, "E CARRY LAMP", 2);
-  for (const ns of NAMEABLE_SPOTS) if (Math.abs(pxNow - ns.x) < 46) drawWorldPrompt(ns.x, ns.y - 34, "E NAME PLAQUE", 2);
+  if (Math.abs(pxNow - (runtime.cat.x + 22)) < 54 && (!runtime.cat.awake || !runtime.stats.bonusCatRead || (runtime.stats.teaBrewed && !runtime.stats.sidequestsDone.has("sq-tea")))) {
+    drawWorldPrompt(runtime.cat.x + 22, runtime.cat.y - 52, "E PET", 2);
+  }
   if (Math.abs(pxNow - INDOOR_DOOR.x) < 40) drawWorldPrompt(INDOOR_DOOR.x, INDOOR_DOOR.y - 46, "E ENTER", 3);
   for (const gm of GRAMOPHONES) if (Math.abs(pxNow - (gm.x + 16)) < 50) drawWorldPrompt(gm.x + 16, gm.y - 34, "E MUSIC", 1);
   for (const sg of SPYGLASSES) if (Math.abs(pxNow - (sg.x + 16)) < 50) drawWorldPrompt(sg.x + 16, sg.y - 34, "E LOOK", 2);
@@ -6329,6 +6357,21 @@ function render() {
       });
     }
   }
+  // Swirling magical heal/cleanse star-motes orbiting Poppy + crisp floating popups!
+  for (const pt of runtime.magicHelix) {
+    const alpha = Math.max(0, 1 - pt.life / pt.maxLife);
+    const hx = Math.round(runtime.player.x + Math.cos(pt.ang) * pt.radius - camX);
+    const hy = Math.round(runtime.player.y + pt.yOff + Math.sin(pt.ang) * 4);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(hx, hy, pt.size, pt.size);
+  }
+  ctx.globalAlpha = 1;
+  for (const mp of runtime.magicPopups) {
+    const mx = Math.round(mp.x - camX - (mp.text.length * 4) / 2);
+    const my = Math.round(mp.y);
+    drawPixelText(ctx, mx, my, mp.text, PAL.goldGlow, PAL.inkDeep);
+  }
   // Spinning golden wish coins arcing into the Wishing Well!
   for (const wc of runtime.wishCoins) {
     const u = Math.min(1, wc.t / 0.72);
@@ -6345,6 +6388,24 @@ function render() {
       spawnSplash(wc.tx, wc.ty, 5);
       runtime.wishCoins.splice(i, 1);
     }
+  }
+  for (let i = runtime.magicHelix.length - 1; i >= 0; i--) {
+    const pt = runtime.magicHelix[i];
+    pt.life += dt;
+    pt.ang += pt.speed * dt;
+    pt.yOff -= pt.rise * dt;
+    if (pt.life >= pt.maxLife) runtime.magicHelix.splice(i, 1);
+  }
+  for (let i = runtime.magicPopups.length - 1; i >= 0; i--) {
+    const mp = runtime.magicPopups[i];
+    mp.timer -= dt;
+    mp.y -= 14 * dt;
+    if (mp.timer <= 0) runtime.magicPopups.splice(i, 1);
+  }
+  // Auto-close Style Mirror drawer whenever Poppy walks away from the mirror!
+  if (runtime.styleOpen) {
+    const nearAnyMirror = WARDROBE_MIRRORS.some((wm) => Math.abs(runtime.player.x - wm.x) < 58);
+    if (!nearAnyMirror) toggleStyleDrawer(false);
   }
   if (runtime.signBubble) {
     activeBubbles.push({
