@@ -3623,6 +3623,9 @@ function drawLighting(camX) {
     if (runtime.player.x > 13800) {
       for (const lx of [13968, 14128, 14288]) punch(lx + 16 - camX, 174, 62 + flk);
     }
+    for (const c of runtime.cameos) {
+      if (c.active && c.id === "c-ruins") punch(c.curX - camX, c.y - 26, 76 + flk);
+    }
     punch(runtime.player.x - camX, runtime.player.y - 22, runtime.stats.sidequestsDone.has("sq-lanterns") ? 96 : 50);
     ctx.drawImage(lightCanvas, 0, 0);
   }

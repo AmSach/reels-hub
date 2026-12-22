@@ -59,7 +59,7 @@ export const BIOMES = [
     id: "orchard",
     act: "ACT III",
     name: "AMBER ORCHARD & CIDER MILL",
-    whisper: "Golden trees full of ripe apples. Press E near trunks to shake them down.",
+    whisper: "Golden trees full of ripe apples. Run or jump near trunks to shake them down.",
     x0: 3600,
     x1: 5400,
     music: "meadow",
