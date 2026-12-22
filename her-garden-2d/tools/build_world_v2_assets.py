@@ -5,7 +5,7 @@ Uses the locked 48-color palette from data/palette.json and writes strictly to
 assets/world/ so assets/phase0/ remains 100% preserved.
 
 Outputs:
-  - companion_sheet.png   (288x48, 6x 48x48: idle, walk0, walk1, wave/point, crouch, bouquet)
+  - companion_sheet.png   (384x48, 8x 48x48: idle, walk0, walk1, wave, crouch, rain_umbrella, nervous_rub, bouquet)
   - giant_cat.png         (192x48, 4x 48x48: sleep_in, sleep_out, yawn_wake, happy_aside)
   - red_umbrella.png      (48x40, red lacquer dome umbrella)
   - wind_bell.png         (48x24, 3x 16x24: idle, swing, glowing rung)
@@ -57,75 +57,193 @@ def add_outline(image: Image.Image, ink: str = "ink_deep") -> Image.Image:
 
 
 def build_companion_sheet() -> None:
-    """6-frame 48x48 pixel sprite of the rare guiding companion NPC."""
-    poses = ["idle", "walk0", "walk1", "wave", "crouch", "bouquet"]
+    """8-frame 48x48 expressive pixel sprite of the rare guiding companion NPC."""
+    poses = [
+        "idle",
+        "walk0",
+        "walk1",
+        "wave",
+        "crouch",
+        "rain_umbrella",
+        "nervous_rub",
+        "bouquet",
+    ]
     sheet = Image.new("RGBA", (48 * len(poses), 48), (0, 0, 0, 0))
     for idx, pose in enumerate(poses):
         im = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
-        bob = 6 if pose == "crouch" else (-1 if pose == "walk1" else 0)
-        cx = 24
+        bob = 6 if pose == "crouch" else (-1 if pose in ("walk1", "wave") else 0)
+        lean = 1 if pose in ("walk0", "walk1", "crouch", "bouquet") else 0
+        cx = 24 + lean
+        feet_y = 43
         hip_y = 31 + bob
         sh_y = 20 + bob
         head_y = 13 + bob
-        feet_y = 43
 
-        # Legs (dark slate trousers + cream/brown sneakers).
+        # Warm flowing amber-ochre scarf tail tucked behind shoulders (harmonizes w/ Poppy's red scarf!).
+        sway_x = -2 if pose == "walk0" else (1 if pose == "walk1" else 0)
+        sway_y = 1 if pose == "crouch" else (-1 if pose == "walk1" else 0)
+        d.line(
+            [(cx - 4, sh_y + 2), (cx - 8 + sway_x, sh_y + 5 + sway_y), (cx - 11 + sway_x, sh_y + 11 + sway_y)],
+            fill=rgba("gold_amber"),
+            width=4,
+        )
+        d.line(
+            [(cx - 6 + sway_x, sh_y + 5 + sway_y), (cx - 10 + sway_x, sh_y + 11 + sway_y)],
+            fill=rgba("gold_glow"),
+            width=1,
+        )
+        d.line(
+            [(cx - 4, sh_y + 3), (cx - 8 + sway_x, sh_y + 8 + sway_y)],
+            fill=rgba("wood_mid"),
+            width=1,
+        )
+
+        # Back dark walnut hair curtain + ear silhouette.
+        d.ellipse([cx - 8, head_y - 6, cx + 6, head_y + 5], fill=rgba("wood_dark"))
+
+        # Legs: charcoal cuffed trousers + warm leather lace-up boots w/ clear dynamic gait.
         leg_l, leg_r = (-3, 3)
+        lift_l, lift_r = (0, 0)
         if pose == "walk0":
-            leg_l, leg_r = (-5, 5)
+            leg_l, leg_r = (-7, 6)
+            lift_l, lift_r = (2, 0)
         elif pose == "walk1":
-            leg_l, leg_r = (4, -4)
+            leg_l, leg_r = (6, -7)
+            lift_l, lift_r = (0, 2)
         elif pose == "crouch":
+            leg_l, leg_r = (-5, 6)
+            lift_l, lift_r = (1, 0)
+        elif pose == "bouquet":
             leg_l, leg_r = (-4, 5)
-        for off, shade in ((leg_l, "ink_indigo"), (leg_r, "stone_shadow")):
-            d.line([cx + off // 3, hip_y, cx + off, feet_y - 2], fill=rgba(shade), width=4)
-            d.ellipse([cx + off - 3, feet_y - 3, cx + off + 4, feet_y], fill=rgba("wood_dark"))
-            d.point((cx + off + 2, feet_y - 2), fill=rgba("cream_paper"))
+        for off, lift, shade, boot_col in (
+            (leg_l, lift_l, "ink_indigo", "ink_earth"),
+            (leg_r, lift_r, "stone_shadow", "wood_dark"),
+        ):
+            fy = feet_y - lift
+            d.line([cx + off // 3, hip_y, cx + off, fy - 2], fill=rgba(shade), width=4)
+            # Cuffed trouser ankle edge.
+            d.line([cx + off - 2, fy - 4, cx + off + 2, fy - 4], fill=rgba("stone_mid"))
+            # Leather boot + sole highlight.
+            d.ellipse([cx + off - 3, fy - 3, cx + off + 4, fy], fill=rgba(boot_col))
+            d.line([cx + off - 2, fy, cx + off + 3, fy], fill=rgba("ink_deep"))
+            d.point((cx + off + 2, fy - 2), fill=rgba("soil_lit"))
 
-        # Cozy navy-indigo jacket + warm cream scarf tail.
-        d.line([cx - 4, sh_y + 1, cx - 12, sh_y + 4], fill=rgba("cream_paper"), width=2)
-        d.line([cx - 4, sh_y + 2, cx - 10, sh_y + 6], fill=rgba("cloud_shadow"), width=1)
+        # Utility overshirt/coat (deep teal-slate matching mid_pine/sky_indigo) + cream Henley tee.
         d.polygon(
-            [(cx - 6, sh_y + 1), (cx + 6, sh_y + 1), (cx + 7, hip_y + 3), (cx - 7, hip_y + 3)],
-            fill=rgba("sky_indigo"),
+            [(cx - 6, sh_y + 1), (cx + 6, sh_y + 1), (cx + 8, hip_y + 4), (cx - 8, hip_y + 4)],
+            fill=rgba("mid_pine"),
+        )
+        # Shaded back side of coat + soft rim light on front edge.
+        d.polygon(
+            [(cx - 6, sh_y + 1), (cx - 2, sh_y + 1), (cx - 3, hip_y + 4), (cx - 8, hip_y + 4)],
+            fill=rgba("ink_indigo"),
         )
         d.polygon(
-            [(cx - 2, sh_y + 1), (cx + 3, sh_y + 1), (cx + 3, hip_y + 3), (cx - 2, hip_y + 3)],
+            [(cx - 1, sh_y + 1), (cx + 4, sh_y + 1), (cx + 3, hip_y + 3), (cx - 1, hip_y + 3)],
             fill=rgba("cream_paper"),
         )
-        d.rectangle([cx - 6, sh_y, cx + 6, sh_y + 2], fill=rgba("cream_paper"))
+        d.line([cx + 4, sh_y + 2, cx + 6, hip_y + 3], fill=rgba("water_bright"), width=1)
+        d.line([cx - 5, sh_y + 4, cx + 5, sh_y + 4], fill=rgba("gold_amber"), width=2)
+        d.line([cx - 4, sh_y + 3, cx + 4, sh_y + 3], fill=rgba("gold_glow"), width=1)
+        # Tiny coat buttons + rolled cuff pocket.
+        d.point((cx + 4, sh_y + 8), fill=rgba("wood_dark"))
+        d.point((cx + 4, sh_y + 11), fill=rgba("wood_dark"))
+        # Crossbody tan leather satchel strap & tiny brass buckle!
+        d.line([cx - 4, sh_y + 2, cx + 5, hip_y + 1], fill=rgba("wood_mid"), width=2)
+        d.rectangle([cx - 7, hip_y - 1, cx - 2, hip_y + 4], fill=rgba("wood_dark"))
+        d.rectangle([cx - 6, hip_y, cx - 3, hip_y + 3], fill=rgba("soil_lit"))
+        d.point((cx - 5, hip_y + 1), fill=rgba("gold_glow"))
 
-        # Arms / poses.
+        # Expressive arms & held storytelling props per cameo pose!
         if pose == "wave":
-            d.line([cx + 4, sh_y + 2, cx + 12, head_y - 3], fill=rgba("sky_indigo"), width=3)
-            d.point((cx + 12, head_y - 4), fill=rgba("sky_peach"))
+            d.line([cx + 4, sh_y + 2, cx + 11, head_y - 3], fill=rgba("mid_pine"), width=3)
+            d.line([cx + 9, head_y - 2, cx + 11, head_y - 3], fill=rgba("cream_paper"), width=2)
+            d.ellipse([cx + 10, head_y - 6, cx + 13, head_y - 3], fill=rgba("sky_peach"))
+            d.point((cx + 12, head_y - 5), fill=rgba("cloud_lit"))
+        elif pose == "crouch":
+            # Guiding arm pointing clearly east toward the stone windbreak wall.
+            d.line([cx + 4, sh_y + 2, cx + 13, sh_y + 3], fill=rgba("mid_pine"), width=3)
+            d.line([cx + 11, sh_y + 3, cx + 14, sh_y + 3], fill=rgba("sky_peach"), width=2)
+            d.point((cx + 15, sh_y + 3), fill=rgba("cloud_lit"))
+        elif pose == "rain_umbrella":
+            # Hand lifting wooden umbrella shaft (rendered beside him in rain scene!).
+            d.line([cx + 4, sh_y + 2, cx + 9, sh_y - 2], fill=rgba("mid_pine"), width=3)
+            d.ellipse([cx + 8, sh_y - 4, cx + 11, sh_y - 1], fill=rgba("sky_peach"))
+            d.line([cx + 9, sh_y - 10, cx + 9, sh_y + 1], fill=rgba("wood_dark"), width=2)
+        elif pose == "nervous_rub":
+            # Hand shyly scratching back of neck/hair before asking!
+            d.line([cx - 3, sh_y + 2, cx - 9, head_y + 1], fill=rgba("mid_pine"), width=3)
+            d.ellipse([cx - 9, head_y - 2, cx - 6, head_y + 1], fill=rgba("sky_peach"))
+            # Small subtle sweatdrop beside temple for human warmth.
+            d.point((cx + 8, head_y - 3), fill=rgba("water_bright"))
+            d.point((cx + 8, head_y - 2), fill=rgba("water_foam"))
         elif pose == "bouquet":
-            d.line([cx + 4, sh_y + 3, cx + 10, sh_y + 2], fill=rgba("sky_indigo"), width=3)
-            d.line([cx + 9, sh_y + 5, cx + 13, sh_y - 5], fill=rgba("grass_shadow"), width=2)
-            d.ellipse([cx + 8, sh_y - 9, cx + 13, sh_y - 4], fill=rgba("poppy_red"))
-            d.ellipse([cx + 11, sh_y - 8, cx + 16, sh_y - 3], fill=rgba("sakura_lit"))
-            d.point((cx + 12, sh_y - 7), fill=rgba("gold_glow"))
-            # Tiny cream note card peeking out of bouquet!
-            d.rectangle([cx + 12, sh_y - 3, cx + 16, sh_y + 1], fill=rgba("cream_paper"), outline=rgba("ink_earth"))
-            d.point((cx + 14, sh_y - 1), fill=rgba("poppy_red"))
+            # Two hands gently presenting a lush kraft-wrapped wildflower & poppy bouquet!
+            d.line([cx + 4, sh_y + 2, cx + 10, sh_y + 2], fill=rgba("mid_pine"), width=3)
+            d.line([cx + 2, sh_y + 4, cx + 9, sh_y + 4], fill=rgba("ink_indigo"), width=2)
+            # Kraft paper wrap cone.
+            d.polygon([(cx + 9, sh_y + 7), (cx + 14, sh_y + 7), (cx + 16, sh_y - 2), (cx + 7, sh_y - 2)], fill=rgba("soil_lit"))
+            d.line([cx + 9, sh_y + 4, cx + 14, sh_y + 4], fill=rgba("poppy_red"), width=2)
+            # Stems & layered blooms (red poppy, sakura pink, cream daisy, golden center!).
+            d.line([cx + 10, sh_y - 1, cx + 10, sh_y - 5], fill=rgba("grass_lit"), width=2)
+            d.line([cx + 13, sh_y - 1, cx + 14, sh_y - 6], fill=rgba("grass_shadow"), width=2)
+            d.ellipse([cx + 6, sh_y - 9, cx + 12, sh_y - 3], fill=rgba("poppy_red"))
+            d.ellipse([cx + 10, sh_y - 10, cx + 16, sh_y - 4], fill=rgba("sakura_lit"))
+            d.ellipse([cx + 12, sh_y - 7, cx + 17, sh_y - 2], fill=rgba("cream_paper"))
+            d.point((cx + 9, sh_y - 6), fill=rgba("gold_glow"))
+            d.point((cx + 13, sh_y - 7), fill=rgba("gold_amber"))
+            # Tiny tucked cream envelope peeking from bouquet ribbon!
+            d.rectangle([cx + 11, sh_y - 2, cx + 16, sh_y + 2], fill=rgba("cream_paper"), outline=rgba("ink_earth"))
+            d.point((cx + 13, sh_y), fill=rgba("poppy_red"))
+        elif pose == "walk0":
+            d.line([cx + 4, sh_y + 2, cx + 8, hip_y], fill=rgba("mid_pine"), width=3)
+            d.point((cx + 8, hip_y), fill=rgba("sky_peach"))
+        elif pose == "walk1":
+            d.line([cx + 3, sh_y + 2, cx - 1, hip_y + 1], fill=rgba("mid_pine"), width=3)
+            d.point((cx - 1, hip_y + 1), fill=rgba("sky_peach"))
         else:
-            d.line([cx + 3, sh_y + 2, cx + 5, hip_y + 1], fill=rgba("sky_indigo"), width=3)
-            d.point((cx + 5, hip_y + 1), fill=rgba("sky_peach"))
+            # Relaxed hand near coat pocket!
+            d.line([cx + 3, sh_y + 2, cx + 5, hip_y], fill=rgba("mid_pine"), width=3)
+            d.point((cx + 5, hip_y), fill=rgba("sky_peach"))
 
-        # Head + messy dark chestnut hair + soft warm face.
-        d.ellipse([cx - 6, head_y - 6, cx + 7, head_y + 6], fill=rgba("sky_peach"))
-        d.ellipse([cx - 5, head_y - 5, cx + 5, head_y + 3], fill=rgba("cream_paper"))
-        ex = cx + 2
-        d.rectangle([ex, head_y - 1, ex + 1, head_y + 1], fill=rgba("ink_deep"))
-        d.point((ex + 1, head_y - 1), fill=rgba("cloud_lit"))
+        # Expressive warm face (matching Poppy's gentle 16-bit clarity!).
+        d.ellipse([cx - 6, head_y - 6, cx + 7, head_y + 6], fill=rgba("cream_paper"))
+        d.ellipse([cx - 5, head_y - 5, cx + 6, head_y + 5], fill=rgba("sky_peach"))
+        d.ellipse([cx - 5, head_y - 5, cx + 5, head_y + 3], fill=rgba("cloud_lit"))
+        ex = cx + 1
         if pose in ("wave", "bouquet"):
-            d.line([ex + 1, head_y + 3, ex + 3, head_y + 2], fill=rgba("ink_earth"))
+            # Warm upturned crescent eyes on joyful wave/bouquet moments (clean blush cheeks!).
+            d.line([ex + 1, head_y, ex + 2, head_y - 1, ex + 3, head_y], fill=rgba("ink_deep"))
+            d.point((ex + 1, head_y + 2), fill=rgba("sakura_mid"))
+            d.point((ex + 4, head_y + 2), fill=rgba("sakura_mid"))
+            d.line([ex + 2, head_y + 4, ex + 4, head_y + 3], fill=rgba("ink_earth"))
+        elif pose == "nervous_rub":
+            d.rectangle([ex + 1, head_y - 1, ex + 2, head_y + 1], fill=rgba("ink_deep"))
+            d.point((ex + 2, head_y - 1), fill=rgba("cloud_lit"))
+            d.point((ex, head_y + 2), fill=rgba("sakura_mid"))
+            d.point((ex + 4, head_y + 2), fill=rgba("sakura_mid"))
+            d.line([ex + 2, head_y + 4, ex + 3, head_y + 4], fill=rgba("ink_earth"))
+        elif pose == "crouch":
+            d.rectangle([ex + 1, head_y - 1, ex + 2, head_y + 1], fill=rgba("ink_deep"))
+            d.point((ex + 2, head_y - 1), fill=rgba("cloud_lit"))
+            d.line([ex, head_y - 3, ex + 3, head_y - 2], fill=rgba("wood_dark"))
+            d.line([ex + 2, head_y + 3, ex + 4, head_y + 3], fill=rgba("ink_earth"))
         else:
-            d.line([ex + 1, head_y + 3, ex + 3, head_y + 3], fill=rgba("ink_earth"))
-        d.pieslice([cx - 8, head_y - 9, cx + 8, head_y + 3], 170, 360, fill=rgba("ink_deep"))
-        d.polygon([(cx - 8, head_y - 2), (cx - 1, head_y - 5), (cx - 6, head_y + 3)], fill=rgba("ink_plum"))
-        d.line([cx - 3, head_y - 6, cx + 3, head_y - 6], fill=rgba("wood_mid"))
+            d.rectangle([ex + 1, head_y - 2, ex + 2, head_y + 1], fill=rgba("ink_deep"))
+            d.point((ex + 2, head_y - 2), fill=rgba("cloud_lit"))
+            d.point((ex + 1, head_y + 2), fill=rgba("sakura_mid"))
+            d.line([ex + 2, head_y + 3, ex + 4, head_y + 2], fill=rgba("ink_earth"))
+
+        # Lush layered espresso-walnut messy hair with side bangs & warm sunlight glint!
+        d.pieslice([cx - 8, head_y - 9, cx + 8, head_y + 2], 165, 360, fill=rgba("wood_dark"))
+        d.ellipse([cx - 7, head_y - 9, cx + 5, head_y - 2], fill=rgba("ink_earth"))
+        d.polygon([(cx - 8, head_y - 2), (cx - 1, head_y - 5), (cx - 6, head_y + 4)], fill=rgba("wood_dark"))
+        d.polygon([(cx - 1, head_y - 5), (cx + 3, head_y - 1), (cx + 1, head_y - 6)], fill=rgba("wood_dark"))
+        d.polygon([(cx + 2, head_y - 5), (cx + 7, head_y - 1), (cx + 5, head_y - 6)], fill=rgba("wood_dark"))
+        d.line([cx - 4, head_y - 8, cx + 2, head_y - 8], fill=rgba("wood_mid"))
+        d.line([cx - 4, head_y - 6, cx + 2, head_y - 6], fill=rgba("soil_lit"))
+        d.point((cx - 1, head_y - 7), fill=rgba("sky_peach"))
 
         sheet.paste(add_outline(im, "ink_deep"), (idx * 48, 0))
     sheet.save(OUT_DIR / "companion_sheet.png")
@@ -319,7 +437,7 @@ def main() -> None:
     build_companion_sheet()
     build_giant_cat()
     build_umbrella_and_props()
-    print(f"[world_v2] Wrote 8 new sprites to {OUT_DIR}")
+    print(f"[world_v2] Wrote 9 new sprites to {OUT_DIR}")
 
 
 if __name__ == "__main__":

@@ -286,11 +286,14 @@ export const POLAROID_PICKUPS = [
   { id: "p4", x: 4532, y: 130, title: "PHOTO 04 - ALMOST THERE", caption: "Placeholder frame. One favorite memory before the tree.", fileHint: "assets/photos/photo_04.png" },
 ];
 
-// Rare brief Companion NPC cameos (he meets rarely and guides briefly, NEVER constantly follows!).
+// Rare brief Companion NPC cameos (5 fleeting story beats across the 6 biomes, NEVER constantly follows!).
+// Placed cleanly beside props (zero overlap with windbreak stones or thorns).
 export const COMPANION_CAMEOS = [
-  { id: "c-meadow", triggerX: 290, x: 378, y: 208, duration: 5.5, pose: "wave", exitDir: 1, whisper: "Over here! Follow the lantern east." },
-  { id: "c-gust", triggerX: 1445, x: 1522, y: 192, duration: 6.0, pose: "crouch", exitDir: 1, whisper: "Hold S behind the stone walls when the wind whistles." },
-  { id: "c-rain", triggerX: 3300, x: 3388, y: 192, duration: 6.5, pose: "idle", exitDir: 1, whisper: "Rain's loud tonight. Rest a second before the bridge." },
+  { id: "c-meadow", triggerX: 290, x: 378, y: 208, duration: 5.5, pose: "wave", exitDir: 1, whisper: "Over here! Twelve envelopes left along the valley." },
+  { id: "c-gust", triggerX: 1445, x: 1492, y: 192, duration: 6.0, pose: "crouch", exitDir: 1, whisper: "Crouch with S behind the stones when the ridge wind whistles." },
+  { id: "c-bamboo", triggerX: 1940, x: 2032, y: 208, duration: 5.6, pose: "wave", exitDir: 1, whisper: "Three wind-bells up in the bamboo. Ring all three and chase the glow." },
+  { id: "c-rain", triggerX: 3290, x: 3356, y: 192, duration: 6.5, pose: "rain_umbrella", exitDir: 1, whisper: "Still raining like that evening by the chai shop. Catch your breath." },
+  { id: "c-ruins", triggerX: 4680, x: 4756, y: 208, duration: 5.8, pose: "nervous_rub", exitDir: 1, whisper: "Okay, I'm a little nervous for the tree ahead. See you there." },
 ];
 
 // Physical branching path tracker (Highroad vs Waterside, zero modal quiz buttons).
@@ -304,6 +307,81 @@ export const ROUTE_ZONES = [
 
 // Tiny emerald frogs resting on specific Lotus Pond lilypads!
 export const FROG_PAD_INDICES = [0, 2, 5, 8, 10];
+
+// RDR2-style world micro-details: muddy bank patches (mud sticks & slows slightly; water washes clean!),
+// reflective surface rain puddles, stone vs grass regions, waterfall mist wash zone, and perched birds.
+export const MUD_ZONES = [
+  { x0: 176, x1: 206, y: 208 }, // Damp bank entering Meadow Brook
+  { x0: 338, x1: 354, y: 208 }, // Damp bank leaving Meadow Brook
+  { x0: 1206, x1: 1280, y: 208 }, // Cliffside damp gully before canyon
+  { x0: 2248, x1: 2302, y: 208 }, // Soft clay bank beside Jade Pool
+  { x0: 2978, x1: 3038, y: 208 }, // Rainy mud approaching Lotus Pond
+  { x0: 3350, x1: 3432, y: 192 }, // Rain-soaked central sanctuary soil
+  { x0: 3748, x1: 3826, y: 208 }, // Wet clay leaving Lotus Pond
+  { x0: 4118, x1: 4172, y: 208 }, // Rainy hollow in Twilight Ruins
+];
+
+// Reflective shallow puddles on solid ground (ripple on step, kick droplets, rinse tiny specks of mud).
+export const PUDDLE_SPOTS = [
+  { x: 526, y: 208, w: 28 },
+  { x: 1030, y: 192, w: 24 },
+  { x: 2046, y: 208, w: 26 },
+  { x: 2928, y: 208, w: 30 },
+  { x: 3386, y: 192, w: 28 },
+  { x: 3768, y: 208, w: 32 },
+  { x: 3982, y: 208, w: 26 },
+  { x: 4588, y: 192, w: 24 },
+];
+
+// Stone-surfaced spans (crisp tap footsteps, tighter braking, muddy prints show clearly!).
+export const STONE_ZONES = [
+  { x0: 1920, x1: 2236 },
+  { x0: 3840, x1: 4224 },
+  { x0: 4384, x1: 4688 },
+  { x0: 5264, x1: WORLD_WIDTH },
+];
+
+// Act II waterfall mist zone (rinses mud off quickly and gently mists Poppy!).
+export const WATERFALL_MIST = { x0: 1626, x1: 1700, y0: 150, y1: 230 };
+
+// Perched tiny pixel birds (stay calm if you crouch-creep S; flush upward if you run near!).
+export const PERCHED_BIRDS = [
+  { id: "pb-mail", x: 118, y: 180, color: "gold" },
+  { id: "pb-torii1", x: 668, y: 112, color: "sakura" },
+  { id: "pb-ruin1", x: 1528, y: 114, color: "blue" },
+  { id: "pb-torii2", x: 2234, y: 128, color: "gold" },
+  { id: "pb-arch1", x: 3992, y: 130, color: "blue" },
+  { id: "pb-arch2", x: 4574, y: 114, color: "sakura" },
+  { id: "pb-shrine", x: 5340, y: 102, color: "gold" },
+];
+
+export function mudZoneAt(x, y) {
+  for (const mz of MUD_ZONES) {
+    if (x >= mz.x0 && x <= mz.x1 && Math.abs(y - mz.y) <= 10) {
+      return mz;
+    }
+  }
+  return null;
+}
+
+export function puddleAt(x, y) {
+  for (const pd of PUDDLE_SPOTS) {
+    if (x >= pd.x && x <= pd.x + pd.w && Math.abs(y - pd.y) <= 8) {
+      return pd;
+    }
+  }
+  return null;
+}
+
+export function surfaceTypeAt(x, y, inWater) {
+  if (inWater) return "water";
+  if (mudZoneAt(x, y)) return "mud";
+  if (puddleAt(x, y)) return "puddle";
+  for (const sz of STONE_ZONES) {
+    if (x >= sz.x0 && x <= sz.x1) return "stone";
+  }
+  return "grass";
+}
 
 export function groundYAt(x) {
   for (const span of TERRAIN_SPANS) {

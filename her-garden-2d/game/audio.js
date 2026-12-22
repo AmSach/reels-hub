@@ -242,4 +242,58 @@ export class GardenAudio {
   playPet() {
     this._tone(587.33, 783.99, 0.18, "triangle", 0.032, 0);
   }
+
+  // Surface-matched foley (grass brush, crisp stone tap, wet mud squelch, puddle splash).
+  playFootstep(surface = "grass", speedRatio = 0.6) {
+    const vol = Math.max(0.008, Math.min(0.032, 0.012 + speedRatio * 0.018));
+    if (surface === "mud") {
+      this._noiseBurst(0.09, 280 + Math.random() * 90, 2.2, vol * 1.15);
+      this._tone(115, 76, 0.06, "sine", vol * 0.7);
+    } else if (surface === "puddle" || surface === "water") {
+      this._noiseBurst(0.08, 920 + Math.random() * 240, 1.4, vol * 1.05);
+    } else if (surface === "stone") {
+      this._noiseBurst(0.04, 1550 + Math.random() * 320, 2.8, vol * 0.85);
+      this._tone(310 + Math.random() * 40, 180, 0.035, "triangle", vol * 0.45);
+    } else {
+      this._noiseBurst(0.055, 680 + Math.random() * 180, 1.8, vol * 0.65);
+    }
+  }
+
+  playLand(surface = "grass", intensity = 0.6) {
+    const v = Math.max(0.015, Math.min(0.055, 0.018 + intensity * 0.032));
+    if (surface === "mud") {
+      this._noiseBurst(0.16, 260, 1.8, v * 1.1);
+      this._tone(110, 62, 0.11, "sine", v * 0.8);
+    } else if (surface === "puddle") {
+      this._noiseBurst(0.16, 860, 1.2, v);
+      this._tone(210, 120, 0.09, "sine", v * 0.5);
+    } else if (surface === "stone") {
+      this._noiseBurst(0.065, 1180, 2.2, v * 0.9);
+      this._tone(185, 95, 0.07, "triangle", v * 0.55);
+    } else {
+      this._noiseBurst(0.09, 540, 1.6, v * 0.75);
+      this._tone(140, 82, 0.06, "triangle", v * 0.4);
+    }
+  }
+
+  playSkid(surface = "grass") {
+    const hz = surface === "mud" ? 310 : surface === "stone" ? 1320 : 760;
+    this._noiseBurst(0.12, hz, 1.9, 0.022);
+  }
+
+  playWash() {
+    this._noiseBurst(0.18, 1240, 1.1, 0.026);
+    this._tone(587.33, 880, 0.14, "sine", 0.016, 0.02);
+  }
+
+  playShakeOff() {
+    this._noiseBurst(0.16, 1480, 1.0, 0.025);
+    this._noiseBurst(0.12, 920, 1.4, 0.018);
+  }
+
+  playBirdFlush() {
+    this._tone(1180, 1560, 0.07, "sine", 0.022, 0);
+    this._tone(1380, 1780, 0.06, "sine", 0.016, 0.05);
+    this._noiseBurst(0.14, 1750, 1.3, 0.018);
+  }
 }

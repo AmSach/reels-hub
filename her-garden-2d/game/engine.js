@@ -25,8 +25,11 @@ import {
   LANTERNS,
   LILYPADS,
   MOVING_PLATFORMS,
+  MUD_ZONES,
   MUSHROOMS,
+  PERCHED_BIRDS,
   POLAROID_PICKUPS,
+  PUDDLE_SPOTS,
   RAIN_ZONE,
   ROUTE_ZONES,
   SCATTER,
@@ -34,10 +37,14 @@ import {
   STATIC_PLATFORMS,
   TERRAIN_SPANS,
   THORNS,
+  WATERFALL_MIST,
   WATER_ZONES,
   WINDBREAK_WALLS,
   WIND_BELLS,
   groundYAt,
+  mudZoneAt,
+  puddleAt,
+  surfaceTypeAt,
   waterZoneAt,
 } from "./level.js";
 import { GardenAudio } from "./audio.js";
@@ -96,7 +103,9 @@ const COMPANION_FRAMES = {
   walk1: 2,
   wave: 3,
   crouch: 4,
-  bouquet: 5,
+  rain_umbrella: 5,
+  nervous_rub: 6,
+  bouquet: 7,
 };
 
 const FONT_3X5 = {
@@ -250,6 +259,13 @@ lightCanvas.height = VIRTUAL_H;
 const lightCtx = lightCanvas.getContext("2d");
 lightCtx.imageSmoothingEnabled = false;
 
+// Offscreen 48x48 mask canvas for exact silhouette-clipped mud spatters & wet sheen on Poppy.
+const poppyFxCanvas = document.createElement("canvas");
+poppyFxCanvas.width = DOLL_SIZE;
+poppyFxCanvas.height = DOLL_SIZE;
+const poppyFxCtx = poppyFxCanvas.getContext("2d");
+poppyFxCtx.imageSmoothingEnabled = false;
+
 const letterPortraitCtx = document.getElementById("letterPortrait").getContext("2d");
 letterPortraitCtx.imageSmoothingEnabled = false;
 const climaxPortraitCtx = document.getElementById("climaxPortrait").getContext("2d");
@@ -312,6 +328,17 @@ const runtime = {
     inWater: false,
     wasInWater: false,
     wetTimer: 0,
+    wetness: 0,
+    dirt: 0,
+    wasDirty: false,
+    surface: "grass",
+    runCharge: 0,
+    skidTimer: 0,
+    shakeOffTimer: 0,
+    dryIdleTimer: 0,
+    dropThroughTimer: 0,
+    breathTimer: 1.4,
+    raftVx: 0,
     wallSlideDir: 0,
     airJumps: 1,
     coyote: 0,
@@ -363,6 +390,10 @@ const runtime = {
   lilypads: LILYPADS.map((lp, idx) => ({ ...lp, dip: 0, phase: idx * 0.7 })),
   moving: MOVING_PLATFORMS.map((mp) => ({ ...mp, x: mp.x0, y: mp.y0, prevX: mp.x0, prevY: mp.y0 })),
   scatterBend: SCATTER.map(() => 0),
+  scatterBendVel: SCATTER.map(() => 0),
+  footprints: [],
+  puddleRipples: [],
+  perchedBirds: PERCHED_BIRDS.map((b) => ({ ...b, x: b.x, y: b.y, state: "sit", vx: 0, vy: 0, respawn: 0, hop: Math.random() * 6 })),
   koiFish: [],
   swallows: [],
   petals: [],
@@ -601,6 +632,11 @@ function openPolaroid(slot) {
   setPoppyMood("sparkle", 2, 1.8);
   saveProgress();
   document.getElementById("polaroidImg").src = "./assets/world/photo_placeholder.png";
+  const imgEl = document.getElementById("polaroidImg");
+  imgEl.onerror = () => {
+    imgEl.onerror = null;
+    imgEl.src = "./assets/world/photo_placeholder.png";
+  };
   document.getElementById("polaroidTitle").textContent = slot.title;
   document.getElementById("polaroidCaption").textContent = slot.caption;
   document.getElementById("polaroidHint").textContent = `Drop pixelized photo later at: ${slot.fileHint}`;
@@ -848,14 +884,33 @@ function resetWalk() {
   runtime.stats = makeDefaultStats();
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
-    x: 152, y: 208, vx: 0, vy: 0, hearts: 3, deathSpin: 0,
-    celebrating: false, onGround: true, inWater: false, umbrellaOpen: false,
+    x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
+    celebrating: false, onGround: true, inWater: false, wasInWater: false,
+    umbrellaOpen: false, sheltered: false, crouch: false, wasCrouch: false,
+    wetTimer: 0, wetness: 0, dirt: 0, wasDirty: false, surface: "grass",
+    runCharge: 0, skidTimer: 0, shakeOffTimer: 0, dryIdleTimer: 0,
+    dropThroughTimer: 0, breathTimer: 1.4, raftVx: 0, wallSlideDir: 0,
+    airJumps: 1, coyote: 0, jumpBuffer: 0, twirlTimer: 0, pickupTimer: 0,
+    landTimer: 0, invulnTimer: 0, hurtTimer: 0, idleTime: 0, footstepTimer: 0,
+    ridingId: null, scaleX: 1, scaleY: 1, expr: null, exprTimer: 0,
+    emoteIdx: -1, emoteTimer: 0,
   });
   runtime.deathSeq = null;
   runtime.cutscene = null;
+  runtime.gust = { cycle: 0, state: "calm", strength: 0, warned: false };
+  runtime.rainAlpha = 0;
+  audio.setRainLevel(0);
   runtime.camX = 0;
   runtime.skyLanterns = [];
   runtime.confetti = [];
+  runtime.footprints = [];
+  runtime.puddleRipples = [];
+  runtime.dust = [];
+  runtime.ripples = [];
+  runtime.windRibbons = [];
+  runtime.scatterBend = SCATTER.map(() => 0);
+  runtime.scatterBendVel = SCATTER.map(() => 0);
+  runtime.perchedBirds = PERCHED_BIRDS.map((b) => ({ ...b, x: b.x, y: b.y, state: "sit", vx: 0, vy: 0, respawn: 0, hop: Math.random() * 6 }));
   runtime.chase = { active: false, won: false, timer: 0, x: FIREFLY_CHASE.startX, y: FIREFLY_CHASE.startY, pulse: 0 };
   runtime.cat = { ...GIANT_CAT, awake: false, wakeTimer: 0 };
   for (const b of runtime.bells) { b.rung = false; b.swing = 0; }
@@ -1047,6 +1102,7 @@ function handleInteract(worldX = null, worldY = null) {
   // Sleepy giant cat note once woken!
   if (runtime.cat.awake && Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 44) {
     runtime.stats.bonusCatRead = true;
+    saveProgress();
     openStationeryModal({
       id: BONUS_CAT_NOTE.id,
       meta: BONUS_CAT_NOTE.title,
@@ -1131,6 +1187,11 @@ function updateDeathSequence(dt) {
         deathSpin: 0,
         invulnTimer: 1.45,
         hurtTimer: 0,
+        skidTimer: 0,
+        shakeOffTimer: 0,
+        dropThroughTimer: 0,
+        runCharge: 0,
+        dirt: p.dirt * 0.5,
         hearts: ds.fullReset ? 3 : Math.max(1, p.hearts),
       });
       runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4));
@@ -1202,6 +1263,19 @@ window.addEventListener("keydown", (event) => {
     }
     if (!runtime.modalOpen && !runtime.drawerOpen) {
       const p = runtime.player;
+      const crouchHeld = keys.has("KeyS") || keys.has("ArrowDown");
+      if (crouchHeld && p.onGround && !p.inWater) {
+        const solidGround = groundYAt(p.x);
+        const onOneWay = solidGround === null || p.y < solidGround - 8;
+        if (onOneWay) {
+          // Drop cleanly through floating moss ledges or lilypads (S + Space)!
+          p.dropThroughTimer = 0.24;
+          p.onGround = false;
+          p.vy = 48;
+          p.coyote = 0;
+          return;
+        }
+      }
       if (p.onGround || p.coyote > 0 || p.inWater || p.wallSlideDir !== 0) {
         p.jumpBuffer = 0.14;
       } else if (p.airJumps > 0) {
@@ -1228,6 +1302,10 @@ window.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("keyup", (event) => keys.delete(event.code));
+window.addEventListener("blur", () => keys.clear());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) keys.clear();
+});
 
 canvas.addEventListener("click", (event) => {
   audio.unlock();
@@ -1306,15 +1384,29 @@ function physicsStep(dt) {
     return;
   }
 
-  // Playable Act VI cutscene choreography (companion walks out holding bouquet -> blush -> clean modal!).
+  // Playable Act VI cutscene choreography (settles Poppy on shrine ground, companion walks out w/ bouquet -> blush!).
   if (runtime.cutscene) {
     const cs = runtime.cutscene;
+    const p = runtime.player;
     cs.t += dt;
     cs.letterbox = Math.min(1, cs.t / 0.8);
-    if (cs.companionX > runtime.player.x + 34) {
-      cs.companionX = Math.max(runtime.player.x + 34, cs.companionX - 28 * dt);
+    p.exprTimer = Math.max(0, p.exprTimer - dt);
+    p.emoteTimer = Math.max(0, p.emoteTimer - dt);
+    p.umbrellaOpen = false;
+    // Settle Poppy cleanly onto solid ground if cutscene fired mid-jump.
+    const shrineY = groundYAt(p.x) ?? 192;
+    if (p.y < shrineY) {
+      p.vy += 680 * dt;
+      p.y = Math.min(shrineY, p.y + p.vy * dt);
+      p.onGround = p.y >= shrineY;
+      if (p.onGround) { p.vy = 0; p.landTimer = 0.14; spawnDust(p.x, shrineY, 4); }
+    } else {
+      p.y = shrineY; p.vy = 0; p.onGround = true;
     }
-    if (cs.t > 2.2 && !runtime.player.expr) {
+    if (cs.companionX > p.x + 34) {
+      cs.companionX = Math.max(p.x + 34, cs.companionX - 28 * dt);
+    }
+    if (cs.t > 2.2 && (!p.expr || p.expr === "surprised")) {
       setPoppyMood("blush", 0, 4.0);
     }
     const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 5510 - VIRTUAL_W * 0.45));
@@ -1408,15 +1500,24 @@ function physicsStep(dt) {
   p.exprTimer = Math.max(0, p.exprTimer - dt);
   p.emoteTimer = Math.max(0, p.emoteTimer - dt);
   p.wetTimer = Math.max(0, p.wetTimer - dt);
+  p.skidTimer = Math.max(0, p.skidTimer - dt);
+  p.shakeOffTimer = Math.max(0, p.shakeOffTimer - dt);
+  p.dropThroughTimer = Math.max(0, p.dropThroughTimer - dt);
   if (p.exprTimer <= 0 && !p.celebrating) p.expr = null;
   if (p.emoteTimer <= 0) p.emoteIdx = -1;
   p.animTime += dt;
   p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 15);
   p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 15);
 
+  p.raftVx = 0;
   if (p.ridingId) {
     const plat = runtime.moving.find((m) => m.id === p.ridingId);
-    if (plat) { p.x += plat.x - plat.prevX; p.y += plat.y - plat.prevY; }
+    if (plat) {
+      const dxPlat = plat.x - plat.prevX;
+      p.x += dxPlat;
+      p.y += plat.y - plat.prevY;
+      p.raftVx = dt > 0 ? dxPlat / dt : 0;
+    }
     p.ridingId = null;
   }
 
@@ -1430,13 +1531,30 @@ function physicsStep(dt) {
   if (p.crouch && !p.wasCrouch) {
     p.scaleX = 1.18;
     p.scaleY = 0.84;
-    spawnDust(p.x, p.y, 2, PAL.cloudShadow);
+    if (p.surface === "mud") {
+      p.dirt = Math.min(1, p.dirt + 0.14);
+      spawnDust(p.x, p.y, 4, "#5d3b2b");
+    } else {
+      spawnDust(p.x, p.y, 2, PAL.cloudShadow);
+    }
   }
 
   const water = waterZoneAt(p.x);
   p.wasInWater = p.inWater;
   p.inWater = Boolean(water && p.y > water.surfaceY + 4);
-  if (p.inWater) p.wetTimer = 2.6;
+  p.surface = surfaceTypeAt(p.x, p.y, p.inWater);
+  if (p.inWater) {
+    p.wetTimer = 4.0;
+    p.wetness = Math.min(1, p.wetness + dt * 2.2);
+    // Washing off mud in brooks/ponds spawns brown->foam swirls!
+    if (p.dirt > 0) {
+      const washRate = water.mode === "deep" ? 1.45 : 0.85;
+      p.dirt = Math.max(0, p.dirt - washRate * dt);
+      if (Math.random() < 0.28) {
+        spawnDust(p.x + (Math.random() - 0.5) * 10, water.surfaceY + 2, 1, p.dirt > 0.25 ? "#6d4834" : PAL.waterFoam);
+      }
+    }
+  }
   if (p.inWater && !p.wasInWater) {
     spawnSplash(p.x, water.surfaceY, 9);
     audio.playSplash();
@@ -1444,31 +1562,130 @@ function physicsStep(dt) {
     p.airJumps = 1;
     p.scaleX = 1.2; p.scaleY = 0.82;
   }
-  if (p.wetTimer > 0 && !p.inWater && Math.random() < 0.04) {
-    spawnDust(p.x, p.y - 6, 1, PAL.waterFoam);
+
+  // Waterfall mist rinses mud fast and gently wets hair/skirt!
+  const inMist =
+    p.x >= WATERFALL_MIST.x0 && p.x <= WATERFALL_MIST.x1 && p.y >= WATERFALL_MIST.y0 && p.y <= WATERFALL_MIST.y1;
+  if (inMist) {
+    p.wetness = Math.min(1, p.wetness + dt * 0.9);
+    p.wetTimer = Math.max(p.wetTimer, 3.0);
+    if (p.dirt > 0) p.dirt = Math.max(0, p.dirt - dt * 1.2);
+    if (Math.random() < 0.14) spawnDust(p.x + (Math.random() - 0.5) * 14, p.y - 16, 1, PAL.waterFoam);
   }
 
-  // Snappy Celeste-style horizontal acceleration & crisp turn friction!
+  // Rainstorm wets uncovered Poppy slowly and rinses light mud off; lit stone lanterns warm & dry fast!
+  if (runtime.rainAlpha > 0.45 && !p.umbrellaOpen && !p.inWater) {
+    p.wetness = Math.min(1, p.wetness + dt * 0.22);
+    if (p.dirt > 0) p.dirt = Math.max(0, p.dirt - dt * 0.14);
+  }
+  const nearLitLantern = runtime.lanterns.some((l) => l.lit && Math.hypot(l.x + 12 - p.x, l.y - p.y) < 56);
+  if (!p.inWater && !inMist && (p.umbrellaOpen || runtime.rainAlpha < 0.35)) {
+    const sunProg = Math.max(0, Math.min(1, p.x / WORLD_WIDTH));
+    const baseDry = nearLitLantern ? 0.34 : sunProg < 0.35 ? 0.14 : sunProg < 0.65 ? 0.1 : 0.06;
+    p.wetness = Math.max(0, p.wetness - baseDry * dt);
+    if (nearLitLantern && Math.random() < 0.035 && p.wetness > 0.12) {
+      spawnDust(p.x, p.y - 16, 1, PAL.cloudLit);
+    }
+  }
+  if (p.wetness > 0.22 && !p.inWater && Math.random() < 0.06 * p.wetness) {
+    spawnDust(p.x + (Math.random() - 0.5) * 8, p.y - 8, 1, PAL.waterFoam);
+  }
+
+  // Trigger clean sparkle feedback right after water finishes rinsing off noticeable mud!
+  if (p.dirt > 0.22) p.wasDirty = true;
+  if (p.wasDirty && p.dirt <= 0.02) {
+    p.wasDirty = false;
+    audio.playWash();
+    setPoppyMood("soft_smile", 2, 1.3);
+    spawnDust(p.x, p.y - 16, 6, PAL.waterFoam);
+    showToast("All rinsed clean!", 1.8);
+  }
+
+  // Surface mud accumulation & puddle ripples while walking/standing!
+  const puddle = !p.inWater && p.onGround ? puddleAt(p.x, p.y) : null;
+  if (p.onGround && p.surface === "mud") {
+    const speedRatio = Math.min(1, Math.abs(p.vx) / 110);
+    p.dirt = Math.min(1, p.dirt + (0.14 + speedRatio * 0.42) * dt);
+    if (Math.abs(p.vx) > 25 && Math.random() < 0.09) {
+      spawnDust(p.x - p.facing * 4, p.y - 2, 1, "#5d3b2b");
+    }
+  } else if (puddle && p.onGround) {
+    p.wetness = Math.min(1, p.wetness + dt * 0.25);
+    if (p.dirt > 0) p.dirt = Math.max(0, p.dirt - dt * 0.28);
+    if (Math.abs(p.vx) > 20 && Math.random() < 0.14) {
+      runtime.puddleRipples.push({ x: p.x, y: puddle.y, life: 0, maxLife: 0.48 });
+      spawnDust(p.x, puddle.y - 1, 1, PAL.waterFoam);
+    }
+  } else if (p.onGround && p.dirt > 0.45 && Math.abs(p.vx) > 95 && Math.random() < 0.04) {
+    // Dried mud flecks shed slowly during a meadow sprint.
+    p.dirt = Math.max(0, p.dirt - dt * 0.06);
+    spawnDust(p.x - p.facing * 5, p.y - 3, 1, "#6d4834");
+  }
+
+  // Natural 3-gear momentum locomotion (walk -> brisk jog -> sprint) + surface traction + skid braking!
   const dir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
-  const maxSpeed = p.inWater ? 88 : p.crouch ? 38 : 128;
-  const accel = p.inWater ? 420 : p.onGround ? 980 : 680;
-  const decel = p.inWater ? 260 : p.onGround ? 1150 : 380;
+  if (dir !== 0 && p.onGround && !p.crouch && !p.inWater && Math.sign(p.vx) === dir && Math.abs(p.vx) > 74) {
+    p.runCharge = Math.min(1, p.runCharge + dt * 1.18);
+  } else if (dir === 0 || p.crouch || p.inWater || Math.sign(p.vx) !== dir) {
+    p.runCharge = Math.max(0, p.runCharge - dt * 2.4);
+  }
+
+  let maxSpeed = 96 + p.runCharge * 64; // Natural ramp: 96 walk -> 130 jog -> 160 full run!
+  if (p.inWater) maxSpeed = 90;
+  else if (p.crouch) maxSpeed = 40;
+  else if (p.surface === "mud") maxSpeed = 86 + p.runCharge * 22;
+
+  let accel = 720;
+  let decel = 980;
+  if (p.inWater) { accel = 400; decel = 240; }
+  else if (!p.onGround) { accel = 540; decel = 220; }
+  else if (p.surface === "stone") { accel = 820; decel = 1180; }
+  else if (p.surface === "mud") { accel = 460; decel = 1420; }
+  else if (p.surface === "puddle") { accel = 690; decel = 860; }
+
+  const addFootprint = (kind) => {
+    const gy = groundYAt(p.x);
+    if (gy === null || Math.abs(p.y - gy) > 5) return;
+    runtime.footprints.push({ x: Math.round(p.x), y: gy, kind, life: 0, maxLife: 9.0 });
+    if (runtime.footprints.length > 55) runtime.footprints.shift();
+  };
 
   if (dir !== 0 && p.hurtTimer <= 0) {
     p.idleTime = 0;
-    if (dir !== p.facing && p.onGround && Math.abs(p.vx) > 58 && !p.crouch) {
-      spawnDust(p.x, p.y, 3);
+    p.dryIdleTimer = 0;
+    // High-speed direction reversal triggers crisp skid braking + surface spray!
+    if (p.onGround && !p.inWater && !p.crouch && Math.sign(p.vx) === -dir && Math.abs(p.vx) > 106) {
+      if (p.skidTimer <= 0) {
+        p.skidTimer = 0.16;
+        p.scaleX = 1.12; p.scaleY = 0.9;
+        audio.playSkid(p.surface);
+        const scColor = p.surface === "mud" ? "#5d3b2b" : p.surface === "puddle" ? PAL.waterFoam : PAL.creamPaper;
+        spawnDust(p.x + p.facing * 4, p.y, 4, scColor);
+        addFootprint(p.surface === "mud" || p.dirt > 0.25 ? "mud" : "scuff");
+      }
+      p.vx -= Math.sign(p.vx) * decel * 1.45 * dt;
+    } else {
+      if (dir !== p.facing && p.onGround && Math.abs(p.vx) > 58 && !p.crouch) {
+        spawnDust(p.x, p.y, 3);
+      }
+      p.facing = dir;
+      const targetVx = dir * maxSpeed;
+      const step = (targetVx - p.vx > 0 ? 1 : -1) * accel * dt;
+      if (Math.abs(targetVx - p.vx) <= Math.abs(step)) p.vx = targetVx;
+      else p.vx += step;
     }
-    p.facing = dir;
-    const targetVx = dir * maxSpeed;
-    const step = (targetVx - p.vx > 0 ? 1 : -1) * accel * dt;
-    if (Math.abs(targetVx - p.vx) <= Math.abs(step)) p.vx = targetVx;
-    else p.vx += step;
-    if (p.onGround && !p.crouch && Math.abs(p.vx) > 65) {
+
+    // Rhythmic surface-matched footsteps + persistent muddy/wet prints!
+    if (p.onGround && !p.inWater && Math.abs(p.vx) > 28) {
+      const speedRatio = Math.min(1, Math.abs(p.vx) / 150);
       p.footstepTimer -= dt;
       if (p.footstepTimer <= 0) {
-        p.footstepTimer = 0.22;
-        spawnDust(p.x - p.facing * 4, p.y, 1, PAL.cloudLit);
+        p.footstepTimer = p.crouch ? 0.34 : 0.30 - speedRatio * 0.13;
+        const stepColor = p.surface === "mud" ? "#5d3b2b" : p.surface === "puddle" ? PAL.waterFoam : PAL.cloudLit;
+        if (!p.crouch) spawnDust(p.x - p.facing * 4, p.y, 1, stepColor);
+        if (!p.crouch || p.surface === "mud") audio.playFootstep(p.surface, p.crouch ? 0.18 : speedRatio);
+        if (p.surface === "mud" || p.dirt > 0.25) addFootprint("mud");
+        else if (p.surface === "puddle" || p.wetness > 0.32) addFootprint("wet");
       }
     }
   } else if (p.hurtTimer <= 0) {
@@ -1476,6 +1693,41 @@ function physicsStep(dt) {
     const drag = decel * dt;
     if (Math.abs(p.vx) <= drag) p.vx = 0;
     else p.vx -= Math.sign(p.vx) * drag;
+
+    // Auto dry-off twirl spray when Poppy exits water very wet and rests on dry land!
+    if (p.onGround && !p.inWater && p.wetness > 0.65 && Math.abs(p.vx) < 6 && !p.crouch && !p.modalOpen) {
+      p.dryIdleTimer += dt;
+      if (p.dryIdleTimer > 0.65) {
+        p.dryIdleTimer = 0;
+        p.shakeOffTimer = 0.38;
+        p.twirlTimer = 0.36;
+        p.wetness = Math.max(0.2, p.wetness - 0.35);
+        audio.playShakeOff();
+        buzz(10);
+        for (let di = 0; di < 10; di++) {
+          const ang = (di / 10) * Math.PI * 2;
+          runtime.dust.push({
+            x: p.x, y: p.y - 18,
+            vx: Math.cos(ang) * 44, vy: Math.sin(ang) * 28 - 22,
+            life: 0, maxLife: 0.38, color: PAL.waterFoam,
+          });
+        }
+      }
+    } else {
+      p.dryIdleTimer = 0;
+    }
+  }
+
+  // Cool evening/night breath puffs in Acts V-VI!
+  if (p.x >= 3840 && Math.abs(p.vx) < 35 && !p.inWater && !runtime.modalOpen) {
+    p.breathTimer -= dt;
+    if (p.breathTimer <= 0) {
+      p.breathTimer = 2.4;
+      runtime.dust.push({
+        x: p.x + p.facing * 5, y: p.y - (p.crouch ? 20 : 27),
+        vx: p.facing * 8, vy: -14, life: 0, maxLife: 0.65, color: PAL.cloudLit,
+      });
+    }
   }
 
   // Cliffside Gust-Tunnel pushback (crouching behind a stone windbreak blocks 100%!).
@@ -1538,6 +1790,7 @@ function physicsStep(dt) {
         buzz(14);
       } else {
         p.vy = -238;
+        p.vx += p.raftVx * 0.55; // Inherit raft jump momentum naturally!
         spawnDust(p.x, p.y, 4);
       }
       p.onGround = false; p.coyote = 0; p.jumpBuffer = 0;
@@ -1554,9 +1807,15 @@ function physicsStep(dt) {
   const prevX = p.x;
   const prevY = p.y;
   const nextX = Math.max(20, Math.min(WORLD_WIDTH - 28, p.x + p.vx * dt));
-  const nextGround = groundYAt(nextX);
-  if (nextGround !== null && prevY > nextGround + 16) {
+  const halfW = 6;
+  const probeGround = groundYAt(nextX + (p.vx >= 0 ? halfW : -halfW));
+  if (probeGround !== null && prevY > probeGround + 10) {
+    // Solid cliff wall collision using capsule half-width (zero clipping into stone edges!).
     p.vx = 0; p.x = prevX;
+  } else if (probeGround !== null && p.onGround && prevY > probeGround && prevY - probeGround <= 10) {
+    // Smooth natural lip step-up forgiveness on tiny rises.
+    p.x = nextX;
+    p.y = probeGround;
   } else {
     p.x = nextX;
   }
@@ -1576,13 +1835,19 @@ function physicsStep(dt) {
     }
   }
 
-  // One-way platform landing pass.
-  if (p.vy >= 0) {
+  // One-way platform landing pass (respects S + Space dropThroughTimer!).
+  if (p.vy >= 0 && p.dropThroughTimer <= 0) {
     const tryLand = (surfY, rideId = null, onLand = null) => {
       if (prevY <= surfY + 9 && p.y >= surfY) {
-        if (p.vy > 130) {
-          p.landTimer = 0.14; p.scaleX = 1.24; p.scaleY = 0.8;
-          spawnDust(p.x, surfY, 4);
+        if (p.vy > 110) {
+          p.landTimer = p.vy > 260 ? 0.16 : 0.11;
+          p.scaleX = p.vy > 260 ? 1.28 : 1.18;
+          p.scaleY = p.vy > 260 ? 0.76 : 0.84;
+          const landSurf = surfaceTypeAt(p.x, surfY, false);
+          audio.playLand(landSurf, Math.min(1, p.vy / 300));
+          const lc = landSurf === "mud" ? "#5d3b2b" : landSurf === "puddle" ? PAL.waterFoam : PAL.creamPaper;
+          spawnDust(p.x, surfY, p.vy > 250 ? 6 : 3, lc);
+          if (landSurf === "mud") p.dirt = Math.min(1, p.dirt + 0.16);
           if (p.vy > 270) { addShake(0.09, 1.2); buzz(12); }
         }
         p.y = surfY; p.vy = 0; p.onGround = true; p.airJumps = 1;
@@ -1616,11 +1881,14 @@ function physicsStep(dt) {
         if (p.x >= lp.x - 4 && p.x <= lp.x + 20) {
           if (tryLand(lp.y + Math.round(lp.dip * 3) + 6, null, () => {
             lp.dip = Math.min(1, lp.dip + dt * 7);
-            // Scare any resting emerald frog off the lilypad!
-            for (const fr of runtime.frogs) {
-              if (fr.padIdx === li && fr.state === "sit") {
-                fr.state = "leap"; fr.vx = p.vx >= 0 ? 38 : -38; fr.vy = -105;
-                audio.playFrog();
+            // RDR2 touch: frogs stay calmly if Poppy crouches/tiptoes slowly; leap if she stomps/runs!
+            const startled = !p.crouch || Math.abs(p.vx) > 48;
+            if (startled) {
+              for (const fr of runtime.frogs) {
+                if (fr.padIdx === li && fr.state === "sit") {
+                  fr.state = "leap"; fr.vx = p.vx >= 0 ? 38 : -38; fr.vy = -105;
+                  audio.playFrog();
+                }
               }
             }
           })) break;
@@ -1639,9 +1907,15 @@ function physicsStep(dt) {
   const groundTop = groundYAt(p.x);
   if (groundTop !== null) {
     if (p.vy >= 0 && prevY <= groundTop + 14 && p.y >= groundTop) {
-      if (p.vy > 130) {
-        p.landTimer = 0.14; p.scaleX = 1.22; p.scaleY = 0.82;
-        spawnDust(p.x, groundTop, 4);
+      if (p.vy > 110) {
+        p.landTimer = p.vy > 260 ? 0.16 : 0.11;
+        p.scaleX = p.vy > 260 ? 1.26 : 1.18;
+        p.scaleY = p.vy > 260 ? 0.78 : 0.84;
+        const landSurf = surfaceTypeAt(p.x, groundTop, false);
+        audio.playLand(landSurf, Math.min(1, p.vy / 300));
+        const lc = landSurf === "mud" ? "#5d3b2b" : landSurf === "puddle" ? PAL.waterFoam : PAL.creamPaper;
+        spawnDust(p.x, groundTop, p.vy > 250 ? 6 : 4, lc);
+        if (landSurf === "mud") p.dirt = Math.min(1, p.dirt + 0.16);
         if (p.vy > 270) { addShake(0.09, 1.2); buzz(12); }
       }
       p.y = groundTop; p.vy = 0; p.onGround = true; p.airJumps = 1;
@@ -1740,15 +2014,58 @@ function physicsStep(dt) {
     }
   }
 
-  // Interactive flower/reed bending.
+  // Interactive damped-spring flower/reed bending (whips back & sheds pollen on dash-through!).
   for (let i = 0; i < SCATTER.length; i++) {
-    const [sxWorld, , kind] = SCATTER[i];
+    const [sxWorld, sy, kind] = SCATTER[i];
+    if (kind !== "flower" && kind !== "reed" && kind !== "nightflower") continue;
     const dist = sxWorld + 8 - p.x;
-    if ((kind === "flower" || kind === "reed" || kind === "nightflower") && Math.abs(dist) < 18 && p.onGround) {
-      const targetBend = (dist >= 0 ? 1 : -1) * Math.min(4, Math.abs(p.vx) * 0.045 + 1.5);
-      runtime.scatterBend[i] += (targetBend - runtime.scatterBend[i]) * Math.min(1, dt * 16);
+    const gustPush = runtime.gust.state === "blast" && sxWorld >= GUST_ZONE.x0 && sxWorld <= GUST_ZONE.x1 ? -3.2 : 0;
+    if (Math.abs(dist) < 18 && Math.abs(p.y - sy) < 18 && Math.abs(p.vx) > 6) {
+      const pushDir = dist >= 0 ? 1 : -1;
+      runtime.scatterBendVel[i] += pushDir * Math.min(36, Math.abs(p.vx) * 0.32);
+      if (Math.abs(p.vx) > 125 && Math.random() < 0.08) {
+        spawnDust(sxWorld + 8, sy - 10, 1, kind === "flower" ? PAL.sakuraLit : PAL.goldGlow);
+      }
+    }
+    const force = (gustPush - runtime.scatterBend[i]) * 120 - runtime.scatterBendVel[i] * 8.5;
+    runtime.scatterBendVel[i] += force * dt;
+    runtime.scatterBend[i] = Math.max(-5.5, Math.min(5.5, runtime.scatterBend[i] + runtime.scatterBendVel[i] * dt));
+  }
+  // Persistent muddy/wet footprints & puddle ripples decay smoothly.
+  for (let i = runtime.footprints.length - 1; i >= 0; i--) {
+    runtime.footprints[i].life += dt;
+    if (runtime.footprints[i].life >= runtime.footprints[i].maxLife) runtime.footprints.splice(i, 1);
+  }
+  for (let i = runtime.puddleRipples.length - 1; i >= 0; i--) {
+    runtime.puddleRipples[i].life += dt;
+    if (runtime.puddleRipples[i].life >= runtime.puddleRipples[i].maxLife) runtime.puddleRipples.splice(i, 1);
+  }
+  // Perched tiny birds (stay calm when crouching gently; flush skyward when sprinting near!).
+  for (const bd of runtime.perchedBirds) {
+    if (bd.state === "sit") {
+      bd.hop += dt * 3;
+      const d = Math.hypot(p.x - bd.x, p.y - 18 - bd.y);
+      if (d < 54 && (!p.crouch || Math.abs(p.vx) > 55)) {
+        bd.state = "fly";
+        bd.vx = (bd.x >= p.x ? 1 : -1) * (54 + Math.random() * 24);
+        bd.vy = -78 - Math.random() * 22;
+        audio.playBirdFlush();
+        spawnDust(bd.x, bd.y, 3, PAL.cloudLit);
+      }
+    } else if (bd.state === "fly") {
+      bd.x += bd.vx * dt;
+      bd.y += bd.vy * dt;
+      bd.vy -= 14 * dt;
+      if (bd.y < -20 || Math.abs(bd.x - p.x) > 380) {
+        bd.state = "gone";
+        bd.respawn = 9.0;
+      }
     } else {
-      runtime.scatterBend[i] *= Math.pow(0.01, dt);
+      bd.respawn -= dt;
+      const home = PERCHED_BIRDS.find((pb) => pb.id === bd.id);
+      if (bd.respawn <= 0 && home && Math.abs(p.x - home.x) > 150) {
+        bd.x = home.x; bd.y = home.y; bd.state = "sit";
+      }
     }
   }
 
@@ -1807,10 +2124,15 @@ function physicsStep(dt) {
       if (gy !== null) b.y = gy;
     } else {
       const d = p.x - b.x;
-      if (Math.abs(d) < 52 && Math.abs(b.x - b.homeX) < 52) {
-        b.dir = d > 0 ? -1 : 1; b.x += b.dir * 24 * dt; b.hopTimer += dt * 11;
+      const fleeRange = p.dirt > 0.45 && Math.abs(p.vx) > 90 ? 78 : 52;
+      if (Math.abs(d) < fleeRange && Math.abs(b.x - b.homeX) < 64 && (!p.crouch || Math.abs(p.vx) > 48)) {
+        b.dir = d > 0 ? -1 : 1;
+        const nextBx = b.x + b.dir * (p.dirt > 0.45 ? 36 : 24) * dt;
+        if (groundYAt(nextBx) !== null) b.x = nextBx;
+        b.hopTimer += dt * 11;
       } else {
-        b.hopTimer += dt * 3.8; b.x += (b.homeX - b.x) * dt * 0.5;
+        b.hopTimer += dt * 3.8;
+        b.x += (b.homeX - b.x) * dt * 0.5;
       }
     }
   }
@@ -1908,7 +2230,8 @@ function physicsStep(dt) {
     if (c.life > c.maxLife) runtime.confetti.splice(i, 1);
   }
 
-  document.getElementById("journeyFill").style.width = `${Math.min(100, (p.x / (WORLD_WIDTH - 120)) * 100)}%`;
+  const jFill = document.getElementById("journeyFill");
+  if (jFill) jFill.style.width = `${Math.min(100, (p.x / (WORLD_WIDTH - 120)) * 100)}%`;
 }
 
 // Step 9: Layered pixel-crisp renderer.
@@ -1965,7 +2288,7 @@ function drawBackdrop(targetCtx, camX) {
   }
 }
 
-function drawPoppy(targetCtx, camX, withEmote = true) {
+function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   const p = runtime.player;
   if (p.invulnTimer > 0 && !runtime.deathSeq && Math.floor(runtime.time * 18) % 2 === 0) return;
 
@@ -1983,24 +2306,70 @@ function drawPoppy(targetCtx, camX, withEmote = true) {
     row = 3;
     col = p.vy < -65 ? Math.floor(p.animTime * 8) % 2 : Math.abs(p.vy) <= 65 ? 2 : 3 + (Math.floor(p.animTime * 8) % 2);
   } else if (p.landTimer > 0) { row = 3; col = p.landTimer > 0.07 ? 5 : 6; }
-  else if (Math.abs(p.vx) > 72) { row = 2; col = Math.floor(p.animTime * 12) % 8; }
-  else if (Math.abs(p.vx) > 8) { row = 1; col = Math.floor(p.animTime * 8) % 6; }
+  else if (p.skidTimer > 0) { row = 3; col = 5; }
+  else if (Math.abs(p.vx) > 98) { row = 2; col = Math.floor(p.animTime * (10 + p.runCharge * 4)) % 8; }
+  else if (Math.abs(p.vx) > 8) { row = 1; col = Math.floor(p.animTime * (6 + Math.abs(p.vx) / 28)) % 6; }
   else if (p.expr && POPPY_EXPRS[p.expr]) [col, row] = POPPY_EXPRS[p.expr];
   else { row = 0; const cyc = Math.floor(p.animTime * 2.1) % 10; col = cyc === 9 ? 3 : cyc % 3; }
 
   const footX = Math.round(p.x - camX);
   const footY = Math.round(p.y);
+  // Subtle natural skid/sprint lean for grounded physical weight.
+  const skidLean = p.skidTimer > 0 ? -0.14 : (Math.abs(p.vx) > 120 && p.onGround ? 0.06 : 0);
+
+  // Silhouette-clipped mud spatters & wet darkening tint via 48x48 offscreen canvas.
+  const useFx = p.dirt > 0.14 || p.wetness > 0.22;
+  if (useFx) {
+    poppyFxCtx.globalCompositeOperation = "source-over";
+    poppyFxCtx.clearRect(0, 0, DOLL_SIZE, DOLL_SIZE);
+    poppyFxCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, 0, 0, DOLL_SIZE, DOLL_SIZE);
+    poppyFxCtx.globalCompositeOperation = "source-atop";
+    if (p.wetness > 0.22) {
+      const wetAlpha = Math.min(0.28, p.wetness * 0.25);
+      poppyFxCtx.fillStyle = `rgba(30, 59, 104, ${wetAlpha.toFixed(2)})`;
+      poppyFxCtx.fillRect(0, 12, DOLL_SIZE, 36);
+    }
+    if (p.dirt > 0.14) {
+      const mudTop = Math.round(43 - p.dirt * 14);
+      poppyFxCtx.fillStyle = `rgba(93, 59, 43, ${Math.min(0.86, 0.35 + p.dirt * 0.5).toFixed(2)})`;
+      poppyFxCtx.fillRect(0, mudTop + 3, DOLL_SIZE, 48 - mudTop);
+      // Organic speckled mud droplets climbing hem/boots (and cheeky face speck if >0.8).
+      const dots = [
+        [17, 40], [21, 38], [24, 41], [28, 39], [31, 41],
+        [19, 34], [26, 35], [22, 32], [29, 33], [16, 36],
+        [24, 29], [28, 28], [20, 29],
+      ];
+      const count = Math.min(dots.length, Math.floor(p.dirt * dots.length));
+      for (let i = 0; i < count; i++) {
+        const [dx, dy] = dots[i];
+        poppyFxCtx.fillStyle = i % 2 === 0 ? "#4c2f24" : "#6d4834";
+        poppyFxCtx.fillRect(dx, dy, 2, 2);
+      }
+      if (p.dirt > 0.8) {
+        poppyFxCtx.fillStyle = "#5d3b2b";
+        poppyFxCtx.fillRect(26, 17, 2, 1);
+      }
+    }
+    poppyFxCtx.globalCompositeOperation = "source-over";
+  }
+
   targetCtx.save();
   targetCtx.translate(footX, footY);
   if (p.deathSpin !== 0) {
     targetCtx.translate(0, -18);
     targetCtx.rotate(p.deathSpin);
     targetCtx.translate(0, 18);
+  } else if (skidLean !== 0) {
+    targetCtx.rotate(p.facing * skidLean);
   }
   targetCtx.scale(p.facing * p.scaleX, p.scaleY);
-  targetCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
-  // Pop open custom red lacquer umbrella across rainy Lotus Pond!
-  if (p.umbrellaOpen && withEmote) {
+  if (useFx) {
+    targetCtx.drawImage(poppyFxCanvas, -24, -42);
+  } else {
+    targetCtx.drawImage(imgs.poppy, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
+  }
+  // Pop open custom red lacquer umbrella across rainy Lotus Pond (shows in water reflection too!).
+  if (p.umbrellaOpen && withUmbrella) {
     targetCtx.drawImage(imgs.umbrella, -19, -62);
   }
   targetCtx.restore();
@@ -2021,7 +2390,7 @@ function drawWaterBodies(camX) {
 
   reflectCtx.clearRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   drawBackdrop(reflectCtx, camX);
-  drawPoppy(reflectCtx, camX, false);
+  drawPoppy(reflectCtx, camX, false, true);
 
   flipCtx.save();
   flipCtx.clearRect(0, 0, VIRTUAL_W, 76);
@@ -2194,6 +2563,55 @@ function render() {
   drawWaterBodies(camX);
   drawTerrain(camX);
 
+  // Muddy bank patches (wet dark clay crust + sheen lip!).
+  for (const mz of MUD_ZONES) {
+    const x0 = Math.round(mz.x0 - camX);
+    const w = Math.round(mz.x1 - mz.x0);
+    if (x0 + w < -8 || x0 > VIRTUAL_W + 8) continue;
+    ctx.fillStyle = "#4c2f24";
+    ctx.fillRect(x0, mz.y, w, 5);
+    ctx.fillStyle = "#6d4834";
+    ctx.fillRect(x0 + 2, mz.y + 1, Math.max(0, w - 4), 2);
+    ctx.fillStyle = "rgba(252, 228, 188, 0.22)";
+    for (let sx = 4; sx < w - 6; sx += 11) {
+      ctx.fillRect(x0 + sx, mz.y + 1, 4, 1);
+    }
+  }
+  // Reflective shallow ground puddles + concentric footstep/rain ripples!
+  for (const pd of PUDDLE_SPOTS) {
+    const px = Math.round(pd.x - camX);
+    if (px + pd.w < -8 || px > VIRTUAL_W + 8) continue;
+    ctx.fillStyle = PAL.waterDeep;
+    ctx.fillRect(px, pd.y, pd.w, 3);
+    ctx.fillStyle = PAL.waterBright;
+    ctx.fillRect(px + 2, pd.y, pd.w - 4, 2);
+    const shimmer = (Math.floor(runtime.time * 12 + pd.x) % Math.max(4, pd.w - 8));
+    ctx.fillStyle = PAL.waterFoam;
+    ctx.fillRect(px + 2 + shimmer, pd.y, 4, 1);
+    if (runtime.rainAlpha > 0.25 && Math.sin(runtime.time * 9 + pd.x) > 0.3) {
+      ctx.fillRect(px + Math.round(pd.w * 0.5) - 3, pd.y + 1, 6, 1);
+    }
+  }
+  for (const pr of runtime.puddleRipples) {
+    const t = pr.life / pr.maxLife;
+    const rw = Math.round(4 + t * 14);
+    ctx.globalAlpha = Math.max(0, 1 - t);
+    ctx.fillStyle = PAL.waterFoam;
+    ctx.fillRect(Math.round(pr.x - camX - rw / 2), pr.y + 1, rw, 1);
+    ctx.globalAlpha = 1;
+  }
+  // Persistent muddy/wet/scuff footprints fading gently behind Poppy!
+  for (const fp of runtime.footprints) {
+    const fx = Math.round(fp.x - camX);
+    if (fx < -4 || fx > VIRTUAL_W + 4) continue;
+    const fade = Math.max(0, 1 - fp.life / fp.maxLife);
+    ctx.globalAlpha = fade * 0.85;
+    ctx.fillStyle = fp.kind === "mud" ? "#5d3b2b" : fp.kind === "wet" ? PAL.waterDeep : "rgba(255,244,226,0.55)";
+    ctx.fillRect(fx - 1, fp.y, 3, 1);
+    if (fp.kind === "mud") ctx.fillRect(fx, fp.y + 1, 2, 1);
+    ctx.globalAlpha = 1;
+  }
+
   // Stone windbreak walls in Cliffside Gust-Tunnel!
   for (const wall of WINDBREAK_WALLS) {
     const wx = wall.x - camX;
@@ -2261,6 +2679,26 @@ function render() {
   }
   for (const lm of LANDMARKS) {
     if (lm.type === "mailbox" && lm.x - camX > -32 && lm.x - camX < VIRTUAL_W + 16) ctx.drawImage(imgs.mailbox, lm.x - camX, lm.y - 29);
+  }
+  // Perched tiny pixel finches/sparrows (calm when crouched, burst skyward when startled!).
+  for (const bd of runtime.perchedBirds) {
+    if (bd.state === "gone") continue;
+    const bx = Math.round(bd.x - camX);
+    if (bx < -16 || bx > VIRTUAL_W + 16) continue;
+    const bodyCol = bd.color === "gold" ? PAL.goldGlow : bd.color === "sakura" ? PAL.sakuraLit : PAL.waterBright;
+    const bob = bd.state === "sit" ? (Math.sin(bd.hop) > 0.7 ? -1 : 0) : Math.round(Math.sin(runtime.time * 24) * 2);
+    const by = Math.round(bd.y) + bob;
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(bx - 3, by - 4, 6, 4);
+    ctx.fillStyle = bodyCol;
+    ctx.fillRect(bx - 2, by - 3, 4, 3);
+    ctx.fillStyle = PAL.goldAmber;
+    ctx.fillRect(bx + 2, by - 2, 1, 1);
+    if (bd.state === "fly") {
+      ctx.fillStyle = PAL.creamPaper;
+      ctx.fillRect(bx - 4, by - 5 + (Math.floor(runtime.time * 18) % 2 ? 0 : 2), 3, 1);
+      ctx.fillRect(bx + 1, by - 5 + (Math.floor(runtime.time * 18) % 2 ? 0 : 2), 3, 1);
+    }
   }
 
   // 3 Bamboo Grove iron wind-bells!
@@ -2366,7 +2804,7 @@ function render() {
     }
   }
 
-  // Rare brief Companion NPC cameos!
+  // Rare brief Companion NPC cameos (with umbrella in Lotus rainstorm!).
   for (const c of runtime.cameos) {
     if (!c.active || c.alpha <= 0.02) continue;
     const cx = Math.round(c.curX - camX);
@@ -2376,13 +2814,19 @@ function render() {
     ctx.save();
     ctx.globalAlpha = c.alpha;
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, cx - 24, c.y - 42, 48, 48);
+    if (c.pose === "rain_umbrella" && !walking) {
+      ctx.drawImage(imgs.umbrella, cx - 15, c.y - 62);
+    }
     ctx.restore();
   }
-  // Cutscene companion walking forward with bouquet!
+  // Cutscene companion walking forward -> shy neck-rub -> bouquet offer!
   if (runtime.cutscene) {
-    const cx = Math.round(runtime.cutscene.companionX - camX);
-    const walking = runtime.cutscene.companionX > runtime.player.x + 35;
-    const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : 5;
+    const cs = runtime.cutscene;
+    const cx = Math.round(cs.companionX - camX);
+    const walking = cs.companionX > runtime.player.x + 35;
+    const fi = walking
+      ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2)
+      : (cs.t < 2.9 ? COMPANION_FRAMES.nervous_rub : COMPANION_FRAMES.bouquet);
     ctx.save();
     ctx.translate(cx, 192);
     ctx.scale(-1, 1);
@@ -2472,6 +2916,25 @@ function render() {
 
     for (let i = 0; i < 3; i++) {
       ctx.drawImage(imgs.hearts, (i < runtime.player.hearts ? 0 : 2) * 12, 0, 12, 12, 8 + i * 14, 25, 12, 12);
+    }
+    // Diegetic micro-status droplets next to hearts (ONLY visible when muddy or wet!).
+    let chipX = 54;
+    if (runtime.player.dirt > 0.18) {
+      ctx.fillStyle = "rgba(27, 18, 36, 0.8)";
+      ctx.fillRect(chipX, 26, 9, 10);
+      ctx.fillStyle = "#6d4834";
+      ctx.fillRect(chipX + 2, 29, 5, 5);
+      ctx.fillStyle = "#a37054";
+      ctx.fillRect(chipX + 3, 28, 3, 2);
+      chipX += 11;
+    }
+    if (runtime.player.wetness > 0.25) {
+      ctx.fillStyle = "rgba(27, 18, 36, 0.8)";
+      ctx.fillRect(chipX, 26, 9, 10);
+      ctx.fillStyle = PAL.waterBright;
+      ctx.fillRect(chipX + 2, 29, 5, 5);
+      ctx.fillStyle = PAL.waterFoam;
+      ctx.fillRect(chipX + 3, 28, 2, 2);
     }
 
     const countText = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
