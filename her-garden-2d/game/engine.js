@@ -128,6 +128,12 @@ import {
   stepPassiveBoss,
 } from "./passive_boss.js";
 import {
+  createDogBoss,
+  drawDogBoss,
+  stepDogBoss,
+  throwPlayerSnowball,
+} from "./dog_boss.js";
+import {
   NAMEABLE_SPOTS,
   NO_ROAST_LINES,
   buildCallbackQuestions,
@@ -588,6 +594,10 @@ const runtime = {
   toastTimer: 0,
   respawnFade: 0,
   deathSeq: null,
+  bandaidTimer: 0,
+  rescueCount: 0,
+  wellWishCount: 0,
+  wellBlessTimer: 0,
   cutscene: null, // null | { t, companionX, zoom, letterbox, shownModal }
   opening: null, // null | { phase, step, compX, letterbox, gifted, exitTimer }
   meta: loadMetaState(),
@@ -621,6 +631,7 @@ const runtime = {
   chaseIntro: null,
   rainMoment: null,
   boss: createPassiveBoss(),
+  dogBoss: createDogBoss(),
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -1190,12 +1201,17 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
       }
     }
   }
-  // When she picks her 3rd wild poppy, R. walks in, weaves all 3 flowers in front of her eyes,
-  // places the Scarlet Poppy hairpiece behind her ear permanently, and hands Note 02 over!
+  // When she picks her 3rd wild poppy, wait until she lands safely on solid ground,
+  // then R. walks in, weaves all 3 flowers through an intricate silk-ribbon braid,
+  // places the Scarlet Poppy hairpin permanently behind her ear, and hands Note 02 over!
   if (itemKey === "poppies" && prev < 3 && next >= 3 && !runtime.craftScene && !runtime.opening) {
     runtime.craftScene = {
       t: 0,
-      compX: runtime.player.x + 88,
+      settled: Boolean(runtime.player.onGround),
+      compX: runtime.player.x + 92,
+      compY: runtime.player.y,
+      groundY: runtime.player.y,
+      poppyPop: 0,
       fused: false,
       placed: false,
       letterSent: false,
@@ -1880,6 +1896,7 @@ function resetWalk(withOpening = true) {
   runtime.chaseIntro = null;
   runtime.rainMoment = null;
   runtime.boss = createPassiveBoss();
+  runtime.dogBoss = createDogBoss();
   runtime.hasJumpedOnce = false;
   runtime.doubleJumpUsedCount = 0;
   runtime.callbackStep = 0;
@@ -1903,6 +1920,10 @@ function resetWalk(withOpening = true) {
     emoteIdx: -1, emoteTimer: 0,
   });
   runtime.deathSeq = null;
+  runtime.bandaidTimer = 0;
+  runtime.rescueCount = 0;
+  runtime.wellWishCount = 0;
+  runtime.wellBlessTimer = 0;
   runtime.cutscene = null;
   runtime.opening = null;
   runtime.specialCutscene = null;
@@ -2253,9 +2274,9 @@ function lightLantern(lantern) {
 
 function handleInteract(worldX = null, worldY = null) {
   audio.unlock();
-  // Skip R.'s crafting scene politely on Space/E/Enter if desired.
-  if (runtime.craftScene && runtime.craftScene.t > 0.6) {
-    runtime.craftScene.t = 9.0;
+  // Skip R.'s crafting scene politely on Space/E/Enter if desired (only after watching at least 2s!).
+  if (runtime.craftScene && runtime.craftScene.t > 2.0) {
+    runtime.craftScene.t = 19.0;
     return;
   }
   if (runtime.spyglassView && !runtime.spyglassView.closing) {
@@ -2487,10 +2508,49 @@ function handleInteract(worldX = null, worldY = null) {
     if (allow("E WISH") && Math.abs(rx - (well.x + 20)) < 54 && Math.abs(ry - (well.y - 20)) < 44) {
       audio.playWellPlop();
       runtime.wishCoins.push({ x: runtime.player.x, y: runtime.player.y - 24, tx: well.x + 20, ty: well.y - 14, t: 0 });
-      const healed = runtime.player.hearts < maxHeartsFor(runtime.stats);
-      triggerMagicCleanse(runtime.player.x, runtime.player.y, healed ? "+1 HEART & CLEAN!" : "WISH GRANTED!", false);
-      const wish = WELL_WISHES[Math.floor(Math.random() * WELL_WISHES.length)];
-      runtime.signBubble = { name: healed ? "Wishing Well (+1 Heart)" : "Wishing Well", x: well.x + 20, y: well.y - 42, text: wish, timer: 4.8 };
+      runtime.wellWishCount = (runtime.wellWishCount || 0) + 1;
+      const step = runtime.wellWishCount % 3;
+      runtime.player.hearts = maxHeartsFor(runtime.stats);
+      if (step === 1) {
+        // Real Wish 1: Full heal + Guiding Songbird + exact meter clue to next unread note!
+        const target = nearestUnopenedLetter();
+        if (target) summonGuideBird(target);
+        const distM = target ? Math.max(10, Math.round(Math.abs(target.x - well.x) / 16)) : 0;
+        const clue = target
+          ? `Full heal + bird sent! Unread Note ${String(target.index).padStart(2, "0")} waits ${distM}m ${target.x >= well.x ? "east" : "west"}.`
+          : "Full heal! Every note is yours. Keep heading east to the pier!";
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "GUIDING WISH!", true);
+        runtime.signBubble = { name: "Wishing Well (Clue)", x: well.x + 20, y: well.y - 44, text: clue, timer: 5.2 };
+      } else if (step === 2) {
+        // Real Wish 2: 35s Feather-Foot speed & golden boot sparkle blessing!
+        runtime.wellBlessTimer = 35.0;
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "FEATHER-FOOT 35S!", true);
+        runtime.signBubble = {
+          name: "Wishing Well (Blessing)",
+          x: well.x + 20,
+          y: well.y - 44,
+          text: "Feather-Foot granted for 35s! Faster sprint and golden boot sparkles.",
+          timer: 4.8,
+        };
+      } else {
+        // Real Wish 3: Launch 5 rising sky-lanterns from the well + real secret tip!
+        for (let li = 0; li < 5; li++) {
+          runtime.skyLanterns.push({
+            x: well.x + 12 + li * 4,
+            y: well.y - 26 - li * 3,
+            vy: 18 + li * 3,
+            phase: li * 1.1,
+          });
+        }
+        audio.playFirework?.();
+        const tip = !runtime.stats.secretsFound.has("rainy-bench")
+          ? "5 lanterns lit! Secret tip: crouch calmly beside the willow in Act V rain."
+          : !runtime.stats.secretsFound.has("firefly-parade")
+            ? "5 lanterns lit! Secret tip: catch the golden firefly swarm in Act IV pool."
+            : "5 lanterns lit! Head to the snowy overlook to team up against Barkus!";
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "5 LANTERNS LIT!", true);
+        runtime.signBubble = { name: "Wishing Well (Secret)", x: well.x + 20, y: well.y - 44, text: tip, timer: 5.4 };
+      }
       return;
     }
   }
@@ -2631,6 +2691,10 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
+  // 2-Person Team Dog Boss: throw fluffy snowballs with [E] or [F] while R. shields you!
+  if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
+    if (throwPlayerSnowball(runtime.dogBoss, runtime.player, audio)) return;
+  }
   // Shy Storm Lantern Passive Boss comfort ending ([E] COMFORT)!
   if (allow("E COMFORT") && comfortPassiveBoss(runtime.boss, runtime.player, audio, { triggerMagicCleanse, showWhisper })) {
     saveProgress();
@@ -2762,87 +2826,135 @@ function handleInteract(worldX = null, worldY = null) {
   if (Math.abs(rx - 13760) < 88) openFinale();
 }
 
-function startDeathSequence(reason = "thorns", fullReset = false) {
+const HERO_RESCUE_LINES = [
+  "Not on my watch. Hold still, let me patch you up.",
+  "Good thing I always pack extra heart band-aids.",
+  "One scrape and I'm sprinting the whole valley for you.",
+  "Okay, all stitched up. Careful with those thorns, hero.",
+];
+
+function nearestSafeGround(x, fallbackX, fallbackY) {
+  for (let offset = 0; offset <= 220; offset += 12) {
+    for (const sign of offset === 0 ? [1] : [-1, 1]) {
+      const testX = Math.max(48, Math.min(WORLD_WIDTH - 48, x + offset * sign));
+      const gy = groundYAt(testX);
+      if (gy !== null) return { x: testX, y: gy };
+    }
+  }
+  return { x: fallbackX, y: fallbackY };
+}
+
+function startDeathSequence(reason = "thorns", _fullReset = false) {
   if (runtime.deathSeq) return;
   const p = runtime.player;
-  const screenX = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
-  const screenY = Math.max(24, Math.min(VIRTUAL_H - 24, p.y - 16));
+  const safe = reason === "fall"
+    ? nearestSafeGround(p.x, runtime.checkpoint.x, runtime.checkpoint.y)
+    : nearestSafeGround(p.x, p.x, p.y);
+  const startFromSide = p.x > 160 ? -1 : 1;
+  runtime.rescueCount = (runtime.rescueCount || 0) + 1;
+  const line = HERO_RESCUE_LINES[(runtime.rescueCount - 1) % HERO_RESCUE_LINES.length];
   runtime.deathSeq = {
-    phase: "tumble",
-    timer: reason === "fall" ? 0.34 : 0.62,
+    t: 0,
     reason,
-    fullReset,
-    cx: screenX,
-    cy: screenY,
+    safeX: safe.x,
+    safeY: safe.y,
+    startX: p.x,
+    startY: Math.min(p.y, 240),
+    compX: safe.x + startFromSide * 130,
+    compSide: startFromSide,
+    healedCount: 0,
+    skidded: false,
+    bandaidPopped: false,
+    letterbox: 0,
+    line,
+    trail: [],
   };
   p.vx = 0;
-  p.vy = reason === "fall" ? -120 : -185;
-  p.onGround = false;
+  p.vy = 0;
   p.ridingId = null;
   p.deathSpin = 0;
-  setPoppyMood("ouch", 7, 1.4);
-  addShake(0.28, 3.6);
-  audio.playDeath();
-  buzz([80, 40, 120]);
-  spawnDust(p.x, Math.min(p.y - 12, VIRTUAL_H - 8), 12, PAL.poppyRed);
-  spawnBurstPetals(screenX, screenY, 10);
+  p.umbrellaOpen = false;
+  p.umbrellaProg = 0;
+  p.umbrellaPhase = "closed";
+  setPoppyMood("ouch", 7, 1.8);
+  addShake(0.22, 2.8);
+  audio.playBell?.(0);
+  buzz([32, 22, 42]);
+  spawnBurstPetals(Math.max(16, Math.min(VIRTUAL_W - 16, p.x - runtime.camX)), Math.max(16, Math.min(VIRTUAL_H - 16, p.y - 16)), 10);
 }
 
 function updateDeathSequence(dt) {
   const ds = runtime.deathSeq;
   const p = runtime.player;
-  ds.timer -= dt;
-  if (ds.phase === "tumble") {
-    p.vy += 490 * dt;
-    p.y += p.vy * dt;
-    p.deathSpin += dt * 11.0;
-    if (ds.timer <= 0) {
-      ds.phase = "iris_close";
-      ds.timer = 0.36;
-      ds.cx = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
-      ds.cy = Math.max(24, Math.min(VIRTUAL_H - 24, p.y - 16));
+  ds.t += dt;
+  ds.letterbox = Math.min(1, ds.t < 3.9 ? ds.letterbox + dt * 3.0 : ds.letterbox - dt * 2.8);
+
+  const swoopU = Math.min(1, ds.t / 0.52);
+  const swoopEase = swoopU * swoopU * (3 - 2 * swoopU);
+  p.x = ds.startX + (ds.safeX - ds.startX) * swoopEase;
+  p.y = ds.startY + (ds.safeY - ds.startY) * swoopEase - Math.sin(swoopU * Math.PI) * 18;
+  p.onGround = swoopU >= 1;
+  p.inWater = false;
+  p.facing = ds.compSide;
+  runtime.camX += (Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, ds.safeX - VIRTUAL_W * 0.45)) - runtime.camX) * Math.min(1, dt * 6.0);
+
+  const meetX = ds.safeX + ds.compSide * 28;
+  if (ds.t < 0.92) {
+    const du = Math.min(1, ds.t / 0.85);
+    const dease = 1 - Math.pow(1 - du, 3);
+    const startCompX = ds.safeX + ds.compSide * 135;
+    ds.compX = startCompX + (meetX - startCompX) * dease;
+    ds.trail.push({ x: ds.compX, y: ds.safeY });
+    if (ds.trail.length > 6) ds.trail.shift();
+  } else if (ds.t < 3.55) {
+    ds.compX = meetX;
+    if (!ds.skidded) {
+      ds.skidded = true;
+      audio.playSlide?.();
+      spawnDust(meetX, ds.safeY, 8, PAL.creamPaper);
+      spawnRing(meetX, ds.safeY - 12, PAL.goldGlow, 24);
+      addShake(0.14, 1.8);
     }
-  } else if (ds.phase === "iris_close") {
-    if (ds.timer <= 0) {
-      Object.assign(p, {
-        x: runtime.checkpoint.x,
-        y: runtime.checkpoint.y,
-        vx: 0,
-        vy: 0,
-        ridingId: null,
-        onGround: true,
-        inWater: false,
-        airJumps: maxAirJumpsFor(runtime.stats),
-        deathSpin: 0,
-        umbrellaOpen: false,
-        umbrellaProg: 0,
-        umbrellaPhase: "closed",
-        invulnTimer: 1.45,
-        hurtTimer: 0,
-        skidTimer: 0,
-        shakeOffTimer: 0,
-        dropThroughTimer: 0,
-        runCharge: 0,
-        dirt: p.dirt * 0.5,
-        hearts: ds.fullReset ? maxHeartsFor(runtime.stats) : Math.max(1, p.hearts),
-      });
-      runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4));
-      ds.cx = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
-      ds.cy = Math.max(24, Math.min(VIRTUAL_H - 24, p.y - 18));
-      ds.phase = "iris_open";
-      ds.timer = 0.44;
-      setPoppyMood("sad", 5, 1.5);
-      spawnDust(p.x, p.y - 14, 10, PAL.goldGlow);
-      showWhisper(
-        ds.reason === "fall"
-          ? "Caught by the wind and brought back to the last lantern."
-          : "Too many briars. Back at the warm lantern.",
-        3.4
-      );
+  } else {
+    ds.compX += ds.compSide * 138 * dt;
+    ds.trail.push({ x: ds.compX, y: ds.safeY });
+    if (ds.trail.length > 6) ds.trail.shift();
+  }
+
+  if (ds.t >= 1.3 && !ds.bandaidPopped) {
+    ds.bandaidPopped = true;
+    runtime.bandaidTimer = 24.0;
+    audio.playStyleSwap?.();
+    spawnDust(ds.safeX, ds.safeY - 22, 10, PAL.sakuraLit, "spark", 1.8);
+  }
+
+  const targetMax = maxHeartsFor(runtime.stats);
+  const healStage = ds.t >= 2.85 ? targetMax : ds.t >= 2.4 ? Math.min(targetMax, 2) : ds.t >= 1.95 ? 1 : 0;
+  if (healStage > ds.healedCount) {
+    ds.healedCount = healStage;
+    p.hearts = Math.max(p.hearts, healStage);
+    audio.playNoteRing?.(healStage * 2);
+    spawnRing(ds.safeX, ds.safeY - 20, healStage === targetMax ? PAL.goldGlow : PAL.sakuraLit, 22 + healStage * 5);
+    spawnBurstPetals(ds.safeX - runtime.camX, ds.safeY - 24, 10);
+    if (healStage >= targetMax) {
+      setPoppyMood("blush", 0, 2.8);
+      runtime.magicPopups.push({ x: ds.safeX, y: ds.safeY - 40, text: "PATCHED UP!", t: 0, maxLife: 1.2, color: PAL.goldGlow });
     }
-  } else if (ds.phase === "iris_open" && ds.timer <= 0) {
-    runtime.deathSeq = null;
+  }
+
+  if (ds.t >= 4.4) {
+    p.x = ds.safeX;
+    p.y = ds.safeY;
+    p.vx = 0;
+    p.vy = 0;
+    p.onGround = true;
+    p.inWater = false;
+    p.hearts = targetMax;
+    p.invulnTimer = 3.0;
+    p.hurtTimer = 0;
     p.deathSpin = 0;
+    p.airJumps = maxAirJumpsFor(runtime.stats);
+    runtime.deathSeq = null;
   }
 }
 
@@ -2957,8 +3069,8 @@ window.addEventListener("keydown", (event) => {
     if (!runtime.modalOpen && !runtime.indoor && (code === "Space" || code === "KeyW" || code === "ArrowUp")) {
       runtime.hasJumpedOnce = true;
     }
-    if (runtime.craftScene && runtime.craftScene.t > 0.6) {
-      runtime.craftScene.t = 9.0;
+    if (runtime.craftScene && runtime.craftScene.t > 2.0) {
+      runtime.craftScene.t = 19.0;
       return;
     }
     if (runtime.skipGame && !event.repeat) {
@@ -3029,6 +3141,10 @@ window.addEventListener("keydown", (event) => {
       audio.playSlide();
       spawnDust(p.x - p.facing * 6, p.y, 4, p.surface === "mud" ? "#5d3b2b" : PAL.creamPaper);
     }
+  } else if (code === "KeyF") {
+    if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
+      throwPlayerSnowball(runtime.dogBoss, runtime.player, audio);
+    }
   } else if (code === "KeyG") {
     triggerGuidingWind();
   } else if (code === "KeyQ") {
@@ -3052,8 +3168,8 @@ window.addEventListener("keydown", (event) => {
   } else if (code === "KeyC") {
     toggleCrt();
   } else if (code === "Escape") {
-    if (runtime.craftScene && runtime.craftScene.t > 0.6) {
-      runtime.craftScene.t = 9.0;
+    if (runtime.craftScene && runtime.craftScene.t > 2.0) {
+      runtime.craftScene.t = 19.0;
       return;
     }
     if (runtime.skipGame && !event.repeat) {
@@ -3266,7 +3382,19 @@ function physicsStep(dt) {
       d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 45 * dt;
       if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
     }
+    for (let i = runtime.rings.length - 1; i >= 0; i--) {
+      const r = runtime.rings[i];
+      r.life += dt;
+      if (r.life >= r.maxLife) runtime.rings.splice(i, 1);
+    }
     return;
+  }
+  if (runtime.bandaidTimer > 0) runtime.bandaidTimer = Math.max(0, runtime.bandaidTimer - dt);
+  if (runtime.wellBlessTimer > 0) {
+    runtime.wellBlessTimer = Math.max(0, runtime.wellBlessTimer - dt);
+    if (Math.abs(runtime.player.vx) > 20 && Math.random() < 0.25) {
+      spawnDust(runtime.player.x, runtime.player.y - 2, 1, PAL.goldGlow, "spark", 0.6);
+    }
   }
 
   // Cozy indoor Tea & Letter Shop movement loop (+ auto-close Style Mirror when stepping away!).
@@ -3308,46 +3436,88 @@ function physicsStep(dt) {
     return;
   }
 
-  // Animated 3-Poppy Weaving & Hair Adornment Gift Scene (R. crafts her flower pin & hands Note 02!)
+  // Animated 3-Poppy Weaving & Hair Adornment Gift Scene (grounded settle + slow 11.4s 6-beat film!).
   if (runtime.craftScene) {
     const cs = runtime.craftScene;
     const p = runtime.player;
-    cs.t += dt;
-    cs.letterbox = Math.min(1, cs.t < 5.6 ? cs.letterbox + dt * 2.6 : cs.letterbox - dt * 2.8);
     p.vx = 0;
     p.facing = 1;
     p.animTime += dt;
     p.exprTimer = Math.max(0, p.exprTimer - dt);
-    const meetX = p.x + 30;
-    if (cs.t < 1.1) {
-      cs.compX += (meetX - cs.compX) * Math.min(1, dt * 4.2);
-    } else if (cs.t < 4.9) {
+
+    // Step 0: Never freeze Poppy mid-air! Apply gravity until she lands cleanly on grass or a ledge.
+    if (!cs.settled) {
+      p.vy += 880 * dt;
+      p.y += p.vy * dt;
+      const gAtX = groundYAt(p.x);
+      let platY = null;
+      for (const pl of PLATFORMS) {
+        if (p.x >= pl.x - 4 && p.x <= pl.x + pl.w + 4 && pl.y >= p.y - 12 && pl.y <= p.y + 20) {
+          platY = platY === null ? pl.y : Math.min(platY, pl.y);
+        }
+      }
+      const floorY = platY !== null && (gAtX === null || platY < gAtX) ? platY : gAtX;
+      if (floorY !== null && p.y >= floorY) {
+        p.y = floorY;
+        p.vy = 0;
+        p.onGround = true;
+        cs.settled = true;
+        cs.groundY = floorY;
+        cs.compY = floorY;
+        spawnDust(p.x, floorY, 6, PAL.creamPaper);
+      } else if (p.y > 224) {
+        p.y = 208;
+        p.vy = 0;
+        p.onGround = true;
+        cs.settled = true;
+        cs.groundY = 208;
+        cs.compY = 208;
+      }
+      return;
+    }
+
+    cs.t += dt;
+    cs.letterbox = Math.min(1, cs.t < 10.6 ? cs.letterbox + dt * 2.2 : cs.letterbox - dt * 2.6);
+    const meetX = p.x + 34;
+    if (cs.t < 1.8) {
+      cs.compX += (meetX - cs.compX) * Math.min(1, dt * 3.4);
+    } else if (cs.t < 10.0) {
       cs.compX = meetX;
     } else {
-      cs.compX += 82 * dt;
+      cs.compX += 72 * dt;
     }
-    if (cs.t >= 2.65 && !cs.fused) {
+    const compFloor = groundYAt(cs.compX);
+    if (compFloor !== null) cs.compY = compFloor;
+
+    const popCount = cs.t >= 3.3 ? 3 : cs.t >= 2.6 ? 2 : cs.t >= 1.9 ? 1 : 0;
+    if (popCount > (cs.poppyPop || 0)) {
+      cs.poppyPop = popCount;
+      audio.playNoteRing?.(popCount * 2);
+      spawnDust((p.x + cs.compX) * 0.5, p.y - 26, 6, PAL.goldGlow, "spark", 1.5);
+    }
+    if (cs.t >= 7.1 && !cs.fused) {
       cs.fused = true;
       audio.playStyleSwap?.();
-      addShake(0.24, 1.8);
-      spawnRing((p.x + cs.compX) * 0.5, p.y - 26, PAL.goldGlow, 30);
-      spawnBurstPetals(((p.x + cs.compX) * 0.5) - runtime.camX, p.y - 26, 18);
+      addShake(0.28, 2.2);
+      spawnRing((p.x + cs.compX) * 0.5, p.y - 28, PAL.goldGlow, 38);
+      spawnRing((p.x + cs.compX) * 0.5, p.y - 28, PAL.sakuraLit, 24);
+      spawnBurstPetals(((p.x + cs.compX) * 0.5) - runtime.camX, p.y - 28, 24);
     }
-    if (cs.t >= 3.45 && !cs.placed) {
+    if (cs.t >= 9.2 && !cs.placed) {
       cs.placed = true;
       if (!runtime.stats.style) runtime.stats.style = { ...DEFAULT_STYLE };
       runtime.stats.style.accessory = "poppy";
       saveProgress();
-      setPoppyMood("blush", 0, 3.0);
+      setPoppyMood("blush", 0, 3.6);
       audio.playTaskUnlock?.();
       triggerMagicCleanse(p.x, p.y, "POPPY HAIRPIN!", false);
     }
-    if (cs.t >= 4.25 && !cs.letterSent) {
+    if (cs.t >= 9.9 && !cs.letterSent) {
       cs.letterSent = true;
       audio.playLetterOpen();
-      spawnBurstPetals(p.x + 12 - runtime.camX, p.y - 22, 12);
+      spawnBurstPetals(p.x + 12 - runtime.camX, p.y - 22, 14);
     }
-    if (cs.t >= 6.0 || (cs.t >= 9.0)) {
+    if (cs.t >= 11.4 || cs.t >= 19.0) {
       if (!runtime.stats.style) runtime.stats.style = { ...DEFAULT_STYLE };
       runtime.stats.style.accessory = "poppy";
       saveProgress();
@@ -3721,6 +3891,10 @@ function physicsStep(dt) {
       document.getElementById("whisperBar")?.classList.remove("on");
       document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM ->";
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / FIREFLY_CHASE.duration) * 100).toFixed(1)}%`;
+    } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
+      chaseEl.hidden = false;
+      document.getElementById("chaseHudTitle").textContent = `BARKUS (${runtime.dogBoss.bravery}/7) - PRESS [E]/[F] SNOWBALL!`;
+      document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.dogBoss.bravery / 7) * 100)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
@@ -3731,6 +3905,13 @@ function physicsStep(dt) {
       chaseHud.hidden = true;
     }
   }
+  // 2-Person Team Dog Boss ("Barkus the Goofy Dog" on flat snowy overlook x=10340..10760)!
+  stepDogBoss(runtime.dogBoss, dt, runtime.player, audio, {
+    addShake,
+    buzz,
+    triggerMagicCleanse,
+    showWhisper,
+  });
   // Shy Storm Lantern passive cozy encounter in Act VII Starlight Ruins!
   stepPassiveBoss(runtime.boss, dt, runtime.player, audio, {
     addShake,
@@ -4003,7 +4184,8 @@ function physicsStep(dt) {
   // Swift swim reward (sq-fish: Paper Boat Fleet) + Warm Apple Cider boost (sq-cider: mud immunity & +speed)!
   const hasCiderPerk = runtime.stats.sidequestsDone.has("sq-cider");
   const hasSwimPerk = runtime.stats.sidequestsDone.has("sq-fish");
-  let maxSpeed = 96 + p.runCharge * 64 + (runtime.ciderWarmTimer > 0 ? 18 : 0) + (hasCiderPerk ? 20 : 0);
+  // Feather-Foot blessing from Wishing Well grants +24% sprint speed!
+  let maxSpeed = (96 + p.runCharge * 64 + (runtime.ciderWarmTimer > 0 ? 18 : 0) + (hasCiderPerk ? 20 : 0)) * (runtime.wellBlessTimer > 0 ? 1.24 : 1.0);
   if (p.inWater) maxSpeed = hasSwimPerk ? 132 : 90;
   else if (p.crouch) maxSpeed = 40;
   else if (p.surface === "mud" && !hasCiderPerk) maxSpeed = 86 + p.runCharge * 22;
@@ -5172,29 +5354,52 @@ function physicsStep(dt) {
   const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.4 + sprintLead));
   runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * (escCamX !== null ? 3.2 : 7.2 + runtime.sprintCam * 2.4));
 
-  // Bunnies (petted friendly bunnies hop right beside Poppy!).
+  // Bunnies (petted friendly bunnies hop right beside Poppy, ALWAYS stopping on solid ground - never flying over water!).
   for (const b of runtime.bunnies) {
     if (b.friendlyTimer > 0) {
       b.friendlyTimer -= dt;
       const targetX = p.x - p.facing * 26;
       const dx = targetX - b.x;
       b.dir = dx >= 0 ? 1 : -1;
-      if (Math.abs(dx) > 6) b.x += Math.sign(dx) * Math.min(Math.abs(dx), 96 * dt);
-      b.hopTimer += Math.abs(dx) > 6 ? dt * 11 : dt * 3;
-      const gy = groundYAt(b.x);
-      if (gy !== null) b.y = gy;
+      const stepX = Math.abs(dx) > 6 ? b.x + Math.sign(dx) * Math.min(Math.abs(dx), 96 * dt) : b.x;
+      const nextGround = groundYAt(stepX);
+      if (nextGround !== null && Math.abs(nextGround - b.y) <= 28) {
+        b.x = stepX;
+        b.y = nextGround;
+        b.hopTimer += Math.abs(dx) > 6 ? dt * 11 : dt * 3;
+      } else {
+        const curGround = groundYAt(b.x);
+        if (curGround !== null) b.y = curGround;
+        b.hopTimer += dt * 2.5;
+      }
     } else {
       const d = p.x - b.x;
       const fleeRange = p.dirt > 0.45 && Math.abs(p.vx) > 90 ? 78 : 52;
       if (Math.abs(d) < fleeRange && Math.abs(b.x - b.homeX) < 64 && (!p.crouch || Math.abs(p.vx) > 48)) {
         b.dir = d > 0 ? -1 : 1;
         const nextBx = b.x + b.dir * (p.dirt > 0.45 ? 36 : 24) * dt;
-        if (groundYAt(nextBx) !== null) b.x = nextBx;
+        const nextGround = groundYAt(nextBx);
+        if (nextGround !== null) {
+          b.x = nextBx;
+          b.y = nextGround;
+        }
         b.hopTimer += dt * 11;
       } else {
         b.hopTimer += dt * 3.8;
-        b.x += (b.homeX - b.x) * dt * 0.5;
+        const retX = b.x + (b.homeX - b.x) * dt * 0.5;
+        const retGround = groundYAt(retX);
+        if (retGround !== null) {
+          b.x = retX;
+          b.y = retGround;
+        } else if (groundYAt(b.homeX) !== null) {
+          b.x = b.homeX;
+          b.y = groundYAt(b.homeX);
+        }
       }
+    }
+    if (groundYAt(b.x) === null && groundYAt(b.homeX) !== null) {
+      b.x = b.homeX;
+      b.y = groundYAt(b.homeX);
     }
   }
 
@@ -5487,7 +5692,8 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   let col = 0;
   let row = 0;
   // Fixed priority: crouch ALWAYS wins immediately when holding S / ArrowDown!
-  if (p.hurtTimer > 0 || runtime.deathSeq) [col, row] = POPPY_EXPRS.ouch;
+  if (p.hurtTimer > 0 || (runtime.deathSeq && runtime.deathSeq.t < 2.3)) [col, row] = POPPY_EXPRS.ouch;
+  else if (runtime.deathSeq && runtime.deathSeq.t >= 2.3) [col, row] = POPPY_EXPRS.blush;
   else if (p.crouch) { col = 0; row = 4; }
   else if (p.pickupTimer > 0) [col, row] = POPPY_EXPRS.pickup;
   else if (p.celebrating) { row = Math.floor(runtime.time * 5) % 2 === 0 ? 5 : 4; col = 7; }
@@ -6675,6 +6881,7 @@ function render() {
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt);
+  drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.");
   if (runtime.noteEscape?.active) {
     const ne = runtime.noteEscape;
     // Draw live fading curved wind-path trail graph from R.'s hand all the way into the loop-de-loop!
@@ -7040,30 +7247,31 @@ function render() {
     ctx.drawImage(imgs.bird, wing * 12, 0, 12, 12, -6, -6, 12, 12);
     ctx.restore();
   }
-  // Elevated cinematic 3-Poppy Weaving & Hair Adornment Gift Scene!
+  // Elevated cinematic 6-beat 3-Poppy Weaving & Hair Adornment Gift Scene!
   if (runtime.craftScene) {
     const cs = runtime.craftScene;
     const p = runtime.player;
     const cx = Math.round(cs.compX - camX);
     const px = Math.round(p.x - camX);
+    const baseY = Math.round(cs.settled ? (cs.compY ?? p.y) : p.y);
     const midX = Math.round((px + cx) * 0.5);
-    const midY = Math.round(p.y - 26);
+    const midY = Math.round(p.y - 28);
 
     // Warm intimate twilight spotlight halo pooling behind both characters!
-    const spotAlpha = Math.min(0.42, (cs.letterbox || 0) * 0.44);
-    const spot = ctx.createRadialGradient(midX, midY + 4, 8, midX, midY + 4, 72);
+    const spotAlpha = Math.min(0.46, (cs.letterbox || 0) * 0.48);
+    const spot = ctx.createRadialGradient(midX, midY + 4, 8, midX, midY + 4, 82);
     spot.addColorStop(0, `rgba(250, 214, 114, ${spotAlpha.toFixed(2)})`);
-    spot.addColorStop(0.55, `rgba(248, 188, 200, ${(spotAlpha * 0.48).toFixed(2)})`);
+    spot.addColorStop(0.55, `rgba(248, 188, 200, ${(spotAlpha * 0.52).toFixed(2)})`);
     spot.addColorStop(1, "rgba(250, 214, 114, 0)");
     ctx.fillStyle = spot;
-    ctx.fillRect(midX - 74, midY - 70, 148, 134);
+    ctx.fillRect(midX - 86, midY - 80, 172, 152);
 
-    // Subtle gentle weaving sway on R. during braiding + joyful little hop on Poppy when placed!
-    const swayY = cs.t >= 1.05 && cs.t < 2.65 ? Math.round(Math.sin(cs.t * 7.5) * 1.5) : 0;
-    const fi = cs.t < 1.05 || cs.t > 4.9 ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
+    // Subtle weaving rhythm sway while braiding poppies!
+    const swayY = cs.t >= 4.3 && cs.t < 7.1 ? Math.round(Math.sin(cs.t * 6.0) * 1.6) : 0;
+    const fi = cs.t < 1.8 || cs.t > 10.0 ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
     ctx.save();
-    ctx.translate(cx, Math.round(p.y + swayY));
-    ctx.scale(cs.t > 4.9 ? 1 : -1, 1);
+    ctx.translate(cx, baseY + swayY);
+    ctx.scale(cs.t > 10.0 ? 1 : -1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
 
@@ -7072,109 +7280,161 @@ function render() {
       ctx.save();
       ctx.translate(hx, hy);
       ctx.scale(scaleAmt, scaleAmt);
-      // Fluttering crimson ribbon tail
-      const wave = Math.round(Math.sin(runtime.time * 8) * 1.5);
+      const wave = Math.round(Math.sin(runtime.time * 8) * 1.6);
       ctx.fillStyle = "#9e2a38";
-      ctx.fillRect(-2, 3, 2, 5);
-      ctx.fillRect(-3 + wave, 7, 2, 3);
+      ctx.fillRect(-3, 3, 2, 6);
+      ctx.fillRect(-4 + wave, 8, 2, 4);
       ctx.fillStyle = "#f8bcc8";
-      ctx.fillRect(1, 3, 1, 5);
-      // Twin tiny emerald leaves
-      ctx.fillStyle = "#295d41";
-      ctx.fillRect(-7, 1, 4, 2);
-      ctx.fillRect(3, 1, 4, 2);
+      ctx.fillRect(1, 3, 2, 5);
+      ctx.fillRect(2 - wave, 7, 1, 3);
+      ctx.fillStyle = "#1d4338";
+      ctx.fillRect(-8, 0, 5, 3);
+      ctx.fillRect(3, 0, 5, 3);
       ctx.fillStyle = "#78b853";
-      ctx.fillRect(-6, 1, 2, 1);
-      ctx.fillRect(4, 1, 2, 1);
-      // Ink outline & 5-petal layered blossom
+      ctx.fillRect(-7, 1, 3, 1);
+      ctx.fillRect(4, 1, 3, 1);
       ctx.fillStyle = "#1b1224";
-      ctx.fillRect(-5, -5, 10, 9);
+      ctx.fillRect(-6, -5, 12, 10);
       ctx.fillStyle = "#b82933";
-      ctx.fillRect(-4, -3, 8, 6);
-      ctx.fillRect(-2, -4, 4, 8);
+      ctx.fillRect(-5, -3, 10, 6);
+      ctx.fillRect(-3, -5, 6, 10);
       ctx.fillStyle = "#f26b4a";
-      ctx.fillRect(-3, -2, 3, 2);
-      ctx.fillRect(1, -2, 2, 2);
-      ctx.fillRect(-1, -3, 2, 2);
-      // Warm golden pollen center + specular sparkle
+      ctx.fillRect(-4, -3, 3, 2);
+      ctx.fillRect(1, -3, 3, 2);
+      ctx.fillRect(-1, -4, 2, 2);
       ctx.fillStyle = "#fad672";
-      ctx.fillRect(-1, -1, 3, 3);
+      ctx.fillRect(-2, -1, 4, 3);
       ctx.fillStyle = "#fff9ee";
       ctx.fillRect(-1, -1, 1, 1);
       ctx.restore();
     };
 
-    if (cs.t >= 1.05 && cs.t < 2.65) {
-      // Phase 1: Twin golden silk ribbon helix braids all 3 wild poppies smoothly together!
-      const u = (cs.t - 1.05) / 1.60;
-      const orbR = Math.max(3, (1 - u * 0.85) * 20);
-      for (let ri = 0; ri < 20; ri++) {
-        const ang = u * Math.PI * 5 + ri * 0.35;
-        const rr = orbR * (0.65 + 0.35 * Math.sin(ri));
-        const rx = Math.round(midX + Math.cos(ang) * rr);
-        const ry = Math.round(midY + Math.sin(ang) * rr * 0.55);
-        ctx.fillStyle = ri % 2 === 0 ? "rgba(250, 214, 114, 0.72)" : "rgba(248, 188, 200, 0.65)";
+    if (cs.t >= 1.8 && cs.t < 4.3) {
+      // Beat 2: Each of the 3 poppies rises one-by-one into a crisp glowing loom triangle!
+      const triPts = [[midX - 18, midY + 4], [midX + 18, midY + 4], [midX, midY - 18]];
+      const popTimes = [1.9, 2.6, 3.3];
+      for (let i = 0; i < 3; i++) {
+        if (cs.t < popTimes[i]) continue;
+        const u = Math.min(1, (cs.t - popTimes[i]) / 0.55);
+        const ease = u * u * (3 - 2 * u);
+        const fx = Math.round(px + (triPts[i][0] - px) * ease);
+        const fy = Math.round((p.y - 16) + (triPts[i][1] - (p.y - 16)) * ease - Math.sin(ease * Math.PI) * 10);
+        ctx.fillStyle = "rgba(250, 214, 114, 0.36)";
+        ctx.beginPath(); ctx.arc(fx, fy, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.drawImage(imgs.collectPoppy, fx - 10, fy - 12);
+      }
+      if (cs.t >= 3.4) {
+        const ringAlpha = Math.min(0.65, (cs.t - 3.4) * 0.8);
+        ctx.strokeStyle = `rgba(250, 214, 114, ${ringAlpha.toFixed(2)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(midX, midY - 4, 21, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (cs.t >= 4.3 && cs.t < 7.1) {
+      // Beat 3: Intricate figure-8 Lissajous braid + interlocking crimson, gold & ivory silk ribbons!
+      const u = (cs.t - 4.3) / 2.8;
+      const easeIn = Math.min(1, u * 1.15);
+      const radiusX = Math.max(4, (1 - easeIn * 0.82) * 24);
+      const radiusY = Math.max(3, (1 - easeIn * 0.78) * 14);
+      const poppyPos = [];
+      for (let i = 0; i < 3; i++) {
+        const phase = u * Math.PI * 6.0 + (i * Math.PI * 2) / 3;
+        const fx = Math.round(midX + Math.cos(phase) * radiusX);
+        const fy = Math.round(midY - 2 + Math.sin(phase * 2.0) * radiusY * 0.65);
+        poppyPos.push([fx, fy]);
+      }
+      const threadCols = ["#fad672", "#e85c6e", "#fff4dc"];
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 3; i++) {
+        const a = poppyPos[i];
+        const b = poppyPos[(i + 1) % 3];
+        ctx.strokeStyle = threadCols[i];
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.quadraticCurveTo(midX, midY + Math.sin(u * 18 + i) * 10, b[0], b[1]);
+        ctx.stroke();
+      }
+      for (let ri = 0; ri < 24; ri++) {
+        const ang = u * Math.PI * 7 + ri * 0.28;
+        const rx = Math.round(midX + Math.cos(ang) * (radiusX + 4));
+        const ry = Math.round(midY - 2 + Math.sin(ang * 1.5) * (radiusY + 3));
+        ctx.fillStyle = ri % 3 === 0 ? "#fad672" : ri % 3 === 1 ? "#f8bcc8" : "#fff9ee";
         ctx.fillRect(rx, ry, 2, 2);
       }
-      for (let i = 0; i < 3; i++) {
-        const ang = u * Math.PI * 5.2 + (i * Math.PI * 2) / 3;
-        const fx = Math.round(midX + Math.cos(ang) * orbR);
-        const fy = Math.round(midY + Math.sin(ang) * (orbR * 0.56));
-        ctx.fillStyle = "rgba(250, 214, 114, 0.40)";
+      for (const [fx, fy] of poppyPos) {
+        ctx.fillStyle = "rgba(250, 214, 114, 0.44)";
         ctx.beginPath(); ctx.arc(fx, fy, 7, 0, Math.PI * 2); ctx.fill();
         ctx.drawImage(imgs.collectPoppy, fx - 10, fy - 12);
       }
-    } else if (cs.t >= 2.65 && cs.t < 3.45) {
-      // Phase 2: Radiant flash + detailed woven Scarlet Poppy Hairpin glides cleanly onto Poppy's hair!
-      const u = (cs.t - 2.65) / 0.80;
+      const knotR = 2 + u * 6;
+      ctx.fillStyle = "rgba(255, 248, 224, 0.72)";
+      ctx.beginPath(); ctx.arc(midX, midY - 2, knotR, 0, Math.PI * 2); ctx.fill();
+    } else if (cs.t >= 7.1 && cs.t < 8.2) {
+      // Beat 4: Radiant golden forging burst revealing the crisp hand-woven Poppy Hairpin!
+      const u = (cs.t - 7.1) / 1.1;
+      const haloR = 14 + Math.sin(u * Math.PI) * 20;
+      ctx.fillStyle = `rgba(255, 248, 224, ${(0.65 - u * 0.35).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(midX, midY - 4, haloR, 0, Math.PI * 2); ctx.fill();
+      for (let si = 0; si < 8; si++) {
+        const ang = u * Math.PI * 2 + (si * Math.PI) / 4;
+        const sr = 16 + u * 8;
+        ctx.fillStyle = si % 2 === 0 ? "#fad672" : "#fff9ee";
+        ctx.fillRect(Math.round(midX + Math.cos(ang) * sr), Math.round(midY - 4 + Math.sin(ang) * sr), 2, 2);
+      }
+      drawWovenPoppyPin(midX, midY - 4, 1.35 - u * 0.15);
+    } else if (cs.t >= 8.2 && cs.t < 9.2) {
+      // Beat 5: Graceful high rainbow arc gliding the hairpin straight onto Poppy's hair!
+      const u = (cs.t - 8.2) / 1.0;
       const ease = u * u * (3 - 2 * u);
       const fx = Math.round(midX + ((px - 5) - midX) * ease);
-      const fy = Math.round(midY + ((p.y - 31) - midY) * ease - Math.sin(ease * Math.PI) * 18);
-      // Trailing sparkle ribbon arc behind the hairpin
-      for (let ti = 1; ti <= 5; ti++) {
-        const pu = Math.max(0, u - ti * 0.06);
+      const fy = Math.round((midY - 4) + ((p.y - 31) - (midY - 4)) * ease - Math.sin(ease * Math.PI) * 22);
+      for (let ti = 1; ti <= 10; ti++) {
+        const pu = Math.max(0, u - ti * 0.045);
         const pe = pu * pu * (3 - 2 * pu);
         const sx = Math.round(midX + ((px - 5) - midX) * pe);
-        const sy = Math.round(midY + ((p.y - 31) - midY) * pe - Math.sin(pe * Math.PI) * 18);
-        ctx.fillStyle = `rgba(250, 214, 114, ${(0.7 - ti * 0.12).toFixed(2)})`;
+        const sy = Math.round((midY - 4) + ((p.y - 31) - (midY - 4)) * pe - Math.sin(pe * Math.PI) * 22);
+        ctx.fillStyle = ti % 2 === 0 ? `rgba(250, 214, 114, ${(0.85 - ti * 0.07).toFixed(2)})` : `rgba(248, 188, 200, ${(0.8 - ti * 0.07).toFixed(2)})`;
         ctx.fillRect(sx - 1, sy - 1, 2, 2);
       }
-      ctx.fillStyle = "rgba(250, 214, 114, 0.42)";
+      ctx.fillStyle = "rgba(250, 214, 114, 0.45)";
       ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.fill();
-      drawWovenPoppyPin(fx, fy, 1.15 - u * 0.15);
-    } else if (cs.t >= 3.45 && cs.t < 4.15) {
-      // Gentle celebratory floating pixel hearts around Poppy after pinning!
-      const hu = (cs.t - 3.45) / 0.70;
-      for (let hi = 0; hi < 3; hi++) {
-        const hx = Math.round(px - 10 + hi * 10 + Math.sin(hu * 5 + hi) * 3);
-        const hy = Math.round(p.y - 38 - hu * 18 - hi * 4);
-        ctx.fillStyle = hi === 1 ? "#fad672" : "#e85c6e";
+      drawWovenPoppyPin(fx, fy, 1.2 - u * 0.2);
+    } else if (cs.t >= 9.2 && cs.t < 9.95) {
+      // Joyful floating pixel hearts after pinning!
+      const hu = (cs.t - 9.2) / 0.75;
+      for (let hi = 0; hi < 4; hi++) {
+        const hx = Math.round(px - 14 + hi * 9 + Math.sin(hu * 5 + hi) * 3);
+        const hy = Math.round(p.y - 38 - hu * 22 - (hi % 2) * 5);
+        ctx.fillStyle = hi % 2 === 0 ? "#e85c6e" : "#fad672";
         ctx.fillRect(hx - 2, hy, 2, 2);
         ctx.fillRect(hx + 1, hy, 2, 2);
         ctx.fillRect(hx - 1, hy + 1, 3, 2);
         ctx.fillRect(hx, hy + 3, 1, 1);
       }
-    } else if (cs.t >= 4.0 && cs.t < 5.0) {
-      // Phase 3: Note 02 glides warmly from R.'s hand right into Poppy's hands!
-      const u = Math.min(1, (cs.t - 4.0) / 0.75);
+    } else if (cs.t >= 9.9 && cs.t < 11.1) {
+      // Beat 6: Note 02 glides warmly from R.'s hand straight into Poppy's hands!
+      const u = Math.min(1, (cs.t - 9.9) / 0.85);
       const ex = Math.round((cx - 12) + ((px + 10) - (cx - 12)) * u);
       const ey = Math.round((p.y - 24) - Math.sin(u * Math.PI) * 14);
-      ctx.fillStyle = "rgba(250, 214, 114, 0.34)";
+      ctx.fillStyle = "rgba(250, 214, 114, 0.36)";
       ctx.beginPath(); ctx.arc(ex, ey, 12, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(imgs.envelope, ex - 10, ey - 8);
     }
 
-    if (cs.t >= 1.1 && cs.t < 4.9) {
-      const txt = cs.t < 2.65
-        ? "Hold still a second... braiding these three poppies together."
-        : cs.t < 4.0
-          ? "Fits better in your hair than out in the grass. Kept it warm for you."
-          : "Brought Note 02 right here in person too.";
+    if (cs.settled && cs.t >= 0.4 && cs.t < 10.6) {
+      const txt = cs.t < 1.8
+        ? "Wait, stay right there. You picked all three poppies."
+        : cs.t < 4.3
+          ? "Let me weave them properly for you... don't blink."
+          : cs.t < 7.1
+            ? "Three stems, one ribbon, and a knot so the wind can't steal it."
+            : cs.t < 9.2
+              ? "Fits better in your hair than out in the grass."
+              : "Also brought Note 02 right here in person.";
       activeBubbles.push({
         name: PERSONAL_CONFIG.yourName || "R.",
         text: txt,
         screenX: cx,
-        headY: p.y - 54,
+        headY: baseY - 54,
         dist: 0,
         priority: -2,
       });
@@ -7464,17 +7724,114 @@ function render() {
     ctx.fillStyle = `rgba(252, 228, 188, ${(runtime.respawnFade * 0.55).toFixed(2)})`;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   }
-  if (runtime.deathSeq && (runtime.deathSeq.phase === "iris_close" || runtime.deathSeq.phase === "iris_open")) {
+  // Heroic Zero-Death Rescue & Band-Aid Love Animation (no dying, no dark iris wipe, no lost progress!).
+  if (runtime.deathSeq) {
     const ds = runtime.deathSeq;
-    const progress = ds.phase === "iris_close" ? Math.max(0, ds.timer / 0.36) : 1 - Math.max(0, ds.timer / 0.44);
-    const radius = Math.max(0, Math.round(progress * 320));
+    const px = Math.round(runtime.player.x - camX);
+    const py = Math.round(runtime.player.y);
+    const cx = Math.round(ds.compX - camX);
+    const cy = Math.round(ds.safeY);
+
+    const auraAlpha = Math.min(0.46, (ds.letterbox || 0) * 0.48);
+    const aura = ctx.createRadialGradient(px, py - 18, 6, px, py - 18, 76);
+    aura.addColorStop(0, `rgba(250, 214, 114, ${auraAlpha.toFixed(2)})`);
+    aura.addColorStop(0.55, `rgba(248, 188, 200, ${(auraAlpha * 0.55).toFixed(2)})`);
+    aura.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = aura;
+    ctx.fillRect(px - 80, py - 92, 160, 140);
+
+    if (ds.t < 0.92 || ds.t > 3.55) {
+      for (let ti = 0; ti < ds.trail.length; ti++) {
+        const tp = ds.trail[ti];
+        ctx.save();
+        ctx.globalAlpha = ((ti + 1) / ds.trail.length) * 0.36;
+        ctx.translate(Math.round(tp.x - camX), Math.round(tp.y));
+        ctx.scale(ds.t > 3.55 ? ds.compSide : -ds.compSide, 1);
+        ctx.drawImage(imgs.companion, 48, 0, 48, 48, -24, -42, 48, 48);
+        ctx.restore();
+      }
+    }
+
+    const hfi = ds.t < 0.92 || ds.t > 3.55
+      ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2)
+      : COMPANION_FRAMES.bouquet;
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, VIRTUAL_W, VIRTUAL_H);
-    if (radius > 1) ctx.arc(ds.cx, ds.cy, radius, 0, Math.PI * 2, true);
-    ctx.fillStyle = PAL.inkDeep;
-    ctx.fill("evenodd");
+    ctx.translate(cx, cy);
+    ctx.scale(ds.t > 3.55 ? ds.compSide : -ds.compSide, 1);
+    ctx.drawImage(imgs.companion, hfi * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
+
+    if (ds.t >= 0.92 && ds.t < 2.2) {
+      const mx = Math.round((px + cx) * 0.5);
+      const my = Math.round(cy - 18);
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(mx - 8, my - 5, 16, 12);
+      ctx.fillStyle = "#fff9ee";
+      ctx.fillRect(mx - 7, my - 4, 14, 10);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(mx - 1, my - 2, 2, 6);
+      ctx.fillRect(mx - 3, my, 6, 2);
+
+      const u = (ds.t - 0.92) / 1.28;
+      for (let bi = 0; bi < 12; bi++) {
+        const ang = u * Math.PI * 5 + bi * 0.52;
+        const rx = Math.round(px + Math.cos(ang) * (16 - u * 6));
+        const ry = Math.round(py - 20 + Math.sin(ang) * 9);
+        ctx.fillStyle = bi % 2 === 0 ? "#fff9ee" : "#f8bcc8";
+        ctx.fillRect(rx, ry, 3, 2);
+      }
+      if (u > 0.3) {
+        const bu = Math.min(1, (u - 0.3) / 0.55);
+        const bx = Math.round(mx + ((px + 3) - mx) * bu);
+        const by = Math.round(my + ((py - 25) - my) * bu - Math.sin(bu * Math.PI) * 14);
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(bx - 5, by - 3, 10, 6);
+        ctx.fillStyle = "#f2c6a0";
+        ctx.fillRect(bx - 4, by - 2, 8, 4);
+        ctx.fillStyle = "#d83e3b";
+        ctx.fillRect(bx - 1, by - 1, 2, 2);
+      }
+    }
+
+    if (ds.t >= 1.9 && ds.t < 3.6) {
+      const hu = (ds.t - 1.9) / 1.7;
+      for (let hi = 0; hi < 5; hi++) {
+        const ang = hu * Math.PI * 2 + (hi * Math.PI * 2) / 5;
+        const hx = Math.round(px + Math.cos(ang) * (18 - hu * 6));
+        const hy = Math.round(py - 18 - hu * 32 - hi * 3);
+        ctx.fillStyle = hi % 2 === 0 ? "#e85c6e" : "#fad672";
+        ctx.fillRect(hx - 2, hy, 2, 2);
+        ctx.fillRect(hx + 1, hy, 2, 2);
+        ctx.fillRect(hx - 1, hy + 1, 3, 2);
+        ctx.fillRect(hx, hy + 3, 1, 1);
+      }
+    }
+
+    if (ds.letterbox > 0.02) {
+      const barH = Math.round(ds.letterbox * 18);
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(0, 0, VIRTUAL_W, barH);
+      ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
+    }
+
+    if (ds.t >= 0.7 && ds.t < 3.55) {
+      activeBubbles.push({
+        name: PERSONAL_CONFIG.yourName || "R.",
+        text: ds.line,
+        screenX: cx,
+        headY: cy - 54,
+        dist: 0,
+        priority: -3,
+      });
+    }
+  }
+  if (!runtime.deathSeq && runtime.bandaidTimer > 0) {
+    const px = Math.round(runtime.player.x - camX + (runtime.player.facing >= 0 ? 3 : -7));
+    const py = Math.round(runtime.player.y - (runtime.player.crouch ? 20 : 25));
+    ctx.fillStyle = "#f2c6a0";
+    ctx.fillRect(px, py, 5, 3);
+    ctx.fillStyle = "#d83e3b";
+    ctx.fillRect(px + 2, py + 1, 1, 1);
   }
   // Cutscene cinematic letterbox bars!
   if (runtime.cutscene && runtime.cutscene.letterbox > 0) {
