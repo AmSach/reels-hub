@@ -130,6 +130,7 @@ import {
 import {
   createDogBoss,
   drawDogBoss,
+  startPatchUpR,
   stepDogBoss,
   throwPlayerSnowball,
 } from "./dog_boss.js";
@@ -2695,6 +2696,19 @@ function handleInteract(worldX = null, worldY = null) {
   if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
     if (throwPlayerSnowball(runtime.dogBoss, runtime.player, audio)) return;
   }
+  // Post-fight Role-Reversal: Poppy patches up injured R. with her first-aid kit!
+  if (allow("E PATCH UP R.") && startPatchUpR(runtime.dogBoss, runtime.player, audio, {
+    addShake,
+    buzz,
+    triggerMagicCleanse,
+    showWhisper,
+    onRBandaid: () => {
+      runtime.stats.memory.rBandaid = true;
+      saveProgress();
+    },
+  })) {
+    return;
+  }
   // Shy Storm Lantern Passive Boss comfort ending ([E] COMFORT)!
   if (allow("E COMFORT") && comfortPassiveBoss(runtime.boss, runtime.player, audio, { triggerMagicCleanse, showWhisper })) {
     saveProgress();
@@ -3331,7 +3345,14 @@ function physicsStep(dt) {
   }
   if (runtime.rainMoment) {
     runtime.rainMoment.t += dt;
-    if (Math.abs(runtime.player.x - runtime.rainMoment.x) > 36 || runtime.rainMoment.t > 12) {
+    // Unlock Secret II simply by choosing to stay quiet under the umbrella with him!
+    if (runtime.rainMoment.t >= 5.2 && !runtime.stats.secretsFound.has("rainy-bench")) {
+      runtime.stats.secretsFound.add("rainy-bench");
+      saveProgress();
+      audio.playSecretChime?.();
+      showToast("Kept a rainy moment together (U toggles umbrella anytime!)", 3.2);
+    }
+    if (Math.abs(runtime.player.x - runtime.rainMoment.x) > 42 || runtime.rainMoment.t > 24) {
       runtime.rainMoment = null;
     }
   }
@@ -3847,14 +3868,14 @@ function physicsStep(dt) {
     }
     if (ag.hit.every(Boolean)) {
       const left = ag.timer;
-      const medal = left >= 3.0 ? "STARLIGHT MEDAL!" : left >= 1.4 ? "GOLD MEDAL!" : "SILVER MEDAL!";
+      const cheer = left >= 3.0 ? "HE'S CHEERING!" : left >= 1.4 ? "SO GRACEFUL!" : "RIBBON DANCE!";
       runtime.stats.gatesCleared.add(ag.gate.id);
       runtime.activeGate = null;
       audio.playFirework();
       buzz([18, 22, 34]);
       spawnBurstPetals(p.x - runtime.camX, p.y - 36, 18);
-      triggerMagicCleanse(p.x, p.y, medal, false);
-      showToast(`${ag.gate.label}: ${medal} (${left.toFixed(1)}s left)`, 3.2);
+      triggerMagicCleanse(p.x, p.y, cheer, false);
+      showToast(`${ag.gate.label}: ${cheer} Petals everywhere.`, 3.0);
       saveProgress();
     } else if (ag.timer <= 0) {
       runtime.activeGate = null;
@@ -3907,12 +3928,16 @@ function physicsStep(dt) {
       chaseHud.hidden = true;
     }
   }
-  // 2-Person Team Dog Boss ("Barkus the Goofy Dog" on flat snowy overlook x=10340..10760)!
+  // 2-Person Team Dog Boss ("Barkus the Goofy Dog" on flat snowy overlook x=10340..10720)!
   stepDogBoss(runtime.dogBoss, dt, runtime.player, audio, {
     addShake,
     buzz,
     triggerMagicCleanse,
     showWhisper,
+    onRBandaid: () => {
+      runtime.stats.memory.rBandaid = true;
+      saveProgress();
+    },
   });
   // Shy Storm Lantern passive cozy encounter in Act VII Starlight Ruins!
   stepPassiveBoss(runtime.boss, dt, runtime.player, audio, {
@@ -6937,8 +6962,69 @@ function render() {
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
   const activeBubbles = [];
-  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt);
-  drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.");
+  // Quiet "R. was just here" environmental traces (preserves solo wonder while keeping him felt in every act!).
+  // Act II: fluttering crimson ribbon tied to Windmill Crank handle (x=2196)
+  const ribX = Math.round(2196 - camX);
+  if (ribX > -20 && ribX < VIRTUAL_W + 20) {
+    const rw = Math.round(Math.sin(runtime.time * 5.2) * 2);
+    ctx.fillStyle = "#d83e3b";
+    ctx.fillRect(ribX + 2, 182, 4, 2);
+    ctx.fillRect(ribX + 5 + rw, 183, 3, 2);
+  }
+  // Act II: subtle twin muddy bootprints + tiny chalk heart behind the windbreak wall (x=2820)
+  const wbX = Math.round(2820 - camX);
+  if (wbX > -24 && wbX < VIRTUAL_W + 24) {
+    ctx.fillStyle = "rgba(92, 54, 40, 0.55)";
+    ctx.fillRect(wbX - 4, 191, 4, 2);
+    ctx.fillRect(wbX + 3, 191, 4, 2);
+    ctx.fillStyle = "rgba(248, 188, 200, 0.72)";
+    ctx.fillRect(wbX, 184, 2, 2);
+    ctx.fillRect(wbX + 2, 184, 2, 2);
+    ctx.fillRect(wbX + 1, 186, 2, 1);
+  }
+  // Act II: small chalk east arrow beside the Cliffside Spyglass (x=1982)
+  const chX = Math.round(2004 - camX);
+  if (chX > -20 && chX < VIRTUAL_W + 20) {
+    ctx.fillStyle = "rgba(255, 244, 226, 0.68)";
+    ctx.fillRect(chX, 190, 8, 1);
+    ctx.fillRect(chX + 6, 188, 2, 5);
+  }
+  // Act IV: spare glowing paper lantern R. tucked beside Bamboo moss bank (x=5640)
+  const blX = Math.round(5640 - camX);
+  if (blX > -24 && blX < VIRTUAL_W + 24) {
+    ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
+    ctx.beginPath(); ctx.arc(blX, 201, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#e59638";
+    ctx.fillRect(blX - 3, 197, 6, 8);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(blX - 2, 199, 4, 4);
+  }
+  // Act VIII Persistent Keepsake Callback: grown blossoming Act II Sapling blooming beside Forever Pier (x=14070)!
+  const sapX = Math.round(14070 - camX);
+  if (sapX > -40 && sapX < VIRTUAL_W + 40) {
+    const gm = runtime.stats.memory?.graftMode || 0;
+    const leafDark = gm === 1 ? "#c7688a" : gm === 2 ? "#7aa4cc" : "#c05d30";
+    const leafLit = gm === 1 ? "#f8bcc8" : gm === 2 ? "#c9ebf2" : "#f29d38";
+    ctx.fillStyle = "#3a221d";
+    ctx.fillRect(sapX - 4, 146, 8, 46);
+    ctx.fillStyle = leafDark;
+    ctx.beginPath(); ctx.arc(sapX, 134, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = leafLit;
+    ctx.beginPath(); ctx.arc(sapX - 7, 128, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sapX + 8, 132, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(sapX - 4, 144, 2, 3);
+    ctx.fillRect(sapX + 6, 140, 2, 3);
+    // Faint musical note echoes from the gramophone melody she chose earlier!
+    if ((runtime.stats.musicModeIdx || 0) > 0) {
+      const ny = Math.round(118 - ((runtime.time * 12) % 24));
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(sapX + 12, ny, 3, 2);
+      ctx.fillRect(sapX + 14, ny - 4, 1, 4);
+    }
+  }
+  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.");
+  drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player);
   if (runtime.noteEscape?.active) {
     const ne = runtime.noteEscape;
     // Draw live fading curved wind-path trail graph from R.'s hand all the way into the loop-de-loop!
@@ -7113,7 +7199,7 @@ function render() {
     const bob = Math.round(Math.sin(runtime.time * 4) * 2);
     ctx.fillStyle = "rgba(250, 214, 114, 0.22)";
     ctx.beginPath(); ctx.ellipse(gx, topY - 7 + bob, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
-    drawPixelText(ctx, gx - 8, topY - 10 + bob, "SEAL", PAL.goldGlow, PAL.inkDeep);
+    drawPixelText(ctx, gx - 8, topY - 10 + bob, "NOTE", PAL.goldGlow, PAL.inkDeep);
   }
 
   // Lively animated Bazaar Villagers (strolling patrols, Poppy-facing, violinist floating notes, crisp DOM bubbles!).
@@ -7231,24 +7317,29 @@ function render() {
       priority: -1,
     });
   }
-  // Quiet in-world Lotus Sanctuary umbrella moment together (zero popup boxes/timers!).
+  // Expanded 3-beat Act V Lotus Sanctuary Rain Umbrella midpoint (zero popup box, zero rush!).
   if (runtime.rainMoment) {
     const rm = runtime.rainMoment;
     const rx = Math.round(rm.x - 16 - camX);
     const ry = Math.round(rm.y);
-    const glow = ctx.createRadialGradient(rx + 14, ry - 20, 4, rx + 14, ry - 20, 52);
-    glow.addColorStop(0, "rgba(250, 214, 114, 0.36)");
-    glow.addColorStop(0.6, "rgba(248, 188, 200, 0.16)");
+    const glow = ctx.createRadialGradient(rx + 14, ry - 20, 4, rx + 14, ry - 20, 56);
+    glow.addColorStop(0, "rgba(250, 214, 114, 0.38)");
+    glow.addColorStop(0.6, "rgba(248, 188, 200, 0.18)");
     glow.addColorStop(1, "rgba(250, 214, 114, 0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(rx - 40, ry - 72, 108, 100);
+    ctx.fillRect(rx - 42, ry - 74, 114, 104);
     ctx.save();
     ctx.translate(rx, ry);
     ctx.drawImage(imgs.companion, COMPANION_FRAMES.rain_umbrella * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
+    const rainLine = rm.t < 4.6
+      ? "Glad you slowed down for a second. Staying dry beside you feels pretty good."
+      : rm.t < 9.8
+        ? "Honestly? Building a whole valley felt braver than saying it out loud to your face."
+        : "Still... rain or sun, you're the part I never want to rush past.";
     activeBubbles.push({
       name: PERSONAL_CONFIG.yourName || "R.",
-      text: "Glad you slowed down for a second. Staying dry beside you feels pretty good.",
+      text: rainLine,
       screenX: rx,
       headY: ry - 52,
       dist: 0,
@@ -7331,6 +7422,13 @@ function render() {
     ctx.translate(cx, baseY + swayY);
     ctx.scale(cs.t > 10.0 ? 1 : -1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    // Persistent heart band-aid souvenir stays on R.'s cheek at the Wishing Tree!
+    if (runtime.stats.memory?.rBandaid) {
+      ctx.fillStyle = "#f2c6a0";
+      ctx.fillRect(3, -25, 5, 3);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(5, -24, 1, 1);
+    }
     ctx.restore();
 
     // Detailed pixel-art woven Scarlet Poppy Hairpin sprite (5 layered petals, golden seed, leaves & ribbon tail!).
@@ -7510,6 +7608,13 @@ function render() {
     ctx.translate(cx, 208);
     ctx.scale(op.phase === "exit" ? 1 : -1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    // Persistent heart band-aid souvenir stays on R.'s cheek at the Wishing Tree!
+    if (runtime.stats.memory?.rBandaid) {
+      ctx.fillStyle = "#f2c6a0";
+      ctx.fillRect(3, -25, 5, 3);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(5, -24, 1, 1);
+    }
     ctx.restore();
     if ((op.phase === "talk" && op.step >= 2) || op.phase === "exit") {
       // Physical handoff arc from R.'s hand smoothly into Poppy's hands!
@@ -7554,6 +7659,13 @@ function render() {
     ctx.translate(cx, 192);
     ctx.scale(-1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    // Persistent heart band-aid souvenir stays on R.'s cheek at the Wishing Tree!
+    if (runtime.stats.memory?.rBandaid) {
+      ctx.fillStyle = "#f2c6a0";
+      ctx.fillRect(3, -25, 5, 3);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(5, -24, 1, 1);
+    }
     ctx.restore();
   }
 
@@ -7998,7 +8110,7 @@ function render() {
   }
   const stealthEl = document.getElementById("stealthHud");
   if (stealthEl) {
-    const showStealth = !runtime.cutscene && !runtime.opening && !runtime.indoor && runtime.player.x >= 5400 && runtime.player.x < 7200;
+    const showStealth = !runtime.cutscene && !runtime.opening && !runtime.indoor && runtime.player.x >= 6380 && runtime.player.x < 6760 && !runtime.cat?.awake;
     stealthEl.hidden = !showStealth;
     if (showStealth) {
       const fill = document.getElementById("stealthFill");

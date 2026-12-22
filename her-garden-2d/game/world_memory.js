@@ -115,6 +115,7 @@ export function makeDefaultMemory() {
     umbrellaEchoDone: false,
     openingNoteCaught: false,
     goalPillFixed: false,
+    rBandaid: false,
     // Track visited biomes for outfit poster & callbacks
     seenBiomes: [],
     lastChoiceAt: {},

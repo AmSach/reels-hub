@@ -265,6 +265,12 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     ctx.fillStyle = "#fff4e2";
     ctx.fillRect(cx, 168, 5, 5);
   }
+  // Second teacup left warm on a tiny blush heart napkin ("R. was just here!").
+  ctx.fillStyle = "#f8bcc8";
+  ctx.fillRect(276, 173, 9, 2);
+  const cupStmY = 160 - Math.floor((time * 10) % 10);
+  ctx.fillStyle = "rgba(255, 244, 226, 0.56)";
+  ctx.fillRect(280 + Math.round(Math.sin(time * 2.4) * 1.5), cupStmY, 2, 2);
 
   // Keepsake Journal Lectern (x=315..337).
   ctx.fillStyle = "#3a221d";

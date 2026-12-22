@@ -42,28 +42,28 @@ export const SIDEQUEST_CATALOG = [
   },
 ];
 
-// 3 natural world progression gates so players engage with the valley instead of blindly speedrunning!
+// 3 gentle natural story gates framed as warm notes from R. (never cold walls!).
 export const WORLD_GATES = [
   {
     id: "gate-bamboo",
     x: 5384,
     y: 208,
     title: "BAMBOO GATE",
-    hint: "Finish Lost Postcards (Mailbox) or Orchard Harvest (4 apples -> Cider Cart) to unseal.",
+    hint: "R.'s note: Try the Orchard cider cart (4 apples) or drop the 3 postcards in the mailbox before crossing.",
   },
   {
     id: "gate-ruins",
     x: 10784,
     y: 192,
     title: "TWILIGHT ARCH",
-    hint: "Wake both Glasshouse Echo Pedestals (2/2) or complete Cat's Tea to open.",
+    hint: "R.'s note: Wake both Glasshouse chimes (2/2) or share tea with the sleepy cat first.",
   },
   {
     id: "gate-shrine",
     x: 13448,
     y: 192,
-    title: "SHRINE TORII SEAL",
-    hint: "Complete 3 sidequests or open 6 sealed letters before stepping under the Wishing Tree.",
+    title: "WISHING PATH",
+    hint: "R.'s note: Open 6 notes (or 3 cozy sidequests) before taking the final steps under the tree.",
   },
 ];
 

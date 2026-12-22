@@ -174,9 +174,58 @@ export function comfortPassiveBoss(boss, player, audio, helpers) {
   return true;
 }
 
-export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt) {
+export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt, imgs = null, activeBubbles = null, hasRBandaid = false, heroName = "R.") {
   if (!boss || boss.defeated) return;
   if (!boss.active && boss.x - camX > virtualW + 80) return;
+
+  // Mutual-care reversal: R. stands on the cold ruin pass with his trembling flickering lantern!
+  // After Poppy gathers 1+ warmth ember, she shares warmth with him first so BOTH calm the storm together!
+  if (boss.active) {
+    const rWorldX = boss.phase >= 3 ? Math.max(11760, boss.x - 42) : 11792;
+    const rx = Math.round(rWorldX - camX);
+    const ry = BOSS_ARENA.groundY;
+    const rWarmed = boss.warmth >= 1;
+    const rShiver = rWarmed ? 0 : (Math.floor(time * 24) % 2 === 0 ? -1 : 1);
+    if (rx > -48 && rx < virtualW + 48) {
+      const rGlow = ctx.createRadialGradient(rx + 6, ry - 20, 4, rx + 6, ry - 20, rWarmed ? 42 : 24);
+      rGlow.addColorStop(0, rWarmed ? "rgba(250, 214, 114, 0.42)" : "rgba(168, 199, 255, 0.24)");
+      rGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = rGlow;
+      ctx.fillRect(rx - 40, ry - 64, 92, 84);
+      if (imgs?.companion) {
+        ctx.save();
+        ctx.translate(rx + rShiver, ry);
+        const rFrame = boss.phase === 4 ? 3 : rWarmed ? 0 : 6;
+        ctx.drawImage(imgs.companion, rFrame * 48, 0, 48, 48, -24, -42, 48, 48);
+        // Tiny trembling or glowing hand lantern held by R.
+        ctx.fillStyle = rWarmed ? "#fad672" : "#a8c7ff";
+        ctx.fillRect(10, -24, 5, 5);
+        // Persistent cute cheek band-aid if Poppy patched him up after Barkus!
+        if (hasRBandaid) {
+          ctx.fillStyle = "#f2c6a0";
+          ctx.fillRect(3, -25, 5, 3);
+          ctx.fillStyle = "#d83e3b";
+          ctx.fillRect(5, -24, 1, 1);
+        }
+        ctx.restore();
+      }
+      if (activeBubbles && (boss.warmth === 0 || boss.warmth === 1 || boss.phase === 3)) {
+        const line = boss.phase === 3
+          ? "Ready? Let's calm this lantern together."
+          : boss.warmth === 0
+            ? "Hey... honestly, saying big things out loud scares me too. Catch an ember?"
+            : "Thanks for warming my hands first. Better when we face it together.";
+        activeBubbles.push({
+          name: heroName,
+          text: line,
+          screenX: rx,
+          headY: ry - 54,
+          dist: 0,
+          priority: -1,
+        });
+      }
+    }
+  }
 
   const bx = Math.round(boss.x - camX);
   const by = Math.round(boss.y + Math.sin(time * 3.2) * (boss.phase === 3 ? 2 : 4));
