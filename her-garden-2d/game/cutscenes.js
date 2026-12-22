@@ -165,11 +165,11 @@ export function createSpecialCutscene(kind, runtime) {
   return base;
 }
 
-export function stepSpecialCutscene(sc, dt, runtime) {
+export function stepSpecialCutscene(sc, dt, runtime, virtualW = 480) {
   sc.t += dt;
   sc.letterbox = Math.min(1, sc.t / 0.7);
   if (sc.kind === "grand-100") {
-    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - 480, 13720 - 240));
+    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - virtualW, 13720 - virtualW * 0.5));
     runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 2.5);
     for (const sl of sc.particles) {
       sl.y -= sl.vy * dt;
@@ -245,11 +245,13 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
     ctx.fillStyle = PAL.goldAmber;
     ctx.fillRect(tx + 1, ty, 3, 1);
   } else if (sc.kind === "starlight-echo") {
-    // Twilight aurora ribbons + 4 glowing drifting Polaroid frames + diagonal meteors!
+    // Twilight aurora ribbons + 4 glowing drifting Polaroid frames centered on any aspect ratio!
     ctx.fillStyle = "rgba(24, 20, 56, 0.42)";
     ctx.fillRect(0, 0, virtualW, virtualH);
+    const gap = Math.min(96, Math.max(58, Math.floor((virtualW - 60) / 4)));
+    const startX = Math.round(virtualW * 0.5 - gap * 1.5 - 12);
     for (let i = 0; i < 4; i++) {
-      const fx = Math.round(92 + i * 96);
+      const fx = startX + i * gap;
       const fy = Math.round(78 + Math.sin(sc.t * 2 + i) * 7);
       ctx.fillStyle = "rgba(252,228,188,0.22)";
       ctx.fillRect(fx - 3, fy - 3, 30, 34);
@@ -283,7 +285,7 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       ctx.fillRect(0, 0, virtualW, virtualH);
     }
     for (const sl of sc.particles) {
-      const lx = Math.round(sl.x);
+      const lx = Math.round((sl.x / 480) * virtualW);
       const ly = Math.round(sl.y);
       const sz = sl.big ? 6 : 4;
       ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
@@ -294,6 +296,7 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       ctx.fillRect(lx - 1, ly - 1, 2, 2);
     }
 
+    const midX = Math.round(virtualW * 0.5);
     // Phase 2 (2.8s+): V-formation dawn birds + gathering cat & bunnies beneath Wishing Tree!
     if (sc.t >= 2.8) {
       for (const bd of sc.birds) {
@@ -306,12 +309,12 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
         ctx.fillRect(bx + 2, by - (Math.floor(sc.t * 12) % 2 ? 2 : -1), 3, 1);
       }
       if (imgs.giantCat) {
-        ctx.drawImage(imgs.giantCat, 3 * 48, 0, 48, 48, 128, 148, 48, 48);
+        ctx.drawImage(imgs.giantCat, 3 * 48, 0, 48, 48, midX - 112, 148, 48, 48);
       }
       if (imgs.bunny) {
         const hop = Math.floor(sc.t * 6) % 4;
-        ctx.drawImage(imgs.bunny, hop * 24, 0, 24, 20, 178, 173, 24, 20);
-        ctx.drawImage(imgs.bunny, ((hop + 2) % 4) * 24, 0, 24, 20, 286, 173, 24, 20);
+        ctx.drawImage(imgs.bunny, hop * 24, 0, 24, 20, midX - 62, 173, 24, 20);
+        ctx.drawImage(imgs.bunny, ((hop + 2) % 4) * 24, 0, 24, 20, midX + 46, 173, 24, 20);
       }
     }
 
@@ -349,7 +352,7 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
         ctx.strokeStyle = `rgba(250, 214, 114, ${(1 - ringT).toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(240, 166, 12 + ringT * 185, 0, Math.PI * 2);
+        ctx.arc(midX, 166, 12 + ringT * Math.max(185, virtualW * 0.45), 0, Math.PI * 2);
         ctx.stroke();
       }
       for (let i = 0; i < 64; i++) {
@@ -362,9 +365,9 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
     if (imgs.companion && imgs.poppy) {
       const popFrameX = sc.t >= 8.8 ? 7 * 48 : 0;
       const popFrameY = sc.t >= 8.8 ? 5 * 48 : 0;
-      ctx.drawImage(imgs.poppy, popFrameX, popFrameY, 48, 48, 206, 150, 48, 48);
+      ctx.drawImage(imgs.poppy, popFrameX, popFrameY, 48, 48, midX - 34, 150, 48, 48);
       ctx.save();
-      ctx.translate(256, 192);
+      ctx.translate(midX + 16, 192);
       ctx.scale(-1, 1);
       const cFrame = sc.t < 6.0 ? 0 : sc.t < 8.4 ? 6 : 7;
       ctx.drawImage(imgs.companion, cFrame * 48, 0, 48, 48, -24, -42, 48, 48);

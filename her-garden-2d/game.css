@@ -682,3 +682,45 @@ kbd {
   letter-spacing: 0.1em;
   z-index: 30;
 }
+
+/* Adaptive responsive layout for ultrawide, laptop, tablet 4:3, and narrow portrait screens */
+@media (max-width: 760px) {
+  .topbar {
+    top: 6px;
+    padding: 4px 8px;
+    gap: 5px;
+  }
+  .brand {
+    font-size: 10px;
+    padding-right: 6px;
+  }
+  .pill-btn,
+  .pill-link,
+  .wax-chip {
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+  .shell {
+    padding: 42px 6px 38px;
+  }
+  .bottombar {
+    bottom: 6px;
+    padding: 4px 10px;
+    gap: 6px;
+    font-size: 10px;
+  }
+  .whisper-bar {
+    font-size: 13px;
+    max-width: 92%;
+    padding: 5px 10px;
+  }
+  .letter-sheet {
+    padding: 16px 18px 14px;
+  }
+  .letter-salutation {
+    font-size: 20px;
+  }
+  .letter-paragraphs p {
+    font-size: 15.5px;
+  }
+}

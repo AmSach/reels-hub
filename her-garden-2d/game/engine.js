@@ -78,8 +78,8 @@ import {
   WISHING_WELLS,
 } from "./sidequests.js";
 
-// Step 1: Virtual SNES-era resolution, fixed 120Hz physics step, palette & crisp 3x5 bitmap font.
-const VIRTUAL_W = 480;
+// Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
+let VIRTUAL_W = 480;
 const VIRTUAL_H = 270;
 const TILE = 16;
 const DOLL_SIZE = 48;
@@ -296,6 +296,40 @@ lightCanvas.width = VIRTUAL_W;
 lightCanvas.height = VIRTUAL_H;
 const lightCtx = lightCanvas.getContext("2d");
 lightCtx.imageSmoothingEnabled = false;
+
+function syncViewportSize() {
+  const shellPadX = window.innerWidth <= 640 ? 12 : 32;
+  const shellPadY = window.innerWidth <= 640 ? 84 : 114;
+  const availW = Math.max(240, window.innerWidth - shellPadX);
+  const availH = Math.max(220, window.innerHeight - shellPadY);
+  const rawRatio = availW / availH;
+  const nextW = Math.max(280, Math.min(640, Math.round(VIRTUAL_H * rawRatio)));
+  if (nextW !== VIRTUAL_W || canvas.width !== nextW) {
+    VIRTUAL_W = nextW;
+    canvas.width = VIRTUAL_W;
+    canvas.height = VIRTUAL_H;
+    reflectCanvas.width = VIRTUAL_W;
+    reflectCanvas.height = VIRTUAL_H;
+    flipCanvas.width = VIRTUAL_W;
+    flipCanvas.height = 76;
+    lightCanvas.width = VIRTUAL_W;
+    lightCanvas.height = VIRTUAL_H;
+    ctx.imageSmoothingEnabled = false;
+    reflectCtx.imageSmoothingEnabled = false;
+    flipCtx.imageSmoothingEnabled = false;
+    lightCtx.imageSmoothingEnabled = false;
+  }
+  // Keep stage crisp & filling the available viewport without warping pixels!
+  const frameEl = document.querySelector(".stage-frame");
+  if (frameEl) {
+    const aspect = VIRTUAL_W / VIRTUAL_H;
+    frameEl.style.aspectRatio = `${VIRTUAL_W} / ${VIRTUAL_H}`;
+    frameEl.style.width = `min(${availW}px, ${(availH * aspect).toFixed(1)}px)`;
+  }
+}
+syncViewportSize();
+window.addEventListener("resize", syncViewportSize);
+window.addEventListener("orientationchange", syncViewportSize);
 
 // Offscreen 48x48 mask canvas for exact silhouette-clipped mud spatters & wet sheen on Poppy.
 const poppyFxCanvas = document.createElement("canvas");
@@ -1885,7 +1919,7 @@ function physicsStep(dt) {
 
   // Special Secret / 100% Grand Dawn Cutscene (runs separately from Prom-posal!).
   if (runtime.specialCutscene) {
-    stepSpecialCutscene(runtime.specialCutscene, dt, runtime);
+    stepSpecialCutscene(runtime.specialCutscene, dt, runtime, VIRTUAL_W);
     if (runtime.specialCutscene.done) {
       const finishedKind = runtime.specialCutscene.kind;
       runtime.specialCutscene = null;
@@ -2880,7 +2914,7 @@ function drawBlendedSky(targetCtx, centerX) {
   const tod = TOD_MODES[runtime.stats.todModeIdx]?.id || "auto";
   if (tod !== "auto") {
     const img = tod === "morning" ? imgs.skyMorning : tod === "sunset" ? imgs.skySunset : tod === "twilight" ? imgs.skyTwilight : imgs.skyMoonlit;
-    targetCtx.drawImage(img, 0, 0);
+    targetCtx.drawImage(img, 0, 0, VIRTUAL_W, VIRTUAL_H);
     return;
   }
   const prog = Math.max(0, Math.min(1, centerX / (WORLD_WIDTH - VIRTUAL_W)));
@@ -2896,8 +2930,8 @@ function drawBlendedSky(targetCtx, centerX) {
     if (prog >= stages[i].at && prog <= stages[i + 1].at) { left = stages[i]; right = stages[i + 1]; break; }
   }
   const alpha = Math.max(0, Math.min(1, (prog - left.at) / Math.max(0.001, right.at - left.at)));
-  targetCtx.drawImage(left.img, 0, 0);
-  if (alpha > 0.02) { targetCtx.globalAlpha = alpha; targetCtx.drawImage(right.img, 0, 0); targetCtx.globalAlpha = 1; }
+  targetCtx.drawImage(left.img, 0, 0, VIRTUAL_W, VIRTUAL_H);
+  if (alpha > 0.02) { targetCtx.globalAlpha = alpha; targetCtx.drawImage(right.img, 0, 0, VIRTUAL_W, VIRTUAL_H); targetCtx.globalAlpha = 1; }
 }
 
 function drawBackdrop(targetCtx, camX) {
@@ -3745,7 +3779,7 @@ function render() {
 
     const countText = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
     const cw = countText.length * 4 + 24;
-    const cx = 472 - cw;
+    const cx = VIRTUAL_W - 8 - cw;
     ctx.fillStyle = "rgba(27, 18, 36, 0.88)";
     ctx.fillRect(cx, 7, cw, 15);
     ctx.strokeStyle = PAL.inkPlum; ctx.strokeRect(cx + 0.5, 7.5, cw - 1, 14);
@@ -3803,7 +3837,21 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
     } else {
       triggerGuidingWind();
     }
-    requestAnimationFrame(loop);
+  // Also update adaptive viewport cleanly right before first frame.
+  syncViewportSize();
+  // Ensure sky/rain/swallow loops stay seeded evenly across wide ultrawide screens.
+  if (VIRTUAL_W > 480) {
+    for (let i = 0; i < 18; i++) {
+      runtime.petals.push({
+        x: Math.random() * VIRTUAL_W, y: Math.random() * VIRTUAL_H,
+        vx: 10 + Math.random() * 14, vy: 12 + Math.random() * 12,
+        phase: Math.random() * Math.PI * 2,
+        color: i % 3 === 0 ? PAL.sakuraLit : i % 3 === 1 ? PAL.sakuraMid : PAL.creamPaper,
+        transient: false,
+      });
+    }
+  }
+  requestAnimationFrame(loop);
   })
   .catch((err) => {
     document.getElementById("loading").textContent = "LOAD ERROR: " + err.message;
