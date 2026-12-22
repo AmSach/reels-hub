@@ -2457,18 +2457,27 @@ function handleInteract(worldX = null, worldY = null) {
     return;
   }
   if (Math.hypot(SENTENCE_FINISH_SPOT.x - rx, SENTENCE_FINISH_SPOT.y - 20 - ry) < 50) {
-    launchChoiceListModal({
-      eyebrow: "FINISH MY SENTENCE",
-      title: 'R.: "Wait, and then Dadi caught you-"',
-      body: "Pick the rumor before the breeze carries it off:",
-      audio,
-      options: [
-        { label: "Stealing two warm buns", reply: "Classic. That version is definitely sticking." },
-        { label: "Arguing with a duck", reply: "Dadi will repeat that at dinner tonight." },
-        { label: "Hiding a charger cable", reply: "Too real. Still keeping it." },
-      ],
-      onPick: (opt) => { runtime.stats.memory.sentenceGuess = opt.label; saveProgress(); },
-    });
+    const rumors = [
+      "Chirp! Rumor says R. practiced that opening speech in front of two ducks.",
+      "Chirp! Dadi caught R. hiding a tangled charger cable by the porch tea tin.",
+      "Chirp! Jiya only sits through Dev's off-key violin for free warm samosas.",
+      "Chirp! Kabir swears two warm buns vanished straight off his bakery sill.",
+      "Chirp! Word east: look through the glasshouse spyglass at dusk. Something blinks.",
+    ];
+    const idx = Number(runtime.stats.memory.rumorIdx || 0) % rumors.length;
+    runtime.stats.memory.rumorIdx = idx + 1;
+    runtime.stats.memory.sentenceGuess = rumors[idx];
+    audio.playPet?.();
+    buzz(8);
+    spawnDust(SENTENCE_FINISH_SPOT.x + 22, SENTENCE_FINISH_SPOT.y - 32, 4, PAL.goldGlow);
+    runtime.signBubble = {
+      name: "Rumor Bird",
+      x: SENTENCE_FINISH_SPOT.x + 22,
+      y: SENTENCE_FINISH_SPOT.y - 44,
+      text: rumors[idx],
+      timer: 5.2,
+    };
+    saveProgress();
     return;
   }
   if (Math.hypot(GOSSIP_RELAY_SPOT.x - rx, GOSSIP_RELAY_SPOT.y - 20 - ry) < 50) {

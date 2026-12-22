@@ -26,20 +26,28 @@ export function openToyModal(spec) {
   actsEl.innerHTML = "";
 
   const close = () => {
+    if (!backdrop.classList.contains("open")) return;
     if (spec.onCleanup) spec.onCleanup();
     backdrop.classList.remove("open");
+    backdrop.onclick = null;
     if (spec.onClose) spec.onClose();
+  };
+
+  backdrop.onclick = (ev) => {
+    if (ev.target === backdrop) close();
   };
 
   if (spec.render) {
     spec.render({ stageEl, actsEl, bodyEl, titleEl, close });
   }
-  const doneBtn = document.createElement("button");
-  doneBtn.type = "button";
-  doneBtn.className = "paper-btn";
-  doneBtn.textContent = spec.closeLabel || "Done";
-  doneBtn.addEventListener("click", close);
-  actsEl.appendChild(doneBtn);
+  if (!spec.hideCloseButton) {
+    const doneBtn = document.createElement("button");
+    doneBtn.type = "button";
+    doneBtn.className = "paper-btn toy-close-btn";
+    doneBtn.textContent = spec.closeLabel || "Close";
+    doneBtn.addEventListener("click", close);
+    actsEl.appendChild(doneBtn);
+  }
 
   backdrop.classList.add("open");
   return close;
@@ -47,63 +55,82 @@ export function openToyModal(spec) {
 
 export function launchStretchTruthModal(audio, onFinish) {
   let chosen = 0; // 0 = tiny minnow, 1 = boot trout, 2 = bakery monster lie
+  let closingTimer = 0;
+  let pickedAlready = false;
   openToyModal({
     eyebrow: "BROOK FISH STORY",
     title: "How big was R.'s fish?",
-    body: "R. claims he nearly caught a giant fish in this brook. Pick the version you tell the village.",
-    closeLabel: "Lock in story",
-    onClose: () => onFinish(chosen === 2, chosen === 2 ? 100 : chosen === 1 ? 55 : 18),
-    render: ({ stageEl, actsEl, bodyEl }) => {
-      const box = document.createElement("div");
-      box.style.cssText = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 10px;border-radius:10px;background:rgba(44,78,108,0.16);border:1.5px solid rgba(88,160,196,0.45);min-height:94px;overflow:hidden;";
+    body: "R. claims a huge fish got away in this brook. Pick what story you tell the village.",
+    closeLabel: "Cancel",
+    onCleanup: () => { if (closingTimer) clearTimeout(closingTimer); },
+    onClose: () => { if (pickedAlready) onFinish(chosen === 2, chosen === 2 ? 100 : chosen === 1 ? 55 : 18); },
+    render: ({ stageEl, bodyEl, close }) => {
+      const pond = document.createElement("div");
+      pond.className = "fish-pond-stage";
 
-      const svgWrap = document.createElement("div");
-      svgWrap.style.cssText = "display:flex;align-items:center;justify-content:center;height:56px;width:100%;";
+      const fishWrap = document.createElement("div");
+      fishWrap.className = "fish-pond-sprite";
+
       const renderFish = (tier) => {
-        const w = tier === 0 ? 44 : tier === 1 ? 108 : 220;
-        const h = tier === 0 ? 22 : tier === 1 ? 40 : 54;
-        const bodyCol = tier === 0 ? "#85b8d0" : tier === 1 ? "#3e8eb4" : "#f29d38";
-        const finCol = tier === 0 ? "#6093ad" : tier === 1 ? "#2b6787" : "#d84c3b";
+        const w = tier === 0 ? 48 : tier === 1 ? 112 : 216;
+        const h = tier === 0 ? 24 : tier === 1 ? 42 : 58;
+        const bodyCol = tier === 0 ? "#8ecae6" : tier === 1 ? "#4ca0c4" : "#f2a038";
+        const bellyCol = tier === 0 ? "#dff4fc" : tier === 1 ? "#b6e2f0" : "#ffe6a8";
+        const finCol = tier === 0 ? "#5a96b3" : tier === 1 ? "#2b6787" : "#d84c3b";
         const crown = tier === 2
-          ? `<polygon points="96,8 102,2 108,8 114,2 120,8 118,14 98,14" fill="#fad672" stroke="#3a221d" stroke-width="1.5"/>`
+          ? `<polygon points="94,10 100,2 106,10 112,2 118,10 116,16 96,16" fill="#fad672" stroke="#23141f" stroke-width="2" shape-rendering="crispEdges"/>`
           : "";
-        svgWrap.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="transition:all 260ms cubic-bezier(0.22,1.4,0.36,1);filter:drop-shadow(0 3px 6px rgba(24,16,34,0.25));">
-          <polygon points="${Math.round(w * 0.22)},${Math.round(h * 0.5)} 2,4 2,${h - 4}" fill="${finCol}" stroke="#2f1c23" stroke-width="2"/>
-          <ellipse cx="${Math.round(w * 0.56)}" cy="${Math.round(h * 0.56)}" rx="${Math.round(w * 0.36)}" ry="${Math.round(h * 0.34)}" fill="${bodyCol}" stroke="#2f1c23" stroke-width="2"/>
-          <circle cx="${Math.round(w * 0.78)}" cy="${Math.round(h * 0.48)}" r="${tier === 2 ? 4.5 : 3}" fill="#fff9ee" stroke="#2f1c23" stroke-width="1.5"/>
-          <circle cx="${Math.round(w * 0.79)}" cy="${Math.round(h * 0.48)}" r="${tier === 2 ? 2.2 : 1.5}" fill="#2f1c23"/>
-          <path d="M ${Math.round(w * 0.48)} ${Math.round(h * 0.48)} Q ${Math.round(w * 0.44)} ${Math.round(h * 0.56)} ${Math.round(w * 0.48)} ${Math.round(h * 0.64)}" fill="none" stroke="#2f1c23" stroke-width="2"/>
+        fishWrap.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" class="fish-svg tier-${tier}">
+          <polygon points="${Math.round(w * 0.24)},${Math.round(h * 0.54)} 2,6 2,${h - 6}" fill="${finCol}" stroke="#23141f" stroke-width="2"/>
+          <ellipse cx="${Math.round(w * 0.57)}" cy="${Math.round(h * 0.58)}" rx="${Math.round(w * 0.35)}" ry="${Math.round(h * 0.30)}" fill="${bodyCol}" stroke="#23141f" stroke-width="2"/>
+          <ellipse cx="${Math.round(w * 0.59)}" cy="${Math.round(h * 0.68)}" rx="${Math.round(w * 0.26)}" ry="${Math.round(h * 0.14)}" fill="${bellyCol}"/>
+          <circle cx="${Math.round(w * 0.78)}" cy="${Math.round(h * 0.50)}" r="${tier === 2 ? 5 : 3.2}" fill="#fff9ee" stroke="#23141f" stroke-width="1.6"/>
+          <circle cx="${Math.round(w * 0.80)}" cy="${Math.round(h * 0.50)}" r="${tier === 2 ? 2.4 : 1.6}" fill="#23141f"/>
           ${crown}
         </svg>`;
       };
       renderFish(0);
 
-      const caption = document.createElement("div");
-      caption.className = "toy-status";
-      caption.textContent = "Honest: basically a tiny minnow.";
-      box.appendChild(svgWrap);
-      box.appendChild(caption);
-      stageEl.appendChild(box);
+      const scaleBar = document.createElement("div");
+      scaleBar.className = "fish-scale-bar";
+      scaleBar.innerHTML = `<span>3 IN</span><span>14 IN</span><span>12 FT!</span>`;
+      const waterNote = document.createElement("div");
+      waterNote.className = "fish-pond-caption";
+      waterNote.textContent = "Honest size: barely a minnow.";
 
+      pond.appendChild(fishWrap);
+      pond.appendChild(scaleBar);
+      pond.appendChild(waterNote);
+      stageEl.appendChild(pond);
+
+      const col = document.createElement("div");
+      col.className = "toy-choice-grid";
       const choices = [
-        { label: "Tiny minnow (truth)", note: "Honest: basically a tiny minnow.", reply: "R. laughs and admits it slipped right off the line." },
-        { label: "As big as a boot", note: "Slight brag: a decent brook trout.", reply: "Fair enough! Mira will nod politely." },
-        { label: "Bigger than the bakery!", note: "Total lie: villagers will definitely gossip!", reply: "Locked in! Half the square is about to roast R." },
+        { key: "1", title: "Tiny minnow", sub: "Tell the truth", note: "Honest size: barely a minnow.", reply: "R. laughs and admits it slipped right off." },
+        { key: "2", title: "As big as a boot", sub: "Slight brag", note: "Respectable catch: a plump brook trout.", reply: "Mira will nod politely at that one." },
+        { key: "3", title: "Bigger than the bakery!", sub: "Total lie - village gossips", note: "Legendary lie locked in!", reply: "Half the square is about to roast R.!" },
       ];
+      const buttons = [];
       choices.forEach((choice, idx) => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = idx === 2 ? "paper-btn primary" : "paper-btn";
-        btn.textContent = choice.label;
+        btn.className = `toy-choice-card${idx === 2 ? " accent" : ""}`;
+        btn.innerHTML = `<span class="toy-choice-key">${choice.key}</span><span class="toy-choice-copy"><strong>${choice.title}</strong><small>${choice.sub}</small></span>`;
         btn.addEventListener("click", () => {
+          if (pickedAlready) return;
+          pickedAlready = true;
           chosen = idx;
+          buttons.forEach((b, bi) => b.classList.toggle("picked", bi === idx));
           renderFish(idx);
-          caption.textContent = choice.note;
+          waterNote.textContent = choice.note;
           bodyEl.textContent = choice.reply;
           audio.playStoneClack?.(idx * 2);
+          closingTimer = setTimeout(close, 900);
         });
-        actsEl.appendChild(btn);
+        buttons.push(btn);
+        col.appendChild(btn);
       });
+      stageEl.appendChild(col);
     },
   });
 }
@@ -393,26 +420,31 @@ export function launchSilenceChoiceModal(audio, onFinish) {
 }
 
 export function launchChoiceListModal({ eyebrow, title, body, options, audio, onPick }) {
+  let picked = false;
   openToyModal({
     eyebrow,
     title,
     body,
+    closeLabel: "Close",
     render: ({ stageEl, bodyEl, close }) => {
       const col = document.createElement("div");
-      col.className = "toy-choice-col";
-      for (const opt of options) {
+      col.className = "toy-choice-grid";
+      options.forEach((opt, idx) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "paper-btn";
-        b.textContent = opt.label;
+        b.className = "toy-choice-card";
+        b.innerHTML = `<span class="toy-choice-key">${idx + 1}</span><span class="toy-choice-copy"><strong>${opt.label}</strong></span>`;
         b.addEventListener("click", () => {
+          if (picked) return;
+          picked = true;
+          b.classList.add("picked");
           audio.playPet?.();
           if (opt.reply) bodyEl.textContent = opt.reply;
           onPick(opt);
-          setTimeout(close, opt.reply ? 800 : 120);
+          setTimeout(close, opt.reply ? 850 : 120);
         });
         col.appendChild(b);
-      }
+      });
       stageEl.appendChild(col);
     },
   });
