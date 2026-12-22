@@ -49,12 +49,8 @@ export const VILLAGE_BACKROW = [
   { id: "vb-glas-alley2", x: 9694, y: 208, cell: 0, scale: 0.78, offsetY: 0, alpha: 1.0 },
 ];
 
-// Climbable wooden ladders connecting street plazas straight up to upper balcony perches!
-export const LADDERS = [
-  { id: "lad-orch-1", x: 5024, topY: 162, bottomY: 208 },
-  { id: "lad-bamb-1", x: 6884, topY: 168, bottomY: 192 },
-  { id: "lad-glas-1", x: 9472, topY: 160, bottomY: 208 },
-];
+// Removed decorative floating ladders against inaccessible house doors (zero mid-air hovering bugs!).
+export const LADDERS = [];
 
 export const MARKET_ARCHES = [
   { id: "arch-orchard", x: 4796, y: 208 },

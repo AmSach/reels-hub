@@ -545,7 +545,7 @@ function makeDefaultStats() {
 const OPENING_SCRIPT = [
   { who: "R.", text: "Morning. Before you yell at me for not texting, I hid twelve actual letters down this valley." },
   { who: "Poppy", text: "Twelve? You barely reply to two texts in a row." },
-  { who: "R.", text: "Fair. First one's right here by the mailbox. Grab wild poppies, ring bells, listen to the village.", giveLetter: true },
+  { who: "R.", text: "Fair. First one's right here in my hand. No rush - wander slow, stop wherever feels cozy.", giveLetter: true },
   { who: "R.", text: "Follow the golden crane east. Wait till you see past the Moonlit Torii. Don't lose my charger." },
 ];
 
@@ -604,6 +604,8 @@ const runtime = {
   magicPopups: [],
   magicHelix: [],
   cairnHealedIds: new Set(),
+  craftScene: null,
+  chaseIntro: null,
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -1159,6 +1161,23 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
         showWhisper(`Unlocked Note ${String(lt.index).padStart(2, "0")}: ${lt.landmark}!`, 3.6);
       }
     }
+  }
+  // When she picks her 3rd wild poppy, R. walks in, weaves all 3 flowers in front of her eyes,
+  // places the Scarlet Poppy hairpiece behind her ear permanently, and hands Note 02 over!
+  if (itemKey === "poppies" && prev < 3 && next >= 3 && !runtime.craftScene && !runtime.opening) {
+    runtime.craftScene = {
+      t: 0,
+      compX: runtime.player.x + 88,
+      fused: false,
+      placed: false,
+      letterSent: false,
+      letterDone: false,
+      noteIdx: 1,
+      letterbox: 0,
+    };
+    runtime.player.vx = 0;
+    runtime.player.facing = 1;
+    setPoppyMood("happy", 0, 3.0);
   }
 }
 
@@ -1770,6 +1789,8 @@ function resetWalk(withOpening = true) {
   runtime.magicPopups = [];
   runtime.magicHelix = [];
   runtime.cairnHealedIds = new Set();
+  runtime.craftScene = null;
+  runtime.chaseIntro = null;
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
     x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
@@ -2115,6 +2136,11 @@ function lightLantern(lantern) {
 
 function handleInteract(worldX = null, worldY = null) {
   audio.unlock();
+  // Skip R.'s crafting scene politely on Space/E/Enter if desired.
+  if (runtime.craftScene && runtime.craftScene.t > 0.6) {
+    runtime.craftScene.t = 9.0;
+    return;
+  }
   if (runtime.spyglassView && !runtime.spyglassView.closing) {
     runtime.spyglassView.closing = true;
     audio.playUmbrellaClose?.();
@@ -2729,6 +2755,10 @@ window.addEventListener("keydown", (event) => {
       return;
     }
     if (code === "Enter") return;
+    if (runtime.craftScene && runtime.craftScene.t > 0.6) {
+      runtime.craftScene.t = 9.0;
+      return;
+    }
     if (runtime.spyglassView && !runtime.spyglassView.closing) {
       runtime.spyglassView.closing = true;
       audio.playUmbrellaClose?.();
@@ -2810,6 +2840,10 @@ window.addEventListener("keydown", (event) => {
   } else if (code === "KeyC") {
     toggleCrt();
   } else if (code === "Escape") {
+    if (runtime.craftScene && runtime.craftScene.t > 0.6) {
+      runtime.craftScene.t = 9.0;
+      return;
+    }
     if (runtime.spyglassView && !runtime.spyglassView.closing) {
       runtime.spyglassView.closing = true;
       audio.playUmbrellaClose?.();
@@ -2962,6 +2996,8 @@ function physicsStep(dt) {
   runtime.magicPopups = [];
   runtime.magicHelix = [];
   runtime.cairnHealedIds = new Set();
+  runtime.craftScene = null;
+  runtime.chaseIntro = null;
     }
   }
   if (runtime.whisperTimer > 0) {
@@ -3015,6 +3051,86 @@ function physicsStep(dt) {
     }
     if (runtime.styleOpen && Math.abs(runtime.indoor.x - 138) > 54) {
       toggleStyleDrawer(false);
+    }
+    return;
+  }
+
+  // Firefly Chase dramatic 1.8s camera pan intro cutscene (wakes the swarm & builds urgency!)
+  if (runtime.chaseIntro) {
+    const ci = runtime.chaseIntro;
+    ci.t += dt;
+    ci.letterbox = Math.min(1, ci.t < 1.55 ? ci.letterbox + dt * 3.5 : ci.letterbox - dt * 3.2);
+    const panU = Math.min(1, ci.t / 0.85);
+    const ease = panU * panU * (3 - 2 * panU);
+    const targetX = ci.t < 1.2
+      ? Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, FIREFLY_CHASE.startX + 180 * ease - VIRTUAL_W * 0.45))
+      : Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.4));
+    runtime.camX += (targetX - runtime.camX) * Math.min(1, dt * 6.5);
+    if (Math.random() < 0.45) {
+      spawnDust(FIREFLY_CHASE.startX + (Math.random() - 0.5) * 32, FIREFLY_CHASE.startY + (Math.random() - 0.5) * 20, 1, PAL.goldGlow);
+    }
+    if (ci.t >= 1.8) {
+      runtime.chaseIntro = null;
+      runtime.chase.active = true;
+      runtime.chase.timer = FIREFLY_CHASE.duration;
+      runtime.chase.x = FIREFLY_CHASE.startX;
+      runtime.chase.y = FIREFLY_CHASE.startY;
+      runtime.chase.buzzCd = 0;
+      addShake(0.26, 2.6);
+      buzz([30, 35, 30]);
+      showToast("GO! Catch the golden swarm east across the jade pool!", 3.2);
+    }
+    return;
+  }
+
+  // Animated 3-Poppy Weaving & Hair Adornment Gift Scene (R. crafts her flower pin & hands Note 02!)
+  if (runtime.craftScene) {
+    const cs = runtime.craftScene;
+    const p = runtime.player;
+    cs.t += dt;
+    cs.letterbox = Math.min(1, cs.t < 5.6 ? cs.letterbox + dt * 2.6 : cs.letterbox - dt * 2.8);
+    p.vx = 0;
+    p.facing = 1;
+    p.animTime += dt;
+    p.exprTimer = Math.max(0, p.exprTimer - dt);
+    const meetX = p.x + 30;
+    if (cs.t < 1.1) {
+      cs.compX += (meetX - cs.compX) * Math.min(1, dt * 4.2);
+    } else if (cs.t < 4.9) {
+      cs.compX = meetX;
+    } else {
+      cs.compX += 82 * dt;
+    }
+    if (cs.t >= 2.65 && !cs.fused) {
+      cs.fused = true;
+      audio.playStyleSwap?.();
+      addShake(0.24, 1.8);
+      spawnRing((p.x + cs.compX) * 0.5, p.y - 26, PAL.goldGlow, 30);
+      spawnBurstPetals(((p.x + cs.compX) * 0.5) - runtime.camX, p.y - 26, 18);
+    }
+    if (cs.t >= 3.45 && !cs.placed) {
+      cs.placed = true;
+      if (!runtime.stats.style) runtime.stats.style = { ...DEFAULT_STYLE };
+      runtime.stats.style.accessory = "poppy";
+      saveProgress();
+      setPoppyMood("blush", 0, 3.0);
+      audio.playTaskUnlock?.();
+      triggerMagicCleanse(p.x, p.y, "POPPY HAIRPIN!", false);
+    }
+    if (cs.t >= 4.25 && !cs.letterSent) {
+      cs.letterSent = true;
+      audio.playLetterOpen();
+      spawnBurstPetals(p.x + 12 - runtime.camX, p.y - 22, 12);
+    }
+    if (cs.t >= 6.0 || (cs.t >= 9.0)) {
+      if (!runtime.stats.style) runtime.stats.style = { ...DEFAULT_STYLE };
+      runtime.stats.style.accessory = "poppy";
+      saveProgress();
+      runtime.craftScene = null;
+  runtime.chaseIntro = null;
+      if (!runtime.modalOpen && !runtime.stats.foundIds.has(LETTERS[1].id)) {
+        openLetter(LETTERS[1]);
+      }
     }
     return;
   }
@@ -4154,13 +4270,15 @@ function physicsStep(dt) {
         buzz(16);
         spawnDust(bell.x + 8, bell.y + 10, 6, PAL.goldGlow);
         if (newlyRung) awardItem("wind_bells", 1, `Wind-bell rung (${runtime.bells.filter((b) => b.rung).length}/3)`);
-        if (runtime.bells.every((b) => b.rung) && !runtime.chase.active && !runtime.chase.won) {
-          runtime.chase.active = true;
-          runtime.chase.timer = FIREFLY_CHASE.duration;
+        if (runtime.bells.every((b) => b.rung) && !runtime.chase.active && !runtime.chaseIntro && !runtime.chase.won) {
+          runtime.chaseIntro = { t: 0, letterbox: 0 };
           runtime.chase.x = FIREFLY_CHASE.startX;
           runtime.chase.y = FIREFLY_CHASE.startY;
-          spawnBurstPetals(bell.x - runtime.camX, bell.y + 8, 12);
-          showWhisper("All 3 chimes! Outrun the golden fireflies across the jade pool!", 3.6);
+          addShake(0.32, 3.0);
+          buzz([25, 40, 25]);
+          spawnRing(bell.x + 8, bell.y + 8, PAL.goldGlow, 38);
+          spawnBurstPetals(bell.x - runtime.camX, bell.y + 8, 18);
+          showWhisper("All 3 wind-bells rang! The golden swarm just woke up!", 3.0);
         }
       }
     }
@@ -4172,7 +4290,15 @@ function physicsStep(dt) {
     const progress = 1 - runtime.chase.timer / FIREFLY_CHASE.duration;
     runtime.chase.x = FIREFLY_CHASE.startX + (FIREFLY_CHASE.targetX - FIREFLY_CHASE.startX) * progress;
     runtime.chase.y = FIREFLY_CHASE.startY + Math.sin(progress * Math.PI * 2) * 14;
-    if (Math.random() < 0.25) spawnDust(runtime.chase.x, runtime.chase.y, 1, PAL.goldGlow);
+    if (Math.random() < 0.55) spawnDust(runtime.chase.x, runtime.chase.y, 1, PAL.goldGlow);
+    // Rhythmic urgency micro-shake & buzz as the swarm races toward the far bank!
+    runtime.chase.buzzCd = (runtime.chase.buzzCd || 0) - dt;
+    const urgent = runtime.chase.timer < 3.6;
+    if (runtime.chase.buzzCd <= 0) {
+      runtime.chase.buzzCd = urgent ? 0.36 : 0.72;
+      buzz(urgent ? 22 : 12);
+      addShake(urgent ? 0.14 : 0.08, urgent ? 1.8 : 1.0);
+    }
     if (Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 32 || (p.x >= FIREFLY_CHASE.targetX - 18 && runtime.chase.timer > 0)) {
       runtime.chase.active = false;
       runtime.chase.won = true;
@@ -4706,7 +4832,11 @@ function physicsStep(dt) {
     runtime.parallaxDrift += p.vx * dt * runtime.sprintCam * 0.095;
   }
   const sprintLead = p.facing * (26 + runtime.sprintCam * 30);
-  const escCamX = runtime.noteEscape?.active && runtime.noteEscape.t < 5.3 ? runtime.noteEscape.x : null;
+  const escCamX = runtime.noteEscape?.active && runtime.noteEscape.t < 5.3
+    ? runtime.noteEscape.x
+    : runtime.chase.active
+      ? (p.x * 0.65 + runtime.chase.x * 0.35)
+      : null;
   const focusX = escCamX !== null ? (p.x * 0.48 + escCamX * 0.52) : p.x;
   const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.4 + sprintLead));
   runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * (escCamX !== null ? 3.2 : 7.2 + runtime.sprintCam * 2.4));
@@ -5799,16 +5929,25 @@ function render() {
     const frame = bell.swing > 0.35 ? 1 : bell.rung ? 2 : 0;
     ctx.drawImage(imgs.windBell, frame * 16, 0, 16, 24, bx, bell.y, 16, 24);
   }
-  // Golden racing Firefly Chase orb!
-  if (runtime.chase.active) {
+  // Dramatic golden Firefly Swarm orb (shown during BOTH intro cutscene & active chase!).
+  if (runtime.chase.active || runtime.chaseIntro) {
     const cx = Math.round(runtime.chase.x - camX);
-    const cy = Math.round(runtime.chase.y);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.38)";
-    ctx.fillRect(cx - 8, cy - 8, 16, 16);
+    const cy = Math.round(runtime.chase.y + Math.sin(runtime.time * 7) * 2);
+    const pulseR = 14 + Math.sin(runtime.time * 12) * 3;
+    ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
+    ctx.beginPath(); ctx.arc(cx, cy, pulseR, 0, Math.PI * 2); ctx.fill();
+    for (let oi = 0; oi < 5; oi++) {
+      const ang = runtime.time * 4.5 + oi * (Math.PI * 2 / 5);
+      ctx.fillStyle = oi % 2 === 0 ? PAL.goldGlow : PAL.cloudLit;
+      ctx.fillRect(Math.round(cx + Math.cos(ang) * 9), Math.round(cy + Math.sin(ang) * 6), 2, 2);
+    }
     ctx.fillStyle = PAL.goldGlow;
     ctx.fillRect(cx - 4, cy - 4, 8, 8);
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    if (runtime.chaseIntro) {
+      drawWorldPrompt(runtime.chase.x, runtime.chase.y - 20, "CATCH SWARM ->", 6);
+    }
   }
   // Sleepy Giant Calico Cat!
   const catX = Math.round(runtime.cat.x - camX);
@@ -6417,6 +6556,73 @@ function render() {
       priority: -1,
     });
   }
+  // Animated 3-Poppy Weaving & Hair Adornment Gift Scene rendering!
+  if (runtime.craftScene) {
+    const cs = runtime.craftScene;
+    const p = runtime.player;
+    const cx = Math.round(cs.compX - camX);
+    const px = Math.round(p.x - camX);
+    const fi = cs.t < 1.05 || cs.t > 4.9 ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
+    ctx.save();
+    ctx.translate(cx, Math.round(p.y));
+    ctx.scale(cs.t > 4.9 ? 1 : -1, 1);
+    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    ctx.restore();
+
+    const midX = Math.round((px + cx) * 0.5);
+    const midY = Math.round(p.y - 26);
+    if (cs.t >= 1.05 && cs.t < 2.65) {
+      // Three wild poppies swirling & braiding closer together between their hands!
+      const u = (cs.t - 1.05) / 1.60;
+      const orbR = Math.max(3, (1 - u) * 18);
+      for (let i = 0; i < 3; i++) {
+        const ang = u * Math.PI * 4.5 + (i * Math.PI * 2) / 3;
+        const fx = Math.round(midX + Math.cos(ang) * orbR);
+        const fy = Math.round(midY + Math.sin(ang) * (orbR * 0.6));
+        ctx.fillStyle = "rgba(250, 214, 114, 0.36)";
+        ctx.beginPath(); ctx.arc(fx, fy, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.drawImage(imgs.collectPoppy, fx - 10, fy - 12);
+      }
+    } else if (cs.t >= 2.65 && cs.t < 3.45) {
+      // Woven glowing poppy pin arcs gently straight into Poppy's hair!
+      const u = (cs.t - 2.65) / 0.80;
+      const ease = u * u * (3 - 2 * u);
+      const fx = Math.round(midX + ((px - 6) - midX) * ease);
+      const fy = Math.round(midY + ((p.y - 31) - midY) * ease - Math.sin(ease * Math.PI) * 16);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.45)";
+      ctx.beginPath(); ctx.arc(fx, fy, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(fx - 4, fy - 4, 8, 8);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(fx - 3, fy - 3, 6, 6);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(fx - 1, fy - 1, 2, 2);
+    } else if (cs.t >= 4.0 && cs.t < 5.0) {
+      // Note 02 softly arcs from R.'s hand right into Poppy's hands!
+      const u = Math.min(1, (cs.t - 4.0) / 0.75);
+      const ex = Math.round((cx - 12) + ((px + 10) - (cx - 12)) * u);
+      const ey = Math.round((p.y - 24) - Math.sin(u * Math.PI) * 12);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.30)";
+      ctx.beginPath(); ctx.arc(ex, ey, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(imgs.envelope, ex - 10, ey - 8);
+    }
+
+    if (cs.t >= 1.1 && cs.t < 4.9) {
+      const txt = cs.t < 2.65
+        ? "Hold still a sec... weaving those three poppies together."
+        : cs.t < 4.0
+          ? "Made this for your hair. Keep it on for me, okay?"
+          : "Also brought you Note 02 right here in person.";
+      activeBubbles.push({
+        name: PERSONAL_CONFIG.yourName || "R.",
+        text: txt,
+        screenX: cx,
+        headY: p.y - 54,
+        dist: 0,
+        priority: -2,
+      });
+    }
+  }
   // Opening conversation Companion choreography (walks in, hands Note 01, jogs east!).
   if (runtime.opening) {
     const op = runtime.opening;
@@ -6738,9 +6944,11 @@ function render() {
     capEl.hidden = true;
   }
 
-  // Thin subtle cinematic letterbox bars during Opening Conversation & Note 01 gust snatch!
+  // Thin subtle cinematic letterbox bars during Opening, Poppy Craft, Firefly Chase Intro & Note 01 gust!
   const cineBarRatio = Math.max(
     runtime.opening ? runtime.opening.letterbox : 0,
+    runtime.craftScene ? (runtime.craftScene.letterbox || 0) * 0.85 : 0,
+    runtime.chaseIntro ? (runtime.chaseIntro.letterbox || 0) * 0.8 : 0,
     runtime.noteEscape?.active ? (runtime.noteEscape.letterbox || 0) * 0.6 : 0
   );
   if (cineBarRatio > 0.02) {
