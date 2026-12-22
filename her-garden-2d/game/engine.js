@@ -1603,6 +1603,9 @@ function startOpeningConversation() {
     compX: 256,
     letterbox: 0,
     gifted: false,
+    handoffProg: 0,
+    handoffSpark: false,
+    handoffDone: false,
     exitTimer: 0,
   };
   runtime.player.x = 152;
@@ -1640,11 +1643,11 @@ function advanceOpeningConversation() {
   op.step += 1;
   if (op.step === 2 && !op.gifted) {
     op.gifted = true;
-    runtime.player.pickupTimer = 0.72;
-    setPoppyMood("sparkle", 0, 2.0);
-    audio.playLetterOpen();
-    spawnBurstPetals(176 - runtime.camX, 186, 14);
-    buzz([14, 18]);
+    op.handoffProg = 0;
+    op.handoffSpark = false;
+    op.handoffDone = false;
+    setPoppyMood("happy", 0, 1.8);
+    audio.playPet();
   } else if (op.step === 1) {
     setPoppyMood("happy", 0, 1.8);
     audio.playPet();
@@ -1663,37 +1666,27 @@ function finishOpeningConversation() {
   if (runtime.meta.restartCount >= 2 && !runtime.stats.memory.goalPillFixed) {
     runtime.goalGlitchActive = true;
   }
-  // Real wind-blown Note 01 launches directly from R.'s hand along a 3-stage loop-de-loop curve!
+  // Real cinematic 5.6s wind-blown Note 01 starts right in Poppy's hands!
   if (!runtime.stats.memory.openingNoteCaught && !runtime.stats.foundIds.has(LETTERS[0].id)) {
+    const startX = runtime.player.x + 11;
+    const startY = runtime.player.y - 22;
     runtime.noteEscape = {
       active: true,
       caughtOpenTimer: 0,
       t: 0,
-      startX: 182,
-      startY: 182,
-      x: 182,
-      y: 182,
+      snatched: false,
+      breezeStage: 0,
+      letterbox: 0,
+      startX,
+      startY,
+      x: startX,
+      y: startY,
       vx: 0,
       vy: 0,
       rot: 0,
       scaleX: 1,
-      trail: [{ x: 182, y: 182 }],
+      trail: [{ x: startX, y: startY }],
     };
-    // Visible gust sweep of curved ribbons & petals carrying the letter east!
-    for (let gi = 0; gi < 4; gi++) {
-      runtime.windRibbons.push({
-        x: 144 + gi * 18,
-        y: 150 + gi * 11,
-        dir: 1,
-        span: 42 + gi * 10,
-        amp: 4 + (gi % 2) * 3,
-        phase: gi * 0.9,
-        life: 0,
-        maxLife: 1.45 + gi * 0.16,
-      });
-    }
-    spawnBurstPetals(182 - runtime.camX, 182, 14);
-    audio.playWind?.();
   }
   saveProgress();
   const bar = document.getElementById("openingBar");
@@ -1703,7 +1696,7 @@ function finishOpeningConversation() {
   if (runtime.goalGlitchActive) {
     showToast("Wait... the top-left goal pill is glitching! Click it to fix.", 4.0);
   } else {
-    showToast("A gust grabbed Note 01! Follow the golden trail east to catch it.", 3.6);
+    showToast("Watch out - a breeze is rising around Note 01...", 3.4);
   }
 }
 
@@ -3006,11 +2999,33 @@ function physicsStep(dt) {
         op.phase = "talk";
         audio.playPet();
       }
+    } else if (op.phase === "talk" && op.step >= 2) {
+      // Smooth physical handoff: R. steps closer while sliding Note 01 into Poppy's hands over 1.25s.
+      op.compX += (188 - op.compX) * Math.min(1, dt * 3.8);
+      if (op.handoffProg < 1) {
+        op.handoffProg = Math.min(1, op.handoffProg + dt * 0.80);
+        if (Math.random() < 0.35) {
+          const sx = op.compX - 16 + (runtime.player.x + 11 - (op.compX - 16)) * op.handoffProg;
+          spawnDust(sx, 184 - Math.sin(op.handoffProg * Math.PI) * 14, 1, PAL.goldGlow, "spark", 1);
+        }
+        if (op.handoffProg >= 0.55 && !op.handoffSpark) {
+          op.handoffSpark = true;
+          setPoppyMood("sparkle", 0, 2.2);
+        }
+        if (op.handoffProg >= 1 && !op.handoffDone) {
+          op.handoffDone = true;
+          runtime.player.pickupTimer = 0.72;
+          audio.playLetterOpen();
+          spawnRing(runtime.player.x + 11, 185, PAL.goldGlow, 24);
+          spawnBurstPetals(runtime.player.x + 11 - runtime.camX, 185, 14);
+          buzz([14, 18]);
+        }
+      }
     } else if (op.phase === "exit") {
-      // Opening conversation exits smoothly after 0.95s once R. jogs east so HUD & goal appear fast.
-      op.compX += 88 * dt;
+      op.handoffProg = 1;
+      op.compX += 84 * dt;
       op.exitTimer += dt;
-      if (op.exitTimer > 0.95 || op.compX > VIRTUAL_W + 64) {
+      if (op.exitTimer > 0.78 || op.compX > VIRTUAL_W + 64) {
         finishOpeningConversation();
       }
     }
@@ -4510,48 +4525,98 @@ function physicsStep(dt) {
       ne.t += dt;
       const prevX = ne.x;
       const prevY = ne.y;
-      if (ne.t < 0.46) {
-        // Stage 1: Cubic Bezier whip takeoff straight out of R.'s hand!
-        const u = ne.t / 0.46;
+      // Subtle cinema bars ease in during the gust snatch, then retract smoothly as it settles!
+      const barGoal = ne.t < 4.75 ? 1 : 0;
+      ne.letterbox += (barGoal - ne.letterbox) * Math.min(1, dt * 3.2);
+
+      if (ne.t < 1.15) {
+        // Act 1 (0.00-1.15s): Calm hold in Poppy's hands while breeze ribbons gather & shiver the envelope!
+        const shiver = ne.t > 0.45 ? Math.sin(ne.t * 32) * (ne.t - 0.45) * 3.2 : 0;
+        ne.x = ne.startX + shiver;
+        ne.y = ne.startY - (ne.t > 0.65 ? (ne.t - 0.65) * 10 : 0);
+        ne.rot = shiver * 0.08;
+        ne.scaleX = 1;
+        if (ne.breezeStage === 0 && ne.t >= 0.35) {
+          ne.breezeStage = 1;
+          for (let gi = 0; gi < 3; gi++) {
+            runtime.windRibbons.push({
+              x: ne.startX - 72 + gi * 22,
+              y: 162 + gi * 12,
+              dir: 1,
+              span: 52 + gi * 10,
+              amp: 3 + (gi % 2) * 2,
+              phase: gi * 0.8,
+              life: 0,
+              maxLife: 1.9,
+            });
+          }
+        }
+        if (ne.breezeStage === 1 && ne.t >= 0.82) {
+          ne.breezeStage = 2;
+          spawnBurstPetals(ne.startX - runtime.camX, ne.startY, 8);
+        }
+      } else if (ne.t < 2.35) {
+        // Act 2 (1.15-2.35s): Dramatic snatch & lyrical rising Bezier arc above the signpost!
+        if (!ne.snatched) {
+          ne.snatched = true;
+          audio.playWind?.();
+          setPoppyMood("surprised", 0, 2.0);
+          spawnRing(ne.startX, ne.startY, PAL.goldGlow, 26);
+          spawnBurstPetals(ne.startX - runtime.camX, ne.startY, 18);
+          for (let gi = 0; gi < 5; gi++) {
+            runtime.windRibbons.push({
+              x: ne.startX - 58 + gi * 24,
+              y: 122 + gi * 16,
+              dir: 1,
+              span: 68 + gi * 12,
+              amp: 5 + (gi % 2) * 3,
+              phase: gi * 0.7,
+              life: 0,
+              maxLife: 2.8,
+            });
+          }
+          showToast("A gust tore Note 01 free! Follow the golden trail east.", 3.6);
+        }
+        const rawU = (ne.t - 1.15) / 1.20;
+        const u = rawU * rawU * (3 - 2 * rawU);
         const m = 1 - u;
-        const p0x = ne.startX, p0y = ne.startY;
-        const p1x = ne.startX - 18, p1y = 148;
-        const p2x = ne.startX + 18, p2y = 114;
-        const p3x = ne.startX + 46, p3y = 128;
+        const p0x = ne.startX, p0y = ne.startY - 5;
+        const p1x = ne.startX - 24, p1y = 140;
+        const p2x = ne.startX + 12, p2y = 92;
+        const p3x = ne.startX + 58, p3y = 122;
         ne.x = m * m * m * p0x + 3 * m * m * u * p1x + 3 * m * u * u * p2x + u * u * u * p3x;
         ne.y = m * m * m * p0y + 3 * m * m * u * p1y + 3 * m * u * u * p2y + u * u * u * p3y;
-        ne.rot = Math.sin(ne.t * 22) * 0.65 - u * 0.35;
-        ne.scaleX = Math.max(0.28, Math.abs(Math.cos(ne.t * 14)));
-      } else if (ne.t < 1.65) {
-        // Stage 2: Curling trochoid loop-de-loop sweeping east over the signpost!
-        const u = (ne.t - 0.46) / 1.19;
+        ne.rot = Math.sin(ne.t * 8.5) * 0.52 - u * 0.25;
+        ne.scaleX = Math.max(0.32, Math.abs(Math.cos((ne.t - 1.15) * 5.2)));
+      } else if (ne.t < 5.10) {
+        // Act 3 (2.35-5.10s): Wide slow floating loop-de-loop gliding gracefully past the pagoda!
+        const u = (ne.t - 2.35) / 2.75;
         const ease = u * u * (3 - 2 * u);
         const loopAng = u * Math.PI * 2;
-        ne.x = (ne.startX + 46) + ease * 58 + Math.sin(loopAng) * 26;
-        ne.y = 144 + Math.cos(loopAng) * 28 + Math.sin(u * Math.PI) * 18;
-        ne.rot = Math.sin(loopAng) * 0.55;
-        ne.scaleX = Math.max(0.32, Math.abs(Math.cos(ne.t * 9)));
+        ne.x = (ne.startX + 58) + ease * 62 + Math.sin(loopAng) * 30;
+        ne.y = 138 + Math.cos(loopAng) * 30 + Math.sin(u * Math.PI) * 20;
+        ne.rot = Math.sin(loopAng) * 0.48;
+        ne.scaleX = Math.max(0.36, Math.abs(Math.cos((ne.t - 1.15) * 4.2)));
       } else {
-        // Stage 3: Gentle Lissajous figure-8 hover eddy banking smoothly on wind slope!
-        const u = ne.t - 1.65;
-        ne.x = 278 + Math.sin(u * 0.95) * 32;
-        ne.y = 166 + Math.sin(u * 1.9) * 16;
-        ne.rot = Math.atan2(ne.y - prevY, Math.max(0.01, Math.abs(ne.x - prevX))) * 0.4 * (ne.x >= prevX ? 1 : -1);
-        ne.scaleX = 0.85 + Math.cos(u * 3.1) * 0.15;
+        // Act 4 (5.10s+): Gentle settling figure-8 hover waiting patiently above the mirror!
+        const u = ne.t - 5.10;
+        ne.x = (ne.startX + 120) + Math.sin(u * 0.72) * 28;
+        ne.y = 166 + Math.sin(u * 1.44) * 14;
+        ne.rot = Math.atan2(ne.y - prevY, Math.max(0.01, Math.abs(ne.x - prevX))) * 0.35 * (ne.x >= prevX ? 1 : -1);
+        ne.scaleX = 0.88 + Math.cos(u * 2.1) * 0.12;
       }
       ne.vx = (ne.x - prevX) / Math.max(0.001, dt);
       ne.vy = (ne.y - prevY) / Math.max(0.001, dt);
       const lastPt = ne.trail[ne.trail.length - 1];
-      if (!lastPt || Math.hypot(ne.x - lastPt.x, ne.y - lastPt.y) > 4.5) {
+      if (!lastPt || Math.hypot(ne.x - lastPt.x, ne.y - lastPt.y) > 4.0) {
         ne.trail.push({ x: ne.x, y: ne.y });
-        if (ne.trail.length > 30) ne.trail.shift();
+        if (ne.trail.length > 48) ne.trail.shift();
       }
-      // Subtle gold breeze sparkles shedding from flying corner.
-      if (Math.random() < 0.25) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
-      // Generous catch radius (jump or walk anywhere near the swirling letter!).
-      if (ne.t > 0.28 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 34) {
+      if (ne.t > 1.15 && Math.random() < 0.28) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
+      // Catchable early anytime after lift-off (t > 1.75s) if she chases straight after it!
+      if (ne.t > 1.75 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 34) {
         ne.active = false;
-        ne.caughtOpenTimer = 0.38;
+        ne.caughtOpenTimer = 0.42;
         runtime.hitstop = 0.05;
         runtime.stats.memory.openingNoteCaught = true;
         audio.playLetterOpen();
@@ -4607,8 +4672,10 @@ function physicsStep(dt) {
     runtime.parallaxDrift += p.vx * dt * runtime.sprintCam * 0.095;
   }
   const sprintLead = p.facing * (26 + runtime.sprintCam * 30);
-  const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4 + sprintLead));
-  runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * (7.2 + runtime.sprintCam * 2.4));
+  const escCamX = runtime.noteEscape?.active && runtime.noteEscape.t < 5.3 ? runtime.noteEscape.x : null;
+  const focusX = escCamX !== null ? (p.x * 0.48 + escCamX * 0.52) : p.x;
+  const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.4 + sprintLead));
+  runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * (escCamX !== null ? 3.2 : 7.2 + runtime.sprintCam * 2.4));
 
   // Bunnies (petted friendly bunnies hop right beside Poppy!).
   for (const b of runtime.bunnies) {
@@ -5995,13 +6062,13 @@ function render() {
         ctx.lineTo(Math.round(b.x - camX), Math.round(b.y));
         ctx.stroke();
       }
-      // Two tiny ghostly echo envelopes trailing along the curve!
-      for (const offset of [6, 12]) {
+      // Four soft ghostly echo envelopes trailing along the curved arc!
+      for (const offset of [6, 12, 19, 27]) {
         const idx = ne.trail.length - 1 - offset;
         if (idx >= 0) {
           const gp = ne.trail[idx];
           ctx.save();
-          ctx.globalAlpha = offset === 6 ? 0.34 : 0.16;
+          ctx.globalAlpha = offset === 6 ? 0.36 : offset === 12 ? 0.24 : offset === 19 ? 0.14 : 0.08;
           ctx.drawImage(imgs.envelope, Math.round(gp.x - camX) - 10, Math.round(gp.y) - 8);
           ctx.restore();
         }
@@ -6252,10 +6319,23 @@ function render() {
     ctx.scale(op.phase === "exit" ? 1 : -1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
-    if (op.phase === "talk" && op.step === 2) {
-      const ex = Math.round(cx - 16 + Math.sin(runtime.time * 4) * 2);
-      const ey = Math.round(182 + Math.cos(runtime.time * 5) * 2);
-      ctx.drawImage(imgs.envelope, ex - 10, ey - 8);
+    if ((op.phase === "talk" && op.step >= 2) || op.phase === "exit") {
+      // Physical handoff arc from R.'s hand smoothly into Poppy's hands!
+      const rawU = Math.max(0, Math.min(1, op.handoffProg || 0));
+      const easeU = rawU < 0.5 ? 4 * rawU * rawU * rawU : 1 - Math.pow(-2 * rawU + 2, 3) / 2;
+      const fromX = cx - 16;
+      const toX = Math.round(runtime.player.x - camX) + 11;
+      const ex = Math.round(fromX + (toX - fromX) * easeU);
+      const ey = Math.round(184 + (186 - 184) * easeU - Math.sin(easeU * Math.PI) * 14 + Math.sin(runtime.time * 4) * 1.4);
+      const scale = easeU < 1 ? 0.88 + Math.sin(easeU * Math.PI) * 0.18 : 1;
+      ctx.save();
+      ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
+      ctx.beginPath(); ctx.arc(ex, ey, 12 + Math.sin(runtime.time * 5) * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(ex, ey);
+      ctx.rotate(-0.28 * (1 - easeU));
+      ctx.scale(scale, scale);
+      ctx.drawImage(imgs.envelope, -10, -8);
+      ctx.restore();
     }
     if (op.phase === "talk" && op.step < OPENING_SCRIPT.length) {
       const line = OPENING_SCRIPT[op.step];
@@ -6547,9 +6627,13 @@ function render() {
     capEl.hidden = true;
   }
 
-  // Thin subtle cinematic letterbox bars during Opening Conversation!
-  if (runtime.opening && runtime.opening.letterbox > 0) {
-    const barH = Math.round(runtime.opening.letterbox * 18);
+  // Thin subtle cinematic letterbox bars during Opening Conversation & Note 01 gust snatch!
+  const cineBarRatio = Math.max(
+    runtime.opening ? runtime.opening.letterbox : 0,
+    runtime.noteEscape?.active ? (runtime.noteEscape.letterbox || 0) * 0.6 : 0
+  );
+  if (cineBarRatio > 0.02) {
+    const barH = Math.round(cineBarRatio * 18);
     ctx.fillStyle = PAL.inkDeep;
     ctx.fillRect(0, 0, VIRTUAL_W, barH);
     ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);

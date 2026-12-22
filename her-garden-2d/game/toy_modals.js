@@ -46,53 +46,64 @@ export function openToyModal(spec) {
 }
 
 export function launchStretchTruthModal(audio, onFinish) {
-  let pct = 18;
-  let holdTimer = null;
+  let chosen = 0; // 0 = tiny minnow, 1 = boot trout, 2 = bakery monster lie
   openToyModal({
-    eyebrow: "PLAYFUL LIE",
-    title: "How huge was that brook fish?",
-    body: "Hold to stretch the story. Villages remember bold claims.",
-    closeLabel: "Enough",
-    onCleanup: () => { if (holdTimer) clearInterval(holdTimer); },
-    onClose: () => onFinish(pct >= 62, Math.round(pct)),
+    eyebrow: "BROOK FISH STORY",
+    title: "How big was R.'s fish?",
+    body: "R. claims he nearly caught a giant fish in this brook. Pick the version you tell the village.",
+    closeLabel: "Lock in story",
+    onClose: () => onFinish(chosen === 2, chosen === 2 ? 100 : chosen === 1 ? 55 : 18),
     render: ({ stageEl, actsEl, bodyEl }) => {
-      const wrap = document.createElement("div");
-      wrap.className = "toy-meter-wrap";
-      const fill = document.createElement("div");
-      fill.className = "toy-meter-fill";
-      fill.style.width = `${pct}%`;
-      wrap.appendChild(fill);
-      const label = document.createElement("div");
-      label.className = "toy-status";
-      label.textContent = "Small minnow (honest)";
-      stageEl.appendChild(wrap);
-      stageEl.appendChild(label);
+      const box = document.createElement("div");
+      box.style.cssText = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 10px;border-radius:10px;background:rgba(44,78,108,0.16);border:1.5px solid rgba(88,160,196,0.45);min-height:94px;overflow:hidden;";
 
-      const holdBtn = document.createElement("button");
-      holdBtn.type = "button";
-      holdBtn.className = "paper-btn primary";
-      holdBtn.textContent = "Hold to exaggerate!";
-      const start = () => {
-        if (holdTimer) return;
-        holdTimer = setInterval(() => {
-          pct = Math.min(100, pct + 3.5);
-          fill.style.width = `${pct}%`;
-          if (pct >= 85) label.textContent = "Size of Kabir's bakery oven (legendary lie)";
-          else if (pct >= 62) label.textContent = "Definitely suspicious (villagers will gossip)";
-          else if (pct >= 40) label.textContent = "Getting slightly dramatic";
-          if (pct % 14 < 3.6) audio.playStoneClack?.(Math.floor(pct / 20));
-        }, 65);
+      const svgWrap = document.createElement("div");
+      svgWrap.style.cssText = "display:flex;align-items:center;justify-content:center;height:56px;width:100%;";
+      const renderFish = (tier) => {
+        const w = tier === 0 ? 44 : tier === 1 ? 108 : 220;
+        const h = tier === 0 ? 22 : tier === 1 ? 40 : 54;
+        const bodyCol = tier === 0 ? "#85b8d0" : tier === 1 ? "#3e8eb4" : "#f29d38";
+        const finCol = tier === 0 ? "#6093ad" : tier === 1 ? "#2b6787" : "#d84c3b";
+        const crown = tier === 2
+          ? `<polygon points="96,8 102,2 108,8 114,2 120,8 118,14 98,14" fill="#fad672" stroke="#3a221d" stroke-width="1.5"/>`
+          : "";
+        svgWrap.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="transition:all 260ms cubic-bezier(0.22,1.4,0.36,1);filter:drop-shadow(0 3px 6px rgba(24,16,34,0.25));">
+          <polygon points="${Math.round(w * 0.22)},${Math.round(h * 0.5)} 2,4 2,${h - 4}" fill="${finCol}" stroke="#2f1c23" stroke-width="2"/>
+          <ellipse cx="${Math.round(w * 0.56)}" cy="${Math.round(h * 0.56)}" rx="${Math.round(w * 0.36)}" ry="${Math.round(h * 0.34)}" fill="${bodyCol}" stroke="#2f1c23" stroke-width="2"/>
+          <circle cx="${Math.round(w * 0.78)}" cy="${Math.round(h * 0.48)}" r="${tier === 2 ? 4.5 : 3}" fill="#fff9ee" stroke="#2f1c23" stroke-width="1.5"/>
+          <circle cx="${Math.round(w * 0.79)}" cy="${Math.round(h * 0.48)}" r="${tier === 2 ? 2.2 : 1.5}" fill="#2f1c23"/>
+          <path d="M ${Math.round(w * 0.48)} ${Math.round(h * 0.48)} Q ${Math.round(w * 0.44)} ${Math.round(h * 0.56)} ${Math.round(w * 0.48)} ${Math.round(h * 0.64)}" fill="none" stroke="#2f1c23" stroke-width="2"/>
+          ${crown}
+        </svg>`;
       };
-      const stop = () => {
-        if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
-        bodyEl.textContent = pct >= 62
-          ? "Locked in. Expect the whole village to repeat that claim."
-          : "Modest story. Fair enough.";
-      };
-      holdBtn.addEventListener("pointerdown", start);
-      holdBtn.addEventListener("pointerup", stop);
-      holdBtn.addEventListener("pointerleave", stop);
-      actsEl.appendChild(holdBtn);
+      renderFish(0);
+
+      const caption = document.createElement("div");
+      caption.className = "toy-status";
+      caption.textContent = "Honest: basically a tiny minnow.";
+      box.appendChild(svgWrap);
+      box.appendChild(caption);
+      stageEl.appendChild(box);
+
+      const choices = [
+        { label: "Tiny minnow (truth)", note: "Honest: basically a tiny minnow.", reply: "R. laughs and admits it slipped right off the line." },
+        { label: "As big as a boot", note: "Slight brag: a decent brook trout.", reply: "Fair enough! Mira will nod politely." },
+        { label: "Bigger than the bakery!", note: "Total lie: villagers will definitely gossip!", reply: "Locked in! Half the square is about to roast R." },
+      ];
+      choices.forEach((choice, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = idx === 2 ? "paper-btn primary" : "paper-btn";
+        btn.textContent = choice.label;
+        btn.addEventListener("click", () => {
+          chosen = idx;
+          renderFish(idx);
+          caption.textContent = choice.note;
+          bodyEl.textContent = choice.reply;
+          audio.playStoneClack?.(idx * 2);
+        });
+        actsEl.appendChild(btn);
+      });
     },
   });
 }
