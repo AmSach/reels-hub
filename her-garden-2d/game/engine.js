@@ -4152,24 +4152,40 @@ function physicsStep(dt) {
     showToast("All rinsed clean!", 1.8);
   }
 
-  // Surface mud accumulation & puddle ripples while walking/standing!
+  // Surface mud accumulation & puddle ripples (ONLY accumulates when moving, never standing still!).
   const puddle = !p.inWater && p.onGround ? puddleAt(p.x, p.y) : null;
   if (p.onGround && p.surface === "mud") {
-    const speedRatio = Math.min(1, Math.abs(p.vx) / 110);
-    p.dirt = Math.min(1, p.dirt + (0.14 + speedRatio * 0.42) * dt);
-    if (Math.abs(p.vx) > 25 && Math.random() < 0.09) {
-      spawnDust(p.x - p.facing * 4, p.y - 2, 1, "#5d3b2b");
+    const absVx = Math.abs(p.vx);
+    if (absVx > 12) {
+      const speedRatio = Math.min(1, absVx / 110);
+      p.dirt = Math.min(1, p.dirt + (0.08 + speedRatio * 0.44) * dt);
+      // Expressive mud splatter + warm dust plume behind Poppy's boots scaling with speed!
+      if (Math.random() < 0.14 + speedRatio * 0.24) {
+        spawnDust(p.x - p.facing * 4, p.y - 2, absVx > 95 ? 2 : 1, "#523226");
+      }
+      if (absVx > 60 && Math.random() < 0.14) {
+        spawnDust(p.x - p.facing * 6, p.y - 4, 1, "#86583e");
+      }
+      if (absVx > 40 && Math.random() < 0.10) {
+        runtime.puddleRipples.push({ x: p.x - p.facing * 3, y: p.y + 1, life: 0, maxLife: 0.42 });
+      }
     }
   } else if (puddle && p.onGround) {
     p.wetness = Math.min(1, p.wetness + dt * 0.25);
-    if (p.dirt > 0) p.dirt = Math.max(0, p.dirt - dt * 0.28);
-    if (Math.abs(p.vx) > 20 && Math.random() < 0.14) {
+    if (p.dirt > 0) p.dirt = Math.max(0, p.dirt - dt * 0.34);
+    if (Math.abs(p.vx) > 20 && Math.random() < 0.18) {
       runtime.puddleRipples.push({ x: p.x, y: puddle.y, life: 0, maxLife: 0.48 });
-      spawnDust(p.x, puddle.y - 1, 1, PAL.waterFoam);
+      spawnDust(p.x, puddle.y - 1, 2, PAL.waterFoam);
     }
-  } else if (p.onGround && p.dirt > 0.45 && Math.abs(p.vx) > 95 && Math.random() < 0.04) {
-    // Dried mud flecks shed slowly during a meadow sprint.
-    p.dirt = Math.max(0, p.dirt - dt * 0.06);
+  } else if (p.onGround && p.surface === "grass" && p.dirt > 0.08 && Math.abs(p.vx) > 65) {
+    // Lush green meadow grass actively brushes mud off boots as she runs across it!
+    p.dirt = Math.max(0, p.dirt - dt * 0.16);
+    if (Math.random() < 0.12) {
+      spawnDust(p.x - p.facing * 5, p.y - 2, 1, "#78b853");
+      spawnDust(p.x - p.facing * 4, p.y - 3, 1, "#6d4834");
+    }
+  } else if (p.onGround && p.dirt > 0.45 && Math.abs(p.vx) > 95 && Math.random() < 0.05) {
+    p.dirt = Math.max(0, p.dirt - dt * 0.08);
     spawnDust(p.x - p.facing * 5, p.y - 3, 1, "#6d4834");
   }
 
@@ -4724,27 +4740,47 @@ function physicsStep(dt) {
     }
   }
 
-  // 3 Bamboo iron wind-bells -> triggers the Firefly Chase!
-  for (const bell of runtime.bells) {
+  // 3 Bamboo iron wind-bells -> crisp numbered targets + resonant chime pause before Firefly Chase!
+  if (runtime.bellDelayTimer > 0) {
+    runtime.bellDelayTimer = Math.max(0, runtime.bellDelayTimer - dt);
+    if (runtime.bellDelayTimer === 0 && !runtime.chase.active && !runtime.chaseIntro && !runtime.chase.won) {
+      runtime.chaseIntro = { t: 0, letterbox: 0 };
+      runtime.chase.x = FIREFLY_CHASE.startX;
+      runtime.chase.y = FIREFLY_CHASE.startY;
+      addShake(0.32, 3.0);
+      buzz([25, 40, 25]);
+      spawnBurstPetals(p.x - runtime.camX, p.y - 28, 18);
+      showWhisper("All 3 wind-bells rang! The golden swarm just woke up!", 3.2);
+    }
+  }
+  for (let bi = 0; bi < runtime.bells.length; bi++) {
+    const bell = runtime.bells[bi];
     bell.swing = Math.max(0, bell.swing - dt * 1.4);
-    if (Math.abs(p.x - (bell.x + 8)) < 18 && Math.abs(p.y - 20 - (bell.y + 12)) < 22) {
+    const touchBell = Math.abs(p.x - (bell.x + 8)) < 20 && Math.abs(p.y - 20 - (bell.y + 12)) < 26;
+    if (touchBell) {
       if (!bell.rung || (bell.id === "b3" && !runtime.chase.active && !runtime.chase.won && bell.swing <= 0.1)) {
         const newlyRung = !bell.rung;
         bell.rung = true;
         bell.swing = 1.0;
         audio.playBell(bell.note);
-        buzz(16);
-        spawnDust(bell.x + 8, bell.y + 10, 6, PAL.goldGlow);
-        if (newlyRung) awardItem("wind_bells", 1, `Wind-bell rung (${runtime.bells.filter((b) => b.rung).length}/3)`);
-        if (runtime.bells.every((b) => b.rung) && !runtime.chase.active && !runtime.chaseIntro && !runtime.chase.won) {
-          runtime.chaseIntro = { t: 0, letterbox: 0 };
-          runtime.chase.x = FIREFLY_CHASE.startX;
-          runtime.chase.y = FIREFLY_CHASE.startY;
-          addShake(0.32, 3.0);
-          buzz([25, 40, 25]);
-          spawnRing(bell.x + 8, bell.y + 8, PAL.goldGlow, 38);
-          spawnBurstPetals(bell.x - runtime.camX, bell.y + 8, 18);
-          showWhisper("All 3 wind-bells rang! The golden swarm just woke up!", 3.0);
+        buzz(18);
+        spawnRing(bell.x + 8, bell.y + 10, PAL.goldGlow, 28);
+        spawnDust(bell.x + 8, bell.y + 10, 10, PAL.goldGlow, "spark", 1.8);
+        const totalRung = runtime.bells.filter((b) => b.rung).length;
+        if (newlyRung) {
+          awardItem("wind_bells", 1, `Wind-bell ${totalRung}/3 rung!`);
+          runtime.magicPopups.push({
+            x: bell.x + 8,
+            y: bell.y - 12,
+            text: totalRung === 3 ? "ALL 3 BELLS!" : `BELL ${totalRung}/3!`,
+            t: 0,
+            maxLife: 1.15,
+            color: PAL.goldGlow,
+          });
+        }
+        if (runtime.bells.every((b) => b.rung) && !runtime.chase.active && !runtime.chaseIntro && !runtime.chase.won && !(runtime.bellDelayTimer > 0)) {
+          runtime.bellDelayTimer = 0.72;
+          spawnRing(bell.x + 8, bell.y + 8, PAL.sakuraLit, 42);
         }
       }
     }
@@ -6544,12 +6580,30 @@ function render() {
     }
   }
 
-  // 3 Bamboo Grove iron wind-bells!
-  for (const bell of runtime.bells) {
-    const bx = bell.x - camX;
-    if (bx < -20 || bx > VIRTUAL_W + 20) continue;
+  // 3 Bamboo Grove iron wind-bells with golden glow beacons, spirit thread & clear 1/2/3 badges!
+  for (let bi = 0; bi < runtime.bells.length; bi++) {
+    const bell = runtime.bells[bi];
+    const bx = Math.round(bell.x - camX);
+    if (bx < -40 || bx > VIRTUAL_W + 40) continue;
+    // Dotted golden spirit thread pointing straight east toward the next un-rung bell!
+    if (bi < runtime.bells.length - 1 && !bell.rung) {
+      const nb = runtime.bells[bi + 1];
+      const nbx = Math.round(nb.x - camX);
+      for (let di = 1; di <= 5; di++) {
+        const u = di / 6;
+        ctx.fillStyle = "rgba(250, 214, 114, 0.36)";
+        ctx.fillRect(Math.round(bx + 8 + (nbx - bx) * u), Math.round(bell.y + 10 + (nb.y - bell.y) * u), 2, 2);
+      }
+    }
+    if (!bell.rung) {
+      const glowR = 14 + Math.sin(runtime.time * 5 + bi) * 3;
+      ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
+      ctx.beginPath(); ctx.arc(bx + 8, bell.y + 12, glowR, 0, Math.PI * 2); ctx.fill();
+    }
     const frame = bell.swing > 0.35 ? 1 : bell.rung ? 2 : 0;
     ctx.drawImage(imgs.windBell, frame * 16, 0, 16, 24, bx, bell.y, 16, 24);
+    const numTag = bell.rung ? "OK" : `${bi + 1}/3`;
+    drawPixelText(ctx, bx + 2, bell.y - 8, numTag, bell.rung ? "#8ce0d2" : PAL.goldGlow, PAL.inkDeep);
   }
   // Dramatic golden Firefly Swarm orb (shown during BOTH intro cutscene & active chase!).
   if (runtime.chase.active || runtime.chaseIntro) {
@@ -6880,6 +6934,7 @@ function render() {
   // Proximity [E] prompts for ALL interactive toys & landmarks!
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
+  const activeBubbles = [];
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt);
   drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.");
   if (runtime.noteEscape?.active) {
@@ -7060,7 +7115,8 @@ function render() {
   }
 
   // Lively animated Bazaar Villagers (strolling patrols, Poppy-facing, violinist floating notes, crisp DOM bubbles!).
-  const activeBubbles = [];
+  // Collect closest active speech bubble candidate (1 razor-sharp DOM bubble per frame!).
+  const bubHint = 0;
   for (let vi = 0; vi < VILLAGERS.length; vi++) {
     const v = VILLAGERS[vi];
     const vs = runtime.villagerStates[vi];
