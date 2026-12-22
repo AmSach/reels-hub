@@ -2527,6 +2527,23 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
+  // 3 Timed Chime Gates (opt-in via E RING RACE - NEVER auto-starts silently on walk-through!).
+  if (allow("E RING RACE") && !runtime.activeGate) {
+    for (const cg of CHIME_GATES) {
+      if (!runtime.stats.gatesCleared.has(cg.id) && Math.abs(rx - cg.x) < 48 && Math.abs(ry - (cg.y - 16)) < 44) {
+        runtime.activeGate = {
+          gate: cg,
+          timer: cg.duration,
+          hit: cg.targets.map(() => false),
+        };
+        audio.playBell(0);
+        buzz(18);
+        spawnRing(cg.x, cg.y - 26, PAL.goldGlow, 28);
+        showToast(`${cg.label}! Hit all 3 glowing rings!`, 2.6);
+        return;
+      }
+    }
+  }
   // 12) Live in-world moments (ZERO boring popup quizzes!):
   // - Glasshouse Firefly Crate: pops all 3 colored jars right into the night sky with ascending chime!
   if (allow("E RELEASE") && Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 52) {
@@ -3015,12 +3032,6 @@ function physicsStep(dt) {
     runtime.signBubble.timer -= dt;
     if (runtime.signBubble.timer <= 0 || Math.abs(runtime.player.x - runtime.signBubble.x) > 110) {
       runtime.signBubble = null;
-  runtime.magicPopups = [];
-  runtime.magicHelix = [];
-  runtime.cairnHealedIds = new Set();
-  runtime.craftScene = null;
-  runtime.chaseIntro = null;
-  runtime.rainMoment = null;
     }
   }
   if (runtime.whisperTimer > 0) {
@@ -3094,7 +3105,6 @@ function physicsStep(dt) {
     }
     if (ci.t >= 1.8) {
       runtime.chaseIntro = null;
-  runtime.rainMoment = null;
       runtime.chase.active = true;
       runtime.chase.timer = FIREFLY_CHASE.duration;
       runtime.chase.x = FIREFLY_CHASE.startX;
@@ -3151,8 +3161,6 @@ function physicsStep(dt) {
       runtime.stats.style.accessory = "poppy";
       saveProgress();
       runtime.craftScene = null;
-  runtime.chaseIntro = null;
-  runtime.rainMoment = null;
       if (!runtime.modalOpen && !runtime.stats.foundIds.has(LETTERS[1].id)) {
         openLetter(LETTERS[1]);
       }
@@ -3453,20 +3461,8 @@ function physicsStep(dt) {
       saveProgress();
     }
   }
-  // 3 Timed Chime Gates (brush arch -> hit 3 golden rings -> fireworks burst!).
-  if (!runtime.activeGate) {
-    for (const cg of CHIME_GATES) {
-      if (!runtime.stats.gatesCleared.has(cg.id) && Math.abs(p.x - cg.x) < 18 && Math.abs(p.y - cg.y) < 30) {
-        runtime.activeGate = {
-          gate: cg,
-          timer: cg.duration,
-          hit: cg.targets.map(() => false),
-        };
-        audio.playBell(0);
-        showToast(`${cg.label}! Hit all 3 rings!`, 2.4);
-      }
-    }
-  } else {
+  // 3 Timed Chime Gates: opt-in only via [E RING RACE] (never hijacks walking through town!).
+  if (runtime.activeGate) {
     const ag = runtime.activeGate;
     ag.timer -= dt;
     for (let ti = 0; ti < ag.gate.targets.length; ti++) {
@@ -4186,17 +4182,11 @@ function physicsStep(dt) {
     if (!p.onGround) {
       for (let li = 0; li < runtime.lilypads.length; li++) {
         const lp = runtime.lilypads[li];
-        if (p.x >= lp.x - 4 && p.x <= lp.x + 20) {
-          if (tryLand(lp.y + Math.round(lp.dip * 3) + 6, null, () => {
-            lp.dip = Math.min(1, lp.dip + dt * 7);
-            // RDR2 touch: frogs stay calmly if Poppy crouches/tiptoes slowly; leap if she stomps/runs!
-            const startled = !p.crouch || Math.abs(p.vx) > 48;
-            if (!startled) {
-              const hasCalmFrog = runtime.frogs.some((fr) => fr.padIdx === li && fr.state === "sit");
-              if (hasCalmFrog && Number(runtime.stats.items.pond_calm || 0) < 3) {
-                awardItem("pond_calm", 3 - Number(runtime.stats.items.pond_calm || 0), "Sat calm by a lilypad frog! (Note 08 unlocked)");
-              }
-            }
+        if (p.x >= lp.x - 6 && p.x <= lp.x + 22) {
+          // Constant collision surface (lp.y + 4) prevents violent vertical jitter from lp.dip animation!
+          if (tryLand(lp.y + 4, null, () => {
+            lp.dip = Math.min(0.65, lp.dip + 0.35);
+            const startled = !p.crouch && Math.abs(p.vx) > 68;
             if (startled) {
               for (const fr of runtime.frogs) {
                 if (fr.padIdx === li && fr.state === "sit") {
@@ -4207,6 +4197,14 @@ function physicsStep(dt) {
             }
           })) break;
         }
+      }
+    }
+    // Calm frog check runs gently every frame while crouched near a sitting frog (no frustrating pixel-landing requirement!).
+    if (p.crouch && Math.abs(p.vx) < 28 && Number(runtime.stats.items.pond_calm || 0) < 3) {
+      const calmFrog = runtime.frogs.find((fr) => fr.state === "sit" && Math.hypot(p.x - fr.x, p.y - fr.y) < 38);
+      if (calmFrog) {
+        triggerMagicCleanse(p.x, p.y, "CALM POND!", false);
+        awardItem("pond_calm", 3 - Number(runtime.stats.items.pond_calm || 0), "Sat quietly with a lilypad frog! (Note 08 unlocked)");
       }
     }
     if (!p.onGround && water && water.stones.length > 0) {
@@ -6220,7 +6218,7 @@ function render() {
       ctx.lineTo(gx + 12, cg.y - 27);
       ctx.closePath();
       ctx.fill();
-      if (Math.abs(runtime.player.x - cg.x) < 58) drawWorldPrompt(cg.x, cg.y - 46, "RING RACE", 1);
+      if (Math.abs(runtime.player.x - cg.x) < 52) drawWorldPrompt(cg.x, cg.y - 46, "E RING RACE", 2);
     }
   }
   if (runtime.activeGate) {
@@ -6467,7 +6465,7 @@ function render() {
         name: v.name,
         text: vs.bubbleText || v.lines[vs.lineIdx] || "",
         screenX: vx,
-        headY: v.y - 52,
+        headY: v.y - 68,
         dist: Math.abs(runtime.player.x - vs.curX),
         priority: 2,
       });
@@ -6533,39 +6531,7 @@ function render() {
     ctx.fillStyle = PAL.goldGlow;
     ctx.fillRect(wx - 2, wy - 2, Math.max(1, Math.round(Math.abs(Math.cos(wc.t * 18)) * 4)), 4);
   }
-  // In-world Signpost / Wishing Well reading bubble (right where her eyes are!).
-  for (let i = runtime.wishCoins.length - 1; i >= 0; i--) {
-    const wc = runtime.wishCoins[i];
-    wc.t += dt;
-    if (wc.t >= 0.72) {
-      spawnSplash(wc.tx, wc.ty, 5);
-      runtime.wishCoins.splice(i, 1);
-    }
-  }
-  for (let i = runtime.magicHelix.length - 1; i >= 0; i--) {
-    const pt = runtime.magicHelix[i];
-    pt.life += dt;
-    pt.ang += pt.speed * dt;
-    pt.yOff -= pt.rise * dt;
-    if (pt.life >= pt.maxLife) runtime.magicHelix.splice(i, 1);
-  }
-  for (let i = runtime.magicPopups.length - 1; i >= 0; i--) {
-    const mp = runtime.magicPopups[i];
-    mp.timer -= dt;
-    mp.y -= 14 * dt;
-    if (mp.timer <= 0) runtime.magicPopups.splice(i, 1);
-  }
-  // Auto-close Style Mirror drawer whenever Poppy walks away from the mirror!
-  if (runtime.styleOpen) {
-    const nearAnyMirror = WARDROBE_MIRRORS.some((wm) => Math.abs(runtime.player.x - wm.x) < 58);
-    if (!nearAnyMirror) toggleStyleDrawer(false);
-  }
-  if (runtime.rainMoment) {
-    runtime.rainMoment.t += dt;
-    if (Math.abs(runtime.player.x - runtime.rainMoment.x) > 36 || runtime.rainMoment.t > 12) {
-      runtime.rainMoment = null;
-    }
-  }
+  // In-world Signpost / Wishing Well / Cat / Glasshouse speech bubble (right where her eyes are!).
   if (runtime.signBubble) {
     activeBubbles.push({
       name: runtime.signBubble.name,
