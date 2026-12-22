@@ -358,7 +358,7 @@ const ASSET_MANIFEST = {
   clouds: "./assets/phase0/parallax_1_clouds.png",
   horizon: "./assets/phase0/parallax_2_horizon.png",
   midHills: "./assets/phase0/parallax_3_mid_hills.png",
-  nearTerrace: "./assets/phase0/parallax_4_near_terrace.png",
+  nearTerrace: "./assets/world/bg_meadow_near.png",
   foreground: "./assets/phase0/parallax_6_foreground.png",
   tiles: "./assets/world/tiles_world.png",
   poppy: "./assets/world/poppy_sheet.png",
@@ -627,7 +627,20 @@ const runtime = {
   ciderWarmTimer: 0,
   spyglassTimer: 0,
   fallingApples: [],
+  guideBird: null, // { x, y, vx, vy, targetX, targetY, t, phase: "guide"|"circle"|"leave", trail: [] }
+  idleGuideTimer: 0,
+  courierBirds: [
+    { x0: 4720, y0: 96, x1: 5080, y1: 112, t: 0.0, speed: 0.24, cargo: "letter" },
+    { x0: 4890, y0: 118, x1: 5280, y1: 98, t: 0.48, speed: 0.20, cargo: "twig" },
+    { x0: 6620, y0: 92, x1: 7020, y1: 108, t: 0.22, speed: 0.22, cargo: "petal" },
+    { x0: 6810, y0: 112, x1: 7110, y1: 88, t: 0.72, speed: 0.26, cargo: "letter" },
+    { x0: 9270, y0: 98, x1: 9640, y1: 114, t: 0.15, speed: 0.21, cargo: "letter" },
+    { x0: 9460, y0: 110, x1: 9810, y1: 92, t: 0.62, speed: 0.25, cargo: "petal" },
+  ],
   skippingPebbles: [],
+  skipRipples: [],
+  skipGame: null, // null | { spot, stoneIdx, charging, power, powerDir, angleDeg, angleDir, manualAngle, t }
+  skipStoneCursor: 0,
   bounceLanterns: BOUNCE_LANTERNS.map((bl) => ({ ...bl, squash: 0 })),
   lanternCombo: 0,
   shootingStars: [],
@@ -1906,6 +1919,10 @@ function resetWalk(withOpening = true) {
   runtime.spyglassTimer = 0;
   runtime.fallingApples = [];
   runtime.skippingPebbles = [];
+  runtime.skipRipples = [];
+  runtime.skipGame = null;
+  runtime.guideBird = null;
+  runtime.idleGuideTimer = 0;
   runtime.bounceLanterns = BOUNCE_LANTERNS.map((bl) => ({ ...bl, squash: 0 }));
   runtime.lanternCombo = 0;
   runtime.shootingStars = [];
@@ -2061,12 +2078,27 @@ function nearestUnopenedLetter() {
   return best;
 }
 
+function summonGuideBird(target) {
+  if (!target) return;
+  runtime.guideBird = {
+    x: runtime.player.x + runtime.player.facing * 6,
+    y: runtime.player.y - 34,
+    targetX: target.x,
+    targetY: target.y - 18,
+    t: 0,
+    phase: "guide",
+    trail: [],
+  };
+  audio.playBirdFlush?.();
+}
+
 function triggerGuidingWind() {
   if (runtime.windCd > 0) return;
   runtime.windCd = 0.72;
   audio.unlock();
   runtime.stats.windCalls += 1;
   const target = nearestUnopenedLetter();
+  if (target) summonGuideBird(target);
   const dir = target ? (target.x >= runtime.player.x ? 1 : -1) : 1;
   const verticalPull = target ? Math.max(-18, Math.min(18, (target.y - (runtime.player.y - 24)) * 0.15)) : -6;
   // Refresh smoothly & strictly cap ribbon count to prevent screen-covering wind soup!
@@ -2556,38 +2588,27 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 11) Skip flat pebbles / feed Koi at pond edges (sq-fish!).
+  // 11) Interactive Stone-Skipping Minigame at pond edges (Angle + Hold SPACE Power Gauge -> sq-fish!).
   for (const sk of SKIP_SPOTS) {
     if (allow("E SKIP STONE") && Math.abs(rx - sk.x) < 44 && Math.abs(ry - (sk.y - 14)) < 40) {
-      runtime.skippingPebbles.push({
-        x: sk.waterX,
-        y: sk.waterY - 2,
-        vx: sk.dir * 86,
-        vy: -42,
-        hops: 0,
-        surfaceY: sk.waterY,
-      });
-      runtime.stats.skipsDone += 1;
-      const prevBest = Number(runtime.stats.memory.skipBest[sk.id] || 0);
-      const thisHops = Math.min(7, 2 + Math.floor(Math.random() * 4) + (runtime.rainAlpha > 0.2 ? 1 : 0));
-      if (thisHops > prevBest) {
-        runtime.stats.memory.skipBest[sk.id] = thisHops;
-        runtime.meta.bestSkipGlobal = Math.max(runtime.meta.bestSkipGlobal || 0, thisHops);
-        saveMetaState(runtime.meta);
-        showToast(`New pond record at ${sk.id}: ${thisHops} hops!`, 2.4);
+      if (runtime.skipGame && runtime.skipGame.spot.id === sk.id) {
+        runtime.skipGame = null;
+        return;
       }
-      audio.playPebbleSkip();
-      buzz(10);
-      spawnSplash(sk.waterX, sk.waterY, 4);
-      saveProgress();
-      if (runtime.stats.skipsDone >= 3 && !runtime.stats.sidequestsDone.has("sq-fish")) {
-        triggerMagicCleanse(runtime.player.x, runtime.player.y, "FAST SWIM + BOATS!", false);
-        completeSidequest("sq-fish", "Paper Boat Fleet (Fast Swim!)");
-      } else if (runtime.stats.skipsDone < 3) {
-        showToast(`Skipped ${runtime.stats.skipsDone}/3 -> 3 unlocks Fast Swim & Boat Fleet!`, 2.4);
-      } else {
-        showToast(`Skipped! (${thisHops} hops across the pond)`, 1.9);
-      }
+      runtime.player.vx = 0;
+      runtime.player.facing = sk.dir;
+      runtime.skipGame = {
+        spot: sk,
+        stoneIdx: runtime.skipStoneCursor % 3,
+        charging: false,
+        power: 0.16,
+        powerDir: 1,
+        angleDeg: 14,
+        angleDir: 1,
+        manualAngle: false,
+        t: 0,
+      };
+      audio.playPet?.();
       return;
     }
   }
@@ -2627,7 +2648,7 @@ function handleInteract(worldX = null, worldY = null) {
         audio.playBell(0);
         buzz(18);
         spawnRing(cg.x, cg.y - 26, PAL.goldGlow, 28);
-        showToast(`${cg.label}! Hit all 3 glowing rings!`, 2.6);
+        showToast(`${cg.label}! Hit all ${cg.targets.length} moving rings!`, 2.6);
         return;
       }
     }
@@ -2861,6 +2882,51 @@ function damageFromHazard(sourceX, reason = "thorns") {
 
 // Step 7: Event listeners.
 window.addEventListener("pointerdown", () => { hasUserGesture = true; }, { passive: true });
+// 3 tactile skipping stones with distinct glide, arc, and sweet-spot power bands!
+const SKIP_STONES = [
+  { id: "slate", label: "FLAT SLATE", body: "#dde6f2", shade: "#70809c", rim: "#1c1218", trail: "rgba(220, 236, 255, 0.65)", sweet: [0.58, 0.82], bonus: 0, speed: 1.0 },
+  { id: "sun", label: "SUN PEBBLE", body: "#fae078", shade: "#d48532", rim: "#2c1a14", trail: "rgba(250, 214, 114, 0.72)", sweet: [0.62, 0.85], bonus: 1, speed: 1.12 },
+  { id: "jade", label: "JADE STONE", body: "#8ce0d2", shade: "#2f7c72", rim: "#14262b", trail: "rgba(140, 224, 210, 0.68)", sweet: [0.54, 0.78], bonus: 2, speed: 1.22 },
+];
+
+function launchSkipStone(spot, stoneIdx, power, angleDeg) {
+  const stone = SKIP_STONES[stoneIdx % SKIP_STONES.length];
+  const inSweet = power >= stone.sweet[0] && power <= stone.sweet[1];
+  const flatAngle = angleDeg <= 20;
+  const rainBonus = runtime.rainAlpha > 0.2 ? 1 : 0;
+  let maxHops = 1;
+  if (inSweet && flatAngle) {
+    maxHops = Math.min(8, 5 + stone.bonus + rainBonus);
+  } else if (inSweet || (flatAngle && power >= 0.42)) {
+    maxHops = Math.min(5, 3 + (stone.bonus > 0 ? 1 : 0));
+  } else if (power >= 0.28) {
+    maxHops = 2;
+  }
+  const rad = (angleDeg * Math.PI) / 180;
+  const launchSpd = (78 + power * 108) * stone.speed;
+  runtime.skippingPebbles.push({
+    spotId: spot.id,
+    x: spot.waterX,
+    y: spot.y - 18,
+    vx: spot.dir * Math.cos(rad) * launchSpd,
+    vy: -Math.sin(rad) * launchSpd * 0.9 - 18,
+    hops: 0,
+    maxHops,
+    perfect: inSweet && flatAngle,
+    stone,
+    spin: 0,
+    surfaceY: spot.waterY,
+    trail: [{ x: spot.waterX, y: spot.y - 18 }],
+  });
+  audio.playPebbleSkip();
+  buzz(inSweet && flatAngle ? [12, 18, 12] : 10);
+  if (inSweet && flatAngle) {
+    addShake(0.14, 1.8);
+    runtime.magicPopups.push({ x: spot.x, y: spot.y - 38, text: "PERFECT RELEASE!", t: 0, maxLife: 1.0, color: PAL.goldGlow });
+  }
+  runtime.skipStoneCursor = (runtime.skipStoneCursor + 1) % SKIP_STONES.length;
+}
+
 window.addEventListener("keydown", (event) => {
   hasUserGesture = true;
   const code = event.code;
@@ -2870,6 +2936,18 @@ window.addEventListener("keydown", (event) => {
   audio.unlock();
   keys.add(code);
   if (code === "Space" || code === "KeyW" || code === "ArrowUp" || code === "Enter") {
+    if (runtime.skipGame) {
+      event.preventDefault();
+      if (code === "Space" && !runtime.skipGame.charging) {
+        runtime.skipGame.charging = true;
+        runtime.skipGame.power = 0.08;
+        runtime.skipGame.powerDir = 1;
+      } else if (code === "KeyW" || code === "ArrowUp") {
+        runtime.skipGame.manualAngle = true;
+        runtime.skipGame.angleDeg = Math.min(36, runtime.skipGame.angleDeg + 3.5);
+      }
+      return;
+    }
     if (runtime.opening) {
       event.preventDefault();
       advanceOpeningConversation();
@@ -2881,6 +2959,11 @@ window.addEventListener("keydown", (event) => {
     }
     if (runtime.craftScene && runtime.craftScene.t > 0.6) {
       runtime.craftScene.t = 9.0;
+      return;
+    }
+    if (runtime.skipGame && !event.repeat) {
+      // Allow ESC to exit skipping aim mode cleanly.
+      runtime.skipGame = null;
       return;
     }
     if (runtime.spyglassView && !runtime.spyglassView.closing) {
@@ -2927,6 +3010,11 @@ window.addEventListener("keydown", (event) => {
       showToast("Find Secret II (crouch under Act V rain willow) to summon anytime!", 2.4);
     }
   } else if ((code === "KeyS" || code === "ArrowDown") && !runtime.modalOpen && !runtime.drawerOpen && !runtime.cutscene) {
+    if (runtime.skipGame) {
+      runtime.skipGame.manualAngle = true;
+      runtime.skipGame.angleDeg = Math.max(7, runtime.skipGame.angleDeg - 3.5);
+      return;
+    }
     const p = runtime.player;
     if (!p.onGround && !p.inWater && !p.diving) {
       p.diving = true;
@@ -2968,6 +3056,11 @@ window.addEventListener("keydown", (event) => {
       runtime.craftScene.t = 9.0;
       return;
     }
+    if (runtime.skipGame && !event.repeat) {
+      // Allow ESC to exit skipping aim mode cleanly.
+      runtime.skipGame = null;
+      return;
+    }
     if (runtime.spyglassView && !runtime.spyglassView.closing) {
       runtime.spyglassView.closing = true;
       audio.playUmbrellaClose?.();
@@ -2981,7 +3074,14 @@ window.addEventListener("keydown", (event) => {
     else if (runtime.drawerOpen) toggleDrawer(false);
   }
 });
-window.addEventListener("keyup", (event) => keys.delete(event.code));
+window.addEventListener("keyup", (event) => {
+  keys.delete(event.code);
+  if (event.code === "Space" && runtime.skipGame && runtime.skipGame.charging) {
+    const sg = runtime.skipGame;
+    runtime.skipGame = null;
+    launchSkipStone(sg.spot, sg.stoneIdx, sg.power, sg.angleDeg);
+  }
+});
 window.addEventListener("blur", () => keys.clear());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) keys.clear();
@@ -3552,32 +3652,43 @@ function physicsStep(dt) {
       saveProgress();
     }
   }
-  // 3 Timed Chime Gates: opt-in only via [E RING RACE] (never hijacks walking through town!).
+  // 3 Timed Chime Gates: opt-in rhythmic 5-ring courses with moving rings, +0.65s bonus & 3-tier medals!
   if (runtime.activeGate) {
     const ag = runtime.activeGate;
     ag.timer -= dt;
     for (let ti = 0; ti < ag.gate.targets.length; ti++) {
       if (ag.hit[ti]) continue;
       const tg = ag.gate.targets[ti];
-      if (Math.hypot(p.x - tg.x, p.y - 16 - tg.y) < 22) {
+      const bob = Math.sin(runtime.time * (tg.bobSpeed || 2.8) + ti * 1.4) * (tg.bobAmp || 5);
+      const sway = tg.kind === "moving" ? Math.cos(runtime.time * 2.4 + ti) * 14 : 0;
+      const tx = tg.x + sway;
+      const ty = tg.y + bob;
+      if (Math.hypot(p.x - tx, p.y - 16 - ty) < 20) {
         ag.hit[ti] = true;
+        ag.timer = Math.min(ag.gate.duration + 1.5, ag.timer + 0.65);
         p.airDashReady = true;
+        p.vx += (p.facing >= 0 ? 1 : -1) * 38;
+        const hitCount = ag.hit.filter(Boolean).length;
         audio.playNoteRing(ti * 2 + 2);
-        spawnRing(tg.x, tg.y, PAL.sakuraLit, 22);
-        spawnDust(tg.x, tg.y, 8, PAL.goldGlow, "spark", 2);
+        spawnRing(tx, ty, tg.kind === "moving" ? PAL.sakuraLit : PAL.goldGlow, 24);
+        spawnDust(tx, ty, 10, PAL.goldGlow, "spark", 2);
+        runtime.magicPopups.push({ x: tx, y: ty - 14, text: `${hitCount}/${ag.gate.targets.length} +0.6S`, t: 0, maxLife: 0.75, color: PAL.goldGlow });
       }
     }
     if (ag.hit.every(Boolean)) {
+      const left = ag.timer;
+      const medal = left >= 3.0 ? "STARLIGHT MEDAL!" : left >= 1.4 ? "GOLD MEDAL!" : "SILVER MEDAL!";
       runtime.stats.gatesCleared.add(ag.gate.id);
       runtime.activeGate = null;
       audio.playFirework();
       buzz([18, 22, 34]);
-      spawnBurstPetals(p.x - runtime.camX, p.y - 36, 12);
-      showToast("Chime Gate cleared! Fireworks!", 2.8);
+      spawnBurstPetals(p.x - runtime.camX, p.y - 36, 18);
+      triggerMagicCleanse(p.x, p.y, medal, false);
+      showToast(`${ag.gate.label}: ${medal} (${left.toFixed(1)}s left)`, 3.2);
       saveProgress();
     } else if (ag.timer <= 0) {
       runtime.activeGate = null;
-      showToast("Timer ended. Brush the gate to try again!", 2.0);
+      showToast("Time! Press E at the bell arch to retry.", 2.2);
     }
   }
   // 3 Wind-Carried Kite Ribbons drifting overhead!
@@ -3671,21 +3782,91 @@ function physicsStep(dt) {
       runtime.fallingApples.splice(i, 1);
     }
   }
-  // Skipping flat pebbles hopping across pond surface!
+  // Live Stone-Skipping Aim & Hold-SPACE Power Gauge update!
+  if (runtime.skipGame) {
+    const sg = runtime.skipGame;
+    sg.t += dt;
+    if (Math.abs(p.x - sg.spot.x) > 54) {
+      runtime.skipGame = null;
+    } else {
+      p.vx = 0;
+      p.facing = sg.spot.dir;
+      if (!sg.manualAngle && !sg.charging) {
+        sg.angleDeg += sg.angleDir * 22 * dt;
+        if (sg.angleDeg >= 32) { sg.angleDeg = 32; sg.angleDir = -1; }
+        if (sg.angleDeg <= 8) { sg.angleDeg = 8; sg.angleDir = 1; }
+      }
+      if (sg.charging) {
+        const chargeSpeed = 1.25;
+        sg.power += sg.powerDir * chargeSpeed * dt;
+        if (sg.power >= 1) { sg.power = 1; sg.powerDir = -1; }
+        if (sg.power <= 0.06) { sg.power = 0.06; sg.powerDir = 1; }
+      }
+    }
+  }
+  // Expanding elliptical water ripples left behind every stone bounce!
+  for (let i = runtime.skipRipples.length - 1; i >= 0; i--) {
+    const rp = runtime.skipRipples[i];
+    rp.t += dt;
+    if (rp.t >= rp.maxLife) runtime.skipRipples.splice(i, 1);
+  }
+  // Highly visible spinning flat skipping stones hopping across pond surface!
   for (let i = runtime.skippingPebbles.length - 1; i >= 0; i--) {
     const pb = runtime.skippingPebbles[i];
-    pb.vy += 260 * dt;
+    pb.spin = (pb.spin || 0) + dt * 18;
+    pb.vy += 245 * dt;
     pb.x += pb.vx * dt;
     pb.y += pb.vy * dt;
+    pb.trail = pb.trail || [];
+    pb.trail.push({ x: pb.x, y: pb.y });
+    if (pb.trail.length > 9) pb.trail.shift();
     if (pb.y >= pb.surfaceY) {
       pb.y = pb.surfaceY;
       pb.hops += 1;
-      spawnSplash(pb.x, pb.surfaceY, 3);
-      if (pb.hops >= 4) {
+      spawnSplash(pb.x, pb.surfaceY, pb.perfect ? 6 : 4);
+      runtime.skipRipples.push({
+        x: pb.x,
+        y: pb.surfaceY + 1,
+        t: 0,
+        maxLife: 0.72,
+        color: pb.perfect ? PAL.goldGlow : "#d8f2ff",
+      });
+      runtime.magicPopups.push({
+        x: pb.x,
+        y: pb.surfaceY - 12,
+        text: pb.hops >= (pb.maxHops || 4) && pb.hops >= 5 ? `${pb.hops} PERFECT!` : `${pb.hops}!`,
+        t: 0,
+        maxLife: 0.78,
+        color: pb.perfect ? PAL.goldGlow : "#fff4dc",
+      });
+      if (pb.hops >= (pb.maxHops || 4)) {
+        // Resolve real skill-based hop count on final splash!
+        const finalHops = pb.hops;
+        runtime.stats.skipsDone += 1;
+        const prevBest = Number(runtime.stats.memory.skipBest[pb.spotId] || 0);
+        if (finalHops > prevBest && pb.spotId) {
+          runtime.stats.memory.skipBest[pb.spotId] = finalHops;
+          runtime.meta.bestSkipGlobal = Math.max(runtime.meta.bestSkipGlobal || 0, finalHops);
+          saveMetaState(runtime.meta);
+          showToast(`New pond record: ${finalHops} hops!`, 2.4);
+        } else if (finalHops <= 2) {
+          showToast(`Plop! (${finalHops} hop) Aim lower & release SPACE in the gold band.`, 2.4);
+        } else {
+          showToast(`Skipped ${finalHops} hops across the pond!`, 1.9);
+        }
+        if (finalHops >= 5) {
+          triggerMagicCleanse(runtime.player.x, runtime.player.y, `${finalHops}-HOP MASTER!`, false);
+        }
+        if (runtime.stats.skipsDone >= 3 && !runtime.stats.sidequestsDone.has("sq-fish")) {
+          triggerMagicCleanse(runtime.player.x, runtime.player.y, "FAST SWIM + BOATS!", false);
+          completeSidequest("sq-fish", "Paper Boat Fleet (Fast Swim!)");
+        }
+        saveProgress();
         runtime.skippingPebbles.splice(i, 1);
       } else {
-        pb.vy = -Math.max(24, 52 - pb.hops * 9);
-        pb.vx *= 0.86;
+        audio.playPedestal?.(Math.min(4, pb.hops));
+        pb.vy = -Math.max(30, (pb.perfect ? 68 : 54) - pb.hops * 6.5);
+        pb.vx *= 0.9;
       }
     }
   }
@@ -4155,28 +4336,11 @@ function physicsStep(dt) {
     }
   }
   // (Silent scenic moss stones only - no auto-stack clutter.)
-  // Pond edge auto pebble skip when dashing/running past!
+  // Pond edge auto pebble skip when dashing/running past (uses crisp visible spinning stone!).
   for (const sk of SKIP_SPOTS) {
-    if (canAuto(sk.id) && Math.abs(p.vx) > 65 && Math.abs(p.x - sk.x) < 22 && Math.abs(p.y - sk.y) < 18) {
-      runtime.autoCooldowns[sk.id] = 3.6;
-      runtime.skippingPebbles.push({
-        x: sk.waterX, y: sk.waterY - 2, vx: sk.dir * 86, vy: -42, hops: 0, surfaceY: sk.waterY,
-      });
-      runtime.stats.skipsDone += 1;
-      const prevBest = Number(runtime.stats.memory.skipBest[sk.id] || 0);
-      const thisHops = Math.min(7, 2 + Math.floor(Math.random() * 4) + (runtime.rainAlpha > 0.2 ? 1 : 0));
-      if (thisHops > prevBest) {
-        runtime.stats.memory.skipBest[sk.id] = thisHops;
-        runtime.meta.bestSkipGlobal = Math.max(runtime.meta.bestSkipGlobal || 0, thisHops);
-        saveMetaState(runtime.meta);
-        showToast(`New pond record at ${sk.id}: ${thisHops} hops!`, 2.4);
-      }
-      audio.playPebbleSkip();
-      spawnSplash(sk.waterX, sk.waterY, 4);
-      saveProgress();
-      if (runtime.stats.skipsDone >= 3 && !runtime.stats.sidequestsDone.has("sq-fish")) {
-        completeSidequest("sq-fish", "Paper Boat Fleet (Swift Swim!)");
-      }
+    if (canAuto(sk.id) && !runtime.skipGame && Math.abs(p.vx) > 65 && Math.abs(p.x - sk.x) < 22 && Math.abs(p.y - sk.y) < 18) {
+      runtime.autoCooldowns[sk.id] = 3.8;
+      launchSkipStone(sk, runtime.skipStoneCursor, 0.52, 18);
     }
   }
   // Tea Stalls auto-serve warm steaming cup (heal + instant dry + cider delivery/chamomile brew)!
@@ -4588,6 +4752,53 @@ function physicsStep(dt) {
   for (let i = runtime.puddleRipples.length - 1; i >= 0; i--) {
     runtime.puddleRipples[i].life += dt;
     if (runtime.puddleRipples[i].life >= runtime.puddleRipples[i].maxLife) runtime.puddleRipples.splice(i, 1);
+  }
+  // Living Guiding Songbird (appears on [G] or after standing still ~3s!) + 6 Working Courier Birds!
+  if (Math.abs(p.vx) < 4 && p.onGround && !runtime.modalOpen && !runtime.opening && !runtime.cutscene && !runtime.indoor && !runtime.skipGame) {
+    runtime.idleGuideTimer = (runtime.idleGuideTimer || 0) + dt;
+    if (runtime.idleGuideTimer >= 3.2 && !runtime.guideBird) {
+      const target = nearestUnopenedLetter();
+      if (target && Math.abs(target.x - p.x) > 64) {
+        summonGuideBird(target);
+      }
+      runtime.idleGuideTimer = -9.0;
+    }
+  } else {
+    runtime.idleGuideTimer = Math.max(0, (runtime.idleGuideTimer || 0) - dt * 0.5);
+  }
+  if (runtime.guideBird) {
+    const gb = runtime.guideBird;
+    gb.t += dt;
+    if (gb.phase === "guide") {
+      // Aim up to 200px along the path toward the next letter/goal with a lively bobbing flight curve!
+      const dxFull = gb.targetX - p.x;
+      const goalX = p.x + Math.max(-200, Math.min(200, dxFull));
+      const goalY = Math.max(76, Math.min(182, gb.targetY + Math.sin(gb.t * 4.5) * 6));
+      gb.x += (goalX - gb.x) * Math.min(1, dt * 2.4);
+      gb.y += (goalY - gb.y) * Math.min(1, dt * 2.8);
+      gb.trail.push({ x: gb.x, y: gb.y });
+      if (gb.trail.length > 10) gb.trail.shift();
+      if (Math.hypot(goalX - gb.x, goalY - gb.y) < 12 || gb.t > 3.2) {
+        gb.phase = "circle";
+        gb.t = 0;
+      }
+    } else if (gb.phase === "circle") {
+      const dxFull = gb.targetX - p.x;
+      const anchorX = p.x + Math.max(-200, Math.min(200, dxFull));
+      gb.x = anchorX + Math.cos(gb.t * 3.8) * 14;
+      gb.y = Math.max(76, gb.targetY - 6 + Math.sin(gb.t * 7.6) * 5);
+      if (gb.t > 4.0 || Math.hypot(p.x - gb.targetX, p.y - gb.targetY) < 42) {
+        gb.phase = "leave";
+        gb.t = 0;
+      }
+    } else {
+      gb.y -= 58 * dt;
+      gb.x += 36 * dt;
+      if (gb.y < -16 || gb.t > 2.2) runtime.guideBird = null;
+    }
+  }
+  for (const cb of runtime.courierBirds) {
+    cb.t = (cb.t + dt * cb.speed) % 2;
   }
   // Perched tiny birds (stay calm when crouching gently; flush skyward when sprinting near!).
   for (const bd of runtime.perchedBirds) {
@@ -5998,10 +6209,95 @@ function render() {
     const sx = Math.round(ap.x - camX);
     if (sx > -24 && sx < VIRTUAL_W + 24) ctx.drawImage(imgs.worldProps, 6 * 32, 0, 32, 32, sx - 16, Math.round(ap.y - 16), 32, 32);
   }
+  // Concentric expanding ripple rings on pond water from skipping stones!
+  for (const rp of runtime.skipRipples) {
+    const rx = Math.round(rp.x - camX);
+    if (rx < -30 || rx > VIRTUAL_W + 30) continue;
+    const u = rp.t / rp.maxLife;
+    const w = Math.round(6 + u * 24);
+    const h = Math.max(2, Math.round(2 + u * 5));
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - u);
+    ctx.strokeStyle = rp.color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(rx, Math.round(rp.y), w, h, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Crisp large outlined spinning flat skipping stones + motion trails!
   for (const pb of runtime.skippingPebbles) {
+    const st = pb.stone || SKIP_STONES[0];
+    if (pb.trail && pb.trail.length > 1) {
+      for (let ti = 0; ti < pb.trail.length - 1; ti++) {
+        const tp = pb.trail[ti];
+        const alpha = (ti + 1) / pb.trail.length;
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.fillStyle = pb.perfect ? PAL.goldGlow : st.trail;
+        const sz = ti > 4 ? 3 : 2;
+        ctx.fillRect(Math.round(tp.x - camX - 1), Math.round(tp.y - 1), sz, sz);
+        ctx.restore();
+      }
+    }
     const sx = Math.round(pb.x - camX);
-    ctx.fillStyle = PAL.creamPaper;
-    ctx.fillRect(sx - 1, Math.round(pb.y - 1), 3, 2);
+    const sy = Math.round(pb.y);
+    const flatH = Math.abs(Math.cos(pb.spin || 0)) > 0.35 ? 3 : 2;
+    // Soft bright halo so the flying stone pops cleanly over dark pond water!
+    ctx.fillStyle = pb.perfect ? "rgba(250, 214, 114, 0.42)" : "rgba(255, 250, 232, 0.28)";
+    ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
+    // Crisp dark rim + bright stone body + specular top gleam!
+    ctx.fillStyle = st.rim;
+    ctx.fillRect(sx - 4, sy - 2, 8, flatH + 2);
+    ctx.fillStyle = st.shade;
+    ctx.fillRect(sx - 3, sy - 1, 6, flatH);
+    ctx.fillStyle = st.body;
+    ctx.fillRect(sx - 3, sy - 1, 6, Math.max(1, flatH - 1));
+    ctx.fillStyle = "#fffaf0";
+    ctx.fillRect(sx - 2, sy - 1, 3, 1);
+  }
+  // Live in-world Stone-Skipping Aim Arc & Hold-SPACE Power Gauge!
+  if (runtime.skipGame) {
+    const sg = runtime.skipGame;
+    const st = SKIP_STONES[sg.stoneIdx % SKIP_STONES.length];
+    const startX = sg.spot.waterX;
+    const startY = sg.spot.y - 18;
+    const rad = (sg.angleDeg * Math.PI) / 180;
+    const previewSpd = (78 + sg.power * 108) * st.speed;
+    const vx = sg.spot.dir * Math.cos(rad) * previewSpd;
+    const vy = -Math.sin(rad) * previewSpd * 0.9 - 18;
+    for (let di = 1; di <= 10; di++) {
+      const tt = di * 0.055;
+      const ax = Math.round(startX + vx * tt - camX);
+      const ay = Math.round(startY + vy * tt + 122 * tt * tt);
+      if (ay > sg.spot.waterY + 2) break;
+      const inGold = sg.power >= st.sweet[0] && sg.power <= st.sweet[1] && sg.angleDeg <= 20;
+      ctx.fillStyle = inGold ? PAL.goldGlow : "#fff4dc";
+      ctx.fillRect(ax - 1, ay - 1, 3, 3);
+    }
+    // Floating power gauge with golden sweet-spot band right above Poppy!
+    const gx = Math.round(sg.spot.x - camX - 28);
+    const gy = Math.round(sg.spot.y - 54);
+    const gw = 56;
+    ctx.fillStyle = "rgba(24, 15, 34, 0.94)";
+    ctx.fillRect(gx - 2, gy - 12, gw + 4, 22);
+    ctx.strokeStyle = PAL.goldGlow;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(gx - 1.5, gy - 11.5, gw + 3, 21);
+    const lbl = sg.charging ? "RELEASE SPACE!" : "HOLD SPACE";
+    drawPixelText(ctx, gx + Math.round((gw - lbl.length * 4) / 2), gy - 9, lbl, sg.charging ? PAL.goldGlow : "#fff4dc", PAL.inkDeep);
+    // Gauge track + golden sweet spot + live cursor needle.
+    ctx.fillStyle = "#332242";
+    ctx.fillRect(gx + 2, gy, gw - 4, 6);
+    const sw0 = Math.round((gw - 4) * st.sweet[0]);
+    const sw1 = Math.round((gw - 4) * st.sweet[1]);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.85)";
+    ctx.fillRect(gx + 2 + sw0, gy, sw1 - sw0, 6);
+    const curX = gx + 2 + Math.round((gw - 6) * sg.power);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(curX, gy - 1, 2, 8);
+    // Tiny stone type badge underneath the gauge.
+    drawPixelText(ctx, gx + Math.round((gw - st.label.length * 4) / 2), gy + 13, `${st.label}`, st.body, PAL.inkDeep);
   }
   // Earned magical visual rewards around Poppy (Nightingale firefly ring + Stargazer halo!).
   if (runtime.stats.sidequestsDone.has("sq-chimes")) {
@@ -6330,17 +6626,34 @@ function render() {
     }
   }
   if (runtime.activeGate) {
+    const nextIdx = runtime.activeGate.hit.indexOf(false);
+    let prevX = null, prevY = null;
     for (let ti = 0; ti < runtime.activeGate.gate.targets.length; ti++) {
       if (runtime.activeGate.hit[ti]) continue;
       const tg = runtime.activeGate.gate.targets[ti];
-      const tx = Math.round(tg.x - camX);
-      ctx.fillStyle = "rgba(248, 188, 200, 0.35)";
-      ctx.fillRect(tx - 9, tg.y - 9, 18, 18);
-      ctx.strokeStyle = PAL.goldGlow;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(tx, tg.y, 7, 0, Math.PI * 2);
-      ctx.stroke();
+      const bob = Math.sin(runtime.time * (tg.bobSpeed || 2.8) + ti * 1.4) * (tg.bobAmp || 5);
+      const sway = tg.kind === "moving" ? Math.cos(runtime.time * 2.4 + ti) * 14 : 0;
+      const tx = Math.round(tg.x + sway - camX);
+      const ty = Math.round(tg.y + bob);
+      const isNext = ti === nextIdx;
+      const ringCol = tg.kind === "moving" ? "#f8bcc8" : tg.kind === "jump" ? "#8ce0d2" : PAL.goldGlow;
+      // Subtle dotted guide trail connecting active race rings!
+      if (prevX !== null) {
+        for (let di = 1; di <= 4; di++) {
+          const u = di / 5;
+          ctx.fillStyle = "rgba(250, 214, 114, 0.35)";
+          ctx.fillRect(Math.round(prevX + (tx - prevX) * u), Math.round(prevY + (ty - prevY) * u), 2, 2);
+        }
+      }
+      prevX = tx; prevY = ty;
+      const pulseR = isNext ? 8 + Math.sin(runtime.time * 9) * 2.5 : 7;
+      ctx.fillStyle = isNext ? "rgba(250, 214, 114, 0.32)" : "rgba(248, 188, 200, 0.20)";
+      ctx.beginPath(); ctx.arc(tx, ty, pulseR + 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = ringCol;
+      ctx.lineWidth = isNext ? 2 : 1.5;
+      ctx.beginPath(); ctx.arc(tx, ty, pulseR, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#fff9ee";
+      ctx.fillRect(tx - 1, ty - 1, 2, 2);
     }
   }
   // 3 Wind-Carried Kite Ribbons drifting overhead!
@@ -6424,7 +6737,7 @@ function render() {
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
   for (const l of runtime.lanterns) if (!l.lit && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT", 2);
   for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW", 3);
-  for (const sk of SKIP_SPOTS) if (Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 44, "E SKIP STONE", 1);
+  for (const sk of SKIP_SPOTS) if (!runtime.skipGame && Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 44, "E SKIP STONE", 1);
   if (pxNow >= FOREVER_PIER_X0 && pxNow <= FOREVER_PIER_X1) drawWorldPrompt(pxNow, runtime.player.y - 54, "E LANTERN", 1);
   // Secret I orbiting golden Cat-Lantern follower!
   if (runtime.stats.secretsFound.has("firefly-parade")) {
@@ -6677,63 +6990,186 @@ function render() {
       priority: -2,
     });
   }
-  // Animated 3-Poppy Weaving & Hair Adornment Gift Scene rendering!
+  // Working Courier Village Birds (carrying tiny wax-sealed letters, twigs & petals across rooftops!).
+  for (const cb of runtime.courierBirds) {
+    const forward = cb.t < 1;
+    const u = forward ? cb.t : 2 - cb.t;
+    const ease = u * u * (3 - 2 * u);
+    const bx = Math.round(cb.x0 + (cb.x1 - cb.x0) * ease - camX);
+    if (bx < -24 || bx > VIRTUAL_W + 24) continue;
+    const by = Math.round(cb.y0 + (cb.y1 - cb.y0) * ease - Math.sin(u * Math.PI) * 16 + Math.sin(runtime.time * 5 + cb.x0) * 2.5);
+    const wing = Math.floor(runtime.time * 10 + cb.x0) % 2;
+    ctx.save();
+    ctx.translate(bx, by);
+    if (!forward) ctx.scale(-1, 1);
+    ctx.drawImage(imgs.bird, wing * 12, 0, 12, 12, -6, -6, 12, 12);
+    // Tiny visible cargo tucked underneath the working bird!
+    if (cb.cargo === "letter") {
+      ctx.fillStyle = "#fff4dc";
+      ctx.fillRect(-2, 4, 5, 3);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(0, 5, 1, 1);
+    } else if (cb.cargo === "twig") {
+      ctx.fillStyle = "#8a5a3c";
+      ctx.fillRect(-3, 4, 7, 1);
+      ctx.fillStyle = "#78b853";
+      ctx.fillRect(3, 3, 2, 2);
+    } else {
+      ctx.fillStyle = "#f8bcc8";
+      ctx.fillRect(-1, 4, 3, 2);
+    }
+    ctx.restore();
+  }
+  // Sunlit Guiding Songbird fluttering ahead toward the next letter/goal with musical sparkles!
+  if (runtime.guideBird) {
+    const gb = runtime.guideBird;
+    for (let ti = 0; ti < gb.trail.length; ti++) {
+      const tp = gb.trail[ti];
+      const alpha = (ti + 1) / gb.trail.length;
+      ctx.fillStyle = `rgba(250, 214, 114, ${(alpha * 0.55).toFixed(2)})`;
+      ctx.fillRect(Math.round(tp.x - camX), Math.round(tp.y), 2, 2);
+    }
+    const gx = Math.round(gb.x - camX);
+    const gy = Math.round(gb.y);
+    const wing = Math.floor(runtime.time * 12) % 2;
+    ctx.fillStyle = "rgba(250, 214, 114, 0.34)";
+    ctx.beginPath(); ctx.arc(gx, gy, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.translate(gx, gy);
+    if (gb.targetX < runtime.player.x) ctx.scale(-1, 1);
+    ctx.drawImage(imgs.bird, wing * 12, 0, 12, 12, -6, -6, 12, 12);
+    ctx.restore();
+  }
+  // Elevated cinematic 3-Poppy Weaving & Hair Adornment Gift Scene!
   if (runtime.craftScene) {
     const cs = runtime.craftScene;
     const p = runtime.player;
     const cx = Math.round(cs.compX - camX);
     const px = Math.round(p.x - camX);
+    const midX = Math.round((px + cx) * 0.5);
+    const midY = Math.round(p.y - 26);
+
+    // Warm intimate twilight spotlight halo pooling behind both characters!
+    const spotAlpha = Math.min(0.42, (cs.letterbox || 0) * 0.44);
+    const spot = ctx.createRadialGradient(midX, midY + 4, 8, midX, midY + 4, 72);
+    spot.addColorStop(0, `rgba(250, 214, 114, ${spotAlpha.toFixed(2)})`);
+    spot.addColorStop(0.55, `rgba(248, 188, 200, ${(spotAlpha * 0.48).toFixed(2)})`);
+    spot.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = spot;
+    ctx.fillRect(midX - 74, midY - 70, 148, 134);
+
+    // Subtle gentle weaving sway on R. during braiding + joyful little hop on Poppy when placed!
+    const swayY = cs.t >= 1.05 && cs.t < 2.65 ? Math.round(Math.sin(cs.t * 7.5) * 1.5) : 0;
     const fi = cs.t < 1.05 || cs.t > 4.9 ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
     ctx.save();
-    ctx.translate(cx, Math.round(p.y));
+    ctx.translate(cx, Math.round(p.y + swayY));
     ctx.scale(cs.t > 4.9 ? 1 : -1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
 
-    const midX = Math.round((px + cx) * 0.5);
-    const midY = Math.round(p.y - 26);
+    // Detailed pixel-art woven Scarlet Poppy Hairpin sprite (5 layered petals, golden seed, leaves & ribbon tail!).
+    const drawWovenPoppyPin = (hx, hy, scaleAmt = 1) => {
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.scale(scaleAmt, scaleAmt);
+      // Fluttering crimson ribbon tail
+      const wave = Math.round(Math.sin(runtime.time * 8) * 1.5);
+      ctx.fillStyle = "#9e2a38";
+      ctx.fillRect(-2, 3, 2, 5);
+      ctx.fillRect(-3 + wave, 7, 2, 3);
+      ctx.fillStyle = "#f8bcc8";
+      ctx.fillRect(1, 3, 1, 5);
+      // Twin tiny emerald leaves
+      ctx.fillStyle = "#295d41";
+      ctx.fillRect(-7, 1, 4, 2);
+      ctx.fillRect(3, 1, 4, 2);
+      ctx.fillStyle = "#78b853";
+      ctx.fillRect(-6, 1, 2, 1);
+      ctx.fillRect(4, 1, 2, 1);
+      // Ink outline & 5-petal layered blossom
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(-5, -5, 10, 9);
+      ctx.fillStyle = "#b82933";
+      ctx.fillRect(-4, -3, 8, 6);
+      ctx.fillRect(-2, -4, 4, 8);
+      ctx.fillStyle = "#f26b4a";
+      ctx.fillRect(-3, -2, 3, 2);
+      ctx.fillRect(1, -2, 2, 2);
+      ctx.fillRect(-1, -3, 2, 2);
+      // Warm golden pollen center + specular sparkle
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(-1, -1, 3, 3);
+      ctx.fillStyle = "#fff9ee";
+      ctx.fillRect(-1, -1, 1, 1);
+      ctx.restore();
+    };
+
     if (cs.t >= 1.05 && cs.t < 2.65) {
-      // Three wild poppies swirling & braiding closer together between their hands!
+      // Phase 1: Twin golden silk ribbon helix braids all 3 wild poppies smoothly together!
       const u = (cs.t - 1.05) / 1.60;
-      const orbR = Math.max(3, (1 - u) * 18);
+      const orbR = Math.max(3, (1 - u * 0.85) * 20);
+      for (let ri = 0; ri < 20; ri++) {
+        const ang = u * Math.PI * 5 + ri * 0.35;
+        const rr = orbR * (0.65 + 0.35 * Math.sin(ri));
+        const rx = Math.round(midX + Math.cos(ang) * rr);
+        const ry = Math.round(midY + Math.sin(ang) * rr * 0.55);
+        ctx.fillStyle = ri % 2 === 0 ? "rgba(250, 214, 114, 0.72)" : "rgba(248, 188, 200, 0.65)";
+        ctx.fillRect(rx, ry, 2, 2);
+      }
       for (let i = 0; i < 3; i++) {
-        const ang = u * Math.PI * 4.5 + (i * Math.PI * 2) / 3;
+        const ang = u * Math.PI * 5.2 + (i * Math.PI * 2) / 3;
         const fx = Math.round(midX + Math.cos(ang) * orbR);
-        const fy = Math.round(midY + Math.sin(ang) * (orbR * 0.6));
-        ctx.fillStyle = "rgba(250, 214, 114, 0.36)";
-        ctx.beginPath(); ctx.arc(fx, fy, 6, 0, Math.PI * 2); ctx.fill();
+        const fy = Math.round(midY + Math.sin(ang) * (orbR * 0.56));
+        ctx.fillStyle = "rgba(250, 214, 114, 0.40)";
+        ctx.beginPath(); ctx.arc(fx, fy, 7, 0, Math.PI * 2); ctx.fill();
         ctx.drawImage(imgs.collectPoppy, fx - 10, fy - 12);
       }
     } else if (cs.t >= 2.65 && cs.t < 3.45) {
-      // Woven glowing poppy pin arcs gently straight into Poppy's hair!
+      // Phase 2: Radiant flash + detailed woven Scarlet Poppy Hairpin glides cleanly onto Poppy's hair!
       const u = (cs.t - 2.65) / 0.80;
       const ease = u * u * (3 - 2 * u);
-      const fx = Math.round(midX + ((px - 6) - midX) * ease);
-      const fy = Math.round(midY + ((p.y - 31) - midY) * ease - Math.sin(ease * Math.PI) * 16);
-      ctx.fillStyle = "rgba(250, 214, 114, 0.45)";
-      ctx.beginPath(); ctx.arc(fx, fy, 8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(fx - 4, fy - 4, 8, 8);
-      ctx.fillStyle = "#d83e3b";
-      ctx.fillRect(fx - 3, fy - 3, 6, 6);
-      ctx.fillStyle = "#fad672";
-      ctx.fillRect(fx - 1, fy - 1, 2, 2);
+      const fx = Math.round(midX + ((px - 5) - midX) * ease);
+      const fy = Math.round(midY + ((p.y - 31) - midY) * ease - Math.sin(ease * Math.PI) * 18);
+      // Trailing sparkle ribbon arc behind the hairpin
+      for (let ti = 1; ti <= 5; ti++) {
+        const pu = Math.max(0, u - ti * 0.06);
+        const pe = pu * pu * (3 - 2 * pu);
+        const sx = Math.round(midX + ((px - 5) - midX) * pe);
+        const sy = Math.round(midY + ((p.y - 31) - midY) * pe - Math.sin(pe * Math.PI) * 18);
+        ctx.fillStyle = `rgba(250, 214, 114, ${(0.7 - ti * 0.12).toFixed(2)})`;
+        ctx.fillRect(sx - 1, sy - 1, 2, 2);
+      }
+      ctx.fillStyle = "rgba(250, 214, 114, 0.42)";
+      ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.fill();
+      drawWovenPoppyPin(fx, fy, 1.15 - u * 0.15);
+    } else if (cs.t >= 3.45 && cs.t < 4.15) {
+      // Gentle celebratory floating pixel hearts around Poppy after pinning!
+      const hu = (cs.t - 3.45) / 0.70;
+      for (let hi = 0; hi < 3; hi++) {
+        const hx = Math.round(px - 10 + hi * 10 + Math.sin(hu * 5 + hi) * 3);
+        const hy = Math.round(p.y - 38 - hu * 18 - hi * 4);
+        ctx.fillStyle = hi === 1 ? "#fad672" : "#e85c6e";
+        ctx.fillRect(hx - 2, hy, 2, 2);
+        ctx.fillRect(hx + 1, hy, 2, 2);
+        ctx.fillRect(hx - 1, hy + 1, 3, 2);
+        ctx.fillRect(hx, hy + 3, 1, 1);
+      }
     } else if (cs.t >= 4.0 && cs.t < 5.0) {
-      // Note 02 softly arcs from R.'s hand right into Poppy's hands!
+      // Phase 3: Note 02 glides warmly from R.'s hand right into Poppy's hands!
       const u = Math.min(1, (cs.t - 4.0) / 0.75);
       const ex = Math.round((cx - 12) + ((px + 10) - (cx - 12)) * u);
-      const ey = Math.round((p.y - 24) - Math.sin(u * Math.PI) * 12);
-      ctx.fillStyle = "rgba(250, 214, 114, 0.30)";
-      ctx.beginPath(); ctx.arc(ex, ey, 11, 0, Math.PI * 2); ctx.fill();
+      const ey = Math.round((p.y - 24) - Math.sin(u * Math.PI) * 14);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.34)";
+      ctx.beginPath(); ctx.arc(ex, ey, 12, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(imgs.envelope, ex - 10, ey - 8);
     }
 
     if (cs.t >= 1.1 && cs.t < 4.9) {
       const txt = cs.t < 2.65
-        ? "Hold still a sec... weaving those three poppies together."
+        ? "Hold still a second... braiding these three poppies together."
         : cs.t < 4.0
-          ? "Made this for your hair. Keep it on for me, okay?"
-          : "Also brought you Note 02 right here in person.";
+          ? "Fits better in your hair than out in the grass. Kept it warm for you."
+          : "Brought Note 02 right here in person too.";
       activeBubbles.push({
         name: PERSONAL_CONFIG.yourName || "R.",
         text: txt,

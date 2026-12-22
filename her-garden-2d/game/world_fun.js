@@ -54,39 +54,45 @@ export const NOTE_RINGS = [
   { id: "nr-28", x: 13244, y: 144, note: 4 },
 ];
 
-// 3 Timed Chime Gates (brush through the arch to spawn 3 golden rings -> fireworks shower!).
+// 3 Timed Chime Gate aerial courses (5 rhythmic moving/jump/dash/slide rings -> medal & fireworks!).
 export const CHIME_GATES = [
   {
     id: "cg-meadow",
     x: 772, y: 208,
     label: "Meadow Chime Dash",
-    duration: 7.0,
+    duration: 6.2,
     targets: [
-      { x: 874, y: 162 },
-      { x: 926, y: 136 },
-      { x: 984, y: 156 },
+      { x: 842, y: 170, kind: "dash", bobAmp: 4, bobSpeed: 2.6 },
+      { x: 896, y: 132, kind: "jump", bobAmp: 6, bobSpeed: 3.0 },
+      { x: 952, y: 162, kind: "moving", bobAmp: 16, bobSpeed: 3.2 },
+      { x: 1008, y: 120, kind: "jump", bobAmp: 5, bobSpeed: 2.8 },
+      { x: 1068, y: 152, kind: "dash", bobAmp: 8, bobSpeed: 3.4 },
     ],
   },
   {
     id: "cg-orchard",
     x: 4292, y: 192,
     label: "Orchard Sky Loop",
-    duration: 7.5,
+    duration: 6.6,
     targets: [
-      { x: 4342, y: 148 },
-      { x: 4416, y: 126 },
-      { x: 4496, y: 148 },
+      { x: 4338, y: 150, kind: "jump", bobAmp: 6, bobSpeed: 2.8 },
+      { x: 4392, y: 112, kind: "moving", bobAmp: 18, bobSpeed: 3.1 },
+      { x: 4448, y: 156, kind: "dash", bobAmp: 5, bobSpeed: 2.6 },
+      { x: 4504, y: 118, kind: "moving", bobAmp: 15, bobSpeed: 3.6 },
+      { x: 4564, y: 146, kind: "jump", bobAmp: 6, bobSpeed: 3.0 },
     ],
   },
   {
     id: "cg-glass",
     x: 9844, y: 208,
     label: "Glasshouse Canal Run",
-    duration: 8.0,
+    duration: 7.0,
     targets: [
-      { x: 9906, y: 158 },
-      { x: 9986, y: 136 },
-      { x: 10074, y: 152 },
+      { x: 9896, y: 156, kind: "dash", bobAmp: 6, bobSpeed: 2.8 },
+      { x: 9956, y: 114, kind: "moving", bobAmp: 20, bobSpeed: 3.3 },
+      { x: 10018, y: 162, kind: "dash", bobAmp: 6, bobSpeed: 2.9 },
+      { x: 10080, y: 122, kind: "moving", bobAmp: 18, bobSpeed: 3.5 },
+      { x: 10142, y: 148, kind: "jump", bobAmp: 5, bobSpeed: 2.7 },
     ],
   },
 ];
