@@ -722,4 +722,36 @@ export class GardenAudio {
     this._feltPiano(659.25, 0.9, 0.032, 0);
     this._feltPiano(880.0, 1.1, 0.028, 0.06);
   }
+
+  // Tactile snowball fight sound effects (scoop crunch, throw whoosh, hit pop, broom block clang!).
+  playSnowScoop(isGolden = false) {
+    this._noiseBurst(0.11, 880, 1.5, 0.038);
+    this._tone(isGolden ? 587.33 : 310, isGolden ? 1046.5 : 440, 0.09, "triangle", isGolden ? 0.032 : 0.02, 0.02);
+  }
+
+  playSnowThrow(powerTier = 0) {
+    const startHz = powerTier >= 2 ? 780 : powerTier === 1 ? 620 : 480;
+    this._noiseBurst(0.09 + powerTier * 0.03, startHz, 1.4, 0.03 + powerTier * 0.008);
+    this._tone(powerTier >= 2 ? 520 : 320, 160, 0.1, "sine", 0.024);
+  }
+
+  playSnowHit(isCrit = false) {
+    this._noiseBurst(0.12, isCrit ? 1280 : 720, 1.2, isCrit ? 0.055 : 0.036);
+    this._tone(isCrit ? 260 : 185, 78, 0.11, "triangle", isCrit ? 0.048 : 0.032);
+    if (isCrit) {
+      this._feltPiano(880, 0.65, 0.032, 0.02);
+      this._feltPiano(1174.66, 0.75, 0.026, 0.06);
+    }
+  }
+
+  playBroomBlock() {
+    this._noiseBurst(0.08, 1180, 2.2, 0.042);
+    this._tone(210, 110, 0.09, "triangle", 0.044);
+    this._tone(660, 520, 0.14, "sine", 0.022, 0.015);
+  }
+
+  playHowlWarning() {
+    this._tone(240, 410, 0.24, "triangle", 0.03, 0);
+    this._tone(410, 310, 0.32, "sine", 0.026, 0.22);
+  }
 }

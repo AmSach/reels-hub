@@ -128,8 +128,10 @@ import {
   stepPassiveBoss,
 } from "./passive_boss.js";
 import {
+  DOG_ARENA,
   createDogBoss,
   drawDogBoss,
+  scoopFromDrift,
   startPatchUpR,
   stepDogBoss,
   throwPlayerSnowball,
@@ -2715,9 +2717,12 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  // 2-Person Team Dog Boss: throw fluffy snowballs with [E] or [F] while R. shields you!
+  // 2-Person Team Dog Boss: [E] scoops snow at drifts (when highlighted), otherwise throws!
   if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
-    if (throwPlayerSnowball(runtime.dogBoss, runtime.player, audio)) return;
+    if (allow("E GOLDEN!") || allow("E SCOOP")) {
+      if (scoopFromDrift(runtime.dogBoss, runtime.player, audio)) return;
+    }
+    if (throwPlayerSnowball(runtime.dogBoss, runtime.player, audio, 0)) return;
   }
   // Post-fight Role-Reversal: Poppy patches up injured R. with her first-aid kit!
   if (allow("E PATCH UP R.") && startPatchUpR(runtime.dogBoss, runtime.player, audio, {
@@ -3180,8 +3185,13 @@ window.addEventListener("keydown", (event) => {
       spawnDust(p.x - p.facing * 6, p.y, 4, p.surface === "mud" ? "#5d3b2b" : PAL.creamPaper);
     }
   } else if (code === "KeyF") {
-    if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
-      throwPlayerSnowball(runtime.dogBoss, runtime.player, audio);
+    if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && !event.repeat) {
+      if (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady) {
+        runtime.dogBoss.charging = true;
+        runtime.dogBoss.chargeTime = 0;
+      } else if (!scoopFromDrift(runtime.dogBoss, runtime.player, audio)) {
+        throwPlayerSnowball(runtime.dogBoss, runtime.player, audio, 0);
+      }
     }
   } else if (code === "KeyG") {
     if (runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.indoor || runtime.cutscene || runtime.specialCutscene) return;
@@ -3232,6 +3242,12 @@ window.addEventListener("keydown", (event) => {
 });
 window.addEventListener("keyup", (event) => {
   keys.delete(event.code);
+  if (event.code === "KeyF" && runtime.dogBoss && runtime.dogBoss.charging) {
+    const charge = runtime.dogBoss.chargeTime || 0;
+    runtime.dogBoss.charging = false;
+    runtime.dogBoss.chargeTime = 0;
+    throwPlayerSnowball(runtime.dogBoss, runtime.player, audio, charge);
+  }
   if (event.code === "Space" && runtime.skipGame && runtime.skipGame.charging) {
     const sg = runtime.skipGame;
     runtime.skipGame = null;
@@ -3241,11 +3257,13 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("blur", () => {
   keys.clear();
   if (runtime.skipGame) runtime.skipGame.charging = false;
+  if (runtime.dogBoss) { runtime.dogBoss.charging = false; runtime.dogBoss.chargeTime = 0; }
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     keys.clear();
     if (runtime.skipGame) runtime.skipGame.charging = false;
+    if (runtime.dogBoss) { runtime.dogBoss.charging = false; runtime.dogBoss.chargeTime = 0; }
   }
 });
 
@@ -3967,8 +3985,11 @@ function physicsStep(dt) {
     } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
-      document.getElementById("chaseHudTitle").textContent = `BARKUS (${runtime.dogBoss.bravery}/7 LEFT) - PRESS [E]/[F] SNOWBALL!`;
-      document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.dogBoss.bravery / 7) * 100)}%`;
+      const db = runtime.dogBoss;
+      const pips = `${"●".repeat(db.ammo)}${"○".repeat(Math.max(0, DOG_ARENA.maxAmmo - db.ammo))}`;
+      const megaTag = db.megaReady ? " | ★ MEGA" : "";
+      document.getElementById("chaseHudTitle").textContent = `BARKUS ${db.bravery}/${DOG_ARENA.maxBravery} | SNOW ${pips}${megaTag}`;
+      document.getElementById("chaseFill").style.width = `${Math.max(0, (db.bravery / DOG_ARENA.maxBravery) * 100)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
@@ -3980,10 +4001,11 @@ function physicsStep(dt) {
       chaseHud.hidden = true;
     }
   }
-  // 2-Person Team Dog Boss ("Barkus the Goofy Dog" on flat snowy overlook x=10340..10720)!
+  // 2-Person Team Dog Boss ("Barkus the Fierce Courtyard Hound" on flat snowy overlook x=10340..10720)!
   stepDogBoss(runtime.dogBoss, dt, runtime.player, audio, {
     addShake,
     buzz,
+    hitstop: (s) => { runtime.hitstop = Math.max(runtime.hitstop, s); },
     triggerMagicCleanse,
     showWhisper,
     onRBandaid: () => {
@@ -6003,6 +6025,31 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   targetCtx.fillRect(-12 - tailLen, -23 + Math.round(flutter), 4, 2);
   // Live ear flower / daisy crown / star clip / glowing lantern hairpin accessory!
   drawEarAccessory(targetCtx, runtime.stats.style?.accessory, p.crouch, runtime.time);
+  // Crisp snowball-fight throwing mitten & scooping crouch overlay!
+  if (runtime.dogBoss?.active && !runtime.dogBoss.defeated) {
+    if (runtime.dogBoss.throwAnim > 0) {
+      const ext = Math.round(5 + (runtime.dogBoss.throwAnim / 0.25) * 6);
+      targetCtx.fillStyle = "#1b1224";
+      targetCtx.fillRect(5, -22, ext, 5);
+      targetCtx.fillStyle = "#f2c6a0";
+      targetCtx.fillRect(6, -21, ext - 2, 3);
+      targetCtx.fillStyle = "#d83e3b";
+      targetCtx.fillRect(ext + 2, -22, 4, 5);
+    } else if (runtime.dogBoss.scoopAnim > 0) {
+      targetCtx.fillStyle = "#1b1224";
+      targetCtx.fillRect(6, -12, 8, 8);
+      targetCtx.fillStyle = "#c9ebf2";
+      targetCtx.fillRect(7, -11, 6, 6);
+      targetCtx.fillStyle = "#fff4e2";
+      targetCtx.fillRect(7, -11, 4, 4);
+    } else if (runtime.dogBoss.charging && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
+      const big = runtime.dogBoss.megaReady ? 7 : Math.round(4 + runtime.dogBoss.chargeTime * 3);
+      targetCtx.fillStyle = "#1b1224";
+      targetCtx.fillRect(-10 - Math.floor(big / 2), -24 - Math.floor(big / 2), big + 2, big + 2);
+      targetCtx.fillStyle = runtime.dogBoss.megaReady ? "#fad672" : "#fff4e2";
+      targetCtx.fillRect(-9 - Math.floor(big / 2), -23 - Math.floor(big / 2), big, big);
+    }
+  }
   // Helper: map 0..1 umbrella open progress to 6-frame sprite cell (0=furled .. 4=overshoot .. 5=full dome).
   const umbFrameFor = (prog, isOpening) => {
     if (prog <= 0.02) return -1;
@@ -7216,7 +7263,7 @@ function render() {
     }
   }
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.");
-  drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player);
+  drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText);
   if (runtime.noteEscape?.active) {
     const ne = runtime.noteEscape;
     // Draw live fading curved wind-path trail graph from R.'s hand all the way into the loop-de-loop!
