@@ -596,7 +596,7 @@ const runtime = {
   scatterRef: SCATTER,
   callbackStep: 0,
   callbackFeedback: "",
-  goalGlitchActive: false,
+  signBubble: null,
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -1663,10 +1663,7 @@ function advanceOpeningConversation() {
 function finishOpeningConversation() {
   runtime.opening = null;
   runtime.stats.openingSeen = true;
-  if (runtime.meta.restartCount >= 2 && !runtime.stats.memory.goalPillFixed) {
-    runtime.goalGlitchActive = true;
-  }
-  // Real cinematic 5.6s wind-blown Note 01 starts right in Poppy's hands!
+  // Always launch the clean cinematic wind-gust Note 01 chase (no fake glitch pill!).
   if (!runtime.stats.memory.openingNoteCaught && !runtime.stats.foundIds.has(LETTERS[0].id)) {
     const startX = runtime.player.x + 11;
     const startY = runtime.player.y - 22;
@@ -1693,11 +1690,7 @@ function finishOpeningConversation() {
   if (bar) bar.hidden = true;
   const bub = document.getElementById("speechBubble");
   if (bub) bub.hidden = true;
-  if (runtime.goalGlitchActive) {
-    showToast("Wait... the top-left goal pill is glitching! Click it to fix.", 4.0);
-  } else {
-    showToast("Watch out - a breeze is rising around Note 01...", 3.4);
-  }
+  showToast("Watch out - a breeze is rising around Note 01...", 3.4);
 }
 
 function computeNextGoalText() {
@@ -1706,7 +1699,6 @@ function computeNextGoalText() {
   const popCount = Number(st.items.poppies || 0);
   const cryCount = Number(st.items.dusk_crystals || 0);
   const comp = computeCompletion(st);
-  if (runtime.goalGlitchActive) return "<- Wait... go left? (click to fix)";
   if (runtime.noteEscape?.active) return "Goal: Catch Note 01 fluttering right ahead!";
   if (x < 420 && st.foundIds.size === 0 && !st.foundIds.has(LETTERS[0].id)) return "Goal: Open Note 01 by the mailbox [E]";
   if (x < 1800 && popCount < 3) return `Goal: Wild Poppies (${popCount}/3) & east meadow`;
@@ -1736,7 +1728,7 @@ function resetWalk(withOpening = true) {
   runtime.raccoonTimer = 0;
   runtime.mountainEyeTimer = 0;
   runtime.spyglassView = null;
-  runtime.goalGlitchActive = false;
+  runtime.signBubble = null;
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
     x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
@@ -2285,7 +2277,7 @@ function handleInteract(worldX = null, worldY = null) {
       buzz(10);
       spawnDust(well.x + 20, well.y - 16, 6, PAL.sakuraLit);
       const wish = WELL_WISHES[Math.floor(Math.random() * WELL_WISHES.length)];
-      showWhisper(wish, 3.8);
+      runtime.signBubble = { name: "Wishing Well", x: well.x + 20, y: well.y - 38, text: wish, timer: 4.5 };
       return;
     }
   }
@@ -2362,11 +2354,13 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 10) Wooden milepost signboards!
+  // 10) Wooden milepost signboards -> crisp speech bubble directly over the board!
   for (const sp of SIGNPOSTS) {
     if (Math.abs(rx - (sp.x + 16)) < 50 && Math.abs(ry - (sp.y - 16)) < 40) {
-      audio.playLantern(true);
-      showWhisper(sp.text, 4.2);
+      audio.playStoneClack?.(2);
+      buzz(8);
+      spawnDust(sp.x + 16, sp.y - 22, 4, PAL.goldGlow);
+      runtime.signBubble = { name: "Signpost", x: sp.x + 16, y: sp.y - 38, text: sp.text, timer: 4.8 };
       return;
     }
   }
@@ -2878,13 +2872,6 @@ if (restartBtnEl) {
   });
 }
 document.getElementById("goalTracker")?.addEventListener("click", () => {
-  if (runtime.goalGlitchActive) {
-    runtime.goalGlitchActive = false;
-    runtime.stats.memory.goalPillFixed = true;
-    saveProgress();
-    audio.playTaskUnlock?.();
-    showToast('R.: "Finally. Thought that arrow was possessed."', 2.8);
-  }
   triggerGuidingWind();
 });
 document.getElementById("openingNextBtn")?.addEventListener("click", () => {
@@ -2934,6 +2921,12 @@ function physicsStep(dt) {
   if (runtime.shake <= 0) runtime.shakeAmp = 0;
   runtime.respawnFade = Math.max(0, runtime.respawnFade - dt * 2.2);
 
+  if (runtime.signBubble) {
+    runtime.signBubble.timer -= dt;
+    if (runtime.signBubble.timer <= 0 || Math.abs(runtime.player.x - runtime.signBubble.x) > 110) {
+      runtime.signBubble = null;
+    }
+  }
   if (runtime.whisperTimer > 0) {
     runtime.whisperTimer -= dt;
     if (runtime.whisperTimer <= 0) document.getElementById("whisperBar").classList.remove("on");
@@ -6307,6 +6300,17 @@ function render() {
       });
     }
   }
+  // In-world Signpost / Wishing Well reading bubble (right where her eyes are!).
+  if (runtime.signBubble) {
+    activeBubbles.push({
+      name: runtime.signBubble.name,
+      text: runtime.signBubble.text,
+      screenX: Math.round(runtime.signBubble.x - camX),
+      headY: runtime.signBubble.y,
+      dist: 0,
+      priority: -1,
+    });
+  }
   // Opening conversation Companion choreography (walks in, hands Note 01, jogs east!).
   if (runtime.opening) {
     const op = runtime.opening;
@@ -6651,7 +6655,7 @@ function render() {
   if (goalEl) {
     const showGoal = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor && !runtime.spyglassView;
     goalEl.hidden = !showGoal;
-    goalEl.classList.toggle("glitch", Boolean(runtime.goalGlitchActive));
+    goalEl.classList.toggle("glitch", false);
     if (showGoal) {
       const gt = computeNextGoalText();
       if (goalEl.textContent !== gt) goalEl.textContent = gt;
