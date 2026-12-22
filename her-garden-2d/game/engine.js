@@ -1,10 +1,12 @@
 import {
   BIOMES,
   BONUS_CAT_NOTE,
+  ITEM_CATALOG,
   LANTERN_WHISPERS,
   LETTERS,
   MEMORY_STARS,
   PERSONAL_CONFIG,
+  SECRET_CATALOG,
   SECRET_LETTER_13,
   WORLD_WIDTH,
   biomeAt,
@@ -35,6 +37,7 @@ import {
   SCATTER,
   SHRINE_FINALE_X,
   STATIC_PLATFORMS,
+  TASK_ITEMS,
   TERRAIN_SPANS,
   THORNS,
   WATERFALL_MIST,
@@ -48,6 +51,13 @@ import {
   waterZoneAt,
 } from "./level.js";
 import { GardenAudio } from "./audio.js";
+import {
+  computeCompletion,
+  createSpecialCutscene,
+  drawSpecialCutscene,
+  evalLetterTask,
+  stepSpecialCutscene,
+} from "./cutscenes.js";
 
 // Step 1: Virtual SNES-era resolution, fixed 120Hz physics step, palette & crisp 3x5 bitmap font.
 const VIRTUAL_W = 480;
@@ -284,6 +294,10 @@ function makeDefaultStats() {
     litLanternIds: new Set(["l-meadow-1"]),
     memoryIds: new Set(),
     polaroidIds: new Set(),
+    pickedTaskIds: new Set(),
+    secretsFound: new Set(),
+    items: {},
+    grand100Seen: false,
     routeScore: { highroad: 0, waterside: 0 },
     chaseWon: false,
     bonusCatRead: false,
@@ -315,6 +329,9 @@ const runtime = {
   respawnFade: 0,
   deathSeq: null,
   cutscene: null, // null | { t, companionX, zoom, letterbox, shownModal }
+  specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
+  lockNoticeCd: 0,
+  rainCrouchTimer: 0,
   climaxStage: "ask",
   stats: makeDefaultStats(),
   checkpoint: { x: 152, y: 208, id: "l-meadow-1" },
@@ -500,6 +517,10 @@ function saveProgress() {
         litLanternIds: Array.from(runtime.stats.litLanternIds),
         memoryIds: Array.from(runtime.stats.memoryIds),
         polaroidIds: Array.from(runtime.stats.polaroidIds),
+        pickedTaskIds: Array.from(runtime.stats.pickedTaskIds),
+        secretsFound: Array.from(runtime.stats.secretsFound),
+        items: runtime.stats.items,
+        grand100Seen: runtime.stats.grand100Seen,
         routeScore: runtime.stats.routeScore,
         chaseWon: runtime.stats.chaseWon,
         bonusCatRead: runtime.stats.bonusCatRead,
@@ -526,6 +547,10 @@ function loadProgress() {
     runtime.stats.litLanternIds = new Set(d.litLanternIds || ["l-meadow-1"]);
     runtime.stats.memoryIds = new Set(d.memoryIds || []);
     runtime.stats.polaroidIds = new Set(d.polaroidIds || []);
+    runtime.stats.pickedTaskIds = new Set(d.pickedTaskIds || []);
+    runtime.stats.secretsFound = new Set(d.secretsFound || []);
+    runtime.stats.items = d.items && typeof d.items === "object" ? { ...d.items } : {};
+    runtime.stats.grand100Seen = Boolean(d.grand100Seen);
     runtime.stats.routeScore = d.routeScore || { highroad: 0, waterside: 0 };
     runtime.stats.chaseWon = Boolean(d.chaseWon);
     runtime.stats.bonusCatRead = Boolean(d.bonusCatRead);
@@ -563,8 +588,69 @@ function showToast(text, duration = 2.4) {
 function syncHeaderCounters() {
   document.getElementById("waxCount").textContent = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
   document.getElementById("starCount").textContent = `${runtime.stats.memoryIds.size}/${MEMORY_STARS.length}`;
+  const comp = computeCompletion(runtime.stats);
+  const pctEl = document.getElementById("pctCount");
+  if (pctEl) pctEl.textContent = `${comp.pct}%`;
+  const btn100 = document.getElementById("watch100Btn");
+  if (btn100) btn100.hidden = !comp.isComplete;
   const kept = runtime.stats.bookmarkedIds.size;
   document.getElementById("journalBtn").textContent = kept > 0 ? `Journal (${kept})` : "Journal [J]";
+}
+
+function awardItem(itemKey, amount = 1, toastLabel = null) {
+  const prev = Number(runtime.stats.items[itemKey] || 0);
+  const next = prev + amount;
+  runtime.stats.items[itemKey] = next;
+  if (toastLabel) {
+    audio.playItemPickup();
+    showToast(toastLabel, 2.5);
+  }
+  saveProgress();
+  syncHeaderCounters();
+  // Check if any previously locked letter just became unlocked!
+  for (const lt of LETTERS) {
+    if (runtime.stats.foundIds.has(lt.id)) continue;
+    if (!lt.task || lt.task.type === "free") continue;
+    const statusNow = evalLetterTask(lt, runtime.stats, runtime);
+    if (statusNow.unlocked) {
+      const catMatches =
+        (lt.task.type === "poppies" && itemKey === "poppies" && prev < lt.task.need) ||
+        (lt.task.type === "bunny" && itemKey === "bunny_charm" && prev < 1) ||
+        (lt.task.type === "waterfall" && itemKey === "waterfall_mist" && prev < 1) ||
+        (lt.task.type === "bells" && itemKey === "wind_bells" && prev < lt.task.need) ||
+        (lt.task.type === "chase" && itemKey === "firefly_jar" && prev < 1) ||
+        (lt.task.type === "gift_umbrella" && itemKey === "umbrella_charm" && prev < 1) ||
+        (lt.task.type === "calm_pond" && itemKey === "pond_calm" && prev < lt.task.need) ||
+        (lt.task.type === "crystals" && itemKey === "dusk_crystals" && prev < lt.task.need) ||
+        (lt.task.type === "gift_ribbon" && itemKey === "wishing_ribbon" && prev < 1);
+      if (catMatches) {
+        audio.playTaskUnlock();
+        showWhisper(`Unlocked Note ${String(lt.index).padStart(2, "0")}: ${lt.landmark}!`, 3.6);
+      }
+    }
+  }
+}
+
+function triggerSpecialCutscene(kind, markSecret = true) {
+  if (runtime.specialCutscene || runtime.cutscene || runtime.modalOpen) return false;
+  if (markSecret && kind !== "grand-100") {
+    runtime.stats.secretsFound.add(kind);
+    saveProgress();
+    syncHeaderCounters();
+  }
+  runtime.specialCutscene = createSpecialCutscene(kind, runtime);
+  runtime.player.vx = 0;
+  runtime.player.umbrellaOpen = false;
+  if (kind === "grand-100") {
+    runtime.stats.grand100Seen = true;
+    saveProgress();
+    audio.playGrand100Fanfare();
+    buzz([30, 40, 50, 40, 60]);
+  } else {
+    audio.playSecretChime();
+    buzz([20, 20, 35]);
+  }
+  return true;
 }
 
 function openStationeryModal({ id, meta, salutation, paragraphs, postscript, sign, expr, bookmarkable = true }) {
@@ -599,6 +685,16 @@ function openStationeryModal({ id, meta, salutation, paragraphs, postscript, sig
 function openLetter(letter) {
   const isNew = !runtime.stats.foundIds.has(letter.id);
   if (isNew) {
+    const taskState = evalLetterTask(letter, runtime.stats, runtime);
+    if (!taskState.unlocked) {
+      if (runtime.lockNoticeCd <= 0) {
+        runtime.lockNoticeCd = 2.4;
+        audio.playLocked();
+        buzz(10);
+        showToast(`Sealed: ${letter.task.label} (${taskState.text})`, 2.8);
+      }
+      return;
+    }
     if (runtime.stats.skippedIds.has(letter.id)) {
       runtime.stats.returnedIds.add(letter.id);
       runtime.stats.skippedIds.delete(letter.id);
@@ -617,7 +713,11 @@ function openLetter(letter) {
     meta: `${letter.title} - ${letter.landmark.toUpperCase()}`,
     salutation: letter.salutation,
     paragraphs: letter.paragraphs,
-    postscript: getReactivePostscript(runtime.stats, letter),
+    postscript: getReactivePostscript(runtime.stats, letter, {
+      dirt: runtime.player.dirt,
+      wetness: runtime.player.wetness,
+      inRain: runtime.rainAlpha > 0.35,
+    }),
     sign: letter.sign,
     expr: letter.expression || "happy",
     bookmarkable: true,
@@ -641,40 +741,94 @@ function openPolaroid(slot) {
   document.getElementById("polaroidCaption").textContent = slot.caption;
   document.getElementById("polaroidHint").textContent = `Drop pixelized photo later at: ${slot.fileHint}`;
   document.getElementById("polaroidModal").classList.add("open");
+  syncHeaderCounters();
 }
 
 function closePolaroidModal() {
   runtime.modalOpen = false;
   document.getElementById("polaroidModal").classList.remove("open");
+  if (runtime.stats.polaroidIds.size >= POLAROID_PICKUPS.length && !runtime.stats.secretsFound.has("starlight-echo")) {
+    triggerSpecialCutscene("starlight-echo", true);
+  }
 }
 
 function closeLetterModal() {
   runtime.modalOpen = false;
   runtime.activeLetterId = null;
   document.getElementById("letterModal").classList.remove("open");
+  const comp = computeCompletion(runtime.stats);
+  if (comp.isComplete && !runtime.stats.grand100Seen) {
+    showWhisper("100% COMPLETE! Click 'Watch 100% Dawn' up top anytime for the grand finale.", 5.0);
+  }
 }
 
 function renderJournalDrawer() {
   const list = document.getElementById("journalList");
   list.innerHTML = "";
+  const comp = computeCompletion(runtime.stats);
+  const pctHead = document.createElement("div");
+  pctHead.className = "journal-subhead";
+  pctHead.textContent = `Completion ${comp.pct}% (${comp.done}/${comp.total}) - Separate from Prom-posal`;
+  list.appendChild(pctHead);
+  if (comp.isComplete) {
+    const btn100 = document.createElement("button");
+    btn100.type = "button";
+    btn100.className = "journal-card found kept";
+    btn100.innerHTML = `<strong>Watch 100% Dawn Cutscene</strong><span>96 lanterns, meteor heart & full valley finale</span>`;
+    btn100.addEventListener("click", () => { toggleDrawer(false); triggerSpecialCutscene("grand-100", false); });
+    list.appendChild(btn100);
+  }
+
   for (const letter of LETTERS) {
     const found = runtime.stats.foundIds.has(letter.id);
     const kept = runtime.stats.bookmarkedIds.has(letter.id);
+    const taskState = evalLetterTask(letter, runtime.stats, runtime);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `journal-card ${found ? "found" : "locked"} ${kept ? "kept" : ""}`;
     if (found) {
       btn.innerHTML = `<strong>${letter.title}</strong><span>${letter.landmark}${kept ? " - Kept" : ""}</span>`;
-      btn.addEventListener("click", () => {
-        toggleDrawer(false);
-        openLetter(letter);
-      });
+      btn.addEventListener("click", () => { toggleDrawer(false); openLetter(letter); });
     } else {
-      btn.innerHTML = `<strong>${String(letter.index).padStart(2, "0")}. Unopened</strong><span>Follow the wind [G]</span>`;
+      const tag = taskState.unlocked ? "Ready to open [G]" : `Task: ${taskState.text}`;
+      btn.innerHTML = `<strong>${String(letter.index).padStart(2, "0")}. ${taskState.unlocked ? "Unopened" : "Sealed"}</strong><span>${tag}</span>`;
       btn.disabled = true;
     }
     list.appendChild(btn);
   }
+
+  // Gifts & collectible charms received along the way!
+  const itemHead = document.createElement("div");
+  itemHead.className = "journal-subhead";
+  itemHead.textContent = "Gifts & Task Items";
+  list.appendChild(itemHead);
+  for (const [key, meta] of Object.entries(ITEM_CATALOG)) {
+    const cur = Math.min(meta.target, Number(runtime.stats.items[key] || 0));
+    const card = document.createElement("div");
+    card.className = `journal-card ${cur >= meta.target ? "found kept" : "locked"}`;
+    card.innerHTML = `<strong>${meta.label} (${cur}/${meta.target})</strong><span>${meta.hint}</span>`;
+    list.appendChild(card);
+  }
+
+  // Separate Secret Cutscenes (replayable once discovered!).
+  const secHead = document.createElement("div");
+  secHead.className = "journal-subhead";
+  secHead.textContent = `Secret Cutscenes (${runtime.stats.secretsFound.size}/${SECRET_CATALOG.length})`;
+  list.appendChild(secHead);
+  for (const sc of SECRET_CATALOG) {
+    const unlocked = runtime.stats.secretsFound.has(sc.id);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `journal-card ${unlocked ? "found kept" : "locked"}`;
+    btn.innerHTML = `<strong>${unlocked ? sc.title : "Hidden Scene"}</strong><span>${unlocked ? "Click to replay" : sc.hint}</span>`;
+    if (unlocked) {
+      btn.addEventListener("click", () => { toggleDrawer(false); triggerSpecialCutscene(sc.id, false); });
+    } else {
+      btn.disabled = true;
+    }
+    list.appendChild(btn);
+  }
+
   if (runtime.stats.polaroidIds.size > 0) {
     const head = document.createElement("div");
     head.className = "journal-subhead";
@@ -722,7 +876,7 @@ function launchCelebration() {
   setPoppyMood("proposal_yes", 0, 8.0);
   for (let i = 0; i < 24; i++) {
     runtime.skyLanterns.push({
-      x: 5340 + Math.random() * 400,
+      x: 9060 + Math.random() * 400,
       y: 196 - Math.random() * 34,
       vy: 16 + Math.random() * 18,
       phase: Math.random() * Math.PI * 2,
@@ -730,7 +884,7 @@ function launchCelebration() {
   }
   for (let i = 0; i < 64; i++) {
     runtime.confetti.push({
-      x: 5440 + Math.random() * 260,
+      x: 9160 + Math.random() * 260,
       y: 30 + Math.random() * 80,
       vx: (Math.random() - 0.5) * 32,
       vy: 18 + Math.random() * 26,
@@ -846,16 +1000,17 @@ function renderClimaxStage(stage) {
 }
 
 function startEndingCutscene() {
-  if (runtime.cutscene || runtime.stats.finaleShown || runtime.stats.finaleDismissed) return;
+  if (runtime.cutscene || runtime.specialCutscene || runtime.stats.finaleShown || runtime.stats.finaleDismissed) return;
   runtime.stats.finaleShown = true;
-  runtime.cutscene = { t: 0, companionX: 5620, shownModal: false, letterbox: 0 };
+  const compStart = Math.max(runtime.player.x + 114, 9290);
+  runtime.cutscene = { t: 0, companionX: compStart, shownModal: false, letterbox: 0 };
   runtime.player.vx = 0;
   runtime.player.facing = 1;
   setPoppyMood("surprised", 3, 1.4);
   // Launch warm celebratory lanterns drifting beneath the crescent moon!
   for (let i = 0; i < 14; i++) {
     runtime.skyLanterns.push({
-      x: 5360 + Math.random() * 340,
+      x: 9080 + Math.random() * 340,
       y: 196 - Math.random() * 24,
       vy: 14 + Math.random() * 14,
       phase: Math.random() * Math.PI * 2,
@@ -897,6 +1052,9 @@ function resetWalk() {
   });
   runtime.deathSeq = null;
   runtime.cutscene = null;
+  runtime.specialCutscene = null;
+  runtime.lockNoticeCd = 0;
+  runtime.rainCrouchTimer = 0;
   runtime.gust = { cycle: 0, state: "calm", strength: 0, warned: false };
   runtime.rainAlpha = 0;
   audio.setRainLevel(0);
@@ -1054,6 +1212,10 @@ function lightLantern(lantern) {
 
 function handleInteract(worldX = null, worldY = null) {
   audio.unlock();
+  if (runtime.specialCutscene) {
+    runtime.specialCutscene.done = true;
+    return;
+  }
   if (runtime.cutscene && !runtime.modalOpen) {
     runtime.cutscene.t = 99;
     return;
@@ -1080,7 +1242,7 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Pet friendly bunnies!
+  // Pet friendly bunnies (first pet gifts Bunny Ribbon Charm -> unlocks Letter 03!).
   for (const b of runtime.bunnies) {
     if (Math.hypot(b.x + 10 - rx, b.y - 10 - ry) < 34) {
       b.friendlyTimer = 18.0;
@@ -1088,7 +1250,11 @@ function handleInteract(worldX = null, worldY = null) {
       audio.playPet();
       buzz(12);
       spawnDust(b.x + 10, b.y - 12, 6, PAL.sakuraLit);
-      showToast("The bunny decided to tag along!", 2.0);
+      if (!runtime.stats.items.bunny_charm) {
+        awardItem("bunny_charm", 1, "Bunny gifted you a Ribbon Charm! (Unlocks Note 03)");
+      } else {
+        showToast("The bunny decided to tag along!", 2.0);
+      }
       return;
     }
   }
@@ -1099,10 +1265,15 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Sleepy giant cat note once woken!
+  // Sleepy giant cat note once woken (2nd interact unlocks Secret I: Firefly Parade!).
   if (runtime.cat.awake && Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 44) {
+    if (runtime.stats.bonusCatRead && !runtime.stats.secretsFound.has("firefly-parade")) {
+      triggerSpecialCutscene("firefly-parade", true);
+      return;
+    }
     runtime.stats.bonusCatRead = true;
     saveProgress();
+    syncHeaderCounters();
     openStationeryModal({
       id: BONUS_CAT_NOTE.id,
       meta: BONUS_CAT_NOTE.title,
@@ -1121,16 +1292,19 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Click pond ripples
+  // Click pond ripples (3 ripples unlocks Letter 08!).
   const wz = waterZoneAt(rx);
   if (worldX !== null && wz && Math.abs(worldY - wz.surfaceY) < 28) {
     runtime.stats.ripplesCount += 1;
     setPoppyMood("happy", 6, 1.0);
     spawnSplash(rx, wz.surfaceY, 6);
     audio.playSwimKick();
+    if (Number(runtime.stats.items.pond_calm || 0) < 3) {
+      awardItem("pond_calm", 1, `Calm pond ripple (${Math.min(3, Number(runtime.stats.items.pond_calm || 0) + 1)}/3)`);
+    }
     return;
   }
-  if (Math.abs(rx - 5580) < 88) openFinale();
+  if (Math.abs(rx - 9260) < 88) openFinale();
 }
 
 function startDeathSequence(reason = "thorns", fullReset = false) {
@@ -1257,6 +1431,10 @@ window.addEventListener("keydown", (event) => {
   audio.unlock();
   keys.add(code);
   if (code === "Space" || code === "KeyW" || code === "ArrowUp") {
+    if (runtime.specialCutscene) {
+      runtime.specialCutscene.done = true;
+      return;
+    }
     if (runtime.cutscene && !runtime.modalOpen) {
       runtime.cutscene.t = 99;
       return;
@@ -1336,6 +1514,15 @@ document.getElementById("muteBtn").addEventListener("click", toggleMute);
 document.getElementById("crtBtn").addEventListener("click", toggleCrt);
 document.getElementById("closeLetterBtn").addEventListener("click", closeLetterModal);
 document.getElementById("closePolaroidBtn").addEventListener("click", closePolaroidModal);
+const watch100Btn = document.getElementById("watch100Btn");
+if (watch100Btn) {
+  watch100Btn.addEventListener("click", () => {
+    audio.unlock();
+    if (computeCompletion(runtime.stats).isComplete) {
+      triggerSpecialCutscene("grand-100", false);
+    }
+  });
+}
 document.getElementById("bookmarkBtn").addEventListener("click", () => {
   if (!runtime.activeLetterId) return;
   if (runtime.stats.bookmarkedIds.has(runtime.activeLetterId)) {
@@ -1384,6 +1571,21 @@ function physicsStep(dt) {
     return;
   }
 
+  // Special Secret / 100% Grand Dawn Cutscene (runs separately from Prom-posal!).
+  if (runtime.specialCutscene) {
+    stepSpecialCutscene(runtime.specialCutscene, dt, runtime);
+    if (runtime.specialCutscene.done) {
+      const finishedKind = runtime.specialCutscene.kind;
+      runtime.specialCutscene = null;
+      if (finishedKind === "grand-100") {
+        showWhisper("100% Complete - Dawn of a Hundred Lanterns saved in your Journal [J].", 5.0);
+      } else {
+        showWhisper("Secret cutscene saved in your Journal [J] for replay anytime.", 4.2);
+      }
+    }
+    return;
+  }
+
   // Playable Act VI cutscene choreography (settles Poppy on shrine ground, companion walks out w/ bouquet -> blush!).
   if (runtime.cutscene) {
     const cs = runtime.cutscene;
@@ -1404,14 +1606,14 @@ function physicsStep(dt) {
       p.y = shrineY; p.vy = 0; p.onGround = true;
     }
     if (cs.companionX > p.x + 34) {
-      cs.companionX = Math.max(p.x + 34, cs.companionX - 28 * dt);
+      cs.companionX = Math.max(p.x + 34, cs.companionX - 46 * dt);
     }
     if (cs.t > 2.2 && (!p.expr || p.expr === "surprised")) {
       setPoppyMood("blush", 0, 4.0);
     }
-    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 5510 - VIRTUAL_W * 0.45));
+    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 9220 - VIRTUAL_W * 0.45));
     runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 3.0);
-    if (cs.t >= 4.2 && !cs.shownModal) {
+    if (cs.t >= 4.6 && !cs.shownModal) {
       cs.shownModal = true;
       openFinale();
     }
@@ -1503,6 +1705,7 @@ function physicsStep(dt) {
   p.skidTimer = Math.max(0, p.skidTimer - dt);
   p.shakeOffTimer = Math.max(0, p.shakeOffTimer - dt);
   p.dropThroughTimer = Math.max(0, p.dropThroughTimer - dt);
+  runtime.lockNoticeCd = Math.max(0, runtime.lockNoticeCd - dt);
   if (p.exprTimer <= 0 && !p.celebrating) p.expr = null;
   if (p.emoteTimer <= 0) p.emoteIdx = -1;
   p.animTime += dt;
@@ -1563,13 +1766,16 @@ function physicsStep(dt) {
     p.scaleX = 1.2; p.scaleY = 0.82;
   }
 
-  // Waterfall mist rinses mud fast and gently wets hair/skirt!
+  // Waterfall mist rinses mud fast, gently wets hair/skirt, AND unlocks Letter 04 seal!
   const inMist =
     p.x >= WATERFALL_MIST.x0 && p.x <= WATERFALL_MIST.x1 && p.y >= WATERFALL_MIST.y0 && p.y <= WATERFALL_MIST.y1;
   if (inMist) {
     p.wetness = Math.min(1, p.wetness + dt * 0.9);
     p.wetTimer = Math.max(p.wetTimer, 3.0);
     if (p.dirt > 0) p.dirt = Math.max(0, p.dirt - dt * 1.2);
+    if (!runtime.stats.items.waterfall_mist) {
+      awardItem("waterfall_mist", 1, "Mist-Washed Seal unlocked! (Note 04 ready)");
+    }
     if (Math.random() < 0.14) spawnDust(p.x + (Math.random() - 0.5) * 14, p.y - 16, 1, PAL.waterFoam);
   }
 
@@ -1718,8 +1924,8 @@ function physicsStep(dt) {
     }
   }
 
-  // Cool evening/night breath puffs in Acts V-VI!
-  if (p.x >= 3840 && Math.abs(p.vx) < 35 && !p.inWater && !runtime.modalOpen) {
+  // Cool evening/night breath puffs in Acts V-VI (6400..9600)!
+  if (p.x >= 6400 && Math.abs(p.vx) < 35 && !p.inWater && !runtime.modalOpen) {
     p.breathTimer -= dt;
     if (p.breathTimer <= 0) {
       p.breathTimer = 2.4;
@@ -1883,6 +2089,12 @@ function physicsStep(dt) {
             lp.dip = Math.min(1, lp.dip + dt * 7);
             // RDR2 touch: frogs stay calmly if Poppy crouches/tiptoes slowly; leap if she stomps/runs!
             const startled = !p.crouch || Math.abs(p.vx) > 48;
+            if (!startled) {
+              const hasCalmFrog = runtime.frogs.some((fr) => fr.padIdx === li && fr.state === "sit");
+              if (hasCalmFrog && Number(runtime.stats.items.pond_calm || 0) < 3) {
+                awardItem("pond_calm", 3 - Number(runtime.stats.items.pond_calm || 0), "Sat calm by a lilypad frog! (Note 08 unlocked)");
+              }
+            }
             if (startled) {
               for (const fr of runtime.frogs) {
                 if (fr.padIdx === li && fr.state === "sit") {
@@ -1953,11 +2165,13 @@ function physicsStep(dt) {
     bell.swing = Math.max(0, bell.swing - dt * 1.4);
     if (Math.abs(p.x - (bell.x + 8)) < 18 && Math.abs(p.y - 20 - (bell.y + 12)) < 22) {
       if (!bell.rung || (bell.id === "b3" && !runtime.chase.active && !runtime.chase.won && bell.swing <= 0.1)) {
+        const newlyRung = !bell.rung;
         bell.rung = true;
         bell.swing = 1.0;
         audio.playBell(bell.note);
         buzz(16);
         spawnDust(bell.x + 8, bell.y + 10, 6, PAL.goldGlow);
+        if (newlyRung) awardItem("wind_bells", 1, `Wind-bell rung (${runtime.bells.filter((b) => b.rung).length}/3)`);
         if (runtime.bells.every((b) => b.rung) && !runtime.chase.active && !runtime.chase.won) {
           runtime.chase.active = true;
           runtime.chase.timer = FIREFLY_CHASE.duration;
@@ -1988,8 +2202,8 @@ function physicsStep(dt) {
       buzz([20, 20, 40]);
       setPoppyMood("sparkle", 2, 2.2);
       spawnBurstPetals(runtime.cat.x - runtime.camX, runtime.cat.y - 20, 14);
-      saveProgress();
-      showWhisper("Caught them! The sleepy cat stretched aside for you (press E near cat).", 4.5);
+      awardItem("firefly_jar", 1, "Firefly Lantern Jar earned! (Note 06 unlocked)");
+      showWhisper("Caught them! The sleepy cat stretched aside (press E near cat for note & secret).", 4.5);
     } else if (runtime.chase.timer <= 0) {
       runtime.chase.active = false;
       showToast("Fireflies faded. Jump Bell 3 to race again.", 2.8);
@@ -2004,7 +2218,13 @@ function physicsStep(dt) {
   for (const c of runtime.cameos) {
     if (!c.done && !c.active && p.x >= c.triggerX) {
       c.active = true; c.timer = c.duration; c.curX = c.x;
-      showWhisper(c.whisper, 3.8);
+      showWhisper(c.whisper, 4.4);
+      if (c.giftItem && !runtime.stats.items[c.giftItem]) {
+        const niceName = c.giftItem === "umbrella_charm"
+          ? "Gift from him: Paper Umbrella Charm! (Note 07 unlocked)"
+          : "Gift from him: Wishing Ribbon! (Note 11 unlocked)";
+        awardItem(c.giftItem, 1, niceName);
+      }
     }
     if (c.active) {
       c.timer -= dt;
@@ -2069,6 +2289,34 @@ function physicsStep(dt) {
     }
   }
 
+  // Secret II trigger: crouch calmly (S) beside willow sanctuary during Act IV rainstorm!
+  if (p.crouch && runtime.rainAlpha > 0.4 && p.x >= 5535 && p.x <= 5730 && !runtime.stats.secretsFound.has("rainy-bench")) {
+    runtime.rainCrouchTimer += dt;
+    if (runtime.rainCrouchTimer >= 1.55) {
+      runtime.rainCrouchTimer = 0;
+      triggerSpecialCutscene("rainy-bench", true);
+      return;
+    }
+  } else {
+    runtime.rainCrouchTimer = Math.max(0, runtime.rainCrouchTimer - dt * 0.8);
+  }
+
+  // Collectible Task Items (3 Wild Poppies for Note 02, 2 Dusk Dew Crystals for Note 10).
+  for (const item of TASK_ITEMS) {
+    if (runtime.stats.pickedTaskIds.has(item.id)) continue;
+    if (Math.hypot(p.x - item.x, p.y - 16 - item.y) < 20) {
+      runtime.stats.pickedTaskIds.add(item.id);
+      setPoppyMood("happy", 2, 1.3);
+      buzz(14);
+      spawnBurstPetals(item.x - runtime.camX, item.y, 7);
+      if (item.kind === "poppy") {
+        awardItem("poppies", 1, `Picked ${item.label}`);
+      } else {
+        awardItem("dusk_crystals", 1, `Found ${item.label}`);
+      }
+    }
+  }
+
   // Lanterns, Memory Stars, Letters, Polaroids.
   for (const lantern of runtime.lanterns) {
     if (!lantern.lit && Math.abs(p.x - (lantern.x + 12)) < 22 && Math.abs(p.y - lantern.y) < 38) lightLantern(lantern);
@@ -2081,6 +2329,10 @@ function physicsStep(dt) {
       spawnBurstPetals(ms.x - runtime.camX, ms.y, 8);
       saveProgress(); syncHeaderCounters();
       showWhisper(ms.line, 4.0);
+      if (runtime.stats.memoryIds.size >= MEMORY_STARS.length && !runtime.stats.secretsFound.has("starlight-echo")) {
+        triggerSpecialCutscene("starlight-echo", true);
+        return;
+      }
     }
   }
   for (const letter of LETTERS) {
@@ -2536,7 +2788,7 @@ function drawLighting(camX) {
     for (const l of runtime.lanterns) if (l.lit) punch(l.x + 12 - camX, l.y - 24, 62 + flk);
     for (const lt of LETTERS) if (!runtime.stats.foundIds.has(lt.id)) punch(lt.x + 10 - camX, lt.y + 8, 42 + flk);
     for (const ms of MEMORY_STARS) if (!runtime.stats.memoryIds.has(ms.id)) punch(ms.x - camX, ms.y, 28 + flk);
-    punch(5598 - camX, 118, 134 + flk * 1.4);
+    punch(9360 - camX, 118, 134 + flk * 1.4);
     punch(runtime.player.x - camX, runtime.player.y - 22, 50);
     ctx.drawImage(lightCanvas, 0, 0);
   }
@@ -2787,20 +3039,60 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(mx, my, 1, 1);
   }
+  // Collectible Task Items (3 Wild Poppies & 2 Dusk Dew Crystals!).
+  for (const item of TASK_ITEMS) {
+    if (runtime.stats.pickedTaskIds.has(item.id)) continue;
+    const ix = Math.round(item.x - camX);
+    if (ix < -16 || ix > VIRTUAL_W + 16) continue;
+    const iy = Math.round(item.y + Math.sin(runtime.time * 3.4 + item.x) * 2);
+    if (item.kind === "poppy") {
+      ctx.fillStyle = "rgba(216, 62, 59, 0.28)";
+      ctx.fillRect(ix - 5, iy - 5, 11, 11);
+      ctx.fillStyle = "#5c8c42";
+      ctx.fillRect(ix, iy + 1, 1, 5);
+      ctx.fillStyle = PAL.poppyRed;
+      ctx.fillRect(ix - 3, iy - 2, 7, 4);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(ix - 1, iy - 1, 3, 2);
+    } else {
+      ctx.fillStyle = "rgba(88, 160, 196, 0.34)";
+      ctx.fillRect(ix - 5, iy - 6, 11, 12);
+      ctx.fillStyle = PAL.waterBright;
+      ctx.fillRect(ix - 2, iy - 4, 5, 8);
+      ctx.fillStyle = PAL.waterFoam;
+      ctx.fillRect(ix - 1, iy - 2, 2, 4);
+    }
+  }
   for (const letter of LETTERS) {
     if (runtime.stats.foundIds.has(letter.id)) continue;
     const lx = Math.round(letter.x - camX);
     if (lx < -28 || lx > VIRTUAL_W + 28) continue;
     const ly = Math.round(letter.y + Math.sin(runtime.time * 3.1 + letter.index * 1.1) * 2.2);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.20)";
-    ctx.fillRect(lx - 2, ly, 24, 16);
-    ctx.fillRect(lx, ly - 2, 20, 20);
-    ctx.fillStyle = "rgba(255, 244, 226, 0.26)";
-    ctx.fillRect(lx - 1, ly + 1, 22, 14);
-    ctx.drawImage(imgs.envelope, lx, ly);
-    if (Math.sin(runtime.time * 5 + letter.index) > 0.15) {
-      ctx.fillStyle = PAL.goldGlow;
-      ctx.fillRect(lx + 19, ly - 3, 2, 2);
+    const taskState = evalLetterTask(letter, runtime.stats, runtime);
+    if (taskState.unlocked) {
+      ctx.fillStyle = "rgba(250, 214, 114, 0.22)";
+      ctx.fillRect(lx - 2, ly, 24, 16);
+      ctx.fillRect(lx, ly - 2, 20, 20);
+      ctx.fillStyle = "rgba(255, 244, 226, 0.26)";
+      ctx.fillRect(lx - 1, ly + 1, 22, 14);
+      ctx.drawImage(imgs.envelope, lx, ly);
+      if (Math.sin(runtime.time * 5 + letter.index) > 0.15) {
+        ctx.fillStyle = PAL.goldGlow;
+        ctx.fillRect(lx + 19, ly - 3, 2, 2);
+      }
+    } else {
+      // Dimmed sealed envelope + crisp tiny padlock indicator signaling an unlock task!
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+      ctx.drawImage(imgs.envelope, lx, ly);
+      ctx.restore();
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(lx + 7, ly + 2, 7, 6);
+      ctx.fillStyle = PAL.goldAmber;
+      ctx.fillRect(lx + 8, ly + 4, 5, 3);
+      ctx.fillRect(lx + 9, ly + 1, 3, 3);
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(lx + 10, ly + 2, 1, 2);
     }
   }
 
@@ -2903,6 +3195,13 @@ function render() {
     ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
   }
 
+  // Separate Secret & Grand 100% Dawn Cutscene Overlay!
+  if (runtime.specialCutscene) {
+    drawSpecialCutscene(ctx, runtime.specialCutscene, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText);
+    ctx.restore();
+    return;
+  }
+
   // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars).
   if (!runtime.cutscene) {
     const curBiome = biomeAt(runtime.player.x);
@@ -2988,7 +3287,12 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
     document.getElementById("loading").style.display = "none";
     setPoppyMood("wave", 0, 1.8);
     showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
-    triggerGuidingWind();
+    const secretParam = params.get("secret");
+    if (secretParam && ["firefly-parade", "rainy-bench", "starlight-echo", "grand-100"].includes(secretParam)) {
+      triggerSpecialCutscene(secretParam, false);
+    } else {
+      triggerGuidingWind();
+    }
     requestAnimationFrame(loop);
   })
   .catch((err) => {

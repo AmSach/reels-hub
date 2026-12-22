@@ -296,4 +296,41 @@ export class GardenAudio {
     this._tone(1380, 1780, 0.06, "sine", 0.016, 0.05);
     this._noiseBurst(0.14, 1750, 1.3, 0.018);
   }
+
+  playLocked() {
+    this._tone(220, 175, 0.11, "triangle", 0.026, 0);
+    this._tone(175, 145, 0.12, "triangle", 0.022, 0.08);
+  }
+
+  playItemPickup() {
+    this._tone(587.33, 783.99, 0.12, "triangle", 0.036, 0);
+    this._tone(880, 1174.66, 0.22, "sine", 0.03, 0.06);
+  }
+
+  playTaskUnlock() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((n, idx) => {
+      this._tone(n, n, 0.28, "triangle", 0.036, idx * 0.07);
+    });
+  }
+
+  playSecretChime() {
+    [392.0, 493.88, 587.33, 739.99, 987.77, 1174.66].forEach((n, idx) => {
+      this._tone(n, n, 0.55, "sine", 0.032, idx * 0.11);
+    });
+  }
+
+  playGrand100Fanfare() {
+    const chord = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5];
+    chord.forEach((n, idx) => {
+      this._tone(n, n, 0.95, idx < 3 ? "triangle" : "sine", 0.032, idx * 0.14);
+    });
+    // Rising sparkle arpeggio through Phase 2 & 3!
+    const arp = [523.25, 587.33, 659.25, 783.99, 987.77, 1046.5, 1318.51];
+    arp.forEach((n, idx) => {
+      this._tone(n, n, 0.65, "sine", 0.024, 2.8 + idx * 0.16);
+    });
+    [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((n, idx) => {
+      this._tone(n, n, 1.35, "triangle", 0.034, 8.8 + idx * 0.08);
+    });
+  }
 }
