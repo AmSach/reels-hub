@@ -14,7 +14,7 @@ export const DOG_ARENA = {
 };
 
 const HERO_GUARD_LINES = [
-  "Stay behind me! Toss snowballs [E] to drive him back!",
+  "Stay behind me! Toss snowballs [E]/[F] to drive him back!",
   "Got him! I'm not letting him get a single step closer to you.",
   "Direct hit! Keep throwing - he hates the cold snow!",
   "Back off, big guy! Broomstick wall is holding strong.",

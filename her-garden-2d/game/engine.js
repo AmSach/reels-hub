@@ -1291,7 +1291,7 @@ function openLetter(letter) {
         runtime.lockNoticeCd = 2.4;
         audio.playLocked();
         buzz(10);
-        showToast(`Sealed: ${letter.task.label} (${taskState.text})`, 2.8);
+        showToast(`Sealed: ${taskState.text}`, 2.6);
       }
       return;
     }
@@ -1870,7 +1870,7 @@ function computeNextGoalText() {
   const cryCount = Number(st.items.dusk_crystals || 0);
   const comp = computeCompletion(st);
   if (runtime.noteEscape?.active) return "Goal: Catch Note 01 fluttering right ahead!";
-  if (x < 420 && st.foundIds.size === 0 && !st.foundIds.has(LETTERS[0].id)) return "Goal: Open Note 01 by the mailbox [E]";
+  if (x < 420 && st.foundIds.size === 0 && !st.foundIds.has(LETTERS[0].id)) return x > 180 ? "Goal: Chase Note 01 east!" : "Goal: Open Note 01 by the mailbox [E]";
   if (x < 1800 && popCount < 3) return `Goal: Wild Poppies (${popCount}/3) & east meadow`;
   if (x < 3600 && !st.items.waterfall_mist) return "Goal: Rinse under Waterfall for Note 04";
   if (x < 5400 && !st.sidequestsDone.has("sq-cider")) return "Goal: Shake apples -> Cider Cart (or Tea Shop [E])";
