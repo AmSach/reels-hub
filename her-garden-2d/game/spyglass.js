@@ -24,6 +24,8 @@ let rawVistaCtx = null;
 let lensCanvas = null;
 let lensCtx = null;
 let frostPattern = null;
+let cachedBezelCanvas = null;
+let cachedBezelRadius = -1;
 
 function ensureBuffers(virtualW, virtualH) {
   if (!rawVistaCanvas) {
@@ -260,47 +262,45 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
     ctx.restore();
   }
 
-  // Step 4: Optical compressed-middle & curved-edge barrel glass refraction inside lens!
+  // Step 4: Smooth 1px-column pixel-crisp barrel lens warp (zero broken roof kinks!).
   const dim = lensCanvas.width;
   const half = Math.round(dim * 0.5);
   lensCtx.clearRect(0, 0, dim, dim);
-  const stripWidth = 4;
-  for (let lx = -radius; lx < radius; lx += stripWidth) {
+  lensCtx.imageSmoothingEnabled = false;
+  for (let lx = -radius; lx < radius; lx += 1) {
     const normX = lx / Math.max(1, radius);
-    // Non-linear thick-lens warp: center expands crisply (1.22x), outer crescents compress horizontally.
-    const warpedNorm = normX * (0.64 + 0.52 * normX * normX);
-    const srcX = Math.round(virtualW * 0.5 + warpedNorm * 138);
-    // Gentle vertical bow near the thick glass rim.
-    const squeezeY = 1 - normX * normX * 0.14;
-    const srcH = Math.round(148 / squeezeY);
-    const srcY = Math.max(0, Math.round(132 - srcH * 0.5));
-    const safeSrcW = Math.max(4, Math.round(stripWidth * (0.62 + normX * normX * 1.15)));
+    // Gentle antique pocket-lens barrel curve: crisp magnified core, smoothly squeezed edges.
+    const warpedNorm = normX * (0.78 + 0.28 * normX * normX);
+    const srcX = Math.max(0, Math.min(virtualW - 1, Math.round(virtualW * 0.5 + warpedNorm * 116)));
+    const squeezeY = 1 - normX * normX * 0.08;
+    const srcH = Math.round(142 / squeezeY);
+    const srcY = Math.max(0, Math.round(136 - srcH * 0.5));
     lensCtx.drawImage(
       rawVistaCanvas,
-      Math.max(0, Math.min(virtualW - safeSrcW, srcX)),
+      srcX,
       srcY,
-      safeSrcW,
+      1,
       Math.min(virtualH - srcY, srcH),
       half + lx,
       half - radius,
-      stripWidth,
+      1,
       radius * 2
     );
   }
 
-  // Subtle horizontal frosted band across the distant sky middle (atmospheric compression sheen).
-  const midFrost = lensCtx.createLinearGradient(0, half - 22, 0, half + 18);
-  midFrost.addColorStop(0, "rgba(218, 236, 255, 0)");
-  midFrost.addColorStop(0.5, "rgba(232, 244, 255, 0.15)");
-  midFrost.addColorStop(1, "rgba(218, 236, 255, 0)");
+  // Subtle warm sunlit horizontal horizon mist (matches sunset/plum valley palette).
+  const midFrost = lensCtx.createLinearGradient(0, half - 18, 0, half + 16);
+  midFrost.addColorStop(0, "rgba(252, 228, 188, 0)");
+  midFrost.addColorStop(0.5, "rgba(252, 228, 188, 0.11)");
+  midFrost.addColorStop(1, "rgba(252, 228, 188, 0)");
   lensCtx.fillStyle = midFrost;
-  lensCtx.fillRect(0, half - 22, dim, 40);
+  lensCtx.fillRect(0, half - 18, dim, 34);
 
-  // Subtle cool/warm thick-glass rim dispersion crescents.
-  lensCtx.fillStyle = "rgba(118, 224, 242, 0.16)";
-  lensCtx.fillRect(half - radius, half - radius, Math.round(radius * 0.24), radius * 2);
-  lensCtx.fillStyle = "rgba(255, 206, 146, 0.14)";
-  lensCtx.fillRect(half + radius - Math.round(radius * 0.24), half - radius, Math.round(radius * 0.24), radius * 2);
+  // Delicate warm-gold/plum thick-glass rim shading (no clashing neon cyan stripe!).
+  lensCtx.fillStyle = "rgba(44, 27, 51, 0.18)";
+  lensCtx.fillRect(half - radius, half - radius, Math.round(radius * 0.18), radius * 2);
+  lensCtx.fillStyle = "rgba(250, 214, 114, 0.08)";
+  lensCtx.fillRect(half + radius - Math.round(radius * 0.18), half - radius, Math.round(radius * 0.18), radius * 2);
 
   // Clip main canvas to the circular brass aperture and blit the refracted lens.
   ctx.save();
@@ -381,44 +381,63 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
   drawPixelText(ctx, centerX - Math.round(bearingLabel.length * 2), centerY - radius + 14, bearingLabel, "#fae078", "#140c1e");
   ctx.restore();
 
-  // Step 6: Antique stepped brass telescope bezel + rivets + cream highlight arc!
-  ctx.strokeStyle = "#1c1218";
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.arc(centerX, centerY, radius + 3, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = "#a87032";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(centerX, centerY, radius + 3, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = "#fae078";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(centerX, centerY, radius + 2, -Math.PI * 0.85, -Math.PI * 0.25);
-  ctx.stroke();
-
-  for (let ri = 0; ri < 8; ri++) {
-    const ang = (ri / 8) * Math.PI * 2;
-    const rx = Math.round(centerX + Math.cos(ang) * (radius + 3));
-    const ry = Math.round(centerY + Math.sin(ang) * (radius + 3));
-    ctx.fillStyle = "#ffe9a8";
-    ctx.fillRect(rx - 1, ry - 1, 2, 2);
+  // Step 6: Cached crisp pixel-stepped antique brass bezel (60fps zero per-frame loop cost!).
+  if (!cachedBezelCanvas || cachedBezelRadius !== radius) {
+    cachedBezelRadius = radius;
+    const outerR = radius + 4;
+    const innerR = radius - 1;
+    const side = outerR * 2 + 2;
+    cachedBezelCanvas = document.createElement("canvas");
+    cachedBezelCanvas.width = side;
+    cachedBezelCanvas.height = side;
+    const bCtx = cachedBezelCanvas.getContext("2d");
+    const mid = outerR + 1;
+    for (let py = -outerR; py <= outerR; py += 1) {
+      for (let px = -outerR; px <= outerR; px += 1) {
+        const dist = Math.hypot(px, py);
+        if (dist < innerR || dist > outerR) continue;
+        let col = "#a87032";
+        if (dist >= outerR - 1.2 || dist <= innerR + 1.0) {
+          col = "#1c1218";
+        } else if (px + py < -radius * 0.55) {
+          col = "#f7d67e";
+        } else if (px + py > radius * 0.55) {
+          col = "#6e4622";
+        } else {
+          col = ((px + py) & 1) === 0 ? "#c4883e" : "#a87032";
+        }
+        bCtx.fillStyle = col;
+        bCtx.fillRect(mid + px, mid + py, 1, 1);
+      }
+    }
+    for (let ri = 0; ri < 8; ri++) {
+      const ang = (ri / 8) * Math.PI * 2;
+      const rx = Math.round(mid + Math.cos(ang) * (radius + 2));
+      const ry = Math.round(mid + Math.sin(ang) * (radius + 2));
+      bCtx.fillStyle = "#1c1218";
+      bCtx.fillRect(rx - 1, ry - 1, 3, 3);
+      bCtx.fillStyle = "#ffe9a8";
+      bCtx.fillRect(rx, ry, 1, 1);
+    }
   }
+  ctx.drawImage(cachedBezelCanvas, centerX - (radius + 5), centerY - (radius + 5));
 
-  // Step 7: Compact control & vista caption bar right below the brass bezel.
+  // Step 7: Clean dark-plum & gold stepped pixel caption plate below the bezel.
   if (eased > 0.72) {
-    const hint = "A/D PAN  -  E CLOSE";
-    const hw = hint.length * 4 + 12;
-    const hy = centerY + radius + 14;
-    ctx.fillStyle = "rgba(20, 12, 28, 0.92)";
-    ctx.fillRect(centerX - Math.round(hw * 0.5), hy, hw, 11);
-    ctx.strokeStyle = "#fad672";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(centerX - Math.round(hw * 0.5) + 0.5, hy + 0.5, hw - 1, 10);
-    drawPixelText(ctx, centerX - Math.round((hint.length * 4) * 0.5), hy + 3, hint, "#fad672", "#140c1e");
+    const hint = "A/D PAN - E CLOSE";
+    const hw = hint.length * 4 + 14;
+    const hy = centerY + radius + 12;
+    const hx = centerX - Math.round(hw * 0.5);
+    ctx.fillStyle = "#181024";
+    ctx.fillRect(hx, hy, hw, 12);
+    ctx.fillStyle = "#c89442";
+    ctx.fillRect(hx + 1, hy, hw - 2, 1);
+    ctx.fillRect(hx + 1, hy + 11, hw - 2, 1);
+    ctx.fillRect(hx, hy + 1, 1, 10);
+    ctx.fillRect(hx + hw - 1, hy + 1, 1, 10);
+    ctx.fillStyle = "rgba(44, 27, 51, 0.92)";
+    ctx.fillRect(hx + 1, hy + 1, hw - 2, 10);
+    drawPixelText(ctx, centerX - Math.round((hint.length * 4) * 0.5), hy + 3, hint, "#fcebd2", "#140c1e");
   }
   ctx.restore();
 }
