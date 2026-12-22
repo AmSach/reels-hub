@@ -19,16 +19,11 @@
         <span>POPPY'S GARDEN</span>
       </div>
       <span class="wax-chip" id="waxCount" title="Letters found">0/12</span>
-      <span class="star-chip" id="starCount" title="Hidden memory stars">0/6</span>
-      <span class="sq-chip" id="sqCount" title="Sidequests completed">0/6</span>
-      <span class="pct-chip" id="pctCount" title="True 100% completion (separate from Prom-posal)">0%</span>
       <button class="pill-btn finale100-btn" id="watch100Btn" type="button" hidden>Watch 100% Dawn</button>
       <button class="pill-btn" id="windBtn" type="button">Wind [G]</button>
       <button class="pill-btn" id="journalBtn" type="button">Journal [J]</button>
       <button class="pill-btn active" id="muteBtn" type="button">Sound on</button>
       <button class="pill-btn" id="crtBtn" type="button">CRT [C]</button>
-      <a class="pill-link" href="./preview-phase0.html">Phase 0</a>
-      <a class="pill-link" href="./legacy-90s.html">Legacy 2D</a>
       <a class="pill-link" href="../hub/index.html">Hub</a>
     </header>
 
@@ -121,7 +116,16 @@
         <h3>Keepsakes</h3>
         <button class="pill-btn" id="closeDrawerBtn" type="button">Close</button>
       </div>
+      <div class="drawer-stats">
+        <span class="star-chip" id="starCount" title="Hidden memory stars">0/6</span>
+        <span class="sq-chip" id="sqCount" title="Sidequests completed">0/6</span>
+        <span class="pct-chip" id="pctCount" title="True 100% completion">0%</span>
+      </div>
       <div class="journal-list" id="journalList"></div>
+      <div class="drawer-links">
+        <a class="pill-link" href="./preview-phase0.html">Phase 0</a>
+        <a class="pill-link" href="./legacy-90s.html">Legacy 2D</a>
+      </div>
     </aside>
 
     <script type="module" src="./game/engine.js"></script>
