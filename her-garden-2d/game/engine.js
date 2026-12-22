@@ -4069,7 +4069,7 @@ function physicsStep(dt) {
     } else if (runtime.chase.active) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
-      document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM ->";
+      document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM -> [SHIFT] DASH!";
       document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / FIREFLY_CHASE.duration) * 100).toFixed(1)}%`;
     } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.deathSeq) {
       chaseHud.hidden = false;
@@ -7130,24 +7130,43 @@ function render() {
     const numTag = bell.rung ? "OK" : `${bi + 1}/3`;
     drawPixelText(ctx, bx + 2, bell.y - 8, numTag, bell.rung ? "#8ce0d2" : PAL.goldGlow, PAL.inkDeep);
   }
-  // Dramatic golden Firefly Swarm orb (shown during BOTH intro cutscene & active chase!).
+  // Unmistakable glowing Golden Firefly Swarm beacon (shown during BOTH intro & active chase!).
   if (runtime.chase.active || runtime.chaseIntro) {
     const cx = Math.round(runtime.chase.x - camX);
     const cy = Math.round(runtime.chase.y + Math.sin(runtime.time * 7) * 2);
-    const pulseR = 14 + Math.sin(runtime.time * 12) * 3;
-    ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
+    const pulseR = 28 + Math.sin(runtime.time * 12) * 5;
+    const beacon = ctx.createRadialGradient(cx, cy, 4, cx, cy, pulseR);
+    beacon.addColorStop(0, "rgba(255, 249, 210, 0.90)");
+    beacon.addColorStop(0.45, "rgba(250, 214, 114, 0.45)");
+    beacon.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = beacon;
     ctx.beginPath(); ctx.arc(cx, cy, pulseR, 0, Math.PI * 2); ctx.fill();
-    for (let oi = 0; oi < 5; oi++) {
-      const ang = runtime.time * 4.5 + oi * (Math.PI * 2 / 5);
+    for (let oi = 0; oi < 7; oi++) {
+      const ang = runtime.time * 5.2 + oi * (Math.PI * 2 / 7);
       ctx.fillStyle = oi % 2 === 0 ? PAL.goldGlow : PAL.cloudLit;
-      ctx.fillRect(Math.round(cx + Math.cos(ang) * 9), Math.round(cy + Math.sin(ang) * 6), 2, 2);
+      ctx.fillRect(Math.round(cx + Math.cos(ang) * 12) - 1, Math.round(cy + Math.sin(ang) * 9) - 1, 3, 3);
     }
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(cx - 5, cy - 5, 10, 10);
     ctx.fillStyle = PAL.goldGlow;
     ctx.fillRect(cx - 4, cy - 4, 8, 8);
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(cx - 2, cy - 2, 4, 4);
-    if (runtime.chaseIntro) {
-      drawWorldPrompt(runtime.chase.x, runtime.chase.y - 20, "CATCH SWARM ->", 6);
+    if (cx > 22 && cx < VIRTUAL_W - 22) {
+      drawWorldPrompt(runtime.chase.x, runtime.chase.y - 24, "CATCH SWARM ->", 6);
+    } else if (runtime.chase.active) {
+      const edgeRight = cx >= VIRTUAL_W - 22;
+      const distM = Math.max(1, Math.round(Math.abs(runtime.chase.x - runtime.player.x) / 16));
+      const tag = edgeRight ? `SWARM ${distM}M ->` : `<- SWARM ${distM}M`;
+      const bw = tag.length * 4 + 8;
+      const bx = edgeRight ? VIRTUAL_W - bw - 8 : 8;
+      const by = Math.max(46, Math.min(200, cy - 5));
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(bx, by, bw, 10);
+      ctx.strokeStyle = PAL.goldGlow;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 9);
+      drawPixelText(ctx, bx + 4, by + 2, tag, PAL.goldGlow, PAL.inkDeep);
     }
   }
   // Sleepy Giant Calico Cat with crisp 1:1 pixel breathing (paws stay grounded!).
@@ -7538,14 +7557,28 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(ox - 1, oy - 1, 2, 2);
   }
-  // Golden directional arrow pulsing near Poppy during Firefly Chase!
+  // Golden shimmering tether ribbon & crisp outlined directional arrow during Firefly Chase!
   if (runtime.chase.active) {
+    const pxS = Math.round(runtime.player.x - camX);
+    const pyS = Math.round(runtime.player.y - 20);
+    const txS = Math.round(runtime.chase.x - camX);
+    const tyS = Math.round(runtime.chase.y);
     const dirC = runtime.chase.x >= runtime.player.x ? 1 : -1;
-    const ax = Math.round(runtime.player.x - camX + dirC * 26);
-    const ay = Math.round(runtime.player.y - 22);
+    for (let step = 1; step <= 6; step++) {
+      const f = step / 7;
+      const sx = Math.round(pxS + (txS - pxS) * f);
+      const sy = Math.round(pyS + (tyS - pyS) * f + Math.sin(runtime.time * 10 + step) * 2);
+      if (sx > 8 && sx < VIRTUAL_W - 8) {
+        ctx.fillStyle = PAL.inkDeep; ctx.fillRect(sx - 2, sy - 2, 4, 4);
+        ctx.fillStyle = PAL.goldGlow; ctx.fillRect(sx - 1, sy - 1, 2, 2);
+      }
+    }
+    const ax = Math.round(pxS + dirC * 28);
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(ax - 1, pyS - 4, 9 * dirC, 7);
     ctx.fillStyle = PAL.goldGlow;
-    ctx.fillRect(ax, ay - 1, 6 * dirC, 3);
-    ctx.fillRect(ax + 5 * dirC, ay - 3, 2 * dirC, 7);
+    ctx.fillRect(ax, pyS - 2, 6 * dirC, 3);
+    ctx.fillRect(ax + 5 * dirC, pyS - 4, 2 * dirC, 7);
   }
 
   // Collectible Task Items (unmistakable glowing 20x24 Wild Poppies & Dusk Dew Crystals + soft radial aura!).

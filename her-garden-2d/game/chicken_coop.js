@@ -71,9 +71,10 @@ export function createChickenCoop() {
     heroScore: 0,
     poppyCarryId: null,
     heroCarryId: null,
-    heroX: 12612,
-    heroPrevX: 12612,
+    heroX: 12582,
+    heroPrevX: 12582,
     heroDir: -1,
+    heroDelay: 0,
     heroState: "idle", // idle | chase | dive | carry | return | mishap
     heroStateTimer: 0,
     heroTargetId: null,
@@ -124,7 +125,8 @@ export function startCoopRace(coop, audio, helpers) {
   coop.heroCarryId = null;
   coop.heroScore = 0;
   coop.poppyScore = coop.attempt > 1 ? Math.max(0, coop.poppyScore) : 0;
-  coop.heroX = 12612;
+  coop.heroX = 12582;
+  coop.heroDelay = 1.4;
   coop.heroState = "chase";
   coop.heroTargetId = null;
   coop.chickens = spawnFlockForRound(coop.attempt);
@@ -418,10 +420,13 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
     if (ch.x > COOP_ARENA.x1 - 74) { ch.x = COOP_ARENA.x1 - 74; ch.vx = -Math.abs(ch.vx); ch.dir = -1; }
   }
 
-  // Competitive R. AI: chases chickens, dive-grabs, carries overhead, locks into East Crate!
+  // Competitive R. AI: fair 1.4s reaction pause on round start, then chases, dives, carries & locks!
   coop.heroPrevX = coop.heroX;
-  const heroSpeed = coop.attempt === 1 ? 66 : coop.attempt === 2 ? 78 : 88;
-  if (coop.heroCarryId) {
+  coop.heroDelay = Math.max(0, (coop.heroDelay || 0) - dt);
+  const heroSpeed = coop.attempt === 1 ? 62 : coop.attempt === 2 ? 74 : 84;
+  if (coop.heroDelay > 0) {
+    coop.heroMoving = false;
+  } else if (coop.heroCarryId) {
     coop.heroDir = 1;
     coop.heroX += heroSpeed * 0.86 * dt;
     coop.heroState = "carry";
@@ -509,8 +514,19 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     ctx.drawImage(imgs.coopPen, rFrame * 60, 0, 60, 48, Math.round(COOP_ARENA.heroCoopX - 30 - camX), COOP_ARENA.groundY - 46, 60, 48);
   }
   if (drawPixelText) {
-    drawPixelText(ctx, Math.round(COOP_ARENA.poppyCoopX - 16 - camX), COOP_ARENA.groundY - 52, `YOU:${coop.poppyScore}`, "#fad672", "#1b1224");
-    drawPixelText(ctx, Math.round(COOP_ARENA.heroCoopX - 14 - camX), COOP_ARENA.groundY - 52, `R.:${coop.heroScore}`, "#f26b4a", "#1b1224");
+    const drawScorePill = (sx, sy, txt, col) => {
+      const pw = txt.length * 4 + 8;
+      const px = Math.round(sx - pw * 0.5);
+      const py = Math.round(sy);
+      ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
+      ctx.fillRect(px, py, pw, 9);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, 8);
+      drawPixelText(ctx, px + 4, py + 2, txt, col, "#1b1224");
+    };
+    drawScorePill(COOP_ARENA.poppyCoopX - camX, COOP_ARENA.groundY - 58, `YOU:${coop.poppyScore}`, "#fad672");
+    drawScorePill(COOP_ARENA.heroCoopX - camX, COOP_ARENA.groundY - 58, `R.:${coop.heroScore}`, "#f26b4a");
   }
 
   // 5) Friendly Barn Keeper Govind waving right beside the barn!
