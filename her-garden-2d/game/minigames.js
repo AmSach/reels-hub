@@ -10,12 +10,12 @@
 
 export const WINDMILL_CRANK = { x: 2196, y: 208 };
 export const CIDER_RHYTHM_SPOT = { x: 5280, y: 208 };
-export const GRAFTED_TREE_SPOT = { x: 3960, y: 192 };
+export const GRAFTED_TREE_SPOT = { x: 3916, y: 192 };
 export const FOG_WINDOW_SPOT = { x: 9522, y: 208 };
 export const FIREFLY_DJ_SPOT = { x: 9664, y: 208 };
-export const CAIRN_PUZZLE_SPOT = { x: 11386, y: 208 };
+export const CAIRN_PUZZLE_SPOT = { x: 11424, y: 208 };
 export const GOSSIP_RELAY_SPOT = { x: 4828, y: 208 };
-export const TRUTH_STRETCH_SPOT = { x: 740, y: 208 };
+export const TRUTH_STRETCH_SPOT = { x: 1052, y: 208 };
 export const SENTENCE_FINISH_SPOT = { x: 1480, y: 192 };
 export const SILENCE_CHOICE_SPOT = { x: 8140, y: 192 };
 
@@ -112,15 +112,104 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
     ctx.restore();
   }
 
-  // 2. Grafted Four-Season Apple Tree aura marker (Act III)
+  // 2. Grafted Four-Season Sapling Tree (actual small tree with multi-season blossoms!)
   const gtX = Math.round(GRAFTED_TREE_SPOT.x - camX);
   if (gtX > -40 && gtX < virtualW + 40) {
     const col = memory.graftMode === 1 ? "#f8bcc8" : memory.graftMode === 2 ? "#c9ebf2" : "#f29d38";
+    const colDark = memory.graftMode === 1 ? "#c7688a" : memory.graftMode === 2 ? "#7aa4cc" : "#c05d30";
+    ctx.fillStyle = "#3a221d";
+    ctx.fillRect(gtX - 3, GRAFTED_TREE_SPOT.y - 26, 6, 26);
+    ctx.fillStyle = colDark;
+    ctx.beginPath(); ctx.arc(gtX, GRAFTED_TREE_SPOT.y - 34, 14, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = col;
-    for (let i = 0; i < 4; i++) {
-      ctx.fillRect(gtX - 18 + i * 12, Math.round(GRAFTED_TREE_SPOT.y - 52 + Math.sin(time * 2.5 + i) * 4), 4, 3);
-    }
+    ctx.beginPath(); ctx.arc(gtX - 4, GRAFTED_TREE_SPOT.y - 38, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(gtX + 5, GRAFTED_TREE_SPOT.y - 34, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(gtX - 6, GRAFTED_TREE_SPOT.y - 42, 3, 2);
   }
+
+  // 2b. Grounded visual props for Fish Story, Rumor Bird Post, Silence Lantern Seat, Firefly DJ Crate, Cairn Pedestal & Carry Lamp!
+  const drawTinyPost = (wx, wy, kind) => {
+    const px = Math.round(wx - camX);
+    if (px < -32 || px > virtualW + 32) return;
+    if (kind === "fish") {
+      // Wooden angling story-board with a painted blue-and-cream fish!
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(px - 2, wy - 20, 4, 20);
+      ctx.fillStyle = "#8a5a3c";
+      ctx.fillRect(px - 12, wy - 30, 24, 14);
+      ctx.strokeStyle = "#3a221d";
+      ctx.strokeRect(px - 11.5, wy - 29.5, 23, 13);
+      ctx.fillStyle = "#58a0c4";
+      ctx.fillRect(px - 5, wy - 25, 9, 5);
+      ctx.fillRect(px + 4, wy - 26, 3, 7);
+      ctx.fillStyle = "#fff9ee";
+      ctx.fillRect(px - 3, wy - 24, 2, 1);
+    } else if (kind === "rumor") {
+      // Charming little blue rumor-bird perched on a cedar post!
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(px - 2, wy - 20, 4, 20);
+      ctx.fillStyle = "#316794";
+      ctx.fillRect(px - 5, wy - 27, 10, 7);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(px + 5, wy - 25, 3, 2);
+      ctx.fillStyle = "#fff9ee";
+      ctx.fillRect(px + 1, wy - 25, 2, 2);
+    } else if (kind === "seat") {
+      // Warm cushioned sanctuary stone stool beside glowing mini lantern!
+      ctx.fillStyle = "#565a78";
+      ctx.fillRect(px - 10, wy - 8, 20, 8);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(px - 8, wy - 10, 16, 3);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
+      ctx.beginPath(); ctx.arc(px + 14, wy - 12, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(px + 12, wy - 14, 4, 5);
+    } else if (kind === "dj") {
+      // Wooden crate holding 3 glowing color-coded firefly jars (Gold / Jade / Rose)!
+      ctx.fillStyle = "#5c362c";
+      ctx.fillRect(px - 14, wy - 10, 28, 10);
+      ctx.strokeStyle = "#3a221d";
+      ctx.strokeRect(px - 13.5, wy - 9.5, 27, 9);
+      const cols = ["#fad672", "#8ce0d2", "#f8bcc8"];
+      cols.forEach((c, i) => {
+        const jx = px - 10 + i * 8;
+        ctx.fillStyle = "#3a221d";
+        ctx.fillRect(jx, wy - 20, 6, 10);
+        ctx.fillStyle = c;
+        ctx.fillRect(jx + 1, wy - 18, 4, 7);
+      });
+    } else if (kind === "cairn") {
+      // Carved stone plinth with 3 distinct stacked tone stones!
+      ctx.fillStyle = "#484a66";
+      ctx.fillRect(px - 10, wy - 6, 20, 6);
+      ctx.fillStyle = "#6e7496";
+      ctx.fillRect(px - 8, wy - 11, 16, 5);
+      ctx.fillStyle = "#8a92b4";
+      ctx.fillRect(px - 6, wy - 16, 12, 5);
+      ctx.fillStyle = "#6fa07c";
+      ctx.fillRect(px - 4, wy - 20, 8, 4);
+    } else if (kind === "lamp") {
+      // Hanging warm festival lantern on a bamboo pole (Carry Lamp station)!
+      ctx.fillStyle = "#2e5c5c";
+      ctx.fillRect(px - 10, wy - 36, 3, 36);
+      ctx.fillRect(px - 10, wy - 36, 14, 3);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
+      ctx.beginPath(); ctx.arc(px + 3, wy - 24, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#2c1b33";
+      ctx.fillRect(px - 1, wy - 30, 8, 12);
+      ctx.fillStyle = "#f29d38";
+      ctx.fillRect(px, wy - 29, 6, 10);
+      ctx.fillStyle = "#fae078";
+      ctx.fillRect(px + 1, wy - 26, 4, 4);
+    }
+  };
+  drawTinyPost(TRUTH_STRETCH_SPOT.x, TRUTH_STRETCH_SPOT.y, "fish");
+  drawTinyPost(SENTENCE_FINISH_SPOT.x, SENTENCE_FINISH_SPOT.y, "rumor");
+  drawTinyPost(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y, "seat");
+  drawTinyPost(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y, "dj");
+  drawTinyPost(CAIRN_PUZZLE_SPOT.x, CAIRN_PUZZLE_SPOT.y, "cairn");
+  drawTinyPost(6630, 192, "lamp");
 
   // 3. Nameable Landmark Blank Plaques ("Name It Wrong On Purpose")
   const plaques = [

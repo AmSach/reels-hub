@@ -144,12 +144,12 @@ export const ECHO_PEDESTALS = [
   { id: "ep-4", x: 12212, y: 192, note: 3 },
 ];
 
-// Stackable Zen Stone Cairns along ponds & ridges (press E to balance another stone, up to 5!).
+// Stackable Zen Stone Cairns along ponds & ridges (separated cleanly from water skip spots!).
 export const STONE_CAIRNS = [
-  { id: "cn-1", x: 382, y: 208 },
-  { id: "cn-2", x: 4348, y: 192 },
-  { id: "cn-3", x: 7490, y: 208 },
-  { id: "cn-4", x: 12912, y: 208 },
+  { id: "cn-1", x: 696, y: 208 },
+  { id: "cn-2", x: 4050, y: 192 },
+  { id: "cn-3", x: 7440, y: 208 },
+  { id: "cn-4", x: 12824, y: 208 },
 ];
 
 // Hand-crafted wooden milepost signboards teasing secrets & directions!

@@ -295,6 +295,8 @@ const FONT_3X5 = {
   "-": ["...", "...", "###", "...", "..."],
   ":": ["...", ".#.", "...", ".#.", "..."],
   ".": ["...", "...", "...", "...", ".#."],
+  "?": ["##.", "..#", ".#.", "...", ".#."],
+  "!": [".#.", ".#.", ".#.", "...", ".#."],
   " ": ["...", "...", "...", "...", "..."],
 };
 
@@ -1654,20 +1656,47 @@ function finishOpeningConversation() {
   if (runtime.meta.restartCount >= 2 && !runtime.stats.memory.goalPillFixed) {
     runtime.goalGlitchActive = true;
   }
-  // Attention-safe Note 01 Breeze Escape: tethered playfully right inside view so she ALWAYS sees and catches it!
-  if (!runtime.stats.memory.openingNoteCaught && !runtime.stats.foundIds.has("l-01")) {
-    runtime.noteEscape = { active: true, x: 248, y: 186, phase: 0 };
+  // Real wind-blown Note 01 launches directly from R.'s hand along a 3-stage loop-de-loop curve!
+  if (!runtime.stats.memory.openingNoteCaught && !runtime.stats.foundIds.has(LETTERS[0].id)) {
+    runtime.noteEscape = {
+      active: true,
+      caughtOpenTimer: 0,
+      t: 0,
+      startX: 182,
+      startY: 182,
+      x: 182,
+      y: 182,
+      vx: 0,
+      vy: 0,
+      rot: 0,
+      scaleX: 1,
+      trail: [{ x: 182, y: 182 }],
+    };
+    // Visible gust sweep of curved ribbons & petals carrying the letter east!
+    for (let gi = 0; gi < 4; gi++) {
+      runtime.windRibbons.push({
+        x: 144 + gi * 18,
+        y: 150 + gi * 11,
+        dir: 1,
+        span: 42 + gi * 10,
+        amp: 4 + (gi % 2) * 3,
+        phase: gi * 0.9,
+        life: 0,
+        maxLife: 1.45 + gi * 0.16,
+      });
+    }
+    spawnBurstPetals(182 - runtime.camX, 182, 14);
+    audio.playWind?.();
   }
   saveProgress();
   const bar = document.getElementById("openingBar");
   if (bar) bar.hidden = true;
   const bub = document.getElementById("speechBubble");
   if (bub) bub.hidden = true;
-  triggerGuidingWind();
   if (runtime.goalGlitchActive) {
     showToast("Wait... the top-left goal pill is glitching! Click it to fix.", 4.0);
   } else {
-    showToast("Note 01 slipped into the breeze! Jog right to snag it.", 3.6);
+    showToast("A gust grabbed Note 01! Follow the golden trail east to catch it.", 3.6);
   }
 }
 
@@ -1679,7 +1708,7 @@ function computeNextGoalText() {
   const comp = computeCompletion(st);
   if (runtime.goalGlitchActive) return "<- Wait... go left? (click to fix)";
   if (runtime.noteEscape?.active) return "Goal: Catch Note 01 fluttering right ahead!";
-  if (x < 420 && st.foundIds.size === 0 && !st.foundIds.has("l-01")) return "Goal: Open Note 01 by the mailbox [E]";
+  if (x < 420 && st.foundIds.size === 0 && !st.foundIds.has(LETTERS[0].id)) return "Goal: Open Note 01 by the mailbox [E]";
   if (x < 1800 && popCount < 3) return `Goal: Wild Poppies (${popCount}/3) & east meadow`;
   if (x < 3600 && !st.items.waterfall_mist) return "Goal: Rinse under Waterfall for Note 04";
   if (x < 5400 && !st.sidequestsDone.has("sq-cider")) return "Goal: Shake apples -> Cider Cart (or Tea Shop [E])";
@@ -1886,6 +1915,7 @@ function nearestUnopenedLetter() {
   let bestDist = Infinity;
   for (const letter of LETTERS) {
     if (runtime.stats.foundIds.has(letter.id)) continue;
+    if (letter.id === LETTERS[0].id && runtime.noteEscape?.active) continue;
     const d = Math.hypot(letter.x - runtime.player.x, letter.y - (runtime.player.y - 20));
     if (d < bestDist) { bestDist = d; best = letter; }
   }
@@ -2124,7 +2154,7 @@ function handleInteract(worldX = null, worldY = null) {
     return;
   }
   // Enter cozy Village Tea & Letter Shop doorway!
-  if (Math.hypot(INDOOR_DOOR.x - rx, INDOOR_DOOR.y - 20 - ry) < 42) {
+  if (Math.hypot(INDOOR_DOOR.x - rx, INDOOR_DOOR.y - 20 - ry) < 40) {
     if (runtime.player.dirt > 0.25) {
       runtime.stats.memory.muddyShopVisits += 1;
       saveProgress();
@@ -2140,47 +2170,23 @@ function handleInteract(worldX = null, worldY = null) {
     audio.playLantern(true);
     return;
   }
-  // Vanity Style Mirrors (change dress, hair, scarf & ear flowers live!)
-  for (const wm of WARDROBE_MIRRORS) {
-    if (Math.hypot(wm.x - rx, wm.y - 18 - ry) < 34) {
-      toggleStyleDrawer();
-      audio.playStyleSwap();
-      return;
-    }
-  }
   // Polaroid photo shrine pickups (press E/click near or walk straight through - never blocks flow!).
   for (const slot of POLAROID_PICKUPS) {
-    if (Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 34) {
+    if (Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 56) {
       if (!runtime.stats.polaroidIds.has(slot.id)) collectPolaroidQuietly(slot);
       else openPolaroid(slot);
       return;
     }
   }
-  // Pet friendly bunnies (first pet gifts Bunny Ribbon Charm -> unlocks Letter 03!).
-  for (const b of runtime.bunnies) {
-    if (Math.hypot(b.x + 10 - rx, b.y - 10 - ry) < 34) {
-      b.friendlyTimer = 18.0;
-      setPoppyMood("happy", 0, 1.5);
-      audio.playPet();
-      buzz(12);
-      spawnDust(b.x + 10, b.y - 12, 6, PAL.sakuraLit);
-      if (!runtime.stats.items.bunny_charm) {
-        awardItem("bunny_charm", 1, "Bunny gifted you a Ribbon Charm! (Unlocks Note 03)");
-      } else {
-        showToast("The bunny decided to tag along!", 2.0);
-      }
-      return;
-    }
-  }
   // Letters
   for (const letter of LETTERS) {
-    if (Math.hypot(letter.x + 10 - rx, letter.y + 8 - ry) < 42) {
+    if (Math.hypot(letter.x + 10 - rx, letter.y + 8 - ry) < 50) {
       openLetter(letter);
       return;
     }
   }
   // Sleepy giant cat note once woken (or share midnight chamomile tea -> sq-tea!).
-  if (runtime.cat.awake && Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 44) {
+  if (runtime.cat.awake && Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 48) {
     if (runtime.stats.teaBrewed && !runtime.stats.sidequestsDone.has("sq-tea")) {
       audio.playPurr();
       completeSidequest("sq-tea", "Golden Cat Bell");
@@ -2206,19 +2212,19 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // Stone lanterns
   for (const lantern of runtime.lanterns) {
-    if (Math.hypot(lantern.x + 12 - rx, lantern.y - 22 - ry) < 38) {
+    if (Math.hypot(lantern.x + 12 - rx, lantern.y - 22 - ry) < 48) {
       lightLantern(lantern);
       return;
     }
   }
   // 1) Lost Postcards drop-off at Sunlit Mailbox!
-  if (Math.hypot(134 + 14 - rx, 208 - 16 - ry) < 38 && runtime.stats.postcards >= 3 && !runtime.stats.sidequestsDone.has("sq-mail")) {
+  if (Math.hypot(134 + 14 - rx, 208 - 16 - ry) < 46 && runtime.stats.postcards >= 3 && !runtime.stats.sidequestsDone.has("sq-mail")) {
     completeSidequest("sq-mail", "Golden Wax Stamp");
     return;
   }
   // 2) Shakeable golden apple trees!
   for (const at of runtime.appleTrees) {
-    if (Math.abs(rx - (at.x + 48)) < 34 && Math.abs(ry - (at.y - 24)) < 56) {
+    if (Math.abs(rx - (at.x + 48)) < 56 && Math.abs(ry - (at.y - 24)) < 58) {
       at.shake = 0.45;
       audio.playAppleDrop();
       buzz(14);
@@ -2241,7 +2247,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 3) Cozy steaming Tea Stalls (deliver orchard apples OR brew cat's chamomile!).
   for (const ts of TEA_STALLS) {
-    if (Math.abs(rx - (ts.x + 36)) < 44 && Math.abs(ry - (ts.y - 24)) < 46) {
+    if (Math.abs(rx - (ts.x + 36)) < 56 && Math.abs(ry - (ts.y - 24)) < 48) {
       audio.playSip();
       runtime.player.wetness = 0;
       runtime.ciderWarmTimer = 18.0;
@@ -2267,7 +2273,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 4) Wishing Well!
   for (const well of WISHING_WELLS) {
-    if (Math.abs(rx - (well.x + 20)) < 32 && Math.abs(ry - (well.y - 20)) < 40) {
+    if (Math.abs(rx - (well.x + 20)) < 54 && Math.abs(ry - (well.y - 20)) < 44) {
       audio.playWellPlop();
       buzz(10);
       spawnDust(well.x + 20, well.y - 16, 6, PAL.sakuraLit);
@@ -2278,7 +2284,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 5) Brass Lookout Spyglasses (+ Dithered Mountain Eye blink on Glasshouse/Pier!).
   for (const sg of SPYGLASSES) {
-    if (Math.abs(rx - (sg.x + 16)) < 30 && Math.abs(ry - (sg.y - 16)) < 36) {
+    if (Math.abs(rx - (sg.x + 16)) < 52 && Math.abs(ry - (sg.y - 16)) < 42) {
       runtime.spyglassTimer = 3.2;
       if ((sg.id === "sg-glass" || sg.id === "sg-pier") && !runtime.stats.memory.mountainEyeSeen) {
         runtime.mountainEyeTimer = 3.6;
@@ -2296,7 +2302,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 6) Music-Box Gramophones (cycle 4 procedural cozy melody moods!).
   for (const gm of GRAMOPHONES) {
-    if (Math.abs(rx - (gm.x + 16)) < 30 && Math.abs(ry - (gm.y - 16)) < 34) {
+    if (Math.abs(rx - (gm.x + 16)) < 52 && Math.abs(ry - (gm.y - 16)) < 40) {
       runtime.stats.musicModeIdx = (runtime.stats.musicModeIdx + 1) % MUSIC_BOX_MOODS.length;
       audio.playPedestal(runtime.stats.musicModeIdx);
       saveProgress();
@@ -2306,7 +2312,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 7) Firefly Mason Jars (pop open!).
   for (const fj of FIREFLY_JARS) {
-    if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(rx - (fj.x + 16)) < 28 && Math.abs(ry - (fj.y - 16)) < 32) {
+    if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(rx - (fj.x + 16)) < 50 && Math.abs(ry - (fj.y - 16)) < 38) {
       runtime.stats.jarsOpen.add(fj.id);
       audio.playCorkPop();
       buzz(12);
@@ -2318,7 +2324,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 8) Brass Ruin Echo Pedestals (sq-chimes!).
   for (const ep of ECHO_PEDESTALS) {
-    if (Math.abs(rx - (ep.x + 16)) < 30 && Math.abs(ry - (ep.y - 18)) < 36) {
+    if (Math.abs(rx - (ep.x + 16)) < 50 && Math.abs(ry - (ep.y - 18)) < 40) {
       runtime.stats.pedestalsLit.add(ep.id);
       audio.playPedestal(ep.note);
       buzz(16);
@@ -2334,7 +2340,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 9) Stackable Zen Stone Cairns!
   for (const cn of STONE_CAIRNS) {
-    if (Math.abs(rx - (cn.x + 16)) < 28 && Math.abs(ry - (cn.y - 12)) < 34) {
+    if (Math.abs(rx - (cn.x + 16)) < 48 && Math.abs(ry - (cn.y - 12)) < 40) {
       const cur = Number(runtime.stats.cairnHeights[cn.id] || 1);
       const next = cur >= 5 ? 1 : cur + 1;
       runtime.stats.cairnHeights[cn.id] = next;
@@ -2342,13 +2348,13 @@ function handleInteract(worldX = null, worldY = null) {
       buzz(8);
       spawnDust(cn.x + 16, cn.y - next * 5, 3, PAL.creamPaper);
       saveProgress();
-      showToast(next === 5 ? "Balanced a 5-stone cairn!" : `Stacked river stone (${next}/5)`, 1.6);
+      showToast(next === 5 ? "Balanced a 5-stone wish tower!" : `Stacked wish stone (${next}/5) - pure chill toy`, 1.8);
       return;
     }
   }
   // 10) Wooden milepost signboards!
   for (const sp of SIGNPOSTS) {
-    if (Math.abs(rx - (sp.x + 16)) < 28 && Math.abs(ry - (sp.y - 16)) < 34) {
+    if (Math.abs(rx - (sp.x + 16)) < 50 && Math.abs(ry - (sp.y - 16)) < 40) {
       audio.playLantern(true);
       showWhisper(sp.text, 4.2);
       return;
@@ -2356,7 +2362,7 @@ function handleInteract(worldX = null, worldY = null) {
   }
   // 11) Skip flat pebbles / feed Koi at pond edges (sq-fish!).
   for (const sk of SKIP_SPOTS) {
-    if (Math.abs(rx - sk.x) < 28 && Math.abs(ry - (sk.y - 14)) < 36) {
+    if (Math.abs(rx - sk.x) < 44 && Math.abs(ry - (sk.y - 14)) < 40) {
       runtime.skippingPebbles.push({
         x: sk.waterX,
         y: sk.waterY - 2,
@@ -2387,7 +2393,7 @@ function handleInteract(worldX = null, worldY = null) {
     }
   }
   // 12) OpenCode Wonder & Narrative Toys (Windmill Crank, Cider Rhythm, Season Graft, Firefly DJ, Fog Pad, Cairn Stack, Choices, Lantern Carry, Point-to-Comment!)
-  if (Math.hypot(WINDMILL_CRANK.x - rx, WINDMILL_CRANK.y - 18 - ry) < 36) {
+  if (Math.hypot(WINDMILL_CRANK.x - rx, WINDMILL_CRANK.y - 18 - ry) < 50) {
     runtime.stats.memory.windmillCranked = !runtime.stats.memory.windmillCranked;
     audio.playLantern(true);
     addShake(0.14, 1.4);
@@ -2396,7 +2402,7 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  if (Math.hypot(GRAFTED_TREE_SPOT.x - rx, GRAFTED_TREE_SPOT.y - 24 - ry) < 42) {
+  if (Math.hypot(GRAFTED_TREE_SPOT.x - rx, GRAFTED_TREE_SPOT.y - 24 - ry) < 54) {
     runtime.stats.memory.graftMode = (runtime.stats.memory.graftMode + 1) % 3;
     const labels = ["Autumn Cider", "Spring Sakura", "Frost Blossom"];
     audio.playStyleSwap();
@@ -2405,7 +2411,7 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  if (Math.hypot(CIDER_RHYTHM_SPOT.x - rx, CIDER_RHYTHM_SPOT.y - 22 - ry) < 46) {
+  if (Math.hypot(CIDER_RHYTHM_SPOT.x - rx, CIDER_RHYTHM_SPOT.y - 22 - ry) < 56) {
     launchCiderRhythmModal(audio, () => {
       runtime.stats.memory.ciderStreakDone = true;
       spawnBurstPetals(CIDER_RHYTHM_SPOT.x - runtime.camX, CIDER_RHYTHM_SPOT.y - 36, 16);
@@ -2413,14 +2419,14 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(FOG_WINDOW_SPOT.x - rx, FOG_WINDOW_SPOT.y - 32 - ry) < 44) {
+  if (Math.hypot(FOG_WINDOW_SPOT.x - rx, FOG_WINDOW_SPOT.y - 32 - ry) < 52) {
     launchFogDoodleModal(audio, (label) => {
       runtime.stats.memory.fogDoodleLabel = label;
       saveProgress();
     });
     return;
   }
-  if (Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 40) {
+  if (Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 52) {
     launchFireflyDjModal(audio, () => {
       runtime.stats.memory.fireflyDjDone = true;
       spawnBurstPetals(FIREFLY_DJ_SPOT.x - runtime.camX, FIREFLY_DJ_SPOT.y - 24, 16);
@@ -2428,7 +2434,7 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(CAIRN_PUZZLE_SPOT.x - rx, CAIRN_PUZZLE_SPOT.y - 18 - ry) < 40) {
+  if (Math.hypot(CAIRN_PUZZLE_SPOT.x - rx, CAIRN_PUZZLE_SPOT.y - 18 - ry) < 52) {
     launchCairnMemoryModal(
       audio,
       () => { runtime.stats.memory.cairnPuzzleDone = true; saveProgress(); },
@@ -2436,7 +2442,7 @@ function handleInteract(worldX = null, worldY = null) {
     );
     return;
   }
-  if (Math.hypot(TRUTH_STRETCH_SPOT.x - rx, TRUTH_STRETCH_SPOT.y - 20 - ry) < 42) {
+  if (Math.hypot(TRUTH_STRETCH_SPOT.x - rx, TRUTH_STRETCH_SPOT.y - 20 - ry) < 50) {
     launchStretchTruthModal(audio, (stretched) => {
       if (stretched) {
         runtime.stats.memory.stretchedTruth = true;
@@ -2446,7 +2452,7 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(SENTENCE_FINISH_SPOT.x - rx, SENTENCE_FINISH_SPOT.y - 20 - ry) < 42) {
+  if (Math.hypot(SENTENCE_FINISH_SPOT.x - rx, SENTENCE_FINISH_SPOT.y - 20 - ry) < 50) {
     launchChoiceListModal({
       eyebrow: "FINISH MY SENTENCE",
       title: 'R.: "Wait, and then Dadi caught you-"',
@@ -2461,7 +2467,7 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(GOSSIP_RELAY_SPOT.x - rx, GOSSIP_RELAY_SPOT.y - 20 - ry) < 42) {
+  if (Math.hypot(GOSSIP_RELAY_SPOT.x - rx, GOSSIP_RELAY_SPOT.y - 20 - ry) < 50) {
     launchChoiceListModal({
       eyebrow: "HOT-POTATO GOSSIP",
       title: "Mira whispers about Jiya & Dev's lantern:",
@@ -2475,14 +2481,14 @@ function handleInteract(worldX = null, worldY = null) {
     });
     return;
   }
-  if (Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 44) {
+  if (Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
     launchSilenceChoiceModal(audio, (stayedQuiet) => {
       if (stayedQuiet) runtime.stats.memory.choseSilenceHonest = true;
       saveProgress();
     });
     return;
   }
-  if (Math.hypot(LANTERN_CARRY_START.x - rx, LANTERN_CARRY_START.y - 20 - ry) < 38 && !runtime.lanternCarry.active) {
+  if (Math.hypot(LANTERN_CARRY_START.x - rx, LANTERN_CARRY_START.y - 20 - ry) < 50 && !runtime.lanternCarry.active) {
     runtime.lanternCarry.active = true;
     runtime.lanternCarry.x = rx;
     runtime.lanternCarry.y = runtime.player.y - 26;
@@ -2490,8 +2496,16 @@ function handleInteract(worldX = null, worldY = null) {
     showToast("Carry the paper lantern gently east to Jiya (walk steady!).", 3.2);
     return;
   }
+  // Vanity Style Mirrors (change dress, hair, scarf & ear flowers live!)
+  for (const wm of WARDROBE_MIRRORS) {
+    if (Math.hypot(wm.x - rx, wm.y - 18 - ry) < 38) {
+      toggleStyleDrawer();
+      audio.playStyleSwap();
+      return;
+    }
+  }
   for (const spot of NAMEABLE_SPOTS) {
-    if (Math.hypot(spot.x - rx, spot.y - 16 - ry) < 34) {
+    if (Math.hypot(spot.x - rx, spot.y - 16 - ry) < 48) {
       launchChoiceListModal({
         eyebrow: "CARVE A PLAQUE",
         title: spot.prompt,
@@ -2547,6 +2561,23 @@ function handleInteract(worldX = null, worldY = null) {
       awardItem("pond_calm", 1, `Calm pond ripple (${Math.min(3, Number(runtime.stats.items.pond_calm || 0) + 1)}/3)`);
     }
     return;
+  }
+  // Pet friendly bunnies LAST so following bunnies NEVER hijack E from signs, spyglasses, letters, or props!
+  for (const b of runtime.bunnies) {
+    if (worldX === null && b.friendlyTimer > 0) continue;
+    if (Math.hypot(b.x + 10 - rx, b.y - 10 - ry) < 48) {
+      b.friendlyTimer = 18.0;
+      setPoppyMood("happy", 0, 1.5);
+      audio.playPet();
+      buzz(12);
+      spawnDust(b.x + 10, b.y - 12, 6, PAL.sakuraLit);
+      if (!runtime.stats.items.bunny_charm) {
+        awardItem("bunny_charm", 1, "Bunny gifted you a Ribbon Charm! (Unlocks Note 03)");
+      } else {
+        showToast("The bunny decided to tag along!", 2.0);
+      }
+      return;
+    }
   }
   if (Math.abs(rx - 13760) < 88) openFinale();
 }
@@ -2762,7 +2793,9 @@ window.addEventListener("keydown", (event) => {
   } else if (code === "KeyC") {
     toggleCrt();
   } else if (code === "Escape") {
-    if (document.getElementById("polaroidModal").classList.contains("open")) closePolaroidModal();
+    const toyEl = document.getElementById("toyModal");
+    if (toyEl && toyEl.classList.contains("open")) { toyEl.classList.remove("open"); }
+    else if (document.getElementById("polaroidModal").classList.contains("open")) closePolaroidModal();
     else if (document.getElementById("letterModal").classList.contains("open")) closeLetterModal();
     else if (document.getElementById("finaleModal").classList.contains("open")) closeFinale(true);
     else if (runtime.drawerOpen) toggleDrawer(false);
@@ -4331,7 +4364,7 @@ function physicsStep(dt) {
     if (!runtime.stats.foundIds.has(letter.id)) {
       const dist = Math.hypot(p.x - (letter.x + 10), p.y - 20 - (letter.y + 8));
       const taskState = evalLetterTask(letter, runtime.stats, runtime);
-      if (dist < 42 && taskState.unlocked && !runtime.modalOpen && !runtime.opening && !(letter.id === "l-01" && runtime.noteEscape?.active) && (runtime.autoCooldowns["lt-" + letter.id] || 0) <= 0) {
+      if (dist < 42 && taskState.unlocked && !runtime.modalOpen && !runtime.opening && !(letter.id === LETTERS[0].id && runtime.noteEscape?.active) && (runtime.autoCooldowns["lt-" + letter.id] || 0) <= 0) {
         runtime.autoCooldowns["lt-" + letter.id] = 14.0;
         const snippet = letter.paragraphs[0].slice(0, 88) + "...";
         showMiniCard({
@@ -4438,18 +4471,69 @@ function physicsStep(dt) {
       }
     }
   }
-  if (runtime.noteEscape?.active) {
-    runtime.noteEscape.phase += dt * 4.2;
+  if (runtime.noteEscape) {
     const ne = runtime.noteEscape;
-    ne.x = 248 + Math.sin(ne.phase * 0.65) * 14;
-    ne.y = 184 + Math.sin(ne.phase * 1.4) * 5;
-    if (Math.hypot(p.x - ne.x, p.y - 18 - ne.y) < 28) {
-      ne.active = false;
-      runtime.stats.memory.openingNoteCaught = true;
-      audio.playItemPickup();
-      spawnBurstPetals(ne.x - runtime.camX, ne.y, 14);
-      saveProgress();
-      showToast("Caught Note 01! Press [E] or click it right away.", 3.0);
+    if (ne.active) {
+      ne.t += dt;
+      const prevX = ne.x;
+      const prevY = ne.y;
+      if (ne.t < 0.46) {
+        // Stage 1: Cubic Bezier whip takeoff straight out of R.'s hand!
+        const u = ne.t / 0.46;
+        const m = 1 - u;
+        const p0x = ne.startX, p0y = ne.startY;
+        const p1x = ne.startX - 18, p1y = 148;
+        const p2x = ne.startX + 18, p2y = 114;
+        const p3x = ne.startX + 46, p3y = 128;
+        ne.x = m * m * m * p0x + 3 * m * m * u * p1x + 3 * m * u * u * p2x + u * u * u * p3x;
+        ne.y = m * m * m * p0y + 3 * m * m * u * p1y + 3 * m * u * u * p2y + u * u * u * p3y;
+        ne.rot = Math.sin(ne.t * 22) * 0.65 - u * 0.35;
+        ne.scaleX = Math.max(0.28, Math.abs(Math.cos(ne.t * 14)));
+      } else if (ne.t < 1.65) {
+        // Stage 2: Curling trochoid loop-de-loop sweeping east over the signpost!
+        const u = (ne.t - 0.46) / 1.19;
+        const ease = u * u * (3 - 2 * u);
+        const loopAng = u * Math.PI * 2;
+        ne.x = (ne.startX + 46) + ease * 58 + Math.sin(loopAng) * 26;
+        ne.y = 144 + Math.cos(loopAng) * 28 + Math.sin(u * Math.PI) * 18;
+        ne.rot = Math.sin(loopAng) * 0.55;
+        ne.scaleX = Math.max(0.32, Math.abs(Math.cos(ne.t * 9)));
+      } else {
+        // Stage 3: Gentle Lissajous figure-8 hover eddy banking smoothly on wind slope!
+        const u = ne.t - 1.65;
+        ne.x = 278 + Math.sin(u * 0.95) * 32;
+        ne.y = 166 + Math.sin(u * 1.9) * 16;
+        ne.rot = Math.atan2(ne.y - prevY, Math.max(0.01, Math.abs(ne.x - prevX))) * 0.4 * (ne.x >= prevX ? 1 : -1);
+        ne.scaleX = 0.85 + Math.cos(u * 3.1) * 0.15;
+      }
+      ne.vx = (ne.x - prevX) / Math.max(0.001, dt);
+      ne.vy = (ne.y - prevY) / Math.max(0.001, dt);
+      const lastPt = ne.trail[ne.trail.length - 1];
+      if (!lastPt || Math.hypot(ne.x - lastPt.x, ne.y - lastPt.y) > 4.5) {
+        ne.trail.push({ x: ne.x, y: ne.y });
+        if (ne.trail.length > 30) ne.trail.shift();
+      }
+      // Subtle gold breeze sparkles shedding from flying corner.
+      if (Math.random() < 0.25) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
+      // Generous catch radius (jump or walk anywhere near the swirling letter!).
+      if (ne.t > 0.28 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 34) {
+        ne.active = false;
+        ne.caughtOpenTimer = 0.38;
+        runtime.hitstop = 0.05;
+        runtime.stats.memory.openingNoteCaught = true;
+        audio.playLetterOpen();
+        setPoppyMood("sparkle", 0, 1.4);
+        spawnRing(ne.x, ne.y, PAL.goldGlow, 28);
+        spawnBurstPetals(ne.x - runtime.camX, ne.y, 18);
+        saveProgress();
+        showToast("Snagged Note 01! Unfolding...", 1.6);
+      }
+    } else if (ne.caughtOpenTimer > 0) {
+      ne.caughtOpenTimer -= dt;
+      if (ne.caughtOpenTimer <= 0) {
+        runtime.noteEscape = null;
+        if (!runtime.modalOpen) openLetter(LETTERS[0]);
+      }
     }
   }
   if (p.crouch && p.onGround && !p.inWater) {
@@ -5219,18 +5303,26 @@ function render() {
     return;
   }
 
-  // Crisp floating diegetic proximity key prompt (defined early so LADDERS & every prop can call it!).
-  const drawWorldPrompt = (worldX, worldY, label) => {
-    const px = Math.round(worldX - camX);
-    const py = Math.round(worldY + Math.sin(runtime.time * 5.2) * 1.5);
+  // Single-winner floating [E] prompt queue: prevents two yellow boxes from EVER overlapping anywhere!
+  const promptQueue = [];
+  const drawWorldPrompt = (worldX, worldY, label, priority = 0) => {
+    const dist = Math.abs(runtime.player.x - worldX);
+    promptQueue.push({ worldX, worldY, label, priority, dist });
+  };
+  const flushWorldPrompt = () => {
+    if (!promptQueue.length) return;
+    promptQueue.sort((a, b) => (b.priority - a.priority) || (a.dist - b.dist));
+    const win = promptQueue[0];
+    const px = Math.round(win.worldX - camX);
+    const py = Math.round(win.worldY + Math.sin(runtime.time * 5.2) * 1.5);
     if (px < -10 || px > VIRTUAL_W + 10) return;
-    const w = label.length * 4 + 8;
+    const w = win.label.length * 4 + 8;
     ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
     ctx.fillRect(Math.round(px - w / 2), py - 9, w, 9);
     ctx.strokeStyle = PAL.goldGlow;
     ctx.lineWidth = 1;
     ctx.strokeRect(Math.round(px - w / 2) + 0.5, py - 8.5, w - 1, 8);
-    drawPixelText(ctx, Math.round(px - (label.length * 4) / 2), py - 7, label, PAL.goldGlow, PAL.inkDeep);
+    drawPixelText(ctx, Math.round(px - (win.label.length * 4) / 2), py - 7, win.label, PAL.goldGlow, PAL.inkDeep);
   };
 
   drawBackdrop(ctx, camX);
@@ -5754,7 +5846,7 @@ function render() {
     const mx = Math.round(wm.x - camX);
     if (mx < -32 || mx > VIRTUAL_W + 32) continue;
     ctx.drawImage(imgs.wardrobeMirror, mx - 16, wm.y - 38);
-    if (Math.abs(runtime.player.x - wm.x) < 52) drawWorldPrompt(wm.x, wm.y - 44, "E STYLE");
+    if (Math.abs(runtime.player.x - wm.x) < 38) drawWorldPrompt(wm.x, wm.y - 44, "E STYLE");
   }
   // Golden Messenger Crane fluttering east out of spawn!
   if (runtime.crane.idx < MESSENGER_CRANE_WAYPOINTS.length) {
@@ -5787,18 +5879,40 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(nx - 1, ny - 1, 2, 2);
   }
-  // 3 Timed Chime Gate arches + active golden target rings!
+  // 3 Timed Chime Gate miniature festival bell arches (replaces bare pink stick!).
   for (const cg of CHIME_GATES) {
     if (runtime.stats.gatesCleared.has(cg.id)) continue;
     const gx = Math.round(cg.x - camX);
-    if (gx > -24 && gx < VIRTUAL_W + 24) {
-      ctx.fillStyle = PAL.inkDeep;
-      ctx.fillRect(gx - 2, cg.y - 36, 4, 36);
-      ctx.fillStyle = PAL.goldGlow;
-      ctx.fillRect(gx - 8, cg.y - 40, 16, 4);
-      ctx.fillStyle = PAL.sakuraLit;
-      ctx.fillRect(gx - 1, cg.y - 34, 2, 34);
-      if (Math.abs(runtime.player.x - cg.x) < 62) drawWorldPrompt(cg.x, cg.y - 46, "RACE");
+    if (gx > -32 && gx < VIRTUAL_W + 32) {
+      // Twin walnut posts
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(gx - 12, cg.y - 36, 4, 36);
+      ctx.fillRect(gx + 8, cg.y - 36, 4, 36);
+      ctx.fillStyle = "#8a5a3c";
+      ctx.fillRect(gx - 11, cg.y - 35, 2, 34);
+      ctx.fillRect(gx + 9, cg.y - 35, 2, 34);
+      // Curved crimson & gold top arch lintel
+      ctx.fillStyle = "#b83a3f";
+      ctx.fillRect(gx - 16, cg.y - 40, 32, 5);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(gx - 17, cg.y - 42, 34, 2);
+      // Swinging golden chime bell hanging in center!
+      const sway = Math.round(Math.sin(runtime.time * 4.5) * 1.5);
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(gx + sway, cg.y - 35, 1, 5);
+      ctx.fillStyle = "#e59638";
+      ctx.fillRect(gx - 3 + sway, cg.y - 30, 7, 6);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(gx - 2 + sway, cg.y - 29, 5, 4);
+      // Tiny fluttering east race pennant!
+      ctx.fillStyle = "#f8bcc8";
+      ctx.beginPath();
+      ctx.moveTo(gx + 12, cg.y - 34);
+      ctx.lineTo(gx + 22, cg.y - 31 + sway);
+      ctx.lineTo(gx + 12, cg.y - 27);
+      ctx.closePath();
+      ctx.fill();
+      if (Math.abs(runtime.player.x - cg.x) < 58) drawWorldPrompt(cg.x, cg.y - 46, "RING RACE", 1);
     }
   }
   if (runtime.activeGate) {
@@ -5834,48 +5948,73 @@ function render() {
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
   if (runtime.noteEscape?.active) {
-    const nx = Math.round(runtime.noteEscape.x - camX);
-    const ny = Math.round(runtime.noteEscape.y);
-    const pxS = Math.round(runtime.player.x - camX);
-    const pyS = Math.round(runtime.player.y - 22);
-    ctx.strokeStyle = "rgba(250, 214, 114, 0.72)";
-    ctx.beginPath();
-    ctx.moveTo(pxS, pyS);
-    ctx.quadraticCurveTo((pxS + nx) * 0.5, Math.min(pyS, ny) - 12, nx, ny);
-    ctx.stroke();
+    const ne = runtime.noteEscape;
+    // Draw live fading curved wind-path trail graph from R.'s hand all the way into the loop-de-loop!
+    if (ne.trail && ne.trail.length > 1) {
+      for (let i = 1; i < ne.trail.length; i++) {
+        const a = ne.trail[i - 1];
+        const b = ne.trail[i];
+        const f = i / ne.trail.length;
+        ctx.strokeStyle = `rgba(255, 240, 190, ${(f * 0.72).toFixed(2)})`;
+        ctx.lineWidth = Math.max(1, f * 2.2);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(a.x - camX), Math.round(a.y));
+        ctx.lineTo(Math.round(b.x - camX), Math.round(b.y));
+        ctx.stroke();
+      }
+      // Two tiny ghostly echo envelopes trailing along the curve!
+      for (const offset of [6, 12]) {
+        const idx = ne.trail.length - 1 - offset;
+        if (idx >= 0) {
+          const gp = ne.trail[idx];
+          ctx.save();
+          ctx.globalAlpha = offset === 6 ? 0.34 : 0.16;
+          ctx.drawImage(imgs.envelope, Math.round(gp.x - camX) - 10, Math.round(gp.y) - 8);
+          ctx.restore();
+        }
+      }
+    }
+    const nx = Math.round(ne.x - camX);
+    const ny = Math.round(ne.y);
     ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
     ctx.beginPath(); ctx.arc(nx, ny, 14, 0, Math.PI * 2); ctx.fill();
-    ctx.drawImage(imgs.envelope, nx - 10, ny - 8);
-    drawWorldPrompt(runtime.noteEscape.x, runtime.noteEscape.y - 18, "CATCH!");
+    // Tumbling tilted aerodynamic envelope!
+    ctx.save();
+    ctx.translate(nx, ny);
+    ctx.rotate(ne.rot || 0);
+    ctx.scale(ne.scaleX || 1, 1);
+    ctx.drawImage(imgs.envelope, -10, -8);
+    ctx.restore();
+    drawWorldPrompt(ne.x, ne.y - 18, "CATCH!", 5);
   }
   const pxNow = runtime.player.x;
-  if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK");
-  if (Math.abs(pxNow - GRAFTED_TREE_SPOT.x) < 52) drawWorldPrompt(GRAFTED_TREE_SPOT.x, GRAFTED_TREE_SPOT.y - 68, "E GRAFT");
-  if (Math.abs(pxNow - CIDER_RHYTHM_SPOT.x) < 54) drawWorldPrompt(CIDER_RHYTHM_SPOT.x, CIDER_RHYTHM_SPOT.y - 84, "E CLAP");
-  if (Math.abs(pxNow - FOG_WINDOW_SPOT.x) < 50) drawWorldPrompt(FOG_WINDOW_SPOT.x, FOG_WINDOW_SPOT.y - 62, "E DOODLE");
-  if (Math.abs(pxNow - FIREFLY_DJ_SPOT.x) < 50) drawWorldPrompt(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 42, "E DJ");
-  if (Math.abs(pxNow - CAIRN_PUZZLE_SPOT.x) < 50) drawWorldPrompt(CAIRN_PUZZLE_SPOT.x, CAIRN_PUZZLE_SPOT.y - 40, "E STACK QUIZ");
-  if (Math.abs(pxNow - TRUTH_STRETCH_SPOT.x) < 48) drawWorldPrompt(TRUTH_STRETCH_SPOT.x, TRUTH_STRETCH_SPOT.y - 42, "E LIE?");
-  if (Math.abs(pxNow - SENTENCE_FINISH_SPOT.x) < 48) drawWorldPrompt(SENTENCE_FINISH_SPOT.x, SENTENCE_FINISH_SPOT.y - 42, "E FINISH");
-  if (Math.abs(pxNow - GOSSIP_RELAY_SPOT.x) < 48) drawWorldPrompt(GOSSIP_RELAY_SPOT.x, GOSSIP_RELAY_SPOT.y - 54, "E GOSSIP");
-  if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 44, "E TALK");
-  if (!runtime.lanternCarry.active && Math.abs(pxNow - LANTERN_CARRY_START.x) < 48) drawWorldPrompt(LANTERN_CARRY_START.x, LANTERN_CARRY_START.y - 42, "E CARRY");
-  for (const ns of NAMEABLE_SPOTS) if (Math.abs(pxNow - ns.x) < 46) drawWorldPrompt(ns.x, ns.y - 34, "E NAME");
-  if (Math.abs(pxNow - INDOOR_DOOR.x) < 52) drawWorldPrompt(INDOOR_DOOR.x, INDOOR_DOOR.y - 46, "E ENTER");
-  for (const gm of GRAMOPHONES) if (Math.abs(pxNow - (gm.x + 16)) < 50) drawWorldPrompt(gm.x + 16, gm.y - 34, "E MUSIC");
-  for (const sg of SPYGLASSES) if (Math.abs(pxNow - (sg.x + 16)) < 50) drawWorldPrompt(sg.x + 16, sg.y - 34, "E LOOK");
-  for (const sp of SIGNPOSTS) if (Math.abs(pxNow - (sp.x + 16)) < 48) drawWorldPrompt(sp.x + 16, sp.y - 34, "E READ");
-  for (const fj of FIREFLY_JARS) if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(pxNow - (fj.x + 16)) < 48) drawWorldPrompt(fj.x + 16, fj.y - 32, "E POP");
-  for (const ep of ECHO_PEDESTALS) if (!runtime.stats.pedestalsLit.has(ep.id) && Math.abs(pxNow - (ep.x + 16)) < 48) drawWorldPrompt(ep.x + 16, ep.y - 32, "E RING");
-  for (const cn of STONE_CAIRNS) if (Math.abs(pxNow - (cn.x + 16)) < 46) drawWorldPrompt(cn.x + 16, cn.y - 32, "E STACK");
-  for (const wl of WISHING_WELLS) if (Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH");
-  for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP");
-  for (const at of runtime.appleTrees) if (at.applesLeft > 0 && Math.abs(pxNow - (at.x + 48)) < 54) drawWorldPrompt(at.x + 48, at.y - 68, "E SHAKE");
-  for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET");
-  for (const l of runtime.lanterns) if (!l.lit && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT");
-  for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW");
-  for (const sk of SKIP_SPOTS) if (Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 24, "E SKIP");
-  if (pxNow >= FOREVER_PIER_X0 && pxNow <= FOREVER_PIER_X1) drawWorldPrompt(pxNow, runtime.player.y - 54, "E LANTERN");
+  if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK", 2);
+  if (Math.abs(pxNow - GRAFTED_TREE_SPOT.x) < 52) drawWorldPrompt(GRAFTED_TREE_SPOT.x, GRAFTED_TREE_SPOT.y - 54, "E SWITCH LEAF", 2);
+  if (Math.abs(pxNow - CIDER_RHYTHM_SPOT.x) < 54) drawWorldPrompt(CIDER_RHYTHM_SPOT.x, CIDER_RHYTHM_SPOT.y - 84, "E CLAP BEAT", 2);
+  if (Math.abs(pxNow - FOG_WINDOW_SPOT.x) < 50) drawWorldPrompt(FOG_WINDOW_SPOT.x, FOG_WINDOW_SPOT.y - 62, "E DRAW GLASS", 2);
+  if (Math.abs(pxNow - FIREFLY_DJ_SPOT.x) < 50) drawWorldPrompt(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 34, "E BUG BEATS", 2);
+  if (Math.abs(pxNow - CAIRN_PUZZLE_SPOT.x) < 50) drawWorldPrompt(CAIRN_PUZZLE_SPOT.x, CAIRN_PUZZLE_SPOT.y - 34, "E STONE QUIZ", 2);
+  if (Math.abs(pxNow - TRUTH_STRETCH_SPOT.x) < 48) drawWorldPrompt(TRUTH_STRETCH_SPOT.x, TRUTH_STRETCH_SPOT.y - 42, "E FISH STORY", 2);
+  if (Math.abs(pxNow - SENTENCE_FINISH_SPOT.x) < 48) drawWorldPrompt(SENTENCE_FINISH_SPOT.x, SENTENCE_FINISH_SPOT.y - 42, "E RUMOR", 2);
+  if (Math.abs(pxNow - GOSSIP_RELAY_SPOT.x) < 48) drawWorldPrompt(GOSSIP_RELAY_SPOT.x, GOSSIP_RELAY_SPOT.y - 54, "E GOSSIP", 2);
+  if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 34, "E SIT & TALK", 2);
+  if (!runtime.lanternCarry.active && Math.abs(pxNow - LANTERN_CARRY_START.x) < 48) drawWorldPrompt(LANTERN_CARRY_START.x, LANTERN_CARRY_START.y - 44, "E CARRY LAMP", 2);
+  for (const ns of NAMEABLE_SPOTS) if (Math.abs(pxNow - ns.x) < 46) drawWorldPrompt(ns.x, ns.y - 34, "E NAME PLAQUE", 2);
+  if (Math.abs(pxNow - INDOOR_DOOR.x) < 40) drawWorldPrompt(INDOOR_DOOR.x, INDOOR_DOOR.y - 46, "E ENTER", 3);
+  for (const gm of GRAMOPHONES) if (Math.abs(pxNow - (gm.x + 16)) < 50) drawWorldPrompt(gm.x + 16, gm.y - 34, "E MUSIC", 1);
+  for (const sg of SPYGLASSES) if (Math.abs(pxNow - (sg.x + 16)) < 50) drawWorldPrompt(sg.x + 16, sg.y - 34, "E LOOK", 2);
+  for (const sp of SIGNPOSTS) if (Math.abs(pxNow - (sp.x + 16)) < 48) drawWorldPrompt(sp.x + 16, sp.y - 34, "E READ", 1);
+  for (const fj of FIREFLY_JARS) if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(pxNow - (fj.x + 16)) < 48) drawWorldPrompt(fj.x + 16, fj.y - 32, "E POP JAR", 1);
+  for (const ep of ECHO_PEDESTALS) if (!runtime.stats.pedestalsLit.has(ep.id) && Math.abs(pxNow - (ep.x + 16)) < 48) drawWorldPrompt(ep.x + 16, ep.y - 32, "E RING", 2);
+  for (const cn of STONE_CAIRNS) if (Math.abs(pxNow - (cn.x + 16)) < 46) drawWorldPrompt(cn.x + 16, cn.y - 32, "E STACK STONE", 1);
+  for (const wl of WISHING_WELLS) if (Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
+  for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP", 2);
+  for (const at of runtime.appleTrees) if (at.applesLeft > 0 && Math.abs(pxNow - (at.x + 48)) < 54) drawWorldPrompt(at.x + 48, at.y - 68, "E SHAKE", 1);
+  for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
+  for (const l of runtime.lanterns) if (!l.lit && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT", 2);
+  for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW", 3);
+  for (const sk of SKIP_SPOTS) if (Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 24, "E SKIP STONE", 1);
+  if (pxNow >= FOREVER_PIER_X0 && pxNow <= FOREVER_PIER_X1) drawWorldPrompt(pxNow, runtime.player.y - 54, "E LANTERN", 1);
   // Secret I orbiting golden Cat-Lantern follower!
   if (runtime.stats.secretsFound.has("firefly-parade")) {
     const ox = Math.round(runtime.player.x - camX + Math.cos(runtime.time * 2.6) * 20);
@@ -5926,6 +6065,7 @@ function render() {
   }
   for (const letter of LETTERS) {
     if (runtime.stats.foundIds.has(letter.id)) continue;
+    if (letter.id === LETTERS[0].id && runtime.noteEscape?.active) continue;
     const lx = Math.round(letter.x - camX);
     if (lx < -28 || lx > VIRTUAL_W + 28) continue;
     const ly = Math.round(letter.y + Math.sin(runtime.time * 3.1 + letter.index * 1.1) * 2.2);
@@ -6381,6 +6521,8 @@ function render() {
     ctx.fillRect(0, 0, VIRTUAL_W, barH);
     ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
   }
+  // Flush ONLY the single highest-priority closest [E] prompt on top of world actors!
+  flushWorldPrompt();
   // Live next-goal compass pill (hidden during cutscenes & indoor shop!) + glitch styling on 2nd Restart!
   const goalEl = document.getElementById("goalTracker");
   if (goalEl) {
