@@ -34,7 +34,7 @@ export function evalLetterTask(letter, stats, runtime) {
     }
     case "gift_umbrella": {
       const cur = Number(items.umbrella_charm || 0);
-      return { unlocked: cur >= 1, cur, need: 1, text: cur >= 1 ? "Umbrella charm received" : "Meet him under Act IV willow" };
+      return { unlocked: cur >= 1, cur, need: 1, text: cur >= 1 ? "Umbrella charm received" : "Meet him under Act V willow" };
     }
     case "calm_pond": {
       const cur = Math.min(t.need, Number(items.pond_calm || 0));

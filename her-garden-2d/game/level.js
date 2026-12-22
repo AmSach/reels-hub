@@ -338,7 +338,7 @@ export const POLAROID_PICKUPS = [
 
 // Collectible Task Items for core Letters 02 & 10.
 export const TASK_ITEMS = [
-  { id: "pop-1", kind: "poppy", x: 316, y: 196, label: "Wild Poppy 1/3" },
+  { id: "pop-1", kind: "poppy", x: 274, y: 196, label: "Wild Poppy 1/3" },
   { id: "pop-2", kind: "poppy", x: 964, y: 194, label: "Wild Poppy 2/3" },
   { id: "pop-3", kind: "poppy", x: 1600, y: 138, label: "Wild Poppy 3/3" },
   { id: "cry-1", kind: "crystal", x: 11816, y: 136, label: "Dusk Crystal 1/2" },

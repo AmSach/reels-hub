@@ -175,6 +175,8 @@ const FONT_3X5 = {
   "8": [".#.", "#.#", ".#.", "#.#", ".#."],
   "9": [".#.", "#.#", ".##", "..#", "##."],
   "/": ["..#", "..#", ".#.", "#..", "#.."],
+  "%": ["#.#", "..#", ".#.", "#..", "#.#"],
+  "&": [".#.", "#.#", ".##", "#.#", ".##"],
   "-": ["...", "...", "###", "...", "..."],
   ":": ["...", ".#.", "...", ".#.", "..."],
   ".": ["...", "...", "...", "...", ".#."],
@@ -203,8 +205,10 @@ function drawPixelText(targetCtx, x, y, text, color, shadowColor) {
   }
 }
 
-// Gentle tactile haptics (safe no-op on desktop browsers).
+// Gentle tactile haptics gated behind real user gesture (zero Chromium console warnings on load!).
+let hasUserGesture = false;
 function buzz(pattern) {
+  if (!hasUserGesture) return;
   try {
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       navigator.vibrate(pattern);
@@ -731,6 +735,10 @@ function triggerSpecialCutscene(kind, markSecret = true) {
     syncHeaderCounters();
   }
   runtime.specialCutscene = createSpecialCutscene(kind, runtime);
+  runtime.whisperTimer = 0;
+  runtime.toastTimer = 0;
+  document.getElementById("whisperBar").classList.remove("on");
+  document.getElementById("toast").classList.remove("on");
   runtime.player.vx = 0;
   runtime.player.umbrellaOpen = false;
   if (kind === "grand-100") {
@@ -1109,6 +1117,10 @@ function startEndingCutscene() {
   runtime.stats.finaleShown = true;
   const compStart = Math.max(runtime.player.x + 114, 13800);
   runtime.cutscene = { t: 0, companionX: compStart, shownModal: false, letterbox: 0 };
+  runtime.whisperTimer = 0;
+  runtime.toastTimer = 0;
+  document.getElementById("whisperBar").classList.remove("on");
+  document.getElementById("toast").classList.remove("on");
   runtime.player.vx = 0;
   runtime.player.facing = 1;
   setPoppyMood("surprised", 3, 1.4);
@@ -1717,7 +1729,9 @@ function damageFromHazard(sourceX, reason = "thorns") {
 }
 
 // Step 7: Event listeners.
+window.addEventListener("pointerdown", () => { hasUserGesture = true; }, { passive: true });
 window.addEventListener("keydown", (event) => {
+  hasUserGesture = true;
   const code = event.code;
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
     event.preventDefault();
@@ -2932,11 +2946,11 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
 
   let col = 0;
   let row = 0;
-  // Fixed priority: crouch is ALWAYS visible immediately when holding S / ArrowDown!
-  if (p.pickupTimer > 0) [col, row] = POPPY_EXPRS.pickup;
-  else if (p.celebrating) { row = Math.floor(runtime.time * 5) % 2 === 0 ? 5 : 4; col = 7; }
-  else if (p.hurtTimer > 0 || runtime.deathSeq) [col, row] = POPPY_EXPRS.ouch;
+  // Fixed priority: crouch ALWAYS wins immediately when holding S / ArrowDown!
+  if (p.hurtTimer > 0 || runtime.deathSeq) [col, row] = POPPY_EXPRS.ouch;
   else if (p.crouch) { col = 0; row = 4; }
+  else if (p.pickupTimer > 0) [col, row] = POPPY_EXPRS.pickup;
+  else if (p.celebrating) { row = Math.floor(runtime.time * 5) % 2 === 0 ? 5 : 4; col = 7; }
   else if (p.twirlTimer > 0) { row = 4; col = 1 + (Math.floor((0.44 - p.twirlTimer) * 11) % 4); }
   else if (p.wallSlideDir !== 0) { col = 7; row = 3; }
   else if (p.inWater) { row = 6; col = Math.floor(p.animTime * 6) % 4; }
@@ -3774,6 +3788,9 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
       runtime.player.y = groundYAt(startX) ?? 192;
       runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, startX - VIRTUAL_W * 0.4));
       runtime.lastBiomeId = biomeAt(startX).id;
+      for (const c of runtime.cameos) {
+        if (c.triggerX < startX - 180) c.done = true;
+      }
     }
     const startBiome = biomeAt(runtime.player.x);
     syncHeaderCounters();

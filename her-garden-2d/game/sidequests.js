@@ -55,7 +55,7 @@ export const SIDEQUEST_PICKUPS = [
   // Golden Wish Ribbons (Act VI + VII + VIII)
   { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Wish Ribbon 1/3" },
   { id: "wr-2", kind: "ribbon", x: 11818, y: 176, label: "Wish Ribbon 2/3" },
-  { id: "wr-3", kind: "ribbon", x: 13984, y: 174, label: "Wish Ribbon 3/3" },
+  { id: "wr-3", kind: "ribbon", x: 14036, y: 174, label: "Wish Ribbon 3/3" },
 ];
 
 // Shakeable golden orchard apple trees (press E or jump-bump near trunk to drop ripe apples!).
