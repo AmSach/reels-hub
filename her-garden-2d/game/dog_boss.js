@@ -1056,21 +1056,21 @@ function drawSlashArcs(ctx, slashArcs, camX) {
 // Rest lantern & leaned guardian broom beside R. after the fight (R. stays right here waving!).
 function drawRestLanternAndBroom(ctx, restX, groundY, camX, time) {
   const rx = Math.round(restX - camX);
-  // Warm flickering brass camp lantern right by R.'s boots!
-  const glow = ctx.createRadialGradient(rx + 22, groundY - 8, 2, rx + 22, groundY - 8, 38);
+  // Warm flickering brass camp lantern neatly to R.'s left (completely clear of East snowdrift!).
+  const glow = ctx.createRadialGradient(rx - 16, groundY - 8, 2, rx - 16, groundY - 8, 36);
   glow.addColorStop(0, `rgba(250, 214, 114, ${(0.36 + 0.08 * Math.sin(time * 5.2)).toFixed(2)})`);
   glow.addColorStop(1, "rgba(250, 214, 114, 0)");
   ctx.fillStyle = glow;
-  ctx.fillRect(rx - 18, groundY - 46, 80, 62);
+  ctx.fillRect(rx - 52, groundY - 46, 76, 62);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(rx + 18, groundY - 11, 8, 11);
+  ctx.fillRect(rx - 20, groundY - 11, 8, 11);
   ctx.fillStyle = "#c89442";
-  ctx.fillRect(rx + 19, groundY - 10, 6, 2);
-  ctx.fillRect(rx + 19, groundY - 2, 6, 2);
+  ctx.fillRect(rx - 19, groundY - 10, 6, 2);
+  ctx.fillRect(rx - 19, groundY - 2, 6, 2);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(rx + 19, groundY - 8, 6, 6);
+  ctx.fillRect(rx - 19, groundY - 8, 6, 6);
   ctx.fillStyle = "#fff9e0";
-  ctx.fillRect(rx + 21, groundY - 7, 2, 4);
+  ctx.fillRect(rx - 17, groundY - 7, 2, 4);
 
   // Guardian broom planted neatly at a slight diagonal behind R.!
   ctx.save();
@@ -1320,7 +1320,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
   if (dog.active && !dog.defeated && dog.ammo === 0 && !dog.megaReady && player) {
     const dr = findNearestDrift(dog, player.x, 380);
     if (dr && Math.abs(dr.x - player.x) > 36) {
-      drawPixelBadge(ctx, Math.round(player.x - camX), Math.round(player.y - 46), dr.x < player.x ? "<- DRIFT" : "DRIFT ->", "#f26b4a", drawPixelText);
+      drawPixelBadge(ctx, Math.round(player.x - camX), Math.round(player.y - 62), dr.x < player.x ? "<- DRIFT" : "DRIFT ->", "#f26b4a", drawPixelText);
     }
   }
 
