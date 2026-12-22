@@ -806,6 +806,9 @@ function triggerSeasonTransition(season, silent = false) {
     audio.playSeasonShift(season.idx);
     buzz(12);
   }
+  // Keep seasonal title card totally clear of overlapping toast banners!
+  runtime.toastTimer = 0;
+  document.getElementById("toast")?.classList.remove("on");
   // Sweep a gentle burst of the NEW season's signature motes across the sky!
   const count = 16;
   for (let i = 0; i < count; i++) {
@@ -3259,7 +3262,7 @@ function physicsStep(dt) {
     vs.cooldown = Math.max(0, vs.cooldown - dt);
     if (vs.bubbleTimer > 0) vs.bubbleTimer -= dt;
     const dist = Math.abs(p.x - v.x);
-    if (dist < 88 && Math.abs(p.y - v.y) < 58 && vs.cooldown <= 0) {
+    if (dist < 126 && Math.abs(p.y - v.y) < 58 && vs.cooldown <= 0) {
       vs.lineIdx = (vs.lineIdx + 1) % v.lines.length;
       vs.bubbleTimer = 5.0;
       vs.cooldown = 5.6;
@@ -4792,10 +4795,10 @@ function render() {
   }
   drawLighting(camX);
 
-  // Draw up to 2 crisp overhead cream villager speech bubbles (rendered ABOVE night dimming for easy reading!).
+  // Draw the single closest active villager speech bubble (zero overlapping text boxes, Stardew/Ghibli clean!).
   if (activeBubbles.length > 0 && !runtime.cutscene && !runtime.specialCutscene) {
     activeBubbles.sort((a, b) => a.dist - b.dist);
-    const chosen = activeBubbles.slice(0, 2);
+    const chosen = activeBubbles.slice(0, 1);
     ctx.save();
     ctx.font = "600 7px Manrope, system-ui, sans-serif";
     ctx.textBaseline = "top";
