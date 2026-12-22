@@ -13,7 +13,7 @@ export const META_SAVE_KEY = "poppy_garden_meta_v1";
 export const NAMEABLE_SPOTS = [
   {
     id: "name-cloud",
-    x: 1960,
+    x: 1922,
     y: 192,
     prompt: "Unlabeled cliff mushroom. Carve a plaque:",
     options: [
@@ -24,7 +24,7 @@ export const NAMEABLE_SPOTS = [
   },
   {
     id: "name-orchard",
-    x: 4100,
+    x: 4168,
     y: 192,
     prompt: "Crooked apple stump. Name it:",
     options: [

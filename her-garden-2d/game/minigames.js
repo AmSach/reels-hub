@@ -9,11 +9,11 @@
 //   - Interactive World Point-to-Comment targets (world itself becomes dialogue menu!)
 
 export const WINDMILL_CRANK = { x: 2196, y: 208 };
-export const CIDER_RHYTHM_SPOT = { x: 5212, y: 208 };
-export const GRAFTED_TREE_SPOT = { x: 4056, y: 192 };
-export const FOG_WINDOW_SPOT = { x: 9382, y: 208 };
+export const CIDER_RHYTHM_SPOT = { x: 5280, y: 208 };
+export const GRAFTED_TREE_SPOT = { x: 3960, y: 192 };
+export const FOG_WINDOW_SPOT = { x: 9522, y: 208 };
 export const FIREFLY_DJ_SPOT = { x: 9664, y: 208 };
-export const CAIRN_PUZZLE_SPOT = { x: 11328, y: 208 };
+export const CAIRN_PUZZLE_SPOT = { x: 11386, y: 208 };
 export const GOSSIP_RELAY_SPOT = { x: 4828, y: 208 };
 export const TRUTH_STRETCH_SPOT = { x: 740, y: 208 };
 export const SENTENCE_FINISH_SPOT = { x: 1480, y: 192 };
@@ -124,8 +124,8 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
 
   // 3. Nameable Landmark Blank Plaques ("Name It Wrong On Purpose")
   const plaques = [
-    { id: "name-cloud", x: 1960, y: 192 },
-    { id: "name-orchard", x: 4100, y: 192 },
+    { id: "name-cloud", x: 1922, y: 192 },
+    { id: "name-orchard", x: 4168, y: 192 },
     { id: "name-ruins", x: 11060, y: 208 },
   ];
   for (const pl of plaques) {

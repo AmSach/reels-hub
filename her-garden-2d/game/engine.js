@@ -1679,7 +1679,7 @@ function computeNextGoalText() {
   const comp = computeCompletion(st);
   if (runtime.goalGlitchActive) return "<- Wait... go left? (click to fix)";
   if (runtime.noteEscape?.active) return "Goal: Catch Note 01 fluttering right ahead!";
-  if (st.foundIds.size === 0 && !st.foundIds.has("l-01")) return "Goal: Open Note 01 by the mailbox [E]";
+  if (x < 420 && st.foundIds.size === 0 && !st.foundIds.has("l-01")) return "Goal: Open Note 01 by the mailbox [E]";
   if (x < 1800 && popCount < 3) return `Goal: Wild Poppies (${popCount}/3) & east meadow`;
   if (x < 3600 && !st.items.waterfall_mist) return "Goal: Rinse under Waterfall for Note 04";
   if (x < 5400 && !st.sidequestsDone.has("sq-cider")) return "Goal: Shake apples -> Cider Cart (or Tea Shop [E])";
@@ -4331,7 +4331,7 @@ function physicsStep(dt) {
     if (!runtime.stats.foundIds.has(letter.id)) {
       const dist = Math.hypot(p.x - (letter.x + 10), p.y - 20 - (letter.y + 8));
       const taskState = evalLetterTask(letter, runtime.stats, runtime);
-      if (dist < 42 && taskState.unlocked && !runtime.modalOpen && (runtime.autoCooldowns["lt-" + letter.id] || 0) <= 0) {
+      if (dist < 42 && taskState.unlocked && !runtime.modalOpen && !runtime.opening && !(letter.id === "l-01" && runtime.noteEscape?.active) && (runtime.autoCooldowns["lt-" + letter.id] || 0) <= 0) {
         runtime.autoCooldowns["lt-" + letter.id] = 14.0;
         const snippet = letter.paragraphs[0].slice(0, 88) + "...";
         showMiniCard({
