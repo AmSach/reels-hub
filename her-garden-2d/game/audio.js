@@ -382,4 +382,15 @@ export class GardenAudio {
       this._tone(n, n, 0.36, "triangle", 0.038, idx * 0.08);
     });
   }
+
+  playLanternBounce(comboIdx = 0) {
+    const scale = [392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const f = scale[Math.min(scale.length - 1, comboIdx)];
+    this._tone(f, f * 1.06, 0.22, "triangle", 0.044, 0);
+    this._tone(f * 2, f * 2, 0.18, "sine", 0.018, 0.03);
+  }
+
+  playUpdraftWhoosh() {
+    this._noiseBurst(0.26, 620, 1.4, 0.022);
+  }
 }

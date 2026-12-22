@@ -180,3 +180,60 @@ export const SKIP_SPOTS = [
   { id: "sk-glass", x: 9882, y: 208, waterX: 9906, waterY: 214, dir: 1 },
   { id: "sk-mirror", x: 12938, y: 208, waterX: 12964, waterY: 214, dir: 1 },
 ];
+
+// Active vertical Updraft Wind Thermals (step or jump inside to SOAR skyward!).
+export const UPDRAFTS = [
+  { x: 1096, w: 34, topY: 74, baseY: 208, tint: "cream" },
+  { x: 2456, w: 38, topY: 66, baseY: 206, tint: "cream" },
+  { x: 2948, w: 40, topY: 68, baseY: 192, tint: "cream" },
+  { x: 4148, w: 38, topY: 70, baseY: 192, tint: "gold" },
+  { x: 5690, w: 36, topY: 66, baseY: 208, tint: "jade" },
+  { x: 9516, w: 42, topY: 62, baseY: 208, tint: "gold" },
+  { x: 10348, w: 40, topY: 60, baseY: 192, tint: "gold" },
+  { x: 11524, w: 42, topY: 64, baseY: 208, tint: "blue" },
+];
+
+// Active Chain-Bounce Floating Paper Lanterns (bounce across ponds & chasms for ascending harp combos!).
+export const BOUNCE_LANTERNS = [
+  // Meadow Brook playful intro bounce pair
+  { id: "bl-1", x: 472, y: 174 },
+  { id: "bl-2", x: 544, y: 164 },
+  // Orchard duck pond joyful hop
+  { id: "bl-3", x: 4464, y: 168 },
+  { id: "bl-4", x: 4544, y: 156 },
+  { id: "bl-5", x: 4620, y: 166 },
+  // Bamboo Jade Pool aerial chain (great for Firefly Chase!)
+  { id: "bl-6", x: 6192, y: 168 },
+  { id: "bl-7", x: 6278, y: 152 },
+  { id: "bl-8", x: 6366, y: 158 },
+  { id: "bl-9", x: 6452, y: 166 },
+  // Lotus Pond rain lantern chain
+  { id: "bl-10", x: 7604, y: 172 },
+  { id: "bl-11", x: 7746, y: 158 },
+  { id: "bl-12", x: 7898, y: 168 },
+  { id: "bl-13", x: 8428, y: 168 },
+  { id: "bl-14", x: 8664, y: 160 },
+  // Glasshouse canal bounce
+  { id: "bl-15", x: 9954, y: 170 },
+  { id: "bl-16", x: 10044, y: 156 },
+  // Ruin moat chasm
+  { id: "bl-17", x: 11524, y: 168 },
+  { id: "bl-18", x: 11618, y: 154 },
+  // Mirror lake starlight chain
+  { id: "bl-19", x: 13038, y: 170 },
+  { id: "bl-20", x: 13196, y: 156 },
+  { id: "bl-21", x: 13312, y: 168 },
+];
+
+// Catenary glowing warm festival lantern garlands strung between key landmarks!
+export const LANTERN_STRINGS = [
+  { x0: 1218, y0: 132, x1: 1412, y1: 140, count: 6 },
+  { x0: 3786, y0: 132, x1: 4046, y1: 132, count: 7 },
+  { x0: 4934, y0: 152, x1: 5192, y1: 144, count: 7 },
+  { x0: 5528, y0: 128, x1: 5836, y1: 128, count: 8 },
+  { x0: 6692, y0: 136, x1: 6904, y1: 132, count: 6 },
+  { x0: 9248, y0: 138, x1: 9524, y1: 138, count: 7 },
+  { x0: 10228, y0: 122, x1: 10574, y1: 126, count: 8 },
+  { x0: 13462, y0: 124, x1: 13820, y1: 124, count: 9 },
+  { x0: 13984, y0: 172, x1: 14304, y1: 172, count: 8 },
+];

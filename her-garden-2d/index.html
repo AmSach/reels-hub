@@ -33,6 +33,14 @@
         <div class="crt-overlay" id="crtOverlay"></div>
         <div class="toast" id="toast" role="status" aria-live="polite"></div>
         <div class="whisper-bar" id="whisperBar" role="status" aria-live="polite"></div>
+        <!-- Non-blocking slide-up mini card for Polaroids & Letter previews (zero gameplay freeze, zero missed memories!) -->
+        <button class="mini-card" id="miniCard" type="button" hidden>
+          <img class="mini-card-img" id="miniCardImg" alt="" hidden />
+          <span class="mini-card-copy">
+            <strong id="miniCardTitle"></strong>
+            <span id="miniCardBody"></span>
+          </span>
+        </button>
         <div class="journey-track" aria-hidden="true">
           <div class="journey-fill" id="journeyFill"></div>
         </div>
