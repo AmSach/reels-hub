@@ -1862,8 +1862,11 @@ function handleInteract(worldX = null, worldY = null) {
     toggleStyleDrawer(false);
     const sb = document.getElementById("speechBubble");
     if (sb) sb.hidden = true;
+    runtime.whisperTimer = 0;
+    document.getElementById("whisperBar")?.classList.remove("on");
+    runtime.toastTimer = 0;
+    document.getElementById("toast")?.classList.remove("on");
     audio.playLantern(true);
-    showToast("Inside the Tea & Letter Shop (E near items or Exit).", 2.8);
     return;
   }
   // Vanity Style Mirrors (change dress, hair, scarf & ear flowers live!)
@@ -4378,8 +4381,9 @@ function drawTerrain(camX) {
       ctx.drawImage(imgs.tiles, col * TILE, row * TILE, TILE, TILE, sx, span.y, TILE, TILE);
 
       // Replace flat repeating brown bricks with lush organic layered soil/slate strata + subtle depth vignette!
+      // Snap subX strictly to {0,16,32,48} so odd span.x0 offsets never read past 64px texture width!
       if (imgs.groundStrata && !isDarkRock) {
-        const subX = ((wx % 64) + 64) % 64;
+        const subX = (((Math.floor(wx / TILE) % 4) + 4) % 4) * TILE;
         const depth = Math.max(0, VIRTUAL_H - (span.y + TILE));
         ctx.drawImage(imgs.groundStrata, subX, 0, TILE, Math.min(48, depth), sx, span.y + TILE, TILE, Math.min(48, depth));
         if (depth > 48) {
@@ -4473,6 +4477,30 @@ function render() {
   ctx.clearRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   ctx.save();
   ctx.translate(0, shakeY);
+
+  // Render cozy enterable indoor Tea & Letter Shop cleanly without drawing outdoor layers first!
+  if (runtime.indoor) {
+    const sb = document.getElementById("speechBubble");
+    if (sb) sb.hidden = true;
+    document.getElementById("whisperBar")?.classList.remove("on");
+    drawIndoorRoom(ctx, runtime.indoor, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText, styledPoppyImg, drawEarAccessory);
+    ctx.restore();
+    return;
+  }
+
+  // Crisp floating diegetic proximity key prompt (defined early so LADDERS & every prop can call it!).
+  const drawWorldPrompt = (worldX, worldY, label) => {
+    const px = Math.round(worldX - camX);
+    const py = Math.round(worldY + Math.sin(runtime.time * 5.2) * 1.5);
+    if (px < -10 || px > VIRTUAL_W + 10) return;
+    const w = label.length * 4 + 8;
+    ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+    ctx.fillRect(Math.round(px - w / 2), py - 9, w, 9);
+    ctx.strokeStyle = PAL.goldGlow;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(px - w / 2) + 0.5, py - 8.5, w - 1, 8);
+    drawPixelText(ctx, Math.round(px - (label.length * 4) / 2), py - 7, label, PAL.goldGlow, PAL.inkDeep);
+  };
 
   drawBackdrop(ctx, camX);
   drawWaterBodies(camX);
@@ -4941,29 +4969,6 @@ function render() {
       ctx.globalAlpha = 1;
     }
   }
-
-  // Render cozy enterable indoor Tea & Letter Shop when inside!
-  if (runtime.indoor) {
-    const sb = document.getElementById("speechBubble");
-    if (sb) sb.hidden = true;
-    drawIndoorRoom(ctx, runtime.indoor, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText, styledPoppyImg, drawEarAccessory);
-    ctx.restore();
-    return;
-  }
-
-  // Crisp floating diegetic proximity key prompt (ONLY shown when Poppy is close to interactable!).
-  const drawWorldPrompt = (worldX, worldY, label) => {
-    const px = Math.round(worldX - camX);
-    const py = Math.round(worldY + Math.sin(runtime.time * 5.2) * 1.5);
-    if (px < -10 || px > VIRTUAL_W + 10) return;
-    const w = label.length * 4 + 8;
-    ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
-    ctx.fillRect(Math.round(px - w / 2), py - 9, w, 9);
-    ctx.strokeStyle = PAL.goldGlow;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(Math.round(px - w / 2) + 0.5, py - 8.5, w - 1, 8);
-    drawPixelText(ctx, Math.round(px - (label.length * 4) / 2), py - 7, label, PAL.goldGlow, PAL.inkDeep);
-  };
 
   // Gilded Vanity Style Mirrors (change dress, hair, scarf & ear flower!).
   for (const wm of WARDROBE_MIRRORS) {

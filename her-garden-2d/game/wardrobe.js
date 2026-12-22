@@ -48,7 +48,7 @@ DEFAULT_STYLE.accessory = "bow";
 
 // Cozy gilded Vanity Mirror stations spread across the valley (+ Forever Pier!).
 export const WARDROBE_MIRRORS = [
-  { id: "wm-meadow", x: 240, y: 208, label: "Morning Mirror" },
+  { id: "wm-meadow", x: 286, y: 208, label: "Morning Mirror" },
   { id: "wm-orchard", x: 5018, y: 208, label: "Maya's Style Mirror" },
   { id: "wm-bamboo", x: 6656, y: 192, label: "Bamboo Mirror" },
   { id: "wm-glass", x: 9298, y: 208, label: "Glasshouse Vanity" },
@@ -93,35 +93,35 @@ export function buildStyledPoppySheet(baseImg, style) {
   return off;
 }
 
-// Draw live cute pixel flower/clip/crown right onto Poppy's hair & ear in local doll coordinates!
+// Draw live cute pixel flower/clip/crown tucked cleanly behind Poppy's ear (far left of her face)!
 export function drawEarAccessory(targetCtx, accessoryId, crouch, time) {
   if (!accessoryId || accessoryId === "bow") return;
   const oy = crouch ? 5 : 0;
   const bob = Math.sin(time * 4.5) > 0.7 ? -1 : 0;
   if (accessoryId === "poppy") {
-    // Lush scarlet poppy tucked softly behind Poppy's ear!
+    // Lush scarlet poppy tucked softly behind Poppy's ear on the side hair (clear of eyes!).
     targetCtx.fillStyle = "#1b1224";
-    targetCtx.fillRect(-1, -30 + oy, 7, 7);
+    targetCtx.fillRect(-10, -31 + oy, 7, 7);
     targetCtx.fillStyle = "#d83e3b";
-    targetCtx.fillRect(0, -29 + oy, 5, 5);
+    targetCtx.fillRect(-9, -30 + oy, 5, 5);
     targetCtx.fillStyle = "#f26b4a";
-    targetCtx.fillRect(0, -29 + oy, 3, 3);
+    targetCtx.fillRect(-9, -30 + oy, 3, 3);
     targetCtx.fillStyle = "#fad672";
-    targetCtx.fillRect(2, -27 + oy, 2, 2);
+    targetCtx.fillRect(-7, -28 + oy, 2, 2);
     targetCtx.fillStyle = "#5c8c42";
-    targetCtx.fillRect(-2, -25 + oy, 2, 2);
+    targetCtx.fillRect(-11, -26 + oy, 2, 2);
   } else if (accessoryId === "sakura") {
     targetCtx.fillStyle = "#1b1224";
-    targetCtx.fillRect(-1, -30 + oy, 7, 6);
+    targetCtx.fillRect(-10, -31 + oy, 7, 6);
     targetCtx.fillStyle = "#f8bcc8";
-    targetCtx.fillRect(0, -29 + oy, 5, 4);
+    targetCtx.fillRect(-9, -30 + oy, 5, 4);
     targetCtx.fillStyle = "#fff4e2";
-    targetCtx.fillRect(1, -28 + oy, 2, 2);
+    targetCtx.fillRect(-8, -29 + oy, 2, 2);
     targetCtx.fillStyle = "#db80a2";
-    targetCtx.fillRect(2, -27 + oy, 1, 1);
+    targetCtx.fillRect(-7, -28 + oy, 1, 1);
   } else if (accessoryId === "daisy") {
     // Delicate full headband crown of tiny white daisies across the top of her hair!
-    for (const [dx, dy] of [[-5, -35], [0, -36], [5, -35]]) {
+    for (const [dx, dy] of [[-7, -34], [-2, -36], [3, -34]]) {
       targetCtx.fillStyle = "#5c8c42";
       targetCtx.fillRect(dx - 2, dy + 1 + oy, 5, 1);
       targetCtx.fillStyle = "#fff4e2";
@@ -131,21 +131,21 @@ export function drawEarAccessory(targetCtx, accessoryId, crouch, time) {
     }
   } else if (accessoryId === "star") {
     targetCtx.fillStyle = "#1b1224";
-    targetCtx.fillRect(1, -30 + oy + bob, 5, 5);
+    targetCtx.fillRect(-9, -31 + oy + bob, 5, 5);
     targetCtx.fillStyle = "#fad672";
-    targetCtx.fillRect(3, -30 + oy + bob, 1, 5);
-    targetCtx.fillRect(1, -28 + oy + bob, 5, 1);
+    targetCtx.fillRect(-7, -31 + oy + bob, 1, 5);
+    targetCtx.fillRect(-9, -29 + oy + bob, 5, 1);
     targetCtx.fillStyle = "#fff4e2";
-    targetCtx.fillRect(3, -28 + oy + bob, 1, 1);
+    targetCtx.fillRect(-7, -29 + oy + bob, 1, 1);
   } else if (accessoryId === "lantern") {
-    // Secret glowing golden firefly hairpin + soft halo!
+    // Secret glowing golden firefly hairpin + soft halo behind ear!
     targetCtx.fillStyle = "rgba(250, 214, 114, 0.35)";
-    targetCtx.fillRect(-2, -32 + oy + bob, 8, 8);
+    targetCtx.fillRect(-11, -33 + oy + bob, 8, 8);
     targetCtx.fillStyle = "#e59638";
-    targetCtx.fillRect(1, -29 + oy + bob, 3, 4);
+    targetCtx.fillRect(-8, -30 + oy + bob, 3, 4);
     targetCtx.fillStyle = "#fad672";
-    targetCtx.fillRect(1, -28 + oy + bob, 3, 2);
+    targetCtx.fillRect(-8, -29 + oy + bob, 3, 2);
     targetCtx.fillStyle = "#fff4e2";
-    targetCtx.fillRect(2, -28 + oy + bob, 1, 1);
+    targetCtx.fillRect(-7, -29 + oy + bob, 1, 1);
   }
 }
