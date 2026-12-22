@@ -2463,6 +2463,9 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
     runtime.stats.bonusCatRead = true;
+    runtime.player.hearts = maxHeartsFor(runtime.stats);
+    runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 35.0);
+    triggerMagicCleanse(runtime.player.x, runtime.player.y, "CAT GIFT: SPEED + HEAL!", true);
     saveProgress();
     syncHeaderCounters();
     openStationeryModal({
@@ -2470,6 +2473,7 @@ function handleInteract(worldX = null, worldY = null) {
       meta: BONUS_CAT_NOTE.title,
       salutation: BONUS_CAT_NOTE.salutation,
       paragraphs: BONUS_CAT_NOTE.paragraphs,
+      postscript: `Gift unlocked: Full hearts + 35s swift steps! Mint leaves found: ${runtime.stats.mintLeaves}/3 (brew chamomile at the Bamboo Tea Stall for Triple-Jump).`,
       sign: BONUS_CAT_NOTE.sign,
       expr: "sparkle",
       bookmarkable: false,
@@ -2983,7 +2987,7 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   const actualSide = meetX >= safe.x ? 1 : -1;
   const isFall = reason === "fall";
   const chasmSide = -actualSide;
-  // Seamless single-entity handoff: if R. is ALREADY on screen anywhere, rescue straight from his exact spot!
+  // Continuous single-entity handoff: if R. is ALREADY on screen anywhere, rescue straight from his exact spot!
   let liveHero = null;
   if (runtime.dogBoss && (runtime.dogBoss.active || runtime.dogBoss.defeated) && Math.abs(runtime.dogBoss.heroX - safe.x) < 280) {
     liveHero = { x: runtime.dogBoss.heroX, y: DOG_ARENA.groundY + (runtime.dogBoss.heroJumpY || 0), owner: "dog" };
@@ -2999,7 +3003,7 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   }
   const startCompX = liveHero ? liveHero.x : (meetX + actualSide * 116);
   const startCompY = liveHero ? liveHero.y : safe.y;
-  const seamless = Boolean(liveHero);
+  const continuous = Boolean(liveHero);
   const fallLine = "Gotcha! Hold tight - never letting you drop down there.";
   runtime.rescueCount = (runtime.rescueCount || 0) + 1;
   const line = isFall ? fallLine : HERO_RESCUE_LINES[(runtime.rescueCount - 1) % HERO_RESCUE_LINES.length];
@@ -3007,7 +3011,7 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     t: 0,
     reason,
     isFall,
-    seamless,
+    continuous,
     heroOwner: liveHero ? liveHero.owner : null,
     startCompX,
     startCompY,
@@ -3107,7 +3111,7 @@ function updateDeathSequence(dt) {
       ds.compX = meetX;
       ds.compY = ds.safeY;
     } else {
-      if (ds.seamless) {
+      if (ds.continuous) {
         const retU = Math.min(1, (ds.t - exitAt) / Math.max(0.1, endAt - exitAt));
         const retE = retU * retU * (3 - 2 * retU);
         ds.compX = meetX + ((ds.returnX ?? meetX) - meetX) * retE;
@@ -3170,7 +3174,7 @@ function updateDeathSequence(dt) {
         addShake(0.16, 2.0);
       }
     } else {
-      if (ds.seamless) {
+      if (ds.continuous) {
         const retU = Math.min(1, (ds.t - exitAt) / Math.max(0.1, endAt - exitAt));
         const retE = retU * retU * (3 - 2 * retU);
         ds.compX = meetX + ((ds.returnX ?? meetX) - meetX) * retE;
@@ -3218,7 +3222,7 @@ function updateDeathSequence(dt) {
     p.deathSpin = 0;
     p.airJumps = maxAirJumpsFor(runtime.stats);
     // Keep the exact same single R. entity synced to his return position with zero teleport pop!
-    if (ds.seamless) {
+    if (ds.continuous) {
       if (ds.heroOwner === "dog" && runtime.dogBoss) runtime.dogBoss.heroX = ds.compX;
       else if (ds.heroOwner === "boss" && runtime.boss) { runtime.boss.heroX = ds.compX; runtime.boss.heroY = ds.safeY; }
       else if (ds.heroOwner === "coop" && runtime.chickenCoop) runtime.chickenCoop.heroX = ds.compX;
@@ -5223,18 +5227,21 @@ function physicsStep(dt) {
     runtime.chase.timer -= dt;
     runtime.chase.pulse += dt * 10;
     const progress = 1 - runtime.chase.timer / FIREFLY_CHASE.duration;
-    runtime.chase.x = FIREFLY_CHASE.startX + (FIREFLY_CHASE.targetX - FIREFLY_CHASE.startX) * progress;
-    runtime.chase.y = FIREFLY_CHASE.startY + Math.sin(progress * Math.PI * 2) * 14;
-    if (Math.random() < 0.55) spawnDust(runtime.chase.x, runtime.chase.y, 1, PAL.goldGlow);
+    // Fast weaving swarm: bursts forward early, swoops high & low across the jade pool so you must dash & jump!
+    const surge = Math.pow(progress, 0.86);
+    runtime.chase.x = FIREFLY_CHASE.startX + (FIREFLY_CHASE.targetX - FIREFLY_CHASE.startX) * surge + Math.sin(progress * Math.PI * 5) * 10;
+    runtime.chase.y = FIREFLY_CHASE.startY + Math.sin(progress * Math.PI * 3) * 34 - Math.sin(progress * Math.PI) * 16;
+    if (Math.random() < 0.72) spawnDust(runtime.chase.x, runtime.chase.y, 1, PAL.goldGlow);
     // Rhythmic urgency micro-shake & buzz as the swarm races toward the far bank!
     runtime.chase.buzzCd = (runtime.chase.buzzCd || 0) - dt;
-    const urgent = runtime.chase.timer < 3.6;
+    const urgent = runtime.chase.timer < 2.6;
     if (runtime.chase.buzzCd <= 0) {
-      runtime.chase.buzzCd = urgent ? 0.36 : 0.72;
+      runtime.chase.buzzCd = urgent ? 0.30 : 0.62;
       buzz(urgent ? 22 : 12);
       addShake(urgent ? 0.14 : 0.08, urgent ? 1.8 : 1.0);
     }
-    if (Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 32 || (p.x >= FIREFLY_CHASE.targetX - 18 && runtime.chase.timer > 0)) {
+    const grabReady = progress >= 0.32;
+    if ((grabReady && Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 24) || (p.x >= FIREFLY_CHASE.targetX - 18 && runtime.chase.timer > 0)) {
       runtime.chase.active = false;
       runtime.chase.won = true;
       runtime.stats.chaseWon = true;

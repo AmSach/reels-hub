@@ -317,8 +317,8 @@ export const FIREFLY_CHASE = {
   startX: 5996,
   startY: 146,
   targetX: 6548,
-  targetY: 164,
-  duration: 9.8,
+  targetY: 152,
+  duration: 5.6,
 };
 
 // Sleepy Giant Calico Cat (wakes after Firefly Chase; loves Midnight Chamomile Tea!).
