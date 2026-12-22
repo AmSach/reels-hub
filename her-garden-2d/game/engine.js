@@ -2821,17 +2821,38 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  // - Lotus Sanctuary Rain Seat: pure in-world quiet umbrella moment together (zero popup box/timer!).
-  if (allow("E SIT") && Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
+  // - Lotus Sanctuary Rain Seat: strictly ONCE so R. never magically pops back on a 2nd sit!
+  if (allow("E SIT") && !runtime.stats.memory.choseSilenceHonest && !runtime.stats.secretsFound.has("rainy-bench") && Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
     runtime.stats.memory.choseSilenceHonest = true;
     runtime.player.x = SILENCE_CHOICE_SPOT.x + 8;
     runtime.player.vx = 0;
     runtime.player.facing = -1;
+    // Fold Poppy's own umbrella smoothly so they share ONE red umbrella instead of two overlapping!
+    runtime.player.umbrellaOpen = false;
+    runtime.player.umbrellaProg = 0;
+    runtime.player.umbrellaPhase = "closed";
     runtime.rainMoment = { t: 0, x: SILENCE_CHOICE_SPOT.x, y: SILENCE_CHOICE_SPOT.y };
     audio.playPurr?.();
     triggerMagicCleanse(runtime.player.x, runtime.player.y, "WARM & DRY", true);
     saveProgress();
     return;
+  }
+  // Easy Lilypad Frog befriending ([E] or Click near any sitting frog - zero crouch balancing needed!).
+  if (allow("E PET FROG")) {
+    const nearFrog = runtime.frogs.find((fr) => fr.state === "sit" && Math.hypot(fr.x - rx, fr.y - ry) < 58);
+    if (nearFrog) {
+      audio.playFrog();
+      buzz(14);
+      spawnRing(nearFrog.x, nearFrog.y - 6, PAL.goldGlow, 22);
+      spawnDust(nearFrog.x, nearFrog.y - 8, 8, PAL.goldGlow, "spark", 1.8);
+      if (Number(runtime.stats.items.pond_calm || 0) < 3) {
+        triggerMagicCleanse(runtime.player.x, runtime.player.y, "FROG FRIEND!", false);
+        awardItem("pond_calm", 3 - Number(runtime.stats.items.pond_calm || 0), "Made friends with a lilypad frog! (Note 08 unlocked)");
+      } else {
+        runtime.magicPopups.push({ x: nearFrog.x, y: nearFrog.y - 20, text: "RIBBIT!", timer: 0.9, maxLife: 0.9, color: "#8ce0d2" });
+      }
+      return;
+    }
   }
   if (allow("E CARRY LAMP") && Math.hypot(LANTERN_CARRY_START.x - rx, LANTERN_CARRY_START.y - 20 - ry) < 50 && !runtime.lanternCarry.active) {
     runtime.lanternCarry.active = true;
@@ -4915,8 +4936,8 @@ function physicsStep(dt) {
           // Constant collision surface (lp.y + 4) prevents violent vertical jitter from lp.dip animation!
           if (tryLand(lp.y + 4, null, () => {
             lp.dip = Math.min(0.65, lp.dip + 0.35);
-            const startled = !p.crouch && Math.abs(p.vx) > 68;
-            if (startled) {
+            // Frogs only startle if you dash straight onto them, never from normal hops!
+            if (p.dashTimer > 0) {
               for (const fr of runtime.frogs) {
                 if (fr.padIdx === li && fr.state === "sit") {
                   fr.state = "leap"; fr.vx = p.vx >= 0 ? 38 : -38; fr.vy = -105;
@@ -4928,12 +4949,13 @@ function physicsStep(dt) {
         }
       }
     }
-    // Calm frog check runs gently every frame while crouched near a sitting frog (no frustrating pixel-landing requirement!).
-    if (p.crouch && Math.abs(p.vx) < 28 && Number(runtime.stats.items.pond_calm || 0) < 3) {
-      const calmFrog = runtime.frogs.find((fr) => fr.state === "sit" && Math.hypot(p.x - fr.x, p.y - fr.y) < 38);
+    // Effortless calm frog check: simply crouch OR stand/swim gently near any frog (no tiny pad balance!).
+    if (Number(runtime.stats.items.pond_calm || 0) < 3 && (p.crouch || (Math.abs(p.vx) < 42 && p.idleTime > 0.55))) {
+      const calmFrog = runtime.frogs.find((fr) => fr.state === "sit" && Math.hypot(p.x - fr.x, p.y - fr.y) < 56);
       if (calmFrog) {
-        triggerMagicCleanse(p.x, p.y, "CALM POND!", false);
-        awardItem("pond_calm", 3 - Number(runtime.stats.items.pond_calm || 0), "Sat quietly with a lilypad frog! (Note 08 unlocked)");
+        audio.playFrog();
+        triggerMagicCleanse(p.x, p.y, "FROG FRIEND!", false);
+        awardItem("pond_calm", 3 - Number(runtime.stats.items.pond_calm || 0), "Made friends with a lilypad frog! (Note 08 unlocked)");
       }
     }
     if (!p.onGround && water && water.stones.length > 0) {
@@ -5761,11 +5783,11 @@ function physicsStep(dt) {
       fr.x += fr.vx * dt; fr.vy += 320 * dt; fr.y += fr.vy * dt;
       if (fr.y > 218) {
         spawnSplash(fr.x, 214, 4);
-        fr.state = "gone"; fr.respawnTimer = 6.0;
+        fr.state = "gone"; fr.respawnTimer = 2.5;
       }
     } else {
       fr.respawnTimer -= dt;
-      if (fr.respawnTimer <= 0 && Math.abs(p.x - pad.x) > 80) fr.state = "sit";
+      if (fr.respawnTimer <= 0 && Math.abs(p.x - pad.x) > 48) fr.state = "sit";
     }
   }
 
@@ -7527,7 +7549,12 @@ function render() {
   if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK", 2);
   if (Math.abs(pxNow - GRAFTED_TREE_SPOT.x) < 52) drawWorldPrompt(GRAFTED_TREE_SPOT.x, GRAFTED_TREE_SPOT.y - 54, "E SWITCH LEAF", 2);
   if (Math.abs(pxNow - FIREFLY_DJ_SPOT.x) < 50 && !runtime.stats.memory.fireflyDjDone) drawWorldPrompt(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 34, "E RELEASE", 2);
-  if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52 && !runtime.rainMoment) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 34, "E SIT", 2);
+  if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52 && !runtime.rainMoment && !runtime.stats.memory.choseSilenceHonest && !runtime.stats.secretsFound.has("rainy-bench")) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 34, "E SIT", 2);
+  if (Number(runtime.stats.items.pond_calm || 0) < 3) {
+    for (const fr of runtime.frogs) {
+      if (fr.state === "sit" && Math.abs(pxNow - fr.x) < 58) drawWorldPrompt(fr.x, fr.y - 26, "E PET FROG", 3);
+    }
+  }
   if (!runtime.lanternCarry.active && Math.abs(pxNow - LANTERN_CARRY_START.x) < 48) drawWorldPrompt(LANTERN_CARRY_START.x, LANTERN_CARRY_START.y - 44, "E CARRY LAMP", 2);
   if (Math.abs(pxNow - (runtime.cat.x + 22)) < 54 && (!runtime.cat.awake || !runtime.stats.bonusCatRead || (runtime.stats.teaBrewed && !runtime.stats.sidequestsDone.has("sq-tea")))) {
     drawWorldPrompt(runtime.cat.x + 22, runtime.cat.y - 52, "E PET", 2);
