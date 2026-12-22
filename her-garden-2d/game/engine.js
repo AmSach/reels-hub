@@ -606,6 +606,7 @@ const runtime = {
   cairnHealedIds: new Set(),
   craftScene: null,
   chaseIntro: null,
+  rainMoment: null,
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -1791,6 +1792,7 @@ function resetWalk(withOpening = true) {
   runtime.cairnHealedIds = new Set();
   runtime.craftScene = null;
   runtime.chaseIntro = null;
+  runtime.rainMoment = null;
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
     x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
@@ -2525,19 +2527,33 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  if (allow("E BUG BEATS") && Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 52) {
-    launchFireflyDjModal(audio, () => {
-      runtime.stats.memory.fireflyDjDone = true;
-      triggerMagicCleanse(runtime.player.x, runtime.player.y, "HARMONY BONUS!", true);
-      saveProgress();
-    });
+  // 12) Live in-world moments (ZERO boring popup quizzes!):
+  // - Glasshouse Firefly Crate: pops all 3 colored jars right into the night sky with ascending chime!
+  if (allow("E RELEASE") && Math.hypot(FIREFLY_DJ_SPOT.x - rx, FIREFLY_DJ_SPOT.y - 18 - ry) < 52) {
+    runtime.stats.memory.fireflyDjDone = true;
+    [0, 1, 2].forEach((idx) => setTimeout(() => audio.playPedestal?.(idx + 1), idx * 140));
+    spawnBurstPetals(FIREFLY_DJ_SPOT.x - runtime.camX, FIREFLY_DJ_SPOT.y - 24, 20);
+    triggerMagicCleanse(runtime.player.x, runtime.player.y, "FIREFLY SYMPHONY!", true);
+    runtime.signBubble = {
+      name: "Glasshouse Jars",
+      x: FIREFLY_DJ_SPOT.x,
+      y: FIREFLY_DJ_SPOT.y - 42,
+      text: "Gold, jade, and rose fireflies drifted straight up into the glass roof.",
+      timer: 4.0,
+    };
+    saveProgress();
     return;
   }
-  if (allow("E SIT & TALK") && Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
-    launchSilenceChoiceModal(audio, (stayedQuiet) => {
-      if (stayedQuiet) runtime.stats.memory.choseSilenceHonest = true;
-      saveProgress();
-    });
+  // - Lotus Sanctuary Rain Seat: pure in-world quiet umbrella moment together (zero popup box/timer!).
+  if (allow("E SIT") && Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
+    runtime.stats.memory.choseSilenceHonest = true;
+    runtime.player.x = SILENCE_CHOICE_SPOT.x + 8;
+    runtime.player.vx = 0;
+    runtime.player.facing = -1;
+    runtime.rainMoment = { t: 0, x: SILENCE_CHOICE_SPOT.x, y: SILENCE_CHOICE_SPOT.y };
+    audio.playPurr?.();
+    triggerMagicCleanse(runtime.player.x, runtime.player.y, "WARM & DRY", true);
+    saveProgress();
     return;
   }
   if (allow("E CARRY LAMP") && Math.hypot(LANTERN_CARRY_START.x - rx, LANTERN_CARRY_START.y - 20 - ry) < 50 && !runtime.lanternCarry.active) {
@@ -2545,7 +2561,7 @@ function handleInteract(worldX = null, worldY = null) {
     runtime.lanternCarry.x = rx;
     runtime.lanternCarry.y = runtime.player.y - 26;
     audio.playLantern(true);
-    showToast("Carry the paper lantern gently east to Jiya (walk steady!).", 3.2);
+    showToast("Carry the warm lantern gently across the Bamboo Grove (walk steady!).", 3.2);
     return;
   }
   // Vanity Style Mirrors (change dress, hair, scarf & ear flowers live!)
@@ -2989,6 +3005,12 @@ function physicsStep(dt) {
     const nearAnyMirror = WARDROBE_MIRRORS.some((wm) => Math.abs(runtime.player.x - wm.x) < 58);
     if (!nearAnyMirror) toggleStyleDrawer(false);
   }
+  if (runtime.rainMoment) {
+    runtime.rainMoment.t += dt;
+    if (Math.abs(runtime.player.x - runtime.rainMoment.x) > 36 || runtime.rainMoment.t > 12) {
+      runtime.rainMoment = null;
+    }
+  }
   if (runtime.signBubble) {
     runtime.signBubble.timer -= dt;
     if (runtime.signBubble.timer <= 0 || Math.abs(runtime.player.x - runtime.signBubble.x) > 110) {
@@ -2998,6 +3020,7 @@ function physicsStep(dt) {
   runtime.cairnHealedIds = new Set();
   runtime.craftScene = null;
   runtime.chaseIntro = null;
+  runtime.rainMoment = null;
     }
   }
   if (runtime.whisperTimer > 0) {
@@ -3071,6 +3094,7 @@ function physicsStep(dt) {
     }
     if (ci.t >= 1.8) {
       runtime.chaseIntro = null;
+  runtime.rainMoment = null;
       runtime.chase.active = true;
       runtime.chase.timer = FIREFLY_CHASE.duration;
       runtime.chase.x = FIREFLY_CHASE.startX;
@@ -3128,6 +3152,7 @@ function physicsStep(dt) {
       saveProgress();
       runtime.craftScene = null;
   runtime.chaseIntro = null;
+  runtime.rainMoment = null;
       if (!runtime.modalOpen && !runtime.stats.foundIds.has(LETTERS[1].id)) {
         openLetter(LETTERS[1]);
       }
@@ -4025,18 +4050,7 @@ function physicsStep(dt) {
       }
     }
   }
-  // Zen Stone Cairns stack smoothly with rising stone clack once per pass!
-  for (const cn of STONE_CAIRNS) {
-    if (canAuto(cn.id) && Math.hypot(p.x - (cn.x + 16), p.y - cn.y) < 22) {
-      runtime.autoCooldowns[cn.id] = 3.2;
-      const cur = Number(runtime.stats.cairnHeights[cn.id] || 1);
-      const next = cur >= 5 ? 1 : cur + 1;
-      runtime.stats.cairnHeights[cn.id] = next;
-      audio.playStoneClack(next - 1);
-      spawnDust(cn.x + 16, cn.y - next * 5, 3, PAL.creamPaper);
-      saveProgress();
-    }
-  }
+  // (Silent scenic moss stones only - no auto-stack clutter.)
   // Pond edge auto pebble skip when dashing/running past!
   for (const sk of SKIP_SPOTS) {
     if (canAuto(sk.id) && Math.abs(p.vx) > 65 && Math.abs(p.x - sk.x) < 22 && Math.abs(p.y - sk.y) < 18) {
@@ -6284,8 +6298,8 @@ function render() {
   const pxNow = runtime.player.x;
   if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK", 2);
   if (Math.abs(pxNow - GRAFTED_TREE_SPOT.x) < 52) drawWorldPrompt(GRAFTED_TREE_SPOT.x, GRAFTED_TREE_SPOT.y - 54, "E SWITCH LEAF", 2);
-  if (Math.abs(pxNow - FIREFLY_DJ_SPOT.x) < 50) drawWorldPrompt(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 34, "E BUG BEATS", 2);
-  if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 34, "E SIT & TALK", 2);
+  if (Math.abs(pxNow - FIREFLY_DJ_SPOT.x) < 50 && !runtime.stats.memory.fireflyDjDone) drawWorldPrompt(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 34, "E RELEASE", 2);
+  if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52 && !runtime.rainMoment) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 34, "E SIT", 2);
   if (!runtime.lanternCarry.active && Math.abs(pxNow - LANTERN_CARRY_START.x) < 48) drawWorldPrompt(LANTERN_CARRY_START.x, LANTERN_CARRY_START.y - 44, "E CARRY LAMP", 2);
   if (Math.abs(pxNow - (runtime.cat.x + 22)) < 54 && (!runtime.cat.awake || !runtime.stats.bonusCatRead || (runtime.stats.teaBrewed && !runtime.stats.sidequestsDone.has("sq-tea")))) {
     drawWorldPrompt(runtime.cat.x + 22, runtime.cat.y - 52, "E PET", 2);
@@ -6296,7 +6310,7 @@ function render() {
   for (const sp of SIGNPOSTS) if (Math.abs(pxNow - (sp.x + 16)) < 48) drawWorldPrompt(sp.x + 16, sp.y - 34, "E READ", 1);
   for (const fj of FIREFLY_JARS) if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(pxNow - (fj.x + 16)) < 48) drawWorldPrompt(fj.x + 16, fj.y - 32, "E POP JAR", 1);
   for (const ep of ECHO_PEDESTALS) if (!runtime.stats.pedestalsLit.has(ep.id) && Math.abs(pxNow - (ep.x + 16)) < 48) drawWorldPrompt(ep.x + 16, ep.y - 32, "E RING", 2);
-  for (const cn of STONE_CAIRNS) if (Math.abs(pxNow - (cn.x + 16)) < 46) drawWorldPrompt(cn.x + 16, cn.y - 32, "E STACK STONE", 1);
+  // (Silent scenic moss cairns - zero busy E STACK STONE box blocking umbrellas.)
   for (const wl of WISHING_WELLS) if (Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
   for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP", 2);
   for (const at of runtime.appleTrees) if (at.applesLeft > 0 && Math.abs(pxNow - (at.x + 48)) < 54) drawWorldPrompt(at.x + 48, at.y - 68, "E SHAKE", 1);
@@ -6546,6 +6560,12 @@ function render() {
     const nearAnyMirror = WARDROBE_MIRRORS.some((wm) => Math.abs(runtime.player.x - wm.x) < 58);
     if (!nearAnyMirror) toggleStyleDrawer(false);
   }
+  if (runtime.rainMoment) {
+    runtime.rainMoment.t += dt;
+    if (Math.abs(runtime.player.x - runtime.rainMoment.x) > 36 || runtime.rainMoment.t > 12) {
+      runtime.rainMoment = null;
+    }
+  }
   if (runtime.signBubble) {
     activeBubbles.push({
       name: runtime.signBubble.name,
@@ -6554,6 +6574,30 @@ function render() {
       headY: runtime.signBubble.y,
       dist: 0,
       priority: -1,
+    });
+  }
+  // Quiet in-world Lotus Sanctuary umbrella moment together (zero popup boxes/timers!).
+  if (runtime.rainMoment) {
+    const rm = runtime.rainMoment;
+    const rx = Math.round(rm.x - 16 - camX);
+    const ry = Math.round(rm.y);
+    const glow = ctx.createRadialGradient(rx + 14, ry - 20, 4, rx + 14, ry - 20, 52);
+    glow.addColorStop(0, "rgba(250, 214, 114, 0.36)");
+    glow.addColorStop(0.6, "rgba(248, 188, 200, 0.16)");
+    glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(rx - 40, ry - 72, 108, 100);
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.drawImage(imgs.companion, COMPANION_FRAMES.rain_umbrella * 48, 0, 48, 48, -24, -42, 48, 48);
+    ctx.restore();
+    activeBubbles.push({
+      name: PERSONAL_CONFIG.yourName || "R.",
+      text: "Glad you slowed down for a second. Staying dry beside you feels pretty good.",
+      screenX: rx,
+      headY: ry - 52,
+      dist: 0,
+      priority: -2,
     });
   }
   // Animated 3-Poppy Weaving & Hair Adornment Gift Scene rendering!
