@@ -169,7 +169,7 @@ export function stepSpecialCutscene(sc, dt, runtime) {
   sc.t += dt;
   sc.letterbox = Math.min(1, sc.t / 0.7);
   if (sc.kind === "grand-100") {
-    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - 480, 9220 - 240));
+    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - 480, 13720 - 240));
     runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 2.5);
     for (const sl of sc.particles) {
       sl.y -= sl.vy * dt;

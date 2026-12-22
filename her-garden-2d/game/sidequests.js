@@ -1,0 +1,157 @@
+// Modular Sidequests & Interactive World Toys for Poppy's Garden (14400px, 8 Biomes).
+// 6 complete sidequests + 10+ cozy reusable toys (shakeable apple trees, tea stalls,
+// stackable cairns, wishing well, brass spyglass vistas, 4-mood music-box gramophone,
+// firefly release jars, koi feeding / stone skipping, signposts, Forever Pier launcher).
+
+export const SIDEQUEST_CATALOG = [
+  {
+    id: "sq-mail",
+    title: "Lost Postcards",
+    goal: "Find 3 postcards across Meadow & Cliffside and drop them in the Mailbox.",
+    rewardLabel: "Golden Wax Stamp",
+  },
+  {
+    id: "sq-cider",
+    title: "Orchard Harvest",
+    goal: "Shake 4 apples from Act III golden trees and bring them to the Orchard Tea Cart.",
+    rewardLabel: "Warm Apple Cider",
+  },
+  {
+    id: "sq-tea",
+    title: "Cat's Midnight Tea",
+    goal: "Gather 3 mint leaves, brew tea at the Bamboo Tea Stall, then share it with the Giant Cat.",
+    rewardLabel: "Golden Cat Bell",
+  },
+  {
+    id: "sq-chimes",
+    title: "Four Echo Pedestals",
+    goal: "Wake all 4 brass echo pedestals across the Glasshouse and Twilight Ruins.",
+    rewardLabel: "Nightingale Charm",
+  },
+  {
+    id: "sq-fish",
+    title: "Stone Skipper",
+    goal: "Skip pebbles or feed koi across 3 pond spots [E near water edge].",
+    rewardLabel: "Paper Boat Fleet",
+  },
+  {
+    id: "sq-lanterns",
+    title: "Wish Keeper",
+    goal: "Gather 3 golden Wish Ribbons or launch 3 sky lanterns at the Forever Pier.",
+    rewardLabel: "Stargazer Halo",
+  },
+];
+
+// Sidequest pickup nodes (all verified grounded by test_huge_world.mjs!).
+export const SIDEQUEST_PICKUPS = [
+  // Lost Postcards (Act I + Act II)
+  { id: "pc-1", kind: "postcard", x: 892, y: 192, label: "Postcard 1/3 (Meadow Bench)" },
+  { id: "pc-2", kind: "postcard", x: 1712, y: 176, label: "Postcard 2/3 (East Gate)" },
+  { id: "pc-3", kind: "postcard", x: 2920, y: 176, label: "Postcard 3/3 (Gust Ridge)" },
+  // Mint leaves for Cat's Midnight Tea (Act IV Bamboo)
+  { id: "mt-1", kind: "mint", x: 5528, y: 194, label: "Firefly Mint 1/3" },
+  { id: "mt-2", kind: "mint", x: 5868, y: 194, label: "Firefly Mint 2/3" },
+  { id: "mt-3", kind: "mint", x: 6996, y: 178, label: "Firefly Mint 3/3" },
+  // Golden Wish Ribbons (Act VI + VII + VIII)
+  { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Wish Ribbon 1/3" },
+  { id: "wr-2", kind: "ribbon", x: 11818, y: 176, label: "Wish Ribbon 2/3" },
+  { id: "wr-3", kind: "ribbon", x: 13984, y: 174, label: "Wish Ribbon 3/3" },
+];
+
+// Shakeable golden orchard apple trees (press E or jump-bump near trunk to drop ripe apples!).
+export const APPLE_TREES = [
+  { id: "at-1", x: 3748, y: 192, applesLeft: 2 },
+  { id: "at-2", x: 4008, y: 192, applesLeft: 2 },
+  { id: "at-3", x: 4724, y: 208, applesLeft: 2 },
+  { id: "at-4", x: 5156, y: 208, applesLeft: 2 },
+];
+
+// Cozy steaming Tea Stalls (brews cider in Orchard, midnight chamomile in Bamboo!).
+export const TEA_STALLS = [
+  { id: "ts-orchard", x: 4928, y: 208, kind: "cider", label: "Orchard Cider Cart" },
+  { id: "ts-bamboo", x: 6684, y: 192, kind: "chamomile", label: "Bamboo Tea Stall" },
+];
+
+// Interactive Wishing Well in Act III Orchard!
+export const WISHING_WELLS = [
+  { id: "well-1", x: 4236, y: 192 },
+];
+export const WELL_WISHES = [
+  "A petal drifts down and softly splashes far below. Good things take their time.",
+  "Tiny ripple echo: next year has a really good surprise waiting.",
+  "Echoes say: don't forget to take the slow walk home sometimes.",
+  "A golden spark floats back up. Someone's thinking of you right now.",
+  "Quiet wish tucked safe inside the well.",
+];
+
+// Brass Lookout Spyglasses (press E for smooth horizon vista caption & sparkle zoom!).
+export const SPYGLASSES = [
+  { id: "sg-cliff", x: 2012, y: 192, vista: "From the aqueduct you can spot the golden orchard and bamboo mist miles east." },
+  { id: "sg-glass", x: 10312, y: 192, vista: "Past the ruins sits the moonlit Wishing Tree and the lantern pier beyond." },
+  { id: "sg-pier", x: 14312, y: 192, vista: "No edge to the sky out here. Launch a lantern whenever you feel like it." },
+];
+
+// Music-Box Gramophones (press E to cycle 4 live procedural cozy melody moods!).
+export const MUSIC_BOX_MOODS = [
+  { id: "auto", label: "Biome Natural" },
+  { id: "meadow", label: "Morning Lullaby" },
+  { id: "lotus", label: "Rainy Waltz" },
+  { id: "shrine", label: "Midnight Music-Box" },
+];
+export const GRAMOPHONES = [
+  { id: "gm-glass", x: 9324, y: 208 },
+  { id: "gm-pier", x: 14092, y: 192 },
+];
+
+// Firefly Mason Jars (press E to pop open and release a golden swirl!).
+export const FIREFLY_JARS = [
+  { id: "fj-1", x: 9176, y: 208 },
+  { id: "fj-2", x: 9416, y: 208 },
+  { id: "fj-3", x: 10208, y: 192 },
+  { id: "fj-4", x: 10448, y: 192 },
+];
+
+// 4 Brass Ruin Echo Pedestals (ringing all 4 completes Sidequest IV!).
+export const ECHO_PEDESTALS = [
+  { id: "ep-1", x: 9796, y: 208, note: 0 },
+  { id: "ep-2", x: 10680, y: 192, note: 1 },
+  { id: "ep-3", x: 11124, y: 208, note: 2 },
+  { id: "ep-4", x: 12212, y: 192, note: 3 },
+];
+
+// Stackable Zen Stone Cairns along ponds & ridges (press E to balance another stone, up to 5!).
+export const STONE_CAIRNS = [
+  { id: "cn-1", x: 382, y: 208 },
+  { id: "cn-2", x: 4348, y: 192 },
+  { id: "cn-3", x: 7490, y: 208 },
+  { id: "cn-4", x: 12912, y: 208 },
+];
+
+// Hand-crafted wooden milepost signboards teasing secrets & directions!
+export const SIGNPOSTS = [
+  { x: 208, y: 208, text: "East: Poppy Brook & Aqueduct. Press [G] for wind, [J] for Journal & Sidequests." },
+  { x: 3632, y: 192, text: "Amber Orchard ahead! Press [E] beside golden trees to shake apples down." },
+  { x: 5424, y: 208, text: "Bamboo Grove: 3 iron wind-bells hang overhead. Ring all 3 to wake the swarm." },
+  { x: 7220, y: 208, text: "Lotus Pond: Rainstorm ahead. Try [E] near water edges to skip stones." },
+  { x: 9032, y: 208, text: "Firefly Glasshouse: Release jars, tune the gramophone, check the spyglass." },
+  { x: 13948, y: 192, text: "Forever Pier: [E] sky to launch lanterns, [T] cycle time of day, stay forever." },
+];
+
+// Time-of-day mood overrides (accessible anytime from Forever Pier or pressing [T]!).
+export const TOD_MODES = [
+  { id: "auto", label: "Auto Valley Time" },
+  { id: "morning", label: "Golden Morning" },
+  { id: "sunset", label: "Peach Sunset" },
+  { id: "twilight", label: "Indigo Twilight" },
+  { id: "moonlit", label: "Moonlit Shrine" },
+];
+
+// Grounded helper spots for Stone-Skipping / Koi Feeding at ponds!
+export const SKIP_SPOTS = [
+  { id: "sk-brook", x: 412, y: 208, waterX: 434, waterY: 214, dir: 1 },
+  { id: "sk-orchard", x: 4378, y: 192, waterX: 4404, waterY: 214, dir: 1 },
+  { id: "sk-jade", x: 6122, y: 208, waterX: 6148, waterY: 214, dir: 1 },
+  { id: "sk-lotus", x: 7514, y: 208, waterX: 7540, waterY: 214, dir: 1 },
+  { id: "sk-glass", x: 9882, y: 208, waterX: 9906, waterY: 214, dir: 1 },
+  { id: "sk-mirror", x: 12938, y: 208, waterX: 12964, waterY: 214, dir: 1 },
+];

@@ -333,4 +333,53 @@ export class GardenAudio {
       this._tone(n, n, 1.35, "triangle", 0.034, 8.8 + idx * 0.08);
     });
   }
+
+  playAppleDrop() {
+    this._tone(340, 190, 0.08, "triangle", 0.028, 0);
+    this._tone(210, 130, 0.07, "sine", 0.02, 0.09);
+  }
+
+  playStoneClack(pitchBoost = 0) {
+    this._noiseBurst(0.05, 1350 + pitchBoost * 160, 2.6, 0.038);
+    this._tone(340 + pitchBoost * 55, 190, 0.045, "triangle", 0.022);
+  }
+
+  playWellPlop() {
+    this._tone(420, 160, 0.14, "sine", 0.032, 0.24);
+    this._tone(640, 880, 0.24, "sine", 0.02, 0.34);
+  }
+
+  playCorkPop() {
+    this._tone(220, 560, 0.06, "triangle", 0.035, 0);
+    this._tone(783.99, 1174.66, 0.28, "sine", 0.022, 0.05);
+  }
+
+  playSip() {
+    this._tone(440, 523.25, 0.18, "sine", 0.022, 0);
+    this._tone(659.25, 659.25, 0.24, "triangle", 0.018, 0.12);
+  }
+
+  playPedestal(noteIdx = 0) {
+    const freqs = [392.0, 493.88, 587.33, 783.99];
+    const f = freqs[noteIdx % freqs.length];
+    this._tone(f, f, 0.72, "triangle", 0.042, 0);
+    this._tone(f * 2, f * 2, 0.55, "sine", 0.02, 0.04);
+  }
+
+  playPebbleSkip() {
+    [0, 0.14, 0.25, 0.34].forEach((d, idx) => {
+      this._tone(540 + idx * 85, 290, 0.055, "sine", 0.026 - idx * 0.004, d);
+    });
+  }
+
+  playLanternLaunch() {
+    this._noiseBurst(0.28, 520, 1.1, 0.022);
+    this._tone(392.0, 783.99, 0.55, "sine", 0.024, 0.04);
+  }
+
+  playSidequestDone() {
+    [440, 554.37, 659.25, 880].forEach((n, idx) => {
+      this._tone(n, n, 0.36, "triangle", 0.038, idx * 0.08);
+    });
+  }
 }

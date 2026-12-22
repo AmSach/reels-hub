@@ -503,6 +503,16 @@ kbd {
   border: 1px solid rgba(248, 188, 200, 0.42);
 }
 
+.sq-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #c9ebf2;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(88, 160, 196, 0.18);
+  border: 1px solid rgba(201, 235, 242, 0.36);
+}
+
 .finale100-btn {
   background: linear-gradient(135deg, rgba(229, 150, 56, 0.48), rgba(216, 62, 59, 0.48)) !important;
   border-color: var(--gold-glow) !important;

@@ -19,6 +19,8 @@ import {
   COMPANION_CAMEOS,
   CRUMBLING_BRIDGES,
   FIREFLY_CHASE,
+  FOREVER_PIER_X0,
+  FOREVER_PIER_X1,
   FROG_PAD_INDICES,
   GIANT_CAT,
   GUST_ZONE,
@@ -58,6 +60,23 @@ import {
   evalLetterTask,
   stepSpecialCutscene,
 } from "./cutscenes.js";
+import {
+  APPLE_TREES,
+  ECHO_PEDESTALS,
+  FIREFLY_JARS,
+  GRAMOPHONES,
+  MUSIC_BOX_MOODS,
+  SIDEQUEST_CATALOG,
+  SIDEQUEST_PICKUPS,
+  SIGNPOSTS,
+  SKIP_SPOTS,
+  SPYGLASSES,
+  STONE_CAIRNS,
+  TEA_STALLS,
+  TOD_MODES,
+  WELL_WISHES,
+  WISHING_WELLS,
+} from "./sidequests.js";
 
 // Step 1: Virtual SNES-era resolution, fixed 120Hz physics step, palette & crisp 3x5 bitmap font.
 const VIRTUAL_W = 480;
@@ -235,6 +254,11 @@ const ASSET_MANIFEST = {
   koi: "./assets/world/koi_sheet.png",
   bird: "./assets/world/bird_sheet.png",
   hearts: "./assets/world/heart_hud.png",
+  appleTree: "./assets/world/apple_tree.png",
+  glasshouse: "./assets/world/glasshouse_arch.png",
+  teaStall: "./assets/world/tea_stall.png",
+  wishingWell: "./assets/world/wishing_well.png",
+  worldProps: "./assets/world/world_props.png",
 };
 
 function loadImage(url) {
@@ -295,8 +319,22 @@ function makeDefaultStats() {
     memoryIds: new Set(),
     polaroidIds: new Set(),
     pickedTaskIds: new Set(),
+    pickedSideIds: new Set(),
+    sidequestsDone: new Set(),
+    pedestalsLit: new Set(),
+    jarsOpen: new Set(),
     secretsFound: new Set(),
     items: {},
+    postcards: 0,
+    apples: 0,
+    mintLeaves: 0,
+    teaBrewed: false,
+    wishRibbons: 0,
+    lanternsLaunched: 0,
+    skipsDone: 0,
+    cairnHeights: { "cn-1": 1, "cn-2": 2, "cn-3": 1, "cn-4": 2 },
+    todModeIdx: 0,
+    musicModeIdx: 0,
     grand100Seen: false,
     routeScore: { highroad: 0, waterside: 0 },
     chaseWon: false,
@@ -332,6 +370,11 @@ const runtime = {
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
+  ciderWarmTimer: 0,
+  spyglassTimer: 0,
+  fallingApples: [],
+  skippingPebbles: [],
+  appleTrees: APPLE_TREES.map((t) => ({ ...t, shake: 0 })),
   climaxStage: "ask",
   stats: makeDefaultStats(),
   checkpoint: { x: 152, y: 208, id: "l-meadow-1" },
@@ -518,8 +561,22 @@ function saveProgress() {
         memoryIds: Array.from(runtime.stats.memoryIds),
         polaroidIds: Array.from(runtime.stats.polaroidIds),
         pickedTaskIds: Array.from(runtime.stats.pickedTaskIds),
+        pickedSideIds: Array.from(runtime.stats.pickedSideIds),
+        sidequestsDone: Array.from(runtime.stats.sidequestsDone),
+        pedestalsLit: Array.from(runtime.stats.pedestalsLit),
+        jarsOpen: Array.from(runtime.stats.jarsOpen),
         secretsFound: Array.from(runtime.stats.secretsFound),
         items: runtime.stats.items,
+        postcards: runtime.stats.postcards,
+        apples: runtime.stats.apples,
+        mintLeaves: runtime.stats.mintLeaves,
+        teaBrewed: runtime.stats.teaBrewed,
+        wishRibbons: runtime.stats.wishRibbons,
+        lanternsLaunched: runtime.stats.lanternsLaunched,
+        skipsDone: runtime.stats.skipsDone,
+        cairnHeights: runtime.stats.cairnHeights,
+        todModeIdx: runtime.stats.todModeIdx,
+        musicModeIdx: runtime.stats.musicModeIdx,
         grand100Seen: runtime.stats.grand100Seen,
         routeScore: runtime.stats.routeScore,
         chaseWon: runtime.stats.chaseWon,
@@ -548,8 +605,22 @@ function loadProgress() {
     runtime.stats.memoryIds = new Set(d.memoryIds || []);
     runtime.stats.polaroidIds = new Set(d.polaroidIds || []);
     runtime.stats.pickedTaskIds = new Set(d.pickedTaskIds || []);
+    runtime.stats.pickedSideIds = new Set(d.pickedSideIds || []);
+    runtime.stats.sidequestsDone = new Set(d.sidequestsDone || []);
+    runtime.stats.pedestalsLit = new Set(d.pedestalsLit || []);
+    runtime.stats.jarsOpen = new Set(d.jarsOpen || []);
     runtime.stats.secretsFound = new Set(d.secretsFound || []);
     runtime.stats.items = d.items && typeof d.items === "object" ? { ...d.items } : {};
+    runtime.stats.postcards = Number(d.postcards || 0);
+    runtime.stats.apples = Number(d.apples || 0);
+    runtime.stats.mintLeaves = Number(d.mintLeaves || 0);
+    runtime.stats.teaBrewed = Boolean(d.teaBrewed);
+    runtime.stats.wishRibbons = Number(d.wishRibbons || 0);
+    runtime.stats.lanternsLaunched = Number(d.lanternsLaunched || 0);
+    runtime.stats.skipsDone = Number(d.skipsDone || 0);
+    if (d.cairnHeights && typeof d.cairnHeights === "object") runtime.stats.cairnHeights = { ...d.cairnHeights };
+    runtime.stats.todModeIdx = Number(d.todModeIdx || 0) % TOD_MODES.length;
+    runtime.stats.musicModeIdx = Number(d.musicModeIdx || 0) % MUSIC_BOX_MOODS.length;
     runtime.stats.grand100Seen = Boolean(d.grand100Seen);
     runtime.stats.routeScore = d.routeScore || { highroad: 0, waterside: 0 };
     runtime.stats.chaseWon = Boolean(d.chaseWon);
@@ -588,6 +659,8 @@ function showToast(text, duration = 2.4) {
 function syncHeaderCounters() {
   document.getElementById("waxCount").textContent = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
   document.getElementById("starCount").textContent = `${runtime.stats.memoryIds.size}/${MEMORY_STARS.length}`;
+  const sqEl = document.getElementById("sqCount");
+  if (sqEl) sqEl.textContent = `${runtime.stats.sidequestsDone.size}/${SIDEQUEST_CATALOG.length}`;
   const comp = computeCompletion(runtime.stats);
   const pctEl = document.getElementById("pctCount");
   if (pctEl) pctEl.textContent = `${comp.pct}%`;
@@ -595,6 +668,25 @@ function syncHeaderCounters() {
   if (btn100) btn100.hidden = !comp.isComplete;
   const kept = runtime.stats.bookmarkedIds.size;
   document.getElementById("journalBtn").textContent = kept > 0 ? `Journal (${kept})` : "Journal [J]";
+}
+
+function completeSidequest(sqId, rewardLabel) {
+  if (runtime.stats.sidequestsDone.has(sqId)) return;
+  runtime.stats.sidequestsDone.add(sqId);
+  audio.playSidequestDone();
+  buzz([22, 24, 38]);
+  setPoppyMood("sparkle", 2, 2.2);
+  spawnBurstPetals(runtime.player.x - runtime.camX, runtime.player.y - 20, 14);
+  showWhisper(`Sidequest Complete! Reward earned: ${rewardLabel}`, 4.6);
+  saveProgress();
+  syncHeaderCounters();
+}
+
+function cycleTimeOfDay() {
+  runtime.stats.todModeIdx = (runtime.stats.todModeIdx + 1) % TOD_MODES.length;
+  saveProgress();
+  showToast(`Sky mood: ${TOD_MODES[runtime.stats.todModeIdx].label}`, 2.0);
+  audio.playLantern(true);
 }
 
 function awardItem(itemKey, amount = 1, toastLabel = null) {
@@ -810,6 +902,19 @@ function renderJournalDrawer() {
     list.appendChild(card);
   }
 
+  // Separate Sidequests tracker!
+  const sqHead = document.createElement("div");
+  sqHead.className = "journal-subhead";
+  sqHead.textContent = `Sidequests (${runtime.stats.sidequestsDone.size}/${SIDEQUEST_CATALOG.length})`;
+  list.appendChild(sqHead);
+  for (const sq of SIDEQUEST_CATALOG) {
+    const done = runtime.stats.sidequestsDone.has(sq.id);
+    const card = document.createElement("div");
+    card.className = `journal-card ${done ? "found kept" : "locked"}`;
+    card.innerHTML = `<strong>${sq.title}${done ? " - Done" : ""}</strong><span>${done ? `Reward: ${sq.rewardLabel}` : sq.goal}</span>`;
+    list.appendChild(card);
+  }
+
   // Separate Secret Cutscenes (replayable once discovered!).
   const secHead = document.createElement("div");
   secHead.className = "journal-subhead";
@@ -876,7 +981,7 @@ function launchCelebration() {
   setPoppyMood("proposal_yes", 0, 8.0);
   for (let i = 0; i < 24; i++) {
     runtime.skyLanterns.push({
-      x: 9060 + Math.random() * 400,
+      x: 13580 + Math.random() * 400,
       y: 196 - Math.random() * 34,
       vy: 16 + Math.random() * 18,
       phase: Math.random() * Math.PI * 2,
@@ -884,7 +989,7 @@ function launchCelebration() {
   }
   for (let i = 0; i < 64; i++) {
     runtime.confetti.push({
-      x: 9160 + Math.random() * 260,
+      x: 13680 + Math.random() * 260,
       y: 30 + Math.random() * 80,
       vx: (Math.random() - 0.5) * 32,
       vy: 18 + Math.random() * 26,
@@ -1002,7 +1107,7 @@ function renderClimaxStage(stage) {
 function startEndingCutscene() {
   if (runtime.cutscene || runtime.specialCutscene || runtime.stats.finaleShown || runtime.stats.finaleDismissed) return;
   runtime.stats.finaleShown = true;
-  const compStart = Math.max(runtime.player.x + 114, 9290);
+  const compStart = Math.max(runtime.player.x + 114, 13800);
   runtime.cutscene = { t: 0, companionX: compStart, shownModal: false, letterbox: 0 };
   runtime.player.vx = 0;
   runtime.player.facing = 1;
@@ -1010,7 +1115,7 @@ function startEndingCutscene() {
   // Launch warm celebratory lanterns drifting beneath the crescent moon!
   for (let i = 0; i < 14; i++) {
     runtime.skyLanterns.push({
-      x: 9080 + Math.random() * 340,
+      x: 13600 + Math.random() * 340,
       y: 196 - Math.random() * 24,
       vy: 14 + Math.random() * 14,
       phase: Math.random() * Math.PI * 2,
@@ -1055,6 +1160,11 @@ function resetWalk() {
   runtime.specialCutscene = null;
   runtime.lockNoticeCd = 0;
   runtime.rainCrouchTimer = 0;
+  runtime.ciderWarmTimer = 0;
+  runtime.spyglassTimer = 0;
+  runtime.fallingApples = [];
+  runtime.skippingPebbles = [];
+  runtime.appleTrees = APPLE_TREES.map((t) => ({ ...t, shake: 0 }));
   runtime.gust = { cycle: 0, state: "calm", strength: 0, warned: false };
   runtime.rainAlpha = 0;
   audio.setRainLevel(0);
@@ -1265,8 +1375,13 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Sleepy giant cat note once woken (2nd interact unlocks Secret I: Firefly Parade!).
+  // Sleepy giant cat note once woken (or share midnight chamomile tea -> sq-tea!).
   if (runtime.cat.awake && Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 44) {
+    if (runtime.stats.teaBrewed && !runtime.stats.sidequestsDone.has("sq-tea")) {
+      audio.playPurr();
+      completeSidequest("sq-tea", "Golden Cat Bell");
+      return;
+    }
     if (runtime.stats.bonusCatRead && !runtime.stats.secretsFound.has("firefly-parade")) {
       triggerSpecialCutscene("firefly-parade", true);
       return;
@@ -1292,6 +1407,185 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
+  // 1) Lost Postcards drop-off at Sunlit Mailbox!
+  if (Math.hypot(134 + 14 - rx, 208 - 16 - ry) < 38 && runtime.stats.postcards >= 3 && !runtime.stats.sidequestsDone.has("sq-mail")) {
+    completeSidequest("sq-mail", "Golden Wax Stamp");
+    return;
+  }
+  // 2) Shakeable golden apple trees!
+  for (const at of runtime.appleTrees) {
+    if (Math.abs(rx - (at.x + 48)) < 34 && Math.abs(ry - (at.y - 24)) < 56) {
+      at.shake = 0.45;
+      audio.playAppleDrop();
+      buzz(14);
+      spawnDust(at.x + 48, at.y - 62, 6, PAL.goldGlow);
+      if (at.applesLeft > 0) {
+        at.applesLeft -= 1;
+        runtime.fallingApples.push({
+          x: at.x + 36 + Math.random() * 24,
+          y: at.y - 56,
+          vx: (Math.random() - 0.5) * 44,
+          vy: -40,
+          bounces: 0,
+        });
+        showToast("A ripe orchard apple tumbled down!", 1.8);
+      } else {
+        showToast("Leaves rustled gently. No more apples on this branch.", 1.8);
+      }
+      return;
+    }
+  }
+  // 3) Cozy steaming Tea Stalls (deliver orchard apples OR brew cat's chamomile!).
+  for (const ts of TEA_STALLS) {
+    if (Math.abs(rx - (ts.x + 36)) < 44 && Math.abs(ry - (ts.y - 24)) < 46) {
+      audio.playSip();
+      runtime.player.wetness = 0;
+      runtime.ciderWarmTimer = 18.0;
+      setPoppyMood("blush", 0, 1.8);
+      spawnDust(ts.x + 30, ts.y - 36, 8, PAL.cloudLit);
+      if (ts.kind === "cider") {
+        if (runtime.stats.apples >= 4 && !runtime.stats.sidequestsDone.has("sq-cider")) {
+          completeSidequest("sq-cider", "Warm Apple Cider");
+        } else {
+          showToast(`Warm spiced sip! Apples for cider: ${runtime.stats.apples}/4`, 2.4);
+        }
+      } else {
+        if (runtime.stats.mintLeaves >= 3 && !runtime.stats.teaBrewed) {
+          runtime.stats.teaBrewed = true;
+          saveProgress();
+          showToast("Brewed Midnight Chamomile! Bring it to the Giant Cat.", 2.8);
+        } else {
+          showToast(`Chamomile steam dries you right up! Mint leaves: ${runtime.stats.mintLeaves}/3`, 2.4);
+        }
+      }
+      return;
+    }
+  }
+  // 4) Wishing Well!
+  for (const well of WISHING_WELLS) {
+    if (Math.abs(rx - (well.x + 20)) < 32 && Math.abs(ry - (well.y - 20)) < 40) {
+      audio.playWellPlop();
+      buzz(10);
+      spawnDust(well.x + 20, well.y - 16, 6, PAL.sakuraLit);
+      const wish = WELL_WISHES[Math.floor(Math.random() * WELL_WISHES.length)];
+      showWhisper(wish, 3.8);
+      return;
+    }
+  }
+  // 5) Brass Lookout Spyglasses!
+  for (const sg of SPYGLASSES) {
+    if (Math.abs(rx - (sg.x + 16)) < 30 && Math.abs(ry - (sg.y - 16)) < 36) {
+      runtime.spyglassTimer = 3.2;
+      audio.playShutter();
+      setPoppyMood("sparkle", 2, 2.2);
+      showWhisper(sg.vista, 4.4);
+      return;
+    }
+  }
+  // 6) Music-Box Gramophones (cycle 4 procedural cozy melody moods!).
+  for (const gm of GRAMOPHONES) {
+    if (Math.abs(rx - (gm.x + 16)) < 30 && Math.abs(ry - (gm.y - 16)) < 34) {
+      runtime.stats.musicModeIdx = (runtime.stats.musicModeIdx + 1) % MUSIC_BOX_MOODS.length;
+      audio.playPedestal(runtime.stats.musicModeIdx);
+      saveProgress();
+      showToast(`Gramophone: ${MUSIC_BOX_MOODS[runtime.stats.musicModeIdx].label}`, 2.4);
+      return;
+    }
+  }
+  // 7) Firefly Mason Jars (pop open!).
+  for (const fj of FIREFLY_JARS) {
+    if (!runtime.stats.jarsOpen.has(fj.id) && Math.abs(rx - (fj.x + 16)) < 28 && Math.abs(ry - (fj.y - 16)) < 32) {
+      runtime.stats.jarsOpen.add(fj.id);
+      audio.playCorkPop();
+      buzz(12);
+      spawnBurstPetals(fj.x + 16 - runtime.camX, fj.y - 16, 12);
+      showToast("Pop! Golden fireflies spiraled into the glasshouse.", 2.2);
+      saveProgress();
+      return;
+    }
+  }
+  // 8) Brass Ruin Echo Pedestals (sq-chimes!).
+  for (const ep of ECHO_PEDESTALS) {
+    if (Math.abs(rx - (ep.x + 16)) < 30 && Math.abs(ry - (ep.y - 18)) < 36) {
+      runtime.stats.pedestalsLit.add(ep.id);
+      audio.playPedestal(ep.note);
+      buzz(16);
+      spawnDust(ep.x + 16, ep.y - 24, 9, PAL.goldGlow);
+      saveProgress();
+      if (runtime.stats.pedestalsLit.size >= ECHO_PEDESTALS.length && !runtime.stats.sidequestsDone.has("sq-chimes")) {
+        completeSidequest("sq-chimes", "Nightingale Charm");
+      } else {
+        showToast(`Echo pedestal lit (${runtime.stats.pedestalsLit.size}/${ECHO_PEDESTALS.length})`, 2.0);
+      }
+      return;
+    }
+  }
+  // 9) Stackable Zen Stone Cairns!
+  for (const cn of STONE_CAIRNS) {
+    if (Math.abs(rx - (cn.x + 16)) < 28 && Math.abs(ry - (cn.y - 12)) < 34) {
+      const cur = Number(runtime.stats.cairnHeights[cn.id] || 1);
+      const next = cur >= 5 ? 1 : cur + 1;
+      runtime.stats.cairnHeights[cn.id] = next;
+      audio.playStoneClack(next - 1);
+      buzz(8);
+      spawnDust(cn.x + 16, cn.y - next * 5, 3, PAL.creamPaper);
+      saveProgress();
+      showToast(next === 5 ? "Balanced a 5-stone cairn!" : `Stacked river stone (${next}/5)`, 1.6);
+      return;
+    }
+  }
+  // 10) Wooden milepost signboards!
+  for (const sp of SIGNPOSTS) {
+    if (Math.abs(rx - (sp.x + 16)) < 28 && Math.abs(ry - (sp.y - 16)) < 34) {
+      audio.playLantern(true);
+      showWhisper(sp.text, 4.2);
+      return;
+    }
+  }
+  // 11) Skip flat pebbles / feed Koi at pond edges (sq-fish!).
+  for (const sk of SKIP_SPOTS) {
+    if (Math.abs(rx - sk.x) < 28 && Math.abs(ry - (sk.y - 14)) < 36) {
+      runtime.skippingPebbles.push({
+        x: sk.waterX,
+        y: sk.waterY - 2,
+        vx: sk.dir * 86,
+        vy: -42,
+        hops: 0,
+        surfaceY: sk.waterY,
+      });
+      runtime.stats.skipsDone += 1;
+      audio.playPebbleSkip();
+      buzz(10);
+      spawnSplash(sk.waterX, sk.waterY, 4);
+      saveProgress();
+      if (runtime.stats.skipsDone >= 3 && !runtime.stats.sidequestsDone.has("sq-fish")) {
+        completeSidequest("sq-fish", "Paper Boat Fleet");
+      } else {
+        showToast(`Skipped a pebble across the water! (${Math.min(3, runtime.stats.skipsDone)}/3)`, 2.0);
+      }
+      return;
+    }
+  }
+  // 12) Forever Pier Infinite Sky-Lantern Launcher!
+  if (runtime.player.x >= FOREVER_PIER_X0 && runtime.player.x <= FOREVER_PIER_X1 && Math.abs(rx - runtime.player.x) < 160) {
+    runtime.skyLanterns.push({
+      x: Math.max(FOREVER_PIER_X0 - 40, Math.min(FOREVER_PIER_X1, rx)),
+      y: 184,
+      vy: 16 + Math.random() * 14,
+      phase: Math.random() * Math.PI * 2,
+    });
+    if (runtime.skyLanterns.length > 60) runtime.skyLanterns.shift();
+    runtime.stats.lanternsLaunched += 1;
+    audio.playLanternLaunch();
+    buzz(12);
+    saveProgress();
+    if ((runtime.stats.lanternsLaunched >= 3 || runtime.stats.wishRibbons >= 3) && !runtime.stats.sidequestsDone.has("sq-lanterns")) {
+      completeSidequest("sq-lanterns", "Stargazer Halo");
+    } else {
+      showToast(`Lantern released into the sky (${runtime.stats.lanternsLaunched} launched)`, 1.9);
+    }
+    return;
+  }
   // Click pond ripples (3 ripples unlocks Letter 08!).
   const wz = waterZoneAt(rx);
   if (worldX !== null && wz && Math.abs(worldY - wz.surfaceY) < 28) {
@@ -1304,7 +1598,7 @@ function handleInteract(worldX = null, worldY = null) {
     }
     return;
   }
-  if (Math.abs(rx - 9260) < 88) openFinale();
+  if (Math.abs(rx - 13760) < 88) openFinale();
 }
 
 function startDeathSequence(reason = "thorns", fullReset = false) {
@@ -1468,6 +1762,8 @@ window.addEventListener("keydown", (event) => {
     handleInteract();
   } else if (code === "KeyJ") {
     toggleDrawer();
+  } else if (code === "KeyT") {
+    cycleTimeOfDay();
   } else if (code === "KeyM") {
     toggleMute();
   } else if (code === "KeyC") {
@@ -1554,7 +1850,9 @@ function physicsStep(dt) {
     if (runtime.toastTimer <= 0) document.getElementById("toast").classList.remove("on");
   }
 
-  audio.tickAmbience(dt, biomeAt(runtime.player.x).music, runtime.modalOpen);
+  const musicMood = MUSIC_BOX_MOODS[runtime.stats.musicModeIdx]?.id || "auto";
+  const activeMusic = musicMood === "auto" ? biomeAt(runtime.player.x).music : musicMood;
+  audio.tickAmbience(dt, activeMusic, runtime.modalOpen);
 
   if (runtime.hitstop > 0) {
     runtime.hitstop -= dt;
@@ -1611,7 +1909,7 @@ function physicsStep(dt) {
     if (cs.t > 2.2 && (!p.expr || p.expr === "surprised")) {
       setPoppyMood("blush", 0, 4.0);
     }
-    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 9220 - VIRTUAL_W * 0.45));
+    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 13720 - VIRTUAL_W * 0.45));
     runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 3.0);
     if (cs.t >= 4.6 && !cs.shownModal) {
       cs.shownModal = true;
@@ -1706,6 +2004,55 @@ function physicsStep(dt) {
   p.shakeOffTimer = Math.max(0, p.shakeOffTimer - dt);
   p.dropThroughTimer = Math.max(0, p.dropThroughTimer - dt);
   runtime.lockNoticeCd = Math.max(0, runtime.lockNoticeCd - dt);
+  runtime.ciderWarmTimer = Math.max(0, runtime.ciderWarmTimer - dt);
+  runtime.spyglassTimer = Math.max(0, runtime.spyglassTimer - dt);
+  for (const at of runtime.appleTrees) at.shake = Math.max(0, at.shake - dt);
+  // Falling apples bounce naturally on orchard grass & auto-collect!
+  for (let i = runtime.fallingApples.length - 1; i >= 0; i--) {
+    const ap = runtime.fallingApples[i];
+    ap.vy += 420 * dt;
+    ap.x += ap.vx * dt;
+    ap.y += ap.vy * dt;
+    const gy = groundYAt(ap.x);
+    if (gy !== null && ap.y >= gy - 6) {
+      ap.y = gy - 6;
+      if (ap.bounces < 2) {
+        ap.vy = -Math.abs(ap.vy) * 0.42;
+        ap.vx *= 0.65;
+        ap.bounces += 1;
+      } else {
+        ap.vy = 0; ap.vx *= 0.85;
+      }
+    }
+    if (Math.hypot(p.x - ap.x, p.y - 14 - ap.y) < 20) {
+      runtime.fallingApples.splice(i, 1);
+      runtime.stats.apples += 1;
+      audio.playItemPickup();
+      buzz(12);
+      saveProgress();
+      showToast(`Picked up ripe apple! (${runtime.stats.apples}/4 for Cider Cart)`, 2.2);
+    } else if (ap.y > VIRTUAL_H + 10) {
+      runtime.fallingApples.splice(i, 1);
+    }
+  }
+  // Skipping flat pebbles hopping across pond surface!
+  for (let i = runtime.skippingPebbles.length - 1; i >= 0; i--) {
+    const pb = runtime.skippingPebbles[i];
+    pb.vy += 260 * dt;
+    pb.x += pb.vx * dt;
+    pb.y += pb.vy * dt;
+    if (pb.y >= pb.surfaceY) {
+      pb.y = pb.surfaceY;
+      pb.hops += 1;
+      spawnSplash(pb.x, pb.surfaceY, 3);
+      if (pb.hops >= 4) {
+        runtime.skippingPebbles.splice(i, 1);
+      } else {
+        pb.vy = -Math.max(24, 52 - pb.hops * 9);
+        pb.vx *= 0.86;
+      }
+    }
+  }
   if (p.exprTimer <= 0 && !p.celebrating) p.expr = null;
   if (p.emoteTimer <= 0) p.emoteIdx = -1;
   p.animTime += dt;
@@ -1836,7 +2183,7 @@ function physicsStep(dt) {
     p.runCharge = Math.max(0, p.runCharge - dt * 2.4);
   }
 
-  let maxSpeed = 96 + p.runCharge * 64; // Natural ramp: 96 walk -> 130 jog -> 160 full run!
+  let maxSpeed = 96 + p.runCharge * 64 + (runtime.ciderWarmTimer > 0 ? 18 : 0); // Natural ramp: 96->160 (+cider boost!)
   if (p.inWater) maxSpeed = 90;
   else if (p.crouch) maxSpeed = 40;
   else if (p.surface === "mud") maxSpeed = 86 + p.runCharge * 22;
@@ -1924,8 +2271,8 @@ function physicsStep(dt) {
     }
   }
 
-  // Cool evening/night breath puffs in Acts V-VI (6400..9600)!
-  if (p.x >= 6400 && Math.abs(p.vx) < 35 && !p.inWater && !runtime.modalOpen) {
+  // Cool evening/night breath puffs in Acts VII-VIII (10800..14400)!
+  if (p.x >= 10800 && Math.abs(p.vx) < 35 && !p.inWater && !runtime.modalOpen) {
     p.breathTimer -= dt;
     if (p.breathTimer <= 0) {
       p.breathTimer = 2.4;
@@ -2289,8 +2636,8 @@ function physicsStep(dt) {
     }
   }
 
-  // Secret II trigger: crouch calmly (S) beside willow sanctuary during Act IV rainstorm!
-  if (p.crouch && runtime.rainAlpha > 0.4 && p.x >= 5535 && p.x <= 5730 && !runtime.stats.secretsFound.has("rainy-bench")) {
+  // Secret II trigger: crouch calmly (S) beside willow sanctuary during Act V rainstorm!
+  if (p.crouch && runtime.rainAlpha > 0.4 && p.x >= 8048 && p.x <= 8256 && !runtime.stats.secretsFound.has("rainy-bench")) {
     runtime.rainCrouchTimer += dt;
     if (runtime.rainCrouchTimer >= 1.55) {
       runtime.rainCrouchTimer = 0;
@@ -2314,6 +2661,27 @@ function physicsStep(dt) {
       } else {
         awardItem("dusk_crystals", 1, `Found ${item.label}`);
       }
+    }
+  }
+
+  // Collectible Sidequest Pickups (Postcards, Firefly Mint Leaves, Golden Wish Ribbons!).
+  for (const sqp of SIDEQUEST_PICKUPS) {
+    if (runtime.stats.pickedSideIds.has(sqp.id)) continue;
+    if (Math.hypot(p.x - sqp.x, p.y - 16 - sqp.y) < 22) {
+      runtime.stats.pickedSideIds.add(sqp.id);
+      audio.playItemPickup();
+      buzz(12);
+      spawnBurstPetals(sqp.x - runtime.camX, sqp.y, 7);
+      if (sqp.kind === "postcard") runtime.stats.postcards += 1;
+      else if (sqp.kind === "mint") runtime.stats.mintLeaves += 1;
+      else if (sqp.kind === "ribbon") {
+        runtime.stats.wishRibbons += 1;
+        if (runtime.stats.wishRibbons >= 3 && !runtime.stats.sidequestsDone.has("sq-lanterns")) {
+          completeSidequest("sq-lanterns", "Stargazer Halo");
+        }
+      }
+      saveProgress();
+      showToast(`Found ${sqp.label}`, 2.4);
     }
   }
 
@@ -2495,6 +2863,12 @@ function drawWrapped(targetCtx, img, scrollPx, y = 0) {
 }
 
 function drawBlendedSky(targetCtx, centerX) {
+  const tod = TOD_MODES[runtime.stats.todModeIdx]?.id || "auto";
+  if (tod !== "auto") {
+    const img = tod === "morning" ? imgs.skyMorning : tod === "sunset" ? imgs.skySunset : tod === "twilight" ? imgs.skyTwilight : imgs.skyMoonlit;
+    targetCtx.drawImage(img, 0, 0);
+    return;
+  }
   const prog = Math.max(0, Math.min(1, centerX / (WORLD_WIDTH - VIRTUAL_W)));
   const stages = [
     { at: 0.0, img: imgs.skyMorning },
@@ -2537,6 +2911,18 @@ function drawBackdrop(targetCtx, camX) {
     else if (lm.type === "ruin_arch") targetCtx.drawImage(imgs.ruinArch, sx, lm.y - 82);
     else if (lm.type === "shrine_arch") targetCtx.drawImage(imgs.shrineArch, sx, lm.y - 100);
     else if (lm.type === "wishing_tree") targetCtx.drawImage(imgs.wishingTree, sx, lm.y - 142);
+    else if (lm.type === "apple_tree") {
+      const treeState = runtime.appleTrees.find((t) => t.x === lm.x);
+      const jx = treeState && treeState.shake > 0 ? Math.round(Math.sin(runtime.time * 55) * 2) : 0;
+      targetCtx.drawImage(imgs.appleTree, sx + jx, lm.y - 106);
+    } else if (lm.type === "glasshouse") targetCtx.drawImage(imgs.glasshouse, sx, lm.y - 108);
+    else if (lm.type === "tea_stall") {
+      targetCtx.drawImage(imgs.teaStall, sx, lm.y - 62);
+      // Warm gentle kettle steam curl!
+      const stY = lm.y - 38 - Math.floor((runtime.time * 12) % 10);
+      targetCtx.fillStyle = "rgba(255, 244, 226, 0.55)";
+      targetCtx.fillRect(sx + 28 + Math.round(Math.sin(runtime.time * 3 + sx) * 2), stY, 3, 2);
+    } else if (lm.type === "wishing_well") targetCtx.drawImage(imgs.wishingWell, sx, lm.y - 46);
   }
 }
 
@@ -2719,6 +3105,15 @@ function drawWaterBodies(camX) {
     if (wz.boatX !== null) {
       const bx = Math.round(wz.boatX + Math.sin(runtime.time * 0.65 + wz.x0) * 14 - camX);
       if (bx > -24 && bx < VIRTUAL_W + 24) ctx.drawImage(imgs.boat, bx, Math.round(wz.surfaceY + 6 + Math.sin(runtime.time * 2.2) * 1.2));
+      // Paper Boat Fleet sidequest reward floats extra paper boats across every pond!
+      if (runtime.stats.sidequestsDone.has("sq-fish")) {
+        for (const off of [-34, 34]) {
+          const ex = bx + off;
+          if (ex > -24 && ex < VIRTUAL_W + 24) {
+            ctx.drawImage(imgs.boat, ex, Math.round(wz.surfaceY + 9 + Math.cos(runtime.time * 2.5 + off) * 1.2));
+          }
+        }
+      }
     }
   }
 }
@@ -2788,7 +3183,14 @@ function drawLighting(camX) {
     for (const l of runtime.lanterns) if (l.lit) punch(l.x + 12 - camX, l.y - 24, 62 + flk);
     for (const lt of LETTERS) if (!runtime.stats.foundIds.has(lt.id)) punch(lt.x + 10 - camX, lt.y + 8, 42 + flk);
     for (const ms of MEMORY_STARS) if (!runtime.stats.memoryIds.has(ms.id)) punch(ms.x - camX, ms.y, 28 + flk);
-    punch(9360 - camX, 118, 134 + flk * 1.4);
+    punch(13880 - camX, 118, 134 + flk * 1.4);
+    for (const ep of ECHO_PEDESTALS) if (runtime.stats.pedestalsLit.has(ep.id)) punch(ep.x + 16 - camX, ep.y - 18, 52 + flk);
+    for (const fj of FIREFLY_JARS) punch(fj.x + 16 - camX, fj.y - 16, runtime.stats.jarsOpen.has(fj.id) ? 58 + flk : 32);
+    punch(9304 - camX, 152, 86);
+    punch(10284 - camX, 138, 86);
+    if (runtime.player.x > 13800) {
+      for (const lx of [13968, 14128, 14288]) punch(lx + 16 - camX, 174, 62 + flk);
+    }
     punch(runtime.player.x - camX, runtime.player.y - 22, 50);
     ctx.drawImage(lightCanvas, 0, 0);
   }
@@ -2927,7 +3329,98 @@ function render() {
     else if (kind === "bench") {
       ctx.drawImage(imgs.tiles, 12 * TILE, 80, TILE, TILE, sx, sy - 14, TILE, TILE);
       ctx.drawImage(imgs.tiles, 13 * TILE, 80, TILE, TILE, sx + 16, sy - 14, TILE, TILE);
+    } else if (kind === "fence_mid") {
+      ctx.drawImage(imgs.worldProps, 32, 32, 32, 32, sx, sy - 30, 32, 32);
+    } else if (kind === "fence_end") {
+      ctx.drawImage(imgs.worldProps, 64, 32, 32, 32, sx, sy - 30, 32, 32);
+    } else if (kind === "pinwheel") {
+      const fastSpin = Math.abs(sxWorld - runtime.player.x) < 60 ? 12 : 4;
+      const frame = Math.floor(runtime.time * fastSpin) % 2;
+      ctx.drawImage(imgs.worldProps, (3 + frame) * 32, 32, 32, 32, sx, sy - 30, 32, 32);
+    } else if (kind === "pier_lamp") {
+      ctx.drawImage(imgs.worldProps, 7 * 32, 32, 32, 32, sx, sy - 30, 32, 32);
     }
+  }
+  // Interactive world toys: signposts, spyglasses, gramophones, firefly jars, pedestals, cairns, sidequest pickups, falling apples & skipping pebbles!
+  for (const sp of SIGNPOSTS) {
+    const sx = Math.round(sp.x - camX);
+    if (sx > -32 && sx < VIRTUAL_W + 16) ctx.drawImage(imgs.worldProps, 0, 0, 32, 32, sx, sp.y - 30, 32, 32);
+  }
+  for (const sg of SPYGLASSES) {
+    const sx = Math.round(sg.x - camX);
+    if (sx > -32 && sx < VIRTUAL_W + 16) ctx.drawImage(imgs.worldProps, 32, 0, 32, 32, sx, sg.y - 30, 32, 32);
+  }
+  for (const gm of GRAMOPHONES) {
+    const sx = Math.round(gm.x - camX);
+    if (sx > -32 && sx < VIRTUAL_W + 16) {
+      ctx.drawImage(imgs.worldProps, 64, 0, 32, 32, sx, gm.y - 30, 32, 32);
+      if (runtime.stats.musicModeIdx > 0 && Math.sin(runtime.time * 5 + gm.x) > 0.2) {
+        ctx.fillStyle = PAL.goldGlow;
+        ctx.fillRect(sx + 24, gm.y - 30 - Math.floor((runtime.time * 10) % 8), 2, 2);
+      }
+    }
+  }
+  for (const fj of FIREFLY_JARS) {
+    const sx = Math.round(fj.x - camX);
+    if (sx > -32 && sx < VIRTUAL_W + 16) {
+      const opened = runtime.stats.jarsOpen.has(fj.id);
+      ctx.drawImage(imgs.worldProps, (opened ? 4 : 3) * 32, 0, 32, 32, sx, fj.y - 28, 32, 32);
+    }
+  }
+  for (const ep of ECHO_PEDESTALS) {
+    const sx = Math.round(ep.x - camX);
+    if (sx > -32 && sx < VIRTUAL_W + 16) {
+      const lit = runtime.stats.pedestalsLit.has(ep.id);
+      ctx.drawImage(imgs.worldProps, lit ? 0 : 7 * 32, lit ? 32 : 0, 32, 32, sx, ep.y - 29, 32, 32);
+    }
+  }
+  for (const cn of STONE_CAIRNS) {
+    const sx = Math.round(cn.x - camX);
+    if (sx > -32 && sx < VIRTUAL_W + 16) {
+      const count = Number(runtime.stats.cairnHeights[cn.id] || 1);
+      for (let st = 0; st < count; st++) {
+        ctx.drawImage(imgs.worldProps, 5 * 32, 32, 32, 32, sx, cn.y - 29 - st * 4, 32, 32);
+      }
+    }
+  }
+  for (const sqp of SIDEQUEST_PICKUPS) {
+    if (runtime.stats.pickedSideIds.has(sqp.id)) continue;
+    const sx = Math.round(sqp.x - camX);
+    if (sx < -24 || sx > VIRTUAL_W + 24) continue;
+    const sy = Math.round(sqp.y + Math.sin(runtime.time * 3.1 + sqp.x) * 2);
+    if (sqp.kind === "postcard") {
+      ctx.drawImage(imgs.worldProps, 5 * 32, 0, 32, 32, sx - 16, sy - 16, 32, 32);
+    } else if (sqp.kind === "mint") {
+      ctx.fillStyle = "#5c8c42"; ctx.fillRect(sx - 3, sy - 2, 7, 4);
+      ctx.fillStyle = PAL.waterFoam; ctx.fillRect(sx - 1, sy - 3, 2, 2);
+      ctx.fillStyle = PAL.goldGlow; ctx.fillRect(sx + 1, sy - 1, 2, 2);
+    } else if (sqp.kind === "ribbon") {
+      ctx.drawImage(imgs.worldProps, 6 * 32, 32, 32, 32, sx - 16, sy - 16, 32, 32);
+    }
+  }
+  for (const ap of runtime.fallingApples) {
+    const sx = Math.round(ap.x - camX);
+    if (sx > -24 && sx < VIRTUAL_W + 24) ctx.drawImage(imgs.worldProps, 6 * 32, 0, 32, 32, sx - 16, Math.round(ap.y - 16), 32, 32);
+  }
+  for (const pb of runtime.skippingPebbles) {
+    const sx = Math.round(pb.x - camX);
+    ctx.fillStyle = PAL.creamPaper;
+    ctx.fillRect(sx - 1, Math.round(pb.y - 1), 3, 2);
+  }
+  // Earned magical visual rewards around Poppy (Nightingale firefly ring + Stargazer halo!).
+  if (runtime.stats.sidequestsDone.has("sq-chimes")) {
+    for (let i = 0; i < 4; i++) {
+      const ang = runtime.time * 2.2 + (i * Math.PI) / 2;
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(Math.round(runtime.player.x - camX + Math.cos(ang) * 18), Math.round(runtime.player.y - 22 + Math.sin(ang * 1.3) * 8), 2, 2);
+    }
+  }
+  if (runtime.stats.sidequestsDone.has("sq-lanterns")) {
+    const hx = Math.round(runtime.player.x - camX);
+    const hy = Math.round(runtime.player.y - (runtime.player.crouch ? 38 : 46));
+    ctx.fillStyle = PAL.goldGlow;
+    ctx.fillRect(hx - 4, hy, 9, 1);
+    ctx.fillRect(hx - 2, hy - 1, 5, 1);
   }
   for (const lm of LANDMARKS) {
     if (lm.type === "mailbox" && lm.x - camX > -32 && lm.x - camX < VIRTUAL_W + 16) ctx.drawImage(imgs.mailbox, lm.x - camX, lm.y - 29);

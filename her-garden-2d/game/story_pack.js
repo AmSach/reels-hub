@@ -30,16 +30,16 @@ export function detectStoryMode() {
   }
 }
 
-export const WORLD_WIDTH = 9600;
+export const WORLD_WIDTH = 14400;
 
 export const BIOMES = [
   {
     id: "meadow",
     act: "ACT I",
     name: "SUNLIT POPPY MEADOW",
-    whisper: "Morning. Twelve sealed notes across the valley. Some open only once you earn them.",
+    whisper: "Morning. Twelve sealed notes, six sidequests, and a whole valley built to wander.",
     x0: 0,
-    x1: 1600,
+    x1: 1800,
     music: "meadow",
     groundRow: 0,
     tint: null,
@@ -48,52 +48,74 @@ export const BIOMES = [
     id: "cliffside",
     act: "ACT II",
     name: "WINDMILL AQUEDUCT",
-    whisper: "Gusty ridges and a roaring waterfall ahead. Keep an eye out for bunnies and mist.",
-    x0: 1600,
-    x1: 3200,
+    whisper: "Gusty ridges and a roaring waterfall ahead. Try the lookout spyglass on the ridge.",
+    x0: 1800,
+    x1: 3600,
     music: "cliffside",
     groundRow: 0,
     tint: "rgba(255, 232, 200, 0.05)",
   },
   {
-    id: "bamboo",
+    id: "orchard",
     act: "ACT III",
+    name: "AMBER ORCHARD & CIDER MILL",
+    whisper: "Golden trees full of ripe apples. Press E near trunks to shake them down.",
+    x0: 3600,
+    x1: 5400,
+    music: "meadow",
+    groundRow: 0,
+    tint: "rgba(229, 150, 56, 0.09)",
+  },
+  {
+    id: "bamboo",
+    act: "ACT IV",
     name: "BAMBOO LANTERN GROVE",
     whisper: "Three iron wind-bells hang in the bamboo. Ring all three and race the fireflies.",
-    x0: 3200,
-    x1: 4800,
+    x0: 5400,
+    x1: 7200,
     music: "bamboo",
     groundRow: 4,
     tint: "rgba(46, 92, 92, 0.14)",
   },
   {
     id: "lotus",
-    act: "ACT IV",
+    act: "ACT V",
     name: "WISTERIA LOTUS POND",
-    whisper: "Warm rain over the lilypads. Crouch softly if you want the frogs to stay.",
-    x0: 4800,
-    x1: 6400,
+    whisper: "Warm rain over the lilypads. Feed koi, skip pebbles, or crouch softly beside frogs.",
+    x0: 7200,
+    x1: 9000,
     music: "lotus",
     groundRow: 5,
     tint: "rgba(204, 120, 146, 0.12)",
   },
   {
+    id: "glasshouse",
+    act: "ACT VI",
+    name: "FIREFLY GLASSHOUSE",
+    whisper: "Warm conservatory lights ahead. Pop open firefly jars or change the gramophone tune.",
+    x0: 9000,
+    x1: 10800,
+    music: "lotus",
+    groundRow: 5,
+    tint: "rgba(250, 214, 114, 0.08)",
+  },
+  {
     id: "ruins",
-    act: "ACT V",
+    act: "ACT VII",
     name: "TWILIGHT RUIN TERRACE",
-    whisper: "Evening chill settling in. Light the lanterns and search the high stone ledges.",
-    x0: 6400,
-    x1: 8000,
+    whisper: "Evening chill settling in. Echo pedestals hum in harmony when you wake all four.",
+    x0: 10800,
+    x1: 12600,
     music: "ruins",
     groundRow: 4,
     tint: "rgba(46, 63, 120, 0.18)",
   },
   {
     id: "shrine",
-    act: "ACT VI",
-    name: "MOONLIT WISHING SHRINE",
-    whisper: "Almost to the tree. Secrets and the 100% dawn wait separately from the question.",
-    x0: 8000,
+    act: "ACT VIII",
+    name: "MOONLIT SHRINE & FOREVER PIER",
+    whisper: "The Wishing Tree waits ahead, and past it the lantern pier stays open forever.",
+    x0: 12600,
     x1: WORLD_WIDTH + 1,
     music: "shrine",
     groundRow: 5,
@@ -116,7 +138,7 @@ export const ITEM_CATALOG = {
 
 export const SECRET_CATALOG = [
   { id: "firefly-parade", title: "Secret I: Firefly Parade", hint: "Wake the Giant Cat, then press E by the cat again." },
-  { id: "rainy-bench", title: "Secret II: Rainy Bench", hint: "Crouch calmly (S) beside him or the willow bench during Act IV rain." },
+  { id: "rainy-bench", title: "Secret II: Rainy Bench", hint: "Crouch calmly (S) beside him or the willow bench during Act V rain." },
   { id: "starlight-echo", title: "Secret III: Starlight Echo", hint: "Collect all 4 Polaroid frames or all 6 Memory Stars." },
 ];
 
@@ -151,7 +173,7 @@ export const LETTERS = [
     index: 2,
     biomeId: "meadow",
     landmark: "Poppy Brook Overlook",
-    x: 1228,
+    x: 1396,
     y: 150,
     expression: "blush",
     emote: 1,
@@ -171,7 +193,7 @@ export const LETTERS = [
     index: 3,
     biomeId: "cliffside",
     landmark: "High Windmill Ledge",
-    x: 2012,
+    x: 2236,
     y: 104,
     expression: "thoughtful",
     emote: 6,
@@ -191,7 +213,7 @@ export const LETTERS = [
     index: 4,
     biomeId: "cliffside",
     landmark: "Aqueduct Crumble Span",
-    x: 2828,
+    x: 3168,
     y: 124,
     expression: "sparkle",
     emote: 2,
@@ -211,7 +233,7 @@ export const LETTERS = [
     index: 5,
     biomeId: "bamboo",
     landmark: "Upper Bamboo Canopy",
-    x: 3732,
+    x: 5980,
     y: 96,
     expression: "hug_letter",
     emote: 0,
@@ -231,7 +253,7 @@ export const LETTERS = [
     index: 6,
     biomeId: "bamboo",
     landmark: "Hidden Torii Alcove",
-    x: 4546,
+    x: 6912,
     y: 150,
     expression: "sparkle",
     emote: 2,
@@ -251,11 +273,11 @@ export const LETTERS = [
     index: 7,
     biomeId: "lotus",
     landmark: "Weeping Wisteria Pier",
-    x: 5792,
+    x: 8312,
     y: 138,
     expression: "happy",
     emote: 0,
-    task: { type: "gift_umbrella", need: 1, label: "Meet him under the Act IV rain willow" },
+    task: { type: "gift_umbrella", need: 1, label: "Meet him under the Act V rain willow" },
     title: "07. THE RAIN WALK",
     salutation: "Zero umbrella, terrible decision.",
     paragraphs: [
@@ -271,7 +293,7 @@ export const LETTERS = [
     index: 8,
     biomeId: "lotus",
     landmark: "Mid-Pond Lilypad Isle",
-    x: 6048,
+    x: 8580,
     y: 120,
     expression: "blush",
     emote: 1,
@@ -297,7 +319,7 @@ export const LETTERS = [
     index: 9,
     biomeId: "ruins",
     landmark: "Mossy Ruin Arch",
-    x: 6884,
+    x: 11284,
     y: 132,
     expression: "thoughtful",
     emote: 0,
@@ -317,7 +339,7 @@ export const LETTERS = [
     index: 10,
     biomeId: "ruins",
     landmark: "Lantern Cliff Overlook",
-    x: 7626,
+    x: 12024,
     y: 102,
     expression: "blush",
     emote: 0,
@@ -337,7 +359,7 @@ export const LETTERS = [
     index: 11,
     biomeId: "shrine",
     landmark: "Starlight Mirror Lake",
-    x: 8486,
+    x: 13128,
     y: 134,
     expression: "sparkle",
     emote: 2,
@@ -357,7 +379,7 @@ export const LETTERS = [
     index: 12,
     biomeId: "shrine",
     landmark: "Shrine Torii Steps",
-    x: 9076,
+    x: 13588,
     y: 146,
     expression: "bouquet",
     emote: 0,
@@ -374,14 +396,14 @@ export const LETTERS = [
   },
 ];
 
-// 6 optional hidden stars spread across the 9600px valley (sample quick inside-joke notes).
+// 6 optional hidden stars spread across the 14400px 8-biome valley.
 export const MEMORY_STARS = [
-  { id: "ms-1", biome: "meadow", x: 960, y: 142, line: "Star 1: The 8% battery library charger save." },
-  { id: "ms-2", biome: "cliffside", x: 2560, y: 132, line: "Star 2: Lukewarm canteen momos, 4/10, great talk." },
-  { id: "ms-3", biome: "bamboo", x: 4032, y: 174, line: "Star 3: Wired earphones yanked out by every street dog." },
-  { id: "ms-4", biome: "lotus", x: 5624, y: 146, line: "Star 4: That blue chai-shop awning in the rain." },
-  { id: "ms-5", biome: "ruins", x: 7216, y: 142, line: "Star 5: Still pretending you didn't need your glasses." },
-  { id: "ms-6", biome: "shrine", x: 8664, y: 158, line: "Star 6: Stealing half your dessert after saying I'm full." },
+  { id: "ms-1", biome: "meadow", x: 1044, y: 142, line: "Star 1: The 8% battery library charger save." },
+  { id: "ms-2", biome: "cliffside", x: 2860, y: 132, line: "Star 2: Lukewarm canteen momos, 4/10, great talk." },
+  { id: "ms-3", biome: "orchard", x: 4680, y: 140, line: "Star 3: Wired earphones yanked out by every street dog." },
+  { id: "ms-4", biome: "lotus", x: 8140, y: 146, line: "Star 4: That blue chai-shop awning in the rain." },
+  { id: "ms-5", biome: "glasshouse", x: 9920, y: 138, line: "Star 5: Still pretending you didn't need your glasses." },
+  { id: "ms-6", biome: "shrine", x: 13312, y: 158, line: "Star 6: Stealing half your dessert after saying I'm full." },
 ];
 
 export const SECRET_LETTER_13 = {
@@ -410,13 +432,15 @@ export const BONUS_CAT_NOTE = {
 
 export const LANTERN_WHISPERS = {
   "l-meadow-1": "Checkpoint saved. If thorns poke you, you pop back here.",
-  "l-cliff-1": "Try the red mushrooms to reach the high ledges.",
-  "l-cliff-2": "Those cracked planks drop fast. Keep moving.",
-  "l-bamboo-1": "Halfway there. Good jumps so far.",
-  "l-lotus-1": "Sunset ahead. Pond reflects everything.",
-  "l-lotus-2": "Click the water if you want ripples.",
-  "l-ruins-1": "Pretty dark now. One stretch left.",
-  "l-shrine-1": "Right past this gate.",
+  "l-cliff-1": "Try the red mushrooms to reach the high windmill ledges.",
+  "l-cliff-2": "Hold S behind the stone walls when the ridge wind whistles.",
+  "l-orchard-1": "Shake the golden apple trees with E. Cider stall is east.",
+  "l-bamboo-1": "Halfway through the grove. Three iron bells hang overhead.",
+  "l-lotus-1": "Rain ahead. Pond reflects everything, even your umbrella.",
+  "l-lotus-2": "Click water or sit calm by frogs. Tea bench waits under the willow.",
+  "l-glass-1": "Warm glasshouse lights. Try the music-box gramophone inside.",
+  "l-ruins-1": "Pretty dark now. Wake all four brass echo pedestals.",
+  "l-shrine-1": "Right past this gate: Wishing Tree and the Forever Pier.",
 };
 
 export function getReactivePostscript(stats, letter, playerState = null) {
@@ -516,6 +540,7 @@ export function buildPathSummary(stats) {
   if (stats.memoryIds.size > 0) tags.push(`${stats.memoryIds.size}/${MEMORY_STARS.length} stars`);
   if (stats.polaroidIds?.size > 0) tags.push(`${stats.polaroidIds.size}/4 photos`);
   if (stats.secretsFound?.size > 0) tags.push(`${stats.secretsFound.size}/3 secrets`);
+  if (stats.sidequestsDone?.size > 0) tags.push(`${stats.sidequestsDone.size}/6 sidequests`);
   if (stats.chaseWon) tags.push("Outran fireflies");
   if (stats.bonusCatRead) tags.push("Woke the cat");
   if (stats.routeScore?.highroad > stats.routeScore?.waterside) tags.push("Highroad walker");
