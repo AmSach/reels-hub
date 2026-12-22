@@ -385,14 +385,14 @@ export const LETTERS = [
     emote: 0,
     task: { type: "stars_or_letters", need: 3, label: "Find 3 Memory Stars (or open 8 letters)" },
     title: "12. RIGHT UNDER THE TREE",
-    salutation: "Okay, I'll stop stalling.",
+    salutation: "Before you take the last step.",
     paragraphs: [
-      "Yes, building an entire 16-bit pixel valley complete with muddy banks, rain puddles, bouncy mushrooms, fireflies, and one deeply stubborn giant calico cat just to ask a single question is completely extra. You have full legal permission to roast me about this all week.",
-      "I just did not want to hold up a loud poster in front of a crowded hallway where everybody stares, or hide behind a safe two-line text message when the question actually meant something to me.",
-      "I wanted to make a quiet place that felt a little bit like our favorite conversations: unhurried, slightly goofy, honest around the edges, and yours to explore at whatever speed you felt like taking.",
-      "Take one more step under the branches when you are ready. Even if you want to pause right here, breathe for a second, or wander back west first, that is completely okay.",
+      "I built you a whole world because a quick text message never felt big enough for how happy you make me. Every lantern lit along these hills, every quiet bridge in the rain, every small thing tucked under the blossoms is just my loud, slightly stubborn way of saying: I notice you, and I care about you more than I usually know how to say out loud.",
+      "I didn't want a crowded hallway, borrowed lines, or a safe joke to hide behind. I wanted to make a place that feels like being beside you: unhurried, warm around the edges, a little chaotic, and completely safe to just breathe in.",
+      "You don't ever have to rush here, and you don't ever have to pretend with me. Whether we're talking for three hours about nothing, dodging rain under one small umbrella, or just sitting quietly after a long day, you are still my favorite part of the whole week.",
+      "So take one more step under the Wishing Tree whenever your heart feels ready. I'll be right there waiting with everything I've been hoping to ask you.",
     ],
-    sign: "here goes nothing",
+    sign: "always cheering for you",
   },
 ];
 
@@ -458,8 +458,8 @@ export function getReactivePostscript(stats, letter, playerState = null) {
   if (playerState && playerState.wetness > 0.45 && !playerState.inRain && letter.index >= 4) {
     return "Still a little damp from the water. Stand by a lantern if you want to dry off.";
   }
-  if (stats.thornHits >= 3 && letter.index >= 4) {
-    return `Took ${stats.thornHits} thorn pokes getting here and didn't quit.`;
+  if (stats.thornHits >= 3 && letter.index >= 4 && letter.index < 12) {
+    return "Watch those brambles on the way back - glad you kept going anyway.";
   }
   if (stats.memoryIds.size >= 3 && letter.index >= 6) {
     return `You even caught ${stats.memoryIds.size} of the hidden stars.`;

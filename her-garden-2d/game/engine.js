@@ -122,6 +122,12 @@ import {
   stepSpyglassView,
 } from "./spyglass.js";
 import {
+  comfortPassiveBoss,
+  createPassiveBoss,
+  drawPassiveBoss,
+  stepPassiveBoss,
+} from "./passive_boss.js";
+import {
   NAMEABLE_SPOTS,
   buildCallbackQuestions,
   getMemoryVillagerLine,
@@ -607,6 +613,7 @@ const runtime = {
   craftScene: null,
   chaseIntro: null,
   rainMoment: null,
+  boss: createPassiveBoss(),
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
@@ -1641,7 +1648,8 @@ function startEndingCutscene() {
 function openFinale() {
   runtime.modalOpen = true;
   setPoppyMood("blush", 0, 5.0);
-  renderClimaxStage(runtime.stats.answer === "yes" ? "yes" : "callback");
+  // Go straight into the genuine heartfelt finale ask (no duck/pigeon trivia quiz breaking the mood!).
+  renderClimaxStage(runtime.stats.answer === "yes" ? "yes" : "ask");
   document.getElementById("finaleModal").classList.add("open");
 }
 
@@ -1793,6 +1801,7 @@ function resetWalk(withOpening = true) {
   runtime.craftScene = null;
   runtime.chaseIntro = null;
   runtime.rainMoment = null;
+  runtime.boss = createPassiveBoss();
   runtime.checkpoint = { x: 152, y: 208, id: "l-meadow-1" };
   Object.assign(runtime.player, {
     x: 152, y: 208, vx: 0, vy: 0, facing: 1, hearts: 3, deathSpin: 0,
@@ -2524,6 +2533,11 @@ function handleInteract(worldX = null, worldY = null) {
     audio.playStyleSwap();
     spawnBurstPetals(GRAFTED_TREE_SPOT.x - runtime.camX, GRAFTED_TREE_SPOT.y - 44, 14);
     showToast(`Grafted branch shifted to ${labels[runtime.stats.memory.graftMode]}!`, 2.4);
+    saveProgress();
+    return;
+  }
+  // Shy Storm Lantern Passive Boss comfort ending ([E] COMFORT)!
+  if (allow("E COMFORT") && comfortPassiveBoss(runtime.boss, runtime.player, audio, { triggerMagicCleanse, showWhisper })) {
     saveProgress();
     return;
   }
@@ -3503,10 +3517,18 @@ function physicsStep(dt) {
       saveProgress();
     }
   }
-  // Update crystal-clear top-center Firefly Chase / Chime Gate bar!
+  // Update crystal-clear top-center Firefly Chase / Chime Gate / Storm Lantern Warmth bar!
   const chaseHud = document.getElementById("chaseHud");
   if (chaseHud) {
-    if (runtime.chase.active) {
+    if (runtime.boss?.active && runtime.boss.phase <= 3) {
+      chaseHud.hidden = false;
+      document.getElementById("whisperBar")?.classList.remove("on");
+      const label = runtime.boss.phase === 3
+        ? "SHY STORM LANTERN - PRESS [E] COMFORT"
+        : `SHY STORM LANTERN (${runtime.boss.warmth}/6 WARMTH)`;
+      document.getElementById("chaseHudTitle").textContent = label;
+      document.getElementById("chaseFill").style.width = `${Math.min(100, (runtime.boss.warmth / 7) * 100).toFixed(1)}%`;
+    } else if (runtime.chase.active) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
       document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM ->";
@@ -3521,6 +3543,15 @@ function physicsStep(dt) {
       chaseHud.hidden = true;
     }
   }
+  // Shy Storm Lantern passive cozy encounter in Act VII Starlight Ruins!
+  stepPassiveBoss(runtime.boss, dt, runtime.player, audio, {
+    addShake,
+    buzz,
+    showWhisper,
+    showToast,
+    spawnRing,
+    spawnDust,
+  });
   if (runtime.spyglassView) {
     const panLeft = keys.has("KeyA") || keys.has("ArrowLeft");
     const panRight = keys.has("KeyD") || keys.has("ArrowRight");
@@ -6253,6 +6284,7 @@ function render() {
   // Proximity [E] prompts for ALL interactive toys & landmarks!
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
+  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt);
   if (runtime.noteEscape?.active) {
     const ne = runtime.noteEscape;
     // Draw live fading curved wind-path trail graph from R.'s hand all the way into the loop-de-loop!
