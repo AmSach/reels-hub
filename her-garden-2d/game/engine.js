@@ -3507,6 +3507,10 @@ function physicsStep(dt) {
   }
   if (runtime.rainMoment) {
     runtime.rainMoment.t += dt;
+    // Keep Poppy's own umbrella neatly folded so they share ONE umbrella together!
+    runtime.player.umbrellaOpen = false;
+    runtime.player.umbrellaProg = 0;
+    runtime.player.umbrellaPhase = "closed";
     // Unlock Secret II simply by choosing to stay quiet under the umbrella with him!
     if (runtime.rainMoment.t >= 5.2 && !runtime.stats.secretsFound.has("rainy-bench")) {
       runtime.stats.secretsFound.add("rainy-bench");
@@ -7762,6 +7766,8 @@ function render() {
   );
   for (const c of runtime.cameos) {
     if (!c.active || exclusiveHeroScene) continue;
+    // Never respawn the static Lotus Rain cameo after Poppy already shared the bench moment once!
+    if (c.id === "c-rain" && (runtime.stats.memory.choseSilenceHonest || runtime.stats.secretsFound.has("rainy-bench"))) continue;
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
     const walking = c.phase === "enter" || (c.phase === "exit" && (c.edgeFade ?? 1) >= 0.99);
@@ -8645,6 +8651,7 @@ function render() {
     !runtime.spyglassView &&
     !runtime.modalOpen &&
     !runtime.deathSeq &&
+    !runtime.skipGame &&
     runtime.dogBoss?.dogState !== "ambush"
   ) {
     const p = runtime.player;
