@@ -5923,9 +5923,11 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   let col = 0;
   let row = 0;
   // Fixed priority: crouch ALWAYS wins immediately when holding S / ArrowDown!
+  // Bend Poppy into real deep crouch sprite during Beat 1 of scooping snow!
+  const bossScoopDip = runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.scoopAnim > 0.30;
   if (p.hurtTimer > 0 || (runtime.deathSeq && runtime.deathSeq.t < 2.3)) [col, row] = POPPY_EXPRS.ouch;
   else if (runtime.deathSeq && runtime.deathSeq.t >= 2.3) [col, row] = POPPY_EXPRS.blush;
-  else if (p.crouch) { col = 0; row = 4; }
+  else if (p.crouch || bossScoopDip) { col = 0; row = 4; }
   else if (p.pickupTimer > 0) [col, row] = POPPY_EXPRS.pickup;
   else if (p.celebrating) { row = Math.floor(runtime.time * 5) % 2 === 0 ? 5 : 4; col = 7; }
   else if (p.twirlTimer > 0) { row = 4; col = 1 + (Math.floor((0.44 - p.twirlTimer) * 11) % 4); }
@@ -5960,8 +5962,15 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   }
   const footX = Math.round(p.x - camX) + shiverX;
   const footY = Math.round(p.y) + (onBench ? 2 : 0);
-  // Subtle natural skid/sprint lean for grounded physical weight.
-  const skidLean = p.skidTimer > 0 ? -0.14 : (Math.abs(p.vx) > 120 && p.onGround ? 0.06 : 0);
+  // Fluid dynamic body lean for skids, sprints, snowball charging, throwing, and scooping!
+  const bossThrowLean = runtime.dogBoss?.active && !runtime.dogBoss.defeated
+    ? (runtime.dogBoss.throwAnim > 0
+      ? Math.sin((runtime.dogBoss.throwAnim / 0.28) * Math.PI) * 0.19
+      : runtime.dogBoss.charging
+        ? -0.10 - runtime.dogBoss.chargeTime * 0.08
+        : bossScoopDip ? 0.14 : 0)
+    : 0;
+  const skidLean = bossThrowLean || (p.skidTimer > 0 ? -0.14 : (Math.abs(p.vx) > 120 && p.onGround ? 0.06 : 0));
 
   // Silhouette-clipped mud spatters & wet darkening tint via 48x48 offscreen canvas.
   const poppySheet = styledPoppyImg || imgs.poppy;
@@ -6024,32 +6033,8 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   targetCtx.fillRect(-10 - tailLen, -24 + Math.round(flutter * 0.5), tailLen, 2);
   targetCtx.fillRect(-12 - tailLen, -23 + Math.round(flutter), 4, 2);
   // Live ear flower / daisy crown / star clip / glowing lantern hairpin accessory!
-  drawEarAccessory(targetCtx, runtime.stats.style?.accessory, p.crouch, runtime.time);
-  // Crisp snowball-fight throwing mitten & scooping crouch overlay!
-  if (runtime.dogBoss?.active && !runtime.dogBoss.defeated) {
-    if (runtime.dogBoss.throwAnim > 0) {
-      const ext = Math.round(5 + (runtime.dogBoss.throwAnim / 0.25) * 6);
-      targetCtx.fillStyle = "#1b1224";
-      targetCtx.fillRect(5, -22, ext, 5);
-      targetCtx.fillStyle = "#f2c6a0";
-      targetCtx.fillRect(6, -21, ext - 2, 3);
-      targetCtx.fillStyle = "#d83e3b";
-      targetCtx.fillRect(ext + 2, -22, 4, 5);
-    } else if (runtime.dogBoss.scoopAnim > 0) {
-      targetCtx.fillStyle = "#1b1224";
-      targetCtx.fillRect(6, -12, 8, 8);
-      targetCtx.fillStyle = "#c9ebf2";
-      targetCtx.fillRect(7, -11, 6, 6);
-      targetCtx.fillStyle = "#fff4e2";
-      targetCtx.fillRect(7, -11, 4, 4);
-    } else if (runtime.dogBoss.charging && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
-      const big = runtime.dogBoss.megaReady ? 7 : Math.round(4 + runtime.dogBoss.chargeTime * 3);
-      targetCtx.fillStyle = "#1b1224";
-      targetCtx.fillRect(-10 - Math.floor(big / 2), -24 - Math.floor(big / 2), big + 2, big + 2);
-      targetCtx.fillStyle = runtime.dogBoss.megaReady ? "#fad672" : "#fff4e2";
-      targetCtx.fillRect(-9 - Math.floor(big / 2), -23 - Math.floor(big / 2), big, big);
-    }
-  }
+  drawEarAccessory(targetCtx, runtime.stats.style?.accessory, p.crouch || bossScoopDip, runtime.time);
+  // Crisp mitten snowball cues handled fluidly inside dog_boss.js (zero boxy rectangle stick!).
   // Helper: map 0..1 umbrella open progress to 6-frame sprite cell (0=furled .. 4=overshoot .. 5=full dome).
   const umbFrameFor = (prog, isOpening) => {
     if (prog <= 0.02) return -1;
