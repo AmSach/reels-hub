@@ -291,21 +291,35 @@ def draw_bamboo_stalk(
     leaf_lit: Tuple[int, int, int, int],
     with_leaves: bool,
 ) -> None:
-    """Segmented swaying Arashiyama bamboo culm with delicate multi-blade fan foliage."""
-    for seg_y in range(138, top_y, -2):
-        t = (138 - seg_y) / max(1.0, 138.0 - top_y)
-        cx = int(bx + lean * (t ** 1.25))
-        d.rectangle([cx, seg_y - 2, cx + width - 1, seg_y], fill=body_col)
+    """Smoothly curving segmented Arashiyama bamboo culm with feathered crown & zero mid-stalk kinks."""
+    pts: List[Tuple[float, float]] = []
+    steps = 12
+    for i in range(steps + 1):
+        t = i / steps
+        py = 139.0 - t * (139.0 - top_y)
+        px = float(bx) + math.sin(t * math.pi * 0.65) * lean
+        pts.append((px, py))
+    # Continuous smooth stalk outline (zero stepped 1px rectangle jumps!).
+    for i in range(steps):
+        d.line([pts[i], pts[i + 1]], fill=body_col, width=width)
         if width >= 3:
-            d.line([(cx, seg_y - 2), (cx, seg_y)], fill=hi_col)
-        if seg_y % 18 == 0:
-            d.line([(cx - 1, seg_y), (cx + width, seg_y)], fill=node_col)
-            if with_leaves and seg_y < 104:
-                side = 1 if ((bx + seg_y) // 18) % 2 == 0 else -1
-                # Slender drooping bamboo leaf blades (3 fanned blades per node!).
-                for angle_dx, dy1, dy2 in ((side * 12, -3, 1), (side * 10, 1, 5), (side * 6, -5, -1)):
-                    d.polygon([(cx + width // 2, seg_y), (cx + angle_dx, seg_y + dy1), (cx + int(angle_dx * 0.65), seg_y + dy2)], fill=leaf_dark)
-                d.line([(cx + width // 2, seg_y), (cx + side * 8, seg_y - 2)], fill=leaf_lit)
+            d.line([(pts[i][0] - width * 0.25, pts[i][1]), (pts[i + 1][0] - width * 0.25, pts[i + 1][1])], fill=hi_col, width=1)
+    # Pale nodal rings + varied drooping 3-blade bamboo leaf sprays along upper culm.
+    for ny in range(122, top_y + 2, -18):
+        t = (139.0 - ny) / max(1.0, 139.0 - top_y)
+        cx = int(round(bx + math.sin(t * math.pi * 0.65) * lean))
+        d.line([(cx - width // 2 - 1, ny), (cx + width // 2 + 1, ny)], fill=node_col)
+        if with_leaves and ny < 98:
+            side = 1 if ((bx * 3 + ny) // 18) % 2 == 0 else -1
+            for angle_dx, dy1, dy2 in ((side * 11, -3, 1), (side * 9, 1, 5), (side * 5, -5, -1)):
+                d.polygon([(cx, ny), (cx + angle_dx, ny + dy1), (cx + int(angle_dx * 0.62), ny + dy2)], fill=leaf_dark)
+            d.line([(cx, ny), (cx + side * 7, ny - 2)], fill=leaf_lit)
+    # Feathery crown cap hiding the culm top naturally (never a chopped flat stick!).
+    tx, ty = int(round(pts[-1][0])), int(round(pts[-1][1]))
+    for side in (-1, 1):
+        d.polygon([(tx, ty), (tx + side * 10, ty - 3), (tx + side * 6, ty + 3)], fill=leaf_dark)
+        d.polygon([(tx, ty), (tx + side * 7, ty + 3), (tx + side * 3, ty + 7)], fill=leaf_dark)
+        d.line([(tx, ty), (tx + side * 7, ty - 2)], fill=leaf_lit)
 
 
 def build_bg_bamboo() -> Image.Image:
@@ -573,34 +587,101 @@ def build_wardrobe_mirror() -> Image.Image:
 
 
 def build_ground_strata() -> Image.Image:
-    """64x48 organic layered soil/slate/roots texture replacing repetitive square bricks."""
-    im = Image.new("RGBA", (64, 48), (62, 40, 36, 255))
+    """Wide 256x64 (16-tile) non-repeating organic earth, clay strata, river stones & branching roots."""
+    w, h = 256, 64
+    rng = np.random.default_rng(202705)
+    arr = np.zeros((h, w, 4), dtype=np.uint8)
+    arr[:, :] = (46, 31, 29, 255)
+    # Four undulating sedimentary clay/loam/bedrock bands w/ Phase 0 Bayer stipple!
+    b0 = wrap_ridge_y(2, [(2.0, 2, 0.2), (1.3, 5, 1.4)], w)
+    paint_dithered_ridge(arr, b0, (82, 54, 44), (66, 43, 37), (52, 34, 32), rim_px=2, band_px=12)
+    b1 = wrap_ridge_y(16, [(3.2, 3, 1.1), (1.6, 7, 2.5)], w)
+    paint_dithered_ridge(arr, b1, (64, 42, 36), (50, 33, 31), (38, 25, 28), rim_px=2, band_px=14)
+    b2 = wrap_ridge_y(34, [(3.0, 2, 2.4), (1.8, 6, 0.6)], w)
+    paint_dithered_ridge(arr, b2, (52, 36, 36), (40, 27, 30), (28, 19, 26), rim_px=2, band_px=14)
+    b3 = wrap_ridge_y(50, [(2.5, 4, 0.8), (1.2, 9, 1.9)], w)
+    paint_dithered_ridge(arr, b3, (36, 25, 30), (26, 18, 26), (18, 12, 22), rim_px=1, band_px=10)
+
+    im = Image.fromarray(arr)
     d = ImageDraw.Draw(im)
-    for y_band, amp, ph, col in (
-        (0, 2.0, 0.2, (74, 48, 40, 255)),
-        (10, 2.5, 1.4, (60, 38, 34, 255)),
-        (22, 2.0, 2.3, (48, 31, 30, 255)),
-        (34, 2.5, 0.8, (36, 24, 28, 255)),
-    ):
-        pts = [(0, 48)]
-        for x in range(0, 68, 4):
-            y = int(y_band + math.sin((x / 64) * 2 * math.pi + ph) * amp)
-            pts.append((x, y))
-        pts.append((64, 48))
-        d.polygon(pts, fill=col)
-    for px, py, rx, ry, col in (
-        (10, 8, 4, 2, (98, 72, 62, 255)),
-        (38, 12, 5, 3, (88, 66, 60, 255)),
-        (54, 6, 3, 2, (112, 84, 72, 255)),
-        (22, 24, 4, 3, (78, 58, 56, 255)),
-        (46, 28, 5, 2, (70, 52, 54, 255)),
-        (12, 38, 4, 2, (62, 48, 52, 255)),
-        (32, 40, 3, 2, (56, 44, 50, 255)),
-    ):
+    # Organic buried soil specks & subtle micro-grain so zero flat bands appear.
+    for _ in range(180):
+        sx = int(rng.integers(0, w))
+        sy = int(rng.integers(2, h - 2))
+        tone = int(rng.integers(0, 3))
+        col = ((96, 68, 56, 195), (32, 22, 24, 190), (118, 86, 70, 150))[tone]
+        d.rectangle([sx, sy, sx + int(rng.integers(0, 2)), sy], fill=col)
+    # Varied natural embedded river stones (irregular sizes/shapes, zero stamped repeat!).
+    for _ in range(34):
+        px = int(rng.integers(6, w - 6))
+        py = int(rng.integers(6, h - 6))
+        rx = int(rng.integers(2, 6))
+        ry = int(rng.integers(1, 4))
+        depth_t = py / h
+        base = (int(108 - depth_t * 42), int(84 - depth_t * 36), int(76 - depth_t * 28), 255)
+        hi = (min(255, base[0] + 28), min(255, base[1] + 24), min(255, base[2] + 20), 235)
+        sh = (max(0, base[0] - 24), max(0, base[1] - 20), max(0, base[2] - 16), 255)
+        d.ellipse([px - rx, py - ry + 1, px + rx, py + ry + 1], fill=sh)
+        d.ellipse([px - rx, py - ry, px + rx, py + ry], fill=base)
+        d.line([(px - max(1, rx - 1), py - ry + 1), (px + max(0, rx // 2), py - ry + 1)], fill=hi)
+    # Branching organic tree roots draping irregularly from the top lip.
+    for rx in (12, 39, 71, 108, 134, 176, 211, 238):
+        depth = int(rng.integers(10, 26))
+        mid_x = rx + int(rng.integers(-4, 5))
+        end_x = mid_x + int(rng.integers(-5, 6))
+        d.line([(rx, 0), (mid_x, depth // 2), (end_x, depth)], fill=(54, 34, 28, 240), width=1)
+        if depth > 15:
+            d.line([(mid_x, depth // 2), (mid_x + int(rng.integers(-6, 7)), depth - 2)], fill=(44, 27, 24, 215), width=1)
+    # Occasional warm sand/quartz glint flecks deep underground.
+    for _ in range(18):
+        qx = int(rng.integers(4, w - 4))
+        qy = int(rng.integers(18, h - 6))
+        d.point((qx, qy), fill=(168, 138, 114, 190))
+    return im
+
+
+def build_ground_strata_stone() -> Image.Image:
+    """Wide 256x64 (16-tile) mossy slate/granite cliff strata replacing repetitive dotted bricks."""
+    w, h = 256, 64
+    rng = np.random.default_rng(202709)
+    arr = np.zeros((h, w, 4), dtype=np.uint8)
+    arr[:, :] = (34, 36, 56, 255)
+    b0 = wrap_ridge_y(2, [(2.2, 3, 0.5), (1.2, 6, 2.0)], w)
+    paint_dithered_ridge(arr, b0, (70, 76, 102), (52, 56, 82), (40, 44, 68), rim_px=2, band_px=14)
+    b1 = wrap_ridge_y(18, [(3.5, 2, 1.8), (1.5, 5, 0.3)], w)
+    paint_dithered_ridge(arr, b1, (54, 60, 86), (40, 44, 70), (30, 32, 54), rim_px=2, band_px=16)
+    b2 = wrap_ridge_y(36, [(2.8, 4, 2.2), (1.4, 8, 1.1)], w)
+    paint_dithered_ridge(arr, b2, (42, 46, 72), (30, 32, 56), (22, 24, 44), rim_px=2, band_px=14)
+    b3 = wrap_ridge_y(52, [(2.0, 3, 0.4), (1.0, 7, 1.5)], w)
+    paint_dithered_ridge(arr, b3, (28, 30, 50), (20, 22, 40), (14, 16, 30), rim_px=1, band_px=10)
+
+    im = Image.fromarray(arr)
+    d = ImageDraw.Draw(im)
+    # Natural horizontal fracture seams & irregular slab cracks.
+    for cx in range(10, w, 24):
+        sx = cx + int(rng.integers(-6, 7))
+        sy = int(rng.integers(4, 24))
+        ln = int(rng.integers(8, 22))
+        d.line([(sx, sy), (sx + int(rng.integers(-3, 4)), sy + ln // 2), (sx + int(rng.integers(-5, 6)), sy + ln)], fill=(20, 20, 36, 225), width=1)
+        d.line([(sx + 1, sy), (sx + 1, sy + ln // 2)], fill=(86, 94, 126, 110), width=1)
+    # Irregular mossy pockets & embedded granite stones.
+    for _ in range(30):
+        px = int(rng.integers(6, w - 6))
+        py = int(rng.integers(5, h - 6))
+        rx = int(rng.integers(3, 7))
+        ry = int(rng.integers(2, 4))
+        col = (64, 70, 96, 245) if py < 30 else (46, 50, 76, 245)
         d.ellipse([px - rx, py - ry, px + rx, py + ry], fill=col)
-        d.point((px - 1, py - 1), fill=(138, 108, 92, 220))
-    for rx, rl in ((6, 12), (24, 16), (44, 10), (58, 14)):
-        d.line([(rx, 0), (rx + 1, rl // 2), (rx - 1, rl)], fill=(44, 28, 24, 255), width=1)
+        d.line([(px - rx + 1, py - ry + 1), (px + rx // 2, py - ry + 1)], fill=(104, 114, 146, 190))
+    # Subtle moss/jade hanging drips from top lip & tiny mineral flecks.
+    for mx in (18, 46, 84, 120, 152, 196, 228):
+        ml = int(rng.integers(5, 13))
+        d.line([(mx, 0), (mx, ml)], fill=(54, 92, 82, 225), width=2)
+        d.point((mx, ml + 1), fill=(86, 132, 114, 195))
+    for _ in range(22):
+        qx = int(rng.integers(4, w - 4))
+        qy = int(rng.integers(12, h - 6))
+        d.point((qx, qy), fill=(122, 168, 178, 175) if qy % 2 == 0 else (164, 156, 206, 165))
     return im
 
 
@@ -612,6 +693,7 @@ def main() -> None:
         "bg_winter.png": build_bg_winter(),
         "wardrobe_mirror.png": build_wardrobe_mirror(),
         "ground_strata.png": build_ground_strata(),
+        "ground_strata_stone.png": build_ground_strata_stone(),
     }
     for name, img in assets.items():
         p = OUT_DIR / name

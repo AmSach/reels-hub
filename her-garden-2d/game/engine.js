@@ -348,6 +348,7 @@ const ASSET_MANIFEST = {
   bgWinter: "./assets/world/bg_winter.png",
   wardrobeMirror: "./assets/world/wardrobe_mirror.png",
   groundStrata: "./assets/world/ground_strata.png",
+  groundStrataStone: "./assets/world/ground_strata_stone.png",
 };
 
 function loadImage(url) {
@@ -4089,21 +4090,53 @@ function drawBackdrop(targetCtx, camX) {
   }
   // Clouds shift subtly down on crouch-peek and open up on sprint!
   drawWrapped(targetCtx, imgs.clouds, camX * 0.08 + runtime.cloudDrift + drift * 0.24, Math.round(crouchDip * 4 - sprintLift * 2.5));
-  // Distinct Phase-0-grade biome parallax silhouettes reacting physically to crouch & sprint!
-  const curBiomeId = biomeAt(runtime.player.x).id;
-  if (curBiomeId === "meadow" || curBiomeId === "cliffside") {
-    drawWrapped(targetCtx, imgs.horizon, camX * 0.16 + drift * 0.45, Math.round(crouchDip * 6.5 - sprintLift * 3));
-    drawWrapped(targetCtx, imgs.midHills, camX * 0.32 + drift * 0.72, Math.round(crouchDip * 10 - sprintLift * 4));
-    drawWrapped(targetCtx, imgs.nearTerrace, camX * 0.58 + drift * 1.05, Math.round(crouchDip * 13 - sprintLift * 4.5));
-  } else if (curBiomeId === "orchard") {
-    drawWrapped(targetCtx, imgs.bgOrchard, camX * 0.24 + drift * 0.55, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
-  } else if (curBiomeId === "bamboo") {
-    drawWrapped(targetCtx, imgs.bgBamboo, camX * 0.26 + drift * 0.58, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
-  } else if (curBiomeId === "lotus") {
-    drawWrapped(targetCtx, imgs.bgLotus, camX * 0.22 + drift * 0.52, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
-  } else {
-    drawWrapped(targetCtx, imgs.bgWinter, camX * 0.20 + drift * 0.48, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
+  // Smooth 480px distance-based crossfade across biome parallax layers (zero hard 1-frame snap!).
+  const bgZones = [
+    { id: "hills", x0: 0, x1: 3600 },
+    { id: "orchard", x0: 3600, x1: 5400 },
+    { id: "bamboo", x0: 5400, x1: 7200 },
+    { id: "lotus", x0: 7200, x1: 9000 },
+    { id: "winter", x0: 9000, x1: WORLD_WIDTH },
+  ];
+  const blendHalf = 240;
+  const drawBgLayer = (id, alpha) => {
+    if (alpha <= 0.01) return;
+    targetCtx.save();
+    targetCtx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    if (id === "hills") {
+      drawWrapped(targetCtx, imgs.horizon, camX * 0.16 + drift * 0.45, Math.round(crouchDip * 6.5 - sprintLift * 3));
+      drawWrapped(targetCtx, imgs.midHills, camX * 0.32 + drift * 0.72, Math.round(crouchDip * 10 - sprintLift * 4));
+      drawWrapped(targetCtx, imgs.nearTerrace, camX * 0.58 + drift * 1.05, Math.round(crouchDip * 13 - sprintLift * 4.5));
+    } else if (id === "orchard") {
+      drawWrapped(targetCtx, imgs.bgOrchard, camX * 0.24 + drift * 0.55, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
+    } else if (id === "bamboo") {
+      drawWrapped(targetCtx, imgs.bgBamboo, camX * 0.26 + drift * 0.58, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
+    } else if (id === "lotus") {
+      drawWrapped(targetCtx, imgs.bgLotus, camX * 0.22 + drift * 0.52, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
+    } else {
+      drawWrapped(targetCtx, imgs.bgWinter, camX * 0.20 + drift * 0.48, 92 + Math.round(crouchDip * 8 - sprintLift * 3.5));
+    }
+    targetCtx.restore();
+  };
+  const pxRef = runtime.player.x;
+  let totalBgW = 0;
+  const bgWeights = bgZones.map((z) => {
+    const inside = pxRef >= z.x0 && pxRef < z.x1;
+    let w = inside ? 1 : 0;
+    if (z.x0 > 0 && pxRef >= z.x0 - blendHalf && pxRef < z.x0 + blendHalf) {
+      const t = (pxRef - (z.x0 - blendHalf)) / (blendHalf * 2);
+      w = t * t * (3 - 2 * t);
+    } else if (z.x1 < WORLD_WIDTH && pxRef >= z.x1 - blendHalf && pxRef < z.x1 + blendHalf) {
+      const t = (pxRef - (z.x1 - blendHalf)) / (blendHalf * 2);
+      w = 1 - t * t * (3 - 2 * t);
+    }
+    totalBgW += w;
+    return { id: z.id, w };
+  });
+  for (const item of bgWeights) {
+    if (item.w > 0.01) drawBgLayer(item.id, totalBgW > 0 ? item.w / totalBgW : item.w);
   }
+  const curBiomeId = biomeAt(runtime.player.x).id;
 
   // Slanted golden sunbeams / god-rays drifting across sunlit Meadow, Orchard & Glasshouse!
   if (curBiomeId === "meadow" || curBiomeId === "orchard" || curBiomeId === "glasshouse") {
@@ -4383,17 +4416,22 @@ function drawWaterBodies(camX) {
 }
 
 function drawTerrain(camX) {
-  for (const span of TERRAIN_SPANS) {
+  for (let si = 0; si < TERRAIN_SPANS.length; si++) {
+    const span = TERRAIN_SPANS[si];
     if (span.x1 - camX < -16 || span.x0 - camX > VIRTUAL_W + 16) continue;
+    const prevSpan = si > 0 && Math.abs(TERRAIN_SPANS[si - 1].x1 - span.x0) <= 4 ? TERRAIN_SPANS[si - 1] : null;
+    const nextSpan = si + 1 < TERRAIN_SPANS.length && Math.abs(TERRAIN_SPANS[si + 1].x0 - span.x1) <= 4 ? TERRAIN_SPANS[si + 1] : null;
     const biome = BIOMES.find((b) => b.id === span.biome) || BIOMES[0];
     const isDarkRock = biome.id === "bamboo" || biome.id === "ruins" || biome.id === "shrine";
+    const strataImg = isDarkRock ? imgs.groundStrataStone : imgs.groundStrata;
 
     for (let wx = span.x0; wx < span.x1; wx += TILE) {
       const sx = wx - camX;
       if (sx < -16 || sx > VIRTUAL_W) continue;
       const isLeft = wx === span.x0;
       const isRight = wx + TILE >= span.x1;
-      const hash = ((wx / TILE) * 7 + span.y) | 0;
+      const tx = Math.floor(wx / TILE);
+      const hash = (tx * 7 + span.y) | 0;
       let col = 1;
       let row = biome.groundRow;
       if (biome.id === "meadow" || biome.id === "cliffside") { col = isLeft ? 0 : isRight ? 7 : 1 + (Math.abs(hash) % 6); row = 0; }
@@ -4403,28 +4441,67 @@ function drawTerrain(camX) {
       else if (biome.id === "shrine") { col = isLeft ? 4 : isRight ? 7 : 5 + (Math.abs(hash) % 2); row = 5; }
       ctx.drawImage(imgs.tiles, col * TILE, row * TILE, TILE, TILE, sx, span.y, TILE, TILE);
 
-      // Replace flat repeating brown bricks with lush organic layered soil/slate strata + subtle depth vignette!
-      // Snap subX strictly to {0,16,32,48} so odd span.x0 offsets never read past 64px texture width!
-      if (imgs.groundStrata && !isDarkRock) {
-        const subX = (((Math.floor(wx / TILE) % 4) + 4) % 4) * TILE;
+      // Smooth continuous 256x64 organic earth & mossy slate strata (16-tile wave) + unique column flecks!
+      if (strataImg) {
+        const subX = (((tx % 16) + 16) % 16) * TILE;
         const depth = Math.max(0, VIRTUAL_H - (span.y + TILE));
-        ctx.drawImage(imgs.groundStrata, subX, 0, TILE, Math.min(48, depth), sx, span.y + TILE, TILE, Math.min(48, depth));
-        if (depth > 48) {
-          ctx.fillStyle = "#22161c";
-          ctx.fillRect(sx, span.y + TILE + 48, TILE, depth - 48);
+        const drawH = Math.min(64, depth);
+        ctx.drawImage(strataImg, subX, 0, TILE, drawH, sx, span.y + TILE, TILE, drawH);
+        if (depth > 64) {
+          ctx.fillStyle = isDarkRock ? "#111220" : "#1a1118";
+          ctx.fillRect(sx, span.y + TILE + 64, TILE, depth - 64);
         }
-      } else {
-        for (let wy = span.y + TILE; wy < VIRTUAL_H; wy += TILE) {
-          const subHash = Math.abs((wx / TILE) * 13 + (wy / TILE) * 5) % 10;
-          const rockPat = [3, 1, 3, 0, 3, 2, 1, 3, 0, 3];
-          ctx.drawImage(imgs.tiles, (10 + rockPat[subHash]) * TILE, TILE, TILE, TILE, sx, wy, TILE, TILE);
+        // Subtle deterministic stone/quartz accent breaking even 256px repetition!
+        const fh = Math.abs((tx * 97 + Math.floor(tx / 16) * 31) % 100);
+        if (fh < 36) {
+          const fx = sx + 2 + (fh % 11);
+          const fy = span.y + TILE + 6 + ((fh * 7) % Math.max(12, drawH - 12));
+          ctx.fillStyle = isDarkRock ? "rgba(130, 168, 182, 0.35)" : "rgba(156, 122, 98, 0.38)";
+          ctx.fillRect(fx, fy, (fh % 3) + 2, 2);
         }
       }
-      // Lush overhanging bottom grass shadow edge & subtle dark depth fade for natural weight.
+      // Subtle organic grass/moss overhang tuft lip (breaks ruler-straight soil edge!).
+      const lipH = 2 + (Math.abs(tx * 11 + span.y) % 3);
       ctx.fillStyle = "rgba(18, 12, 24, 0.28)";
-      ctx.fillRect(sx, span.y + TILE, TILE, 2);
-      ctx.fillStyle = "rgba(14, 10, 22, 0.32)";
+      ctx.fillRect(sx, span.y + TILE, TILE, lipH);
+      ctx.fillStyle = "rgba(14, 10, 22, 0.34)";
       ctx.fillRect(sx, VIRTUAL_H - 18, TILE, 18);
+
+      // Smooth 48px dithered seam blend near touching cross-biome borders (e.g. Bamboo stone -> Lotus earth!).
+      if (prevSpan && prevSpan.biome !== span.biome && wx - span.x0 < 48) {
+        const t = 1 - (wx - span.x0) / 48;
+        const prevDark = prevSpan.biome === "bamboo" || prevSpan.biome === "ruins" || prevSpan.biome === "shrine";
+        ctx.fillStyle = prevDark ? `rgba(38, 42, 68, ${(t * 0.58).toFixed(2)})` : `rgba(68, 46, 38, ${(t * 0.58).toFixed(2)})`;
+        ctx.fillRect(sx, span.y + 4, TILE, VIRTUAL_H - (span.y + 4));
+      }
+      if (nextSpan && nextSpan.biome !== span.biome && span.x1 - (wx + TILE) < 48) {
+        const t = 1 - (span.x1 - (wx + TILE)) / 48;
+        const nextDark = nextSpan.biome === "bamboo" || nextSpan.biome === "ruins" || nextSpan.biome === "shrine";
+        ctx.fillStyle = nextDark ? `rgba(38, 42, 68, ${(t * 0.58).toFixed(2)})` : `rgba(68, 46, 38, ${(t * 0.58).toFixed(2)})`;
+        ctx.fillRect(sx, span.y + 4, TILE, VIRTUAL_H - (span.y + 4));
+      }
+    }
+
+    // Drape organic mossy retaining rocks & hanging vines across vertical terrain steps/biome seams!
+    if (nextSpan && nextSpan.y !== span.y) {
+      const seamX = Math.round(span.x1 - camX);
+      const topY = Math.min(span.y, nextSpan.y);
+      const botY = Math.max(span.y, nextSpan.y);
+      // Soft beveled corner stone cap straddling the drop.
+      ctx.fillStyle = "#2b323e";
+      ctx.fillRect(seamX - 6, topY + 2, 12, botY - topY + 6);
+      ctx.fillStyle = "#566474";
+      ctx.fillRect(seamX - 5, topY + 2, 10, 4);
+      ctx.fillStyle = "#48745e";
+      ctx.fillRect(seamX - 6, topY, 12, 3);
+      // Trailing moss/vine tendrils draping across the seam wall!
+      for (const vxOff of [-4, -1, 3]) {
+        const vLen = 10 + (Math.abs(span.x1 + vxOff * 7) % 12);
+        ctx.fillStyle = "#365f4e";
+        ctx.fillRect(seamX + vxOff, topY + 3, 2, vLen);
+        ctx.fillStyle = "#6fa07c";
+        ctx.fillRect(seamX + vxOff, topY + 3, 1, Math.max(3, vLen - 4));
+      }
     }
   }
 }
