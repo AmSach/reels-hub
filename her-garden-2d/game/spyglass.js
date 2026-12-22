@@ -25,11 +25,16 @@ let lensCanvas = null;
 let lensCtx = null;
 let frostPattern = null;
 
-function ensureBuffers() {
+function ensureBuffers(virtualW, virtualH) {
   if (!rawVistaCanvas) {
     rawVistaCanvas = document.createElement("canvas");
-    rawVistaCanvas.width = SCOPE_CANVAS_W;
-    rawVistaCanvas.height = SCOPE_CANVAS_H;
+    rawVistaCanvas.width = virtualW;
+    rawVistaCanvas.height = virtualH;
+    rawVistaCtx = rawVistaCanvas.getContext("2d");
+    rawVistaCtx.imageSmoothingEnabled = false;
+  } else if (rawVistaCanvas.width !== virtualW || rawVistaCanvas.height !== virtualH) {
+    rawVistaCanvas.width = virtualW;
+    rawVistaCanvas.height = virtualH;
     rawVistaCtx = rawVistaCanvas.getContext("2d");
     rawVistaCtx.imageSmoothingEnabled = false;
   }
@@ -104,11 +109,11 @@ export function stepSpyglassView(view, dt, moveLeft, moveRight) {
   return view;
 }
 
-function drawDistantSilhouettes(targetCtx, scopeCamX, worldWidth, time) {
+function drawDistantSilhouettes(targetCtx, scopeCamX, worldWidth, time, virtualW) {
   // Step 1: Draw charming miniature horizon silhouettes aligned to real valley coordinates.
   for (const landmark of SCOPE_LANDMARKS) {
-    const sx = Math.round(SCOPE_CANVAS_W * 0.5 + (landmark.x - scopeCamX) * 0.36);
-    if (sx < -60 || sx > SCOPE_CANVAS_W + 60) continue;
+    const sx = Math.round(virtualW * 0.5 + (landmark.x - scopeCamX) * 0.36);
+    if (sx < -60 || sx > virtualW + 60) continue;
     const baseY = 186;
     targetCtx.fillStyle = "rgba(32, 24, 52, 0.58)";
     if (landmark.label === "WINDMILL RIDGE") {
@@ -154,7 +159,7 @@ function drawDistantSilhouettes(targetCtx, scopeCamX, worldWidth, time) {
   // Step 2: Rising distant wish lanterns past the eastern horizon.
   if (scopeCamX > worldWidth - 1900) {
     for (let i = 0; i < 14; i++) {
-      const lx = Math.round(((i * 47 + Math.sin(time * 0.4 + i) * 14) % SCOPE_CANVAS_W));
+      const lx = Math.round(((i * 47 + Math.sin(time * 0.4 + i) * 14) % virtualW));
       const ly = Math.round(176 - ((time * (10 + (i % 4) * 3) + i * 29) % 130));
       targetCtx.fillStyle = "rgba(250, 214, 114, 0.25)";
       targetCtx.fillRect(lx - 2, ly - 2, 6, 6);
@@ -164,7 +169,7 @@ function drawDistantSilhouettes(targetCtx, scopeCamX, worldWidth, time) {
   }
 }
 
-function drawMountainEye(targetCtx, view, time) {
+function drawMountainEye(targetCtx, view, time, virtualW) {
   if (!view.eyeActive) return;
   const elapsed = view.age - view.eyeDelay;
   if (elapsed < 0 || elapsed > view.eyeDuration) return;
@@ -179,19 +184,19 @@ function drawMountainEye(targetCtx, view, time) {
         : u < 0.90
           ? (u - 0.78) / 0.12
           : 1 - (u - 0.90) / 0.10;
-  const eyeX = SCOPE_CANVAS_W * 0.5 + 12;
-  const eyeY = 128;
+  const eyeX = Math.round(virtualW * 0.5 + 8);
+  const eyeY = 142;
   const halfW = 19;
   const halfH = Math.max(1, Math.round(openAmt * 9));
 
   targetCtx.save();
-  // Soft pale-gold aura tucked into the mountain face.
-  targetCtx.fillStyle = `rgba(250, 214, 114, ${(openAmt * 0.28).toFixed(2)})`;
+  // Soft pale-gold aura tucked into the mountain ridge.
+  targetCtx.fillStyle = `rgba(250, 214, 114, ${(openAmt * 0.24).toFixed(2)})`;
   targetCtx.beginPath();
   targetCtx.ellipse(eyeX, eyeY, halfW + 7, halfH + 6, 0, 0, Math.PI * 2);
   targetCtx.fill();
 
-  // Almond eyelid cutout filled with bright cream sclera.
+  // Almond eyelid cutout filled with warm aged-parchment sclera.
   targetCtx.fillStyle = "#181024";
   targetCtx.beginPath();
   targetCtx.ellipse(eyeX, eyeY, halfW + 1, halfH + 1, 0, 0, Math.PI * 2);
@@ -200,7 +205,7 @@ function drawMountainEye(targetCtx, view, time) {
   targetCtx.beginPath();
   targetCtx.ellipse(eyeX, eyeY, halfW, halfH, 0, 0, Math.PI * 2);
   targetCtx.clip();
-  targetCtx.fillStyle = "#fff4d8";
+  targetCtx.fillStyle = "#f2e2be";
   targetCtx.fillRect(eyeX - halfW, eyeY - halfH, halfW * 2, halfH * 2);
 
   // Amber iris drifting slightly toward the viewer + pinpoint highlight.
@@ -214,31 +219,31 @@ function drawMountainEye(targetCtx, view, time) {
   targetCtx.restore();
 }
 
-export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, worldWidth) {
+export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, worldWidth, virtualW = SCOPE_CANVAS_W, virtualH = SCOPE_CANVAS_H) {
   if (!view || view.openProgress <= 0.01) return;
-  ensureBuffers();
+  ensureBuffers(virtualW, virtualH);
 
   // Step 1: Smooth cubic ease so lifting the brass tube feels weighted and tactile.
   const eased = view.closing
     ? view.openProgress * view.openProgress
     : 1 - Math.pow(1 - view.openProgress, 3);
-  const centerX = Math.round(SCOPE_CANVAS_W * 0.5);
-  const centerY = Math.round(SCOPE_CANVAS_H * 0.5 - 6);
+  const centerX = Math.round(virtualW * 0.5);
+  const centerY = Math.round(virtualH * 0.5 - 6);
   const radius = Math.max(8, Math.round(SCOPE_RADIUS * eased));
   const scopeCamX = view.baseX + view.panOffset;
 
   // Step 2: Render the real live distant biome backdrop + landmarks into rawVistaCanvas.
-  rawVistaCtx.clearRect(0, 0, SCOPE_CANVAS_W, SCOPE_CANVAS_H);
+  rawVistaCtx.clearRect(0, 0, virtualW, virtualH);
   drawBackdropFn(rawVistaCtx, scopeCamX);
-  drawDistantSilhouettes(rawVistaCtx, scopeCamX, worldWidth, time);
-  drawMountainEye(rawVistaCtx, view, time);
+  drawDistantSilhouettes(rawVistaCtx, scopeCamX, worldWidth, time, virtualW);
+  drawMountainEye(rawVistaCtx, view, time, virtualW);
 
-  // Step 3: Frosted dimmed outer surround so her immediate world softens behind the tube.
+  // Step 3: Frosted dimmed outer surround across full adaptive viewport width!
   ctx.save();
   const veilAlpha = (0.76 * eased).toFixed(2);
   ctx.fillStyle = `rgba(14, 9, 24, ${veilAlpha})`;
   ctx.beginPath();
-  ctx.rect(0, 0, SCOPE_CANVAS_W, SCOPE_CANVAS_H);
+  ctx.rect(0, 0, virtualW, virtualH);
   ctx.arc(centerX, centerY, radius + 3, 0, Math.PI * 2, true);
   ctx.fill("evenodd");
 
@@ -264,7 +269,7 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
     const normX = lx / Math.max(1, radius);
     // Non-linear thick-lens warp: center expands crisply (1.22x), outer crescents compress horizontally.
     const warpedNorm = normX * (0.64 + 0.52 * normX * normX);
-    const srcX = Math.round(SCOPE_CANVAS_W * 0.5 + warpedNorm * 138);
+    const srcX = Math.round(virtualW * 0.5 + warpedNorm * 138);
     // Gentle vertical bow near the thick glass rim.
     const squeezeY = 1 - normX * normX * 0.14;
     const srcH = Math.round(148 / squeezeY);
@@ -272,10 +277,10 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
     const safeSrcW = Math.max(4, Math.round(stripWidth * (0.62 + normX * normX * 1.15)));
     lensCtx.drawImage(
       rawVistaCanvas,
-      Math.max(0, Math.min(SCOPE_CANVAS_W - safeSrcW, srcX)),
+      Math.max(0, Math.min(virtualW - safeSrcW, srcX)),
       srcY,
       safeSrcW,
-      Math.min(SCOPE_CANVAS_H - srcY, srcH),
+      Math.min(virtualH - srcY, srcH),
       half + lx,
       half - radius,
       stripWidth,

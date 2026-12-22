@@ -6559,7 +6559,7 @@ function render() {
   // Real POV brass spyglass lens overlay with compressed-middle optics & frosted rim!
   if (runtime.spyglassView) {
     document.getElementById("speechBubble") && (document.getElementById("speechBubble").hidden = true);
-    drawSpyglassPOV(ctx, runtime.spyglassView, drawBackdrop, runtime.time, drawPixelText, WORLD_WIDTH);
+    drawSpyglassPOV(ctx, runtime.spyglassView, drawBackdrop, runtime.time, drawPixelText, WORLD_WIDTH, VIRTUAL_W, VIRTUAL_H);
   }
   // Live next-goal compass pill (hidden during cutscenes, spyglass POV & indoor shop!) + glitch styling on 2nd Restart!
   const goalEl = document.getElementById("goalTracker");
