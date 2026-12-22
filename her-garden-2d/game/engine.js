@@ -4719,7 +4719,7 @@ function render() {
     ctx.restore();
   }
 
-  drawPoppy(ctx, camX, true);
+  if (!runtime.specialCutscene) drawPoppy(ctx, camX, true);
 
   // Expanding luminous pixel shock-rings (landings, umbrella pop, mushroom/lantern bounce, pickups)!
   for (const rg of runtime.rings) {
