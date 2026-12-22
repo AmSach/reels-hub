@@ -702,11 +702,16 @@ function drawSnowDrift(ctx, dr, camX, time, groundY) {
   const moundW = dr.golden ? 30 : 26;
   const halfW = Math.floor(moundW / 2);
 
-  // Subtle glow aura on Golden Frost drift!
+  // Soft radial golden glow aura on Golden Frost drift (zero boxy rectangle!).
   if (dr.golden) {
-    const a = (0.24 + 0.1 * Math.sin(dr.pulse)).toFixed(2);
-    ctx.fillStyle = `rgba(250, 214, 114, ${a})`;
-    ctx.fillRect(sx - halfW - 3, groundY - moundH - 6, moundW + 6, moundH + 8);
+    const a = 0.24 + 0.1 * Math.sin(dr.pulse);
+    const glow = ctx.createRadialGradient(sx, groundY - moundH * 0.5, 2, sx, groundY - moundH * 0.5, 24);
+    glow.addColorStop(0, `rgba(250, 214, 114, ${a.toFixed(2)})`);
+    glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(sx, groundY - moundH * 0.5, 24, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Outlined 3-tier pixel snowdrift pile!
@@ -941,7 +946,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
           const ang = time * 9 + si * 2.1;
           drawPixelStar(ctx, Math.round(dx - 8 + Math.cos(ang) * 16), Math.round(dog.dogY - 46 + Math.sin(ang) * 5), dog.exposedWindow > 0 ? "#fad672" : "#c9ebf2");
         }
-        drawPixelBadge(ctx, dx + 6, Math.round(dog.dogY - 62), dog.exposedWindow > 0 ? "EXPOSED 2X!" : "SNARL!", dog.exposedWindow > 0 ? "#fad672" : "#c9ebf2", drawPixelText);
+        drawPixelBadge(ctx, dx + 14, Math.round(dog.dogY - 68), dog.exposedWindow > 0 ? "EXPOSED 2X!" : "SNARL!", dog.exposedWindow > 0 ? "#fad672" : "#c9ebf2", drawPixelText);
       } else if (!dog.defeated && dog.dogState === "windup") {
         drawPixelBadge(ctx, dx, Math.round(dog.dogY - 60), "GRRR!", "#f26b4a", drawPixelText);
       } else if (!dog.defeated && dog.dogState === "leap_windup") {
@@ -1113,7 +1118,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
         name: heroName || "R.",
         text: dog.heroLine,
         screenX: hx,
-        headY: dog.injuryState === "waiting" ? hy - 84 : hy - 54,
+        headY: dog.injuryState === "waiting" ? hy - 84 : hy - 70,
         dist: 0,
         priority: -2,
       });
