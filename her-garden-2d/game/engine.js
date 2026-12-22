@@ -2438,8 +2438,8 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Sleepy giant cat outside (pettable anytime! Gives clear mint-leaf chamomile clue before waking).
-  if (Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 52) {
+  // Sleepy giant cat outside (strictly gated by allow("E PET") so nearby E STYLE mirror works!).
+  if (allow("E PET") && Math.hypot(runtime.cat.x + 20 - rx, runtime.cat.y - 18 - ry) < 52) {
     audio.playPurr();
     buzz(14);
     spawnDust(runtime.cat.x + 22, runtime.cat.y - 26, 8, PAL.goldGlow);
@@ -3021,15 +3021,16 @@ function updateDeathSequence(dt) {
     if (ds.trail.length > 5) ds.trail.shift();
   }
 
-  if (ds.t >= 2.15 && !ds.bandaidPopped) {
+  if (ds.t >= 2.20 && !ds.bandaidPopped) {
     ds.bandaidPopped = true;
     runtime.bandaidTimer = 24.0;
     audio.playStyleSwap?.();
-    spawnDust(ds.safeX, ds.safeY - 22, 10, PAL.sakuraLit, "spark", 1.8);
+    setPoppyMood("blush", 0, 3.2);
+    spawnDust(ds.safeX, ds.safeY - 22, 12, PAL.sakuraLit, "spark", 1.8);
   }
 
   const targetMax = maxHeartsFor(runtime.stats);
-  const healStage = ds.t >= 2.85 ? targetMax : ds.t >= 2.4 ? Math.min(targetMax, 2) : ds.t >= 1.95 ? 1 : 0;
+  const healStage = ds.t >= 3.25 ? targetMax : ds.t >= 2.75 ? Math.min(targetMax, 2) : ds.t >= 2.25 ? 1 : 0;
   if (healStage > ds.healedCount) {
     ds.healedCount = healStage;
     p.hearts = Math.max(p.hearts, healStage);
@@ -3042,7 +3043,7 @@ function updateDeathSequence(dt) {
     }
   }
 
-  if (ds.t >= 4.4) {
+  if (ds.t >= 4.75) {
     p.x = ds.safeX;
     p.y = ds.safeY;
     p.vx = 0;
@@ -8408,17 +8409,27 @@ function render() {
     const actSheet = imgs.companionAction || imgs.companion;
     const useAct = Boolean(imgs.companionAction);
 
-    const auraAlpha = Math.min(0.46, (ds.letterbox || 0) * 0.48);
-    const aura = ctx.createRadialGradient(px, py - 18, 6, px, py - 18, 76);
+    // Soft warm vignette spotlight isolating just Poppy & R. during this private tender rescue!
+    const midX = Math.round((px + cx) * 0.5);
+    const midY = Math.round(py - 20);
+    const spotAlpha = Math.min(0.42, (ds.letterbox || 0) * 0.44);
+    const vig = ctx.createRadialGradient(midX, midY, 24, midX, midY, 175);
+    vig.addColorStop(0, "rgba(27, 18, 36, 0)");
+    vig.addColorStop(1, `rgba(27, 18, 36, ${spotAlpha.toFixed(2)})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+    const auraAlpha = Math.min(0.50, (ds.letterbox || 0) * 0.52);
+    const aura = ctx.createRadialGradient(midX, midY, 6, midX, midY, 72);
     aura.addColorStop(0, `rgba(250, 214, 114, ${auraAlpha.toFixed(2)})`);
-    aura.addColorStop(0.55, `rgba(248, 188, 200, ${(auraAlpha * 0.55).toFixed(2)})`);
+    aura.addColorStop(0.55, `rgba(248, 188, 200, ${(auraAlpha * 0.62).toFixed(2)})`);
     aura.addColorStop(1, "rgba(250, 214, 114, 0)");
     ctx.fillStyle = aura;
-    ctx.fillRect(px - 80, py - 92, 160, 140);
+    ctx.fillRect(midX - 80, midY - 76, 160, 148);
 
     // Sprint afterimages & horizontal speed streaks on entry and exit!
-    if (ds.t < 0.80 || ds.t > 3.60) {
-      const faceDash = ds.t > 3.60 ? ds.compSide : -ds.compSide;
+    if (ds.t < 0.80 || ds.t > 3.95) {
+      const faceDash = ds.t > 3.95 ? ds.compSide : -ds.compSide;
       for (let ti = 0; ti < ds.trail.length; ti++) {
         const tp = ds.trail[ti];
         const ghostFrame = useAct ? (tp.frame ?? 0) : 1;
@@ -8435,19 +8446,22 @@ function render() {
       }
     }
 
-    // 7-beat heroic frame selection:
+    // 7-beat unhurried tender frame selection:
     // sprint (0/1) -> skid_stop (2) -> hero_kneel (3) -> satchel_reach (4) -> bandaid_apply (5) -> heart_smile (10) -> sprint (0/1)!
     let hfi = 0;
     if (useAct) {
-      if (ds.t < 0.80 || ds.t > 3.60) hfi = Math.floor(ds.t * 14) % 2;
-      else if (ds.t < 1.08) hfi = 2;
-      else if (ds.t < 1.48) hfi = 3;
-      else if (ds.t < 2.10) hfi = 4;
-      else if (ds.t < 2.85) hfi = 5;
+      if (ds.t < 0.80 || ds.t > 3.95) hfi = Math.floor(ds.t * 14) % 2;
+      else if (ds.t < 1.10) hfi = 2;
+      else if (ds.t < 1.55) hfi = 3;
+      else if (ds.t < 2.20) hfi = 4;
+      else if (ds.t < 3.15) hfi = 5;
       else hfi = 10;
     } else {
-      hfi = ds.t < 0.80 || ds.t > 3.60 ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
+      hfi = ds.t < 0.80 || ds.t > 3.95 ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
     }
+
+    // Soft gentle breathing lift while kneeling close & checking on her!
+    const breathY = (ds.t >= 1.10 && ds.t < 3.95) ? (Math.sin(ds.t * 3.2) > 0.45 ? -1 : 0) : 0;
 
     // Grounded soft contact shadow under R.
     ctx.globalAlpha = 0.28;
@@ -8456,8 +8470,8 @@ function render() {
     ctx.globalAlpha = 1;
 
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(ds.t > 3.60 ? ds.compSide : -ds.compSide, 1);
+    ctx.translate(cx, cy + breathY);
+    ctx.scale(ds.t > 3.95 ? ds.compSide : -ds.compSide, 1);
     ctx.drawImage(actSheet, hfi * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
 
@@ -8471,13 +8485,25 @@ function render() {
       ctx.globalAlpha = 1;
     }
 
-    // Sleek bandage wisps & tiny flying heart band-aid arc (NO bulky white + box over Poppy!).
-    if (ds.t >= 2.05 && ds.t < 2.88) {
-      const u = (ds.t - 2.05) / 0.83;
-      for (let bi = 0; bi < 8; bi++) {
-        const ang = u * Math.PI * 4 + bi * 0.78;
-        const rx = Math.round(px + Math.cos(ang) * (15 - u * 5));
-        const ry = Math.round(py - 20 + Math.sin(ang) * 8);
+    // Warm heartbeat pulse rings + rose-gold silk ribbon arc + tiny heart band-aid!
+    if (ds.t >= 1.85 && ds.t < 3.55) {
+      const pulse = (ds.t - 1.85) % 0.85;
+      const pu = pulse / 0.85;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (1 - pu) * 0.55);
+      ctx.strokeStyle = PAL.sakuraLit;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(midX, midY, 10 + pu * 26, 6 + pu * 15, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (ds.t >= 2.15 && ds.t < 3.15) {
+      const u = (ds.t - 2.15) / 1.0;
+      for (let bi = 0; bi < 10; bi++) {
+        const ang = u * Math.PI * 3.6 + bi * 0.62;
+        const rx = Math.round(midX + Math.cos(ang) * (18 - u * 6));
+        const ry = Math.round(py - 20 + Math.sin(ang) * 9);
         ctx.fillStyle = bi % 2 === 0 ? "#fff9ee" : "#f8bcc8";
         ctx.fillRect(rx, ry, 2, 2);
       }
@@ -8496,12 +8522,11 @@ function render() {
       }
     }
 
-    if (ds.t >= 2.4 && ds.t < 3.65) {
-      const hu = (ds.t - 2.4) / 1.25;
-      for (let hi = 0; hi < 5; hi++) {
-        const ang = hu * Math.PI * 2 + (hi * Math.PI * 2) / 5;
-        const hx = Math.round(px + Math.cos(ang) * (17 - hu * 5));
-        const hy = Math.round(py - 18 - hu * 30 - hi * 3);
+    if (ds.t >= 2.55 && ds.t < 3.95) {
+      const hu = (ds.t - 2.55) / 1.4;
+      for (let hi = 0; hi < 6; hi++) {
+        const hx = Math.round(midX + Math.sin(hu * Math.PI * 2 + hi * 1.1) * (14 + (hi % 2) * 5));
+        const hy = Math.round(py - 22 - hu * 32 - hi * 4);
         ctx.fillStyle = hi % 2 === 0 ? "#e85c6e" : "#fad672";
         ctx.fillRect(hx - 2, hy, 2, 2);
         ctx.fillRect(hx + 1, hy, 2, 2);
@@ -8517,12 +8542,12 @@ function render() {
       ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
     }
 
-    if (ds.t >= 0.85 && ds.t < 3.55) {
+    if (ds.t >= 0.85 && ds.t < 3.85) {
       activeBubbles.push({
         name: PERSONAL_CONFIG.yourName || "R.",
         text: ds.line,
         screenX: cx,
-        headY: cy - 52,
+        headY: cy - 54,
         dist: 0,
         priority: -3,
       });

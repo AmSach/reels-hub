@@ -464,14 +464,14 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       }
     } else if (dog.injuryState === "healing") {
       dog.injuryTimer += dt;
-      if (dog.injuryTimer >= 1.9 && !dog.bandaidGiven) {
+      if (dog.injuryTimer >= 2.3 && !dog.bandaidGiven) {
         dog.bandaidGiven = true;
         dog.heroLine = "Fair trade. Guess we keep each other patched up now.";
         audio.playTaskUnlock?.();
         helpers.onRBandaid?.();
         helpers.triggerMagicCleanse(dog.heroX, DOG_ARENA.groundY, "R. PATCHED UP!", true);
       }
-      if (dog.injuryTimer >= 4.6) {
+      if (dog.injuryTimer >= 5.3) {
         dog.injuryState = "resting";
         dog.celebrateTimer = 3.0;
         dog.heroLine = "I'll limp over by the lantern and keep watch. Head east when ready!";
@@ -1633,17 +1633,39 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     }
     if (dog.injuryState === "healing") {
       const px = player ? Math.round(player.x - camX) : hx - 26;
-      const glow = ctx.createRadialGradient(hx, hy - 20, 6, hx, hy - 20, 56);
-      glow.addColorStop(0, "rgba(250, 214, 114, 0.42)");
+      const midX = Math.round((hx + px) * 0.5);
+      const midY = hy - 20;
+      // Soft intimate spotlight dimming snowy storm around just Poppy & kneeling R.!
+      const vig = ctx.createRadialGradient(midX, midY, 24, midX, midY, 175);
+      vig.addColorStop(0, "rgba(27, 18, 36, 0)");
+      vig.addColorStop(1, "rgba(27, 18, 36, 0.42)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, virtualW, 270);
+
+      const glow = ctx.createRadialGradient(midX, midY, 6, midX, midY, 68);
+      glow.addColorStop(0, "rgba(250, 214, 114, 0.46)");
+      glow.addColorStop(0.6, "rgba(248, 188, 200, 0.28)");
       glow.addColorStop(1, "rgba(250, 214, 114, 0)");
       ctx.fillStyle = glow;
-      ctx.fillRect(hx - 60, hy - 74, 120, 100);
-      if (dog.injuryTimer < 2.2) {
-        const u = Math.min(1, dog.injuryTimer / 1.9);
-        for (let bi = 0; bi < 8; bi++) {
-          const ang = u * Math.PI * 4 + bi * 0.78;
+      ctx.fillRect(midX - 76, midY - 64, 152, 130);
+
+      // Warm heartbeat pulse rings radiating gently between them!
+      const pulseU = (dog.injuryTimer % 0.9) / 0.9;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (1 - pulseU) * 0.55);
+      ctx.strokeStyle = "#f8bcc8";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(midX, midY, 10 + pulseU * 26, 6 + pulseU * 14, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      if (dog.injuryTimer < 2.5) {
+        const u = Math.min(1, dog.injuryTimer / 2.3);
+        for (let bi = 0; bi < 10; bi++) {
+          const ang = u * Math.PI * 3.8 + bi * 0.62;
           ctx.fillStyle = bi % 2 === 0 ? "#fff9ee" : "#f8bcc8";
-          ctx.fillRect(Math.round(hx + Math.cos(ang) * (14 - u * 5)), Math.round(hy - 20 + Math.sin(ang) * 8), 2, 2);
+          ctx.fillRect(Math.round(midX + Math.cos(ang) * (16 - u * 5)), Math.round(midY + Math.sin(ang) * 9), 2, 2);
         }
         const bx = Math.round(px + ((hx + 3) - px) * u);
         const by = Math.round(hy - 20 + (-5) * u - Math.sin(u * Math.PI) * 14);
@@ -1651,10 +1673,10 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
         ctx.fillStyle = "#f2c6a0"; ctx.fillRect(bx - 3, by - 1, 6, 3);
         ctx.fillStyle = "#d83e3b"; ctx.fillRect(bx - 1, by, 2, 1);
       } else {
-        const hu = Math.min(1, (dog.injuryTimer - 1.9) / 2.6);
-        for (let hi = 0; hi < 5; hi++) {
-          const ax = Math.round((hx + px) * 0.5 + (hi - 2) * 11 + Math.sin(hu * 5 + hi) * 3);
-          const ay = Math.round(hy - 32 - hu * 26 - (hi % 2) * 5);
+        const hu = Math.min(1, (dog.injuryTimer - 2.3) / 2.8);
+        for (let hi = 0; hi < 6; hi++) {
+          const ax = Math.round(midX + Math.sin(hu * Math.PI * 2 + hi * 1.1) * (14 + (hi % 2) * 4));
+          const ay = Math.round(hy - 28 - hu * 28 - (hi % 3) * 4);
           ctx.fillStyle = hi % 2 === 0 ? "#d83e3b" : "#fad672";
           ctx.fillRect(ax - 2, ay, 2, 2); ctx.fillRect(ax + 1, ay, 2, 2);
           ctx.fillRect(ax - 1, ay + 1, 3, 2); ctx.fillRect(ax, ay + 3, 1, 1);
