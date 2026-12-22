@@ -4,6 +4,7 @@
 
 import { LETTERS, MEMORY_STARS, WORLD_WIDTH } from "./story_pack.js";
 import { LANTERNS, POLAROID_PICKUPS } from "./level.js";
+import { SIDEQUEST_CATALOG } from "./sidequests.js";
 
 // Step 1: Evaluate whether a letter's unlock task is complete (returns { unlocked, cur, need, text }).
 export function evalLetterTask(letter, stats, runtime) {
@@ -74,11 +75,12 @@ export function computeCompletion(stats) {
   const stars = stats.memoryIds?.size || 0;
   const polaroids = stats.polaroidIds?.size || 0;
   const lanterns = stats.litLanternIds?.size || 0;
+  const sidequests = stats.sidequestsDone?.size || 0;
   const chase = stats.chaseWon ? 1 : 0;
   const catNote = stats.bonusCatRead ? 1 : 0;
 
-  const done = letters + stars + polaroids + lanterns + chase + catNote;
-  const total = LETTERS.length + MEMORY_STARS.length + POLAROID_PICKUPS.length + LANTERNS.length + 2;
+  const done = letters + stars + polaroids + lanterns + sidequests + chase + catNote;
+  const total = LETTERS.length + MEMORY_STARS.length + POLAROID_PICKUPS.length + LANTERNS.length + SIDEQUEST_CATALOG.length + 2;
   const pct = Math.min(100, Math.round((done / total) * 100));
   return {
     done,
@@ -90,6 +92,7 @@ export function computeCompletion(stats) {
       stars: `${stars}/${MEMORY_STARS.length}`,
       polaroids: `${polaroids}/${POLAROID_PICKUPS.length}`,
       lanterns: `${lanterns}/${LANTERNS.length}`,
+      sidequests: `${sidequests}/${SIDEQUEST_CATALOG.length}`,
       chase: chase === 1,
       catNote: catNote === 1,
     },

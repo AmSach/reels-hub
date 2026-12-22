@@ -8,37 +8,62 @@ export const SIDEQUEST_CATALOG = [
     id: "sq-mail",
     title: "Lost Postcards",
     goal: "Find 3 postcards across Meadow & Cliffside and drop them in the Mailbox.",
-    rewardLabel: "Golden Wax Stamp",
+    rewardLabel: "Golden Wax Stamp (+1 Max Heart)",
   },
   {
     id: "sq-cider",
     title: "Orchard Harvest",
     goal: "Shake 4 apples from Act III golden trees and bring them to the Orchard Tea Cart.",
-    rewardLabel: "Warm Apple Cider",
+    rewardLabel: "Warm Apple Cider (Mud Immunity & +Speed)",
   },
   {
     id: "sq-tea",
     title: "Cat's Midnight Tea",
     goal: "Gather 3 mint leaves, brew tea at the Bamboo Tea Stall, then share it with the Giant Cat.",
-    rewardLabel: "Golden Cat Bell",
+    rewardLabel: "Golden Cat Bell (Triple Jump!)",
   },
   {
     id: "sq-chimes",
     title: "Four Echo Pedestals",
     goal: "Wake all 4 brass echo pedestals across the Glasshouse and Twilight Ruins.",
-    rewardLabel: "Nightingale Charm",
+    rewardLabel: "Nightingale Charm (Glide Float!)",
   },
   {
     id: "sq-fish",
     title: "Stone Skipper",
     goal: "Skip pebbles or feed koi across 3 pond spots [E near water edge].",
-    rewardLabel: "Paper Boat Fleet",
+    rewardLabel: "Paper Boat Fleet (Swift Swim!)",
   },
   {
     id: "sq-lanterns",
     title: "Wish Keeper",
     goal: "Gather 3 golden Wish Ribbons or launch 3 sky lanterns at the Forever Pier.",
-    rewardLabel: "Stargazer Halo",
+    rewardLabel: "Stargazer Halo (+1 Heart & Bright Aura)",
+  },
+];
+
+// 3 natural world progression gates so players engage with the valley instead of blindly speedrunning!
+export const WORLD_GATES = [
+  {
+    id: "gate-bamboo",
+    x: 5384,
+    y: 208,
+    title: "BAMBOO GATE",
+    hint: "Finish Lost Postcards (Mailbox) or Orchard Harvest (4 apples -> Cider Cart) to unseal.",
+  },
+  {
+    id: "gate-ruins",
+    x: 10784,
+    y: 192,
+    title: "TWILIGHT ARCH",
+    hint: "Wake both Glasshouse Echo Pedestals (2/2) or complete Cat's Tea to open.",
+  },
+  {
+    id: "gate-shrine",
+    x: 13448,
+    y: 192,
+    title: "SHRINE TORII SEAL",
+    hint: "Complete 3 sidequests or open 6 sealed letters before stepping under the Wishing Tree.",
   },
 ];
 

@@ -76,6 +76,7 @@ import {
   TOD_MODES,
   WELL_WISHES,
   WISHING_WELLS,
+  WORLD_GATES,
 } from "./sidequests.js";
 
 // Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
@@ -473,8 +474,17 @@ const runtime = {
   // Rain intensity smoothly crossfading across Act IV Lotus Pond.
   rainAlpha: 0,
   rainDrops: [],
-  // Rare brief Companion NPC cameo actors.
-  cameos: COMPANION_CAMEOS.map((c) => ({ ...c, active: false, done: false, timer: 0, curX: c.x, alpha: 0 })),
+  // Rare brief Companion NPC cameo actors (real walk-in -> face Poppy -> linger -> walk-out offscreen!).
+  cameos: COMPANION_CAMEOS.map((c) => ({
+    ...c,
+    active: false,
+    done: false,
+    phase: "idle",
+    timer: 0,
+    curX: c.x + 92,
+    facing: -1,
+    gifted: false,
+  })),
   // Wildlife: bunnies (pettable!), frogs on lilypads, bow-landing butterflies!
   bunnies: INITIAL_BUNNIES.map((b, i) => ({ ...b, hopTimer: i * 0.9, friendlyTimer: 0 })),
   frogs: FROG_PAD_INDICES.map((padIdx) => {
@@ -668,6 +678,8 @@ function loadProgress() {
     runtime.stats.ripplesCount = Number(d.ripplesCount || 0);
     runtime.stats.windCalls = Number(d.windCalls || 0);
     for (const l of runtime.lanterns) l.lit = runtime.stats.litLanternIds.has(l.id);
+    runtime.player.hearts = maxHeartsFor(runtime.stats);
+    runtime.player.airJumps = maxAirJumpsFor(runtime.stats);
     if (runtime.stats.chaseWon) {
       runtime.chase.won = true;
       runtime.cat.awake = true;
@@ -708,14 +720,56 @@ function syncHeaderCounters() {
   document.getElementById("journalBtn").textContent = kept > 0 ? `Journal (${kept})` : "Journal [J]";
 }
 
+function maxHeartsFor(stats) {
+  let max = 3;
+  if (stats.sidequestsDone?.has("sq-mail")) max += 1;
+  if (stats.sidequestsDone?.has("sq-lanterns")) max += 1;
+  return max;
+}
+
+function maxAirJumpsFor(stats) {
+  return stats.sidequestsDone?.has("sq-tea") ? 2 : 1;
+}
+
+function isGateOpen(gateId, stats) {
+  if (gateId === "gate-bamboo") {
+    return stats.sidequestsDone.has("sq-mail") || stats.sidequestsDone.has("sq-cider");
+  }
+  if (gateId === "gate-ruins") {
+    const glassPeds = (stats.pedestalsLit.has("ep-1") ? 1 : 0) + (stats.pedestalsLit.has("ep-2") ? 1 : 0);
+    return glassPeds >= 2 || stats.sidequestsDone.has("sq-tea") || stats.sidequestsDone.has("sq-chimes");
+  }
+  if (gateId === "gate-shrine") {
+    return stats.sidequestsDone.size >= 3 || stats.foundIds.size >= 6;
+  }
+  return true;
+}
+
+function collectPolaroidQuietly(slot) {
+  if (runtime.stats.polaroidIds.has(slot.id)) return;
+  runtime.stats.polaroidIds.add(slot.id);
+  audio.playShutter();
+  buzz(14);
+  spawnBurstPetals(slot.x + 10 - runtime.camX, slot.y + 8, 8);
+  setPoppyMood("sparkle", 2, 1.3);
+  saveProgress();
+  syncHeaderCounters();
+  showToast(`Photo saved: ${slot.title} ([J] Journal to view)`, 2.8);
+  if (runtime.stats.polaroidIds.size >= POLAROID_PICKUPS.length && !runtime.stats.secretsFound.has("starlight-echo")) {
+    triggerSpecialCutscene("starlight-echo", true);
+  }
+}
+
 function completeSidequest(sqId, rewardLabel) {
   if (runtime.stats.sidequestsDone.has(sqId)) return;
   runtime.stats.sidequestsDone.add(sqId);
+  runtime.player.hearts = maxHeartsFor(runtime.stats);
+  runtime.player.airJumps = maxAirJumpsFor(runtime.stats);
   audio.playSidequestDone();
   buzz([22, 24, 38]);
   setPoppyMood("sparkle", 2, 2.2);
   spawnBurstPetals(runtime.player.x - runtime.camX, runtime.player.y - 20, 14);
-  showWhisper(`Sidequest Complete! Reward earned: ${rewardLabel}`, 4.6);
+  showWhisper(`Sidequest Complete! Reward: ${rewardLabel}`, 4.6);
   saveProgress();
   syncHeaderCounters();
 }
@@ -1228,7 +1282,9 @@ function resetWalk() {
   runtime.chase = { active: false, won: false, timer: 0, x: FIREFLY_CHASE.startX, y: FIREFLY_CHASE.startY, pulse: 0 };
   runtime.cat = { ...GIANT_CAT, awake: false, wakeTimer: 0 };
   for (const b of runtime.bells) { b.rung = false; b.swing = 0; }
-  for (const c of runtime.cameos) { c.active = false; c.done = false; c.timer = 0; c.curX = c.x; c.alpha = 0; }
+  for (const c of runtime.cameos) {
+    c.active = false; c.done = false; c.phase = "idle"; c.timer = 0; c.curX = c.x + 92; c.facing = -1; c.gifted = false;
+  }
   for (const l of runtime.lanterns) l.lit = l.id === "l-meadow-1";
   for (const br of runtime.bridges) { br.state = "idle"; br.timer = 0; }
   closeFinale(false);
@@ -1355,7 +1411,7 @@ function lightLantern(lantern) {
   lantern.lit = true;
   runtime.stats.litLanternIds.add(lantern.id);
   runtime.checkpoint = { x: lantern.x + 12, y: lantern.y, id: lantern.id };
-  runtime.player.hearts = 3;
+  runtime.player.hearts = maxHeartsFor(runtime.stats);
   setPoppyMood("sparkle", 2, 1.2);
   audio.playLantern(true);
   buzz(18);
@@ -1391,10 +1447,11 @@ function handleInteract(worldX = null, worldY = null) {
   const rx = worldX !== null ? worldX : runtime.player.x;
   const ry = worldY !== null ? worldY : runtime.player.y - 20;
 
-  // Polaroid photo shrine pickups!
+  // Polaroid photo shrine pickups (press E/click near or walk straight through — never blocks flow!).
   for (const slot of POLAROID_PICKUPS) {
     if (Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 34) {
-      openPolaroid(slot);
+      if (!runtime.stats.polaroidIds.has(slot.id)) collectPolaroidQuietly(slot);
+      else openPolaroid(slot);
       return;
     }
   }
@@ -1697,7 +1754,7 @@ function updateDeathSequence(dt) {
         ridingId: null,
         onGround: true,
         inWater: false,
-        airJumps: 1,
+        airJumps: maxAirJumpsFor(runtime.stats),
         deathSpin: 0,
         invulnTimer: 1.45,
         hurtTimer: 0,
@@ -1706,7 +1763,7 @@ function updateDeathSequence(dt) {
         dropThroughTimer: 0,
         runCharge: 0,
         dirt: p.dirt * 0.5,
-        hearts: ds.fullReset ? 3 : Math.max(1, p.hearts),
+        hearts: ds.fullReset ? maxHeartsFor(runtime.stats) : Math.max(1, p.hearts),
       });
       runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, p.x - VIRTUAL_W * 0.4));
       ds.cx = Math.max(24, Math.min(VIRTUAL_W - 24, p.x - runtime.camX));
@@ -2231,10 +2288,13 @@ function physicsStep(dt) {
     p.runCharge = Math.max(0, p.runCharge - dt * 2.4);
   }
 
-  let maxSpeed = 96 + p.runCharge * 64 + (runtime.ciderWarmTimer > 0 ? 18 : 0); // Natural ramp: 96->160 (+cider boost!)
-  if (p.inWater) maxSpeed = 90;
+  // Swift swim reward (sq-fish: Paper Boat Fleet) + Warm Apple Cider boost (sq-cider: mud immunity & +speed)!
+  const hasCiderPerk = runtime.stats.sidequestsDone.has("sq-cider");
+  const hasSwimPerk = runtime.stats.sidequestsDone.has("sq-fish");
+  let maxSpeed = 96 + p.runCharge * 64 + (runtime.ciderWarmTimer > 0 ? 18 : 0) + (hasCiderPerk ? 20 : 0);
+  if (p.inWater) maxSpeed = hasSwimPerk ? 132 : 90;
   else if (p.crouch) maxSpeed = 40;
-  else if (p.surface === "mud") maxSpeed = 86 + p.runCharge * 22;
+  else if (p.surface === "mud" && !hasCiderPerk) maxSpeed = 86 + p.runCharge * 22;
 
   let accel = 720;
   let decel = 980;
@@ -2371,7 +2431,7 @@ function physicsStep(dt) {
     p.vy += (buoy + 28) * dt;
     p.vy *= Math.pow(0.08, dt);
     if (p.jumpBuffer > 0) {
-      p.vy = -185; p.jumpBuffer = 0; p.airJumps = 1;
+      p.vy = -185; p.jumpBuffer = 0; p.airJumps = maxAirJumpsFor(runtime.stats);
       spawnSplash(p.x, water.surfaceY, 6);
       audio.playSwimKick(); buzz(10);
     }
@@ -2398,10 +2458,13 @@ function physicsStep(dt) {
       p.scaleX = 0.84; p.scaleY = 1.2;
       audio.playJump();
     }
-    // Crisp apex hang + snappier weighted fall gravity!
+    // Crisp apex hang + snappier weighted fall gravity (+ Nightingale glide float when holding Space!).
     const nearApex = Math.abs(p.vy) < 38;
-    const grav = nearApex ? 380 : p.vy < 0 ? (holdJump ? 520 : 880) : 820;
-    p.vy = Math.min(p.wallSlideDir !== 0 ? 58 : 360, p.vy + grav * dt);
+    const hasGlide = runtime.stats.sidequestsDone.has("sq-chimes") && holdJump && p.vy > 0 && p.wallSlideDir === 0;
+    const grav = hasGlide ? 190 : nearApex ? 380 : p.vy < 0 ? (holdJump ? 520 : 880) : 820;
+    const maxFall = p.wallSlideDir !== 0 ? 58 : hasGlide ? 68 : 360;
+    p.vy = Math.min(maxFall, p.vy + grav * dt);
+    if (hasGlide && Math.random() < 0.14) spawnDust(p.x, p.y - 18, 1, PAL.goldGlow);
     if (p.wallSlideDir !== 0 && Math.random() < 0.08) spawnDust(p.x + p.wallSlideDir * 7, p.y - 10, 1);
   }
 
@@ -2410,7 +2473,22 @@ function physicsStep(dt) {
   const nextX = Math.max(20, Math.min(WORLD_WIDTH - 28, p.x + p.vx * dt));
   const halfW = 6;
   const probeGround = groundYAt(nextX + (p.vx >= 0 ? halfW : -halfW));
-  if (probeGround !== null && prevY > probeGround + 10) {
+  let blockedByGate = null;
+  for (const gate of WORLD_GATES) {
+    if (!isGateOpen(gate.id, runtime.stats) && prevX <= gate.x && nextX > gate.x - 10) {
+      blockedByGate = gate;
+      break;
+    }
+  }
+  if (blockedByGate) {
+    p.vx = 0;
+    p.x = Math.min(prevX, blockedByGate.x - 10);
+    if (runtime.lockNoticeCd <= 0) {
+      runtime.lockNoticeCd = 2.8;
+      audio.playLocked();
+      showWhisper(`${blockedByGate.title}: ${blockedByGate.hint}`, 4.2);
+    }
+  } else if (probeGround !== null && prevY > probeGround + 10) {
     // Solid cliff wall collision using capsule half-width (zero clipping into stone edges!).
     p.vx = 0; p.x = prevX;
   } else if (probeGround !== null && p.onGround && prevY > probeGround && prevY - probeGround <= 10) {
@@ -2427,7 +2505,7 @@ function physicsStep(dt) {
   for (const mush of runtime.mushrooms) {
     mush.squash = Math.max(0, mush.squash - dt * 5);
     if (Math.abs(p.x - (mush.x + 8)) < 14 && p.vy >= 0 && prevY <= mush.y + 6 && p.y >= mush.y + 1) {
-      p.vy = -308; p.y = mush.y + 1; p.airJumps = 1;
+      p.vy = -308; p.y = mush.y + 1; p.airJumps = maxAirJumpsFor(runtime.stats);
       p.scaleX = 0.76; p.scaleY = 1.28; mush.squash = 1.0;
       addShake(0.11, 1.5); buzz(22);
       setPoppyMood("happy", 2, 0.85);
@@ -2451,7 +2529,7 @@ function physicsStep(dt) {
           if (landSurf === "mud") p.dirt = Math.min(1, p.dirt + 0.16);
           if (p.vy > 270) { addShake(0.09, 1.2); buzz(12); }
         }
-        p.y = surfY; p.vy = 0; p.onGround = true; p.airJumps = 1;
+        p.y = surfY; p.vy = 0; p.onGround = true; p.airJumps = maxAirJumpsFor(runtime.stats);
         if (rideId) p.ridingId = rideId;
         if (onLand) onLand();
         return true;
@@ -2525,10 +2603,10 @@ function physicsStep(dt) {
         if (landSurf === "mud") p.dirt = Math.min(1, p.dirt + 0.16);
         if (p.vy > 270) { addShake(0.09, 1.2); buzz(12); }
       }
-      p.y = groundTop; p.vy = 0; p.onGround = true; p.airJumps = 1;
+      p.y = groundTop; p.vy = 0; p.onGround = true; p.airJumps = maxAirJumpsFor(runtime.stats);
     }
   } else if (water && water.mode === "shallow" && p.y >= water.surfaceY + 8) {
-    p.y = water.surfaceY + 8; p.vy = 0; p.onGround = true; p.airJumps = 1;
+    p.y = water.surfaceY + 8; p.vy = 0; p.onGround = true; p.airJumps = maxAirJumpsFor(runtime.stats);
   } else if (water && water.mode === "deep" && p.y >= 262) {
     p.y = 262; p.vy = Math.min(0, p.vy);
   }
@@ -2609,23 +2687,49 @@ function physicsStep(dt) {
     runtime.cat.wakeTimer = Math.max(0, runtime.cat.wakeTimer - dt);
   }
 
-  // Rare brief Companion NPC cameos (guides briefly, then walks off into trees!).
+  // Real Companion NPC choreography: walk IN from off-center -> face Poppy -> wait & gift -> walk OUT offscreen!
   for (const c of runtime.cameos) {
     if (!c.done && !c.active && p.x >= c.triggerX) {
-      c.active = true; c.timer = c.duration; c.curX = c.x;
-      showWhisper(c.whisper, 4.4);
-      if (c.giftItem && !runtime.stats.items[c.giftItem]) {
-        const niceName = c.giftItem === "umbrella_charm"
-          ? "Gift from him: Paper Umbrella Charm! (Note 07 unlocked)"
-          : "Gift from him: Wishing Ribbon! (Note 11 unlocked)";
-        awardItem(c.giftItem, 1, niceName);
-      }
+      c.active = true;
+      c.phase = "enter";
+      c.timer = c.duration;
+      c.curX = c.x + 88;
+      c.facing = -1;
+      showWhisper(c.whisper, 4.6);
     }
-    if (c.active) {
+    if (!c.active) continue;
+    if (c.phase === "enter") {
+      c.facing = -1;
+      c.curX = Math.max(c.x, c.curX - 42 * dt);
+      if (c.curX <= c.x + 0.5) {
+        c.phase = "meet";
+        c.timer = c.duration;
+      }
+    } else if (c.phase === "meet") {
+      // ALWAYS face Poppy dynamically (never turn his back while greeting her!).
+      c.facing = p.x < c.curX ? -1 : 1;
       c.timer -= dt;
-      c.alpha = c.timer < 1.0 ? Math.max(0, c.timer) : Math.min(1, c.alpha + dt * 2.5);
-      if (c.timer < 1.6) c.curX += c.exitDir * 32 * dt;
-      if (c.timer <= 0) { c.active = false; c.done = true; c.alpha = 0; }
+      if (c.giftItem && !c.gifted && Math.abs(p.x - c.curX) < 64) {
+        c.gifted = true;
+        if (!runtime.stats.items[c.giftItem]) {
+          const niceName = c.giftItem === "umbrella_charm"
+            ? "Gift from him: Paper Umbrella Charm! (Note 07 unlocked)"
+            : "Gift from him: Wishing Ribbon! (Note 11 unlocked)";
+          awardItem(c.giftItem, 1, niceName);
+        }
+      }
+      if (c.timer <= 0) {
+        c.phase = "exit";
+        c.facing = c.exitDir || 1;
+      }
+    } else if (c.phase === "exit") {
+      c.facing = c.exitDir || 1;
+      c.curX += c.facing * 44 * dt;
+      // Only retire once cleanly offscreen (zero ghost pop-out disappearance!).
+      if (c.curX - camX > VIRTUAL_W + 72 || c.curX - camX < -72) {
+        c.active = false;
+        c.done = true;
+      }
     }
   }
 
@@ -2751,19 +2855,19 @@ function physicsStep(dt) {
       }
     }
   }
+  // Zero flow interruption: NEVER auto-open letter or Polaroid modals on touch!
+  // Letters prompt cleanly with [E] above the envelope; Polaroids save smoothly in-stride.
   for (const letter of LETTERS) {
     if (!runtime.stats.foundIds.has(letter.id)) {
-      if (Math.hypot(p.x - (letter.x + 10), p.y - 20 - (letter.y + 8)) < 19 && !runtime.modalOpen) {
-        openLetter(letter);
-      } else if (p.x > letter.x + 220 && !runtime.stats.skippedIds.has(letter.id)) {
+      if (p.x > letter.x + 220 && !runtime.stats.skippedIds.has(letter.id)) {
         runtime.stats.skippedIds.add(letter.id);
         setPoppyMood("look_back", 5, 1.2);
       }
     }
   }
   for (const slot of POLAROID_PICKUPS) {
-    if (!runtime.stats.polaroidIds.has(slot.id) && Math.hypot(p.x - (slot.x + 10), p.y - 20 - (slot.y + 8)) < 18 && !runtime.modalOpen) {
-      openPolaroid(slot);
+    if (!runtime.stats.polaroidIds.has(slot.id) && Math.hypot(p.x - (slot.x + 10), p.y - 20 - (slot.y + 8)) < 22) {
+      collectPolaroidQuietly(slot);
     }
   }
 
@@ -3239,7 +3343,7 @@ function drawLighting(camX) {
     if (runtime.player.x > 13800) {
       for (const lx of [13968, 14128, 14288]) punch(lx + 16 - camX, 174, 62 + flk);
     }
-    punch(runtime.player.x - camX, runtime.player.y - 22, 50);
+    punch(runtime.player.x - camX, runtime.player.y - 22, runtime.stats.sidequestsDone.has("sq-lanterns") ? 96 : 50);
     ctx.drawImage(lightCanvas, 0, 0);
   }
   if (prog > 0.30) {
@@ -3621,6 +3725,15 @@ function render() {
         ctx.fillStyle = PAL.goldGlow;
         ctx.fillRect(lx + 19, ly - 3, 2, 2);
       }
+      // Clean diegetic [E] floating prompt when Poppy walks close (zero modal interruption!).
+      if (Math.hypot(runtime.player.x - (letter.x + 10), runtime.player.y - 20 - (letter.y + 8)) < 44) {
+        const py = ly - 11 + Math.round(Math.sin(runtime.time * 6) * 1.5);
+        ctx.fillStyle = "rgba(27, 18, 36, 0.9)";
+        ctx.fillRect(lx + 5, py, 10, 9);
+        ctx.strokeStyle = PAL.goldGlow;
+        ctx.strokeRect(lx + 5.5, py + 0.5, 9, 8);
+        drawPixelText(ctx, lx + 8, py + 2, "E", PAL.goldGlow, PAL.inkDeep);
+      }
     } else {
       // Dimmed sealed envelope + crisp tiny padlock indicator signaling an unlock task!
       ctx.save();
@@ -3634,21 +3747,45 @@ function render() {
       ctx.fillRect(lx + 9, ly + 1, 3, 3);
       ctx.fillStyle = PAL.inkDeep;
       ctx.fillRect(lx + 10, ly + 2, 1, 2);
+      if (Math.hypot(runtime.player.x - (letter.x + 10), runtime.player.y - 20 - (letter.y + 8)) < 42) {
+        drawPixelText(ctx, lx + 1, ly - 8, "LOCK", PAL.goldGlow, PAL.inkDeep);
+      }
     }
   }
 
-  // Rare brief Companion NPC cameos (with umbrella in Lotus rainstorm!).
+  // Soft physical progression gates (Orchard->Bamboo, Glasshouse->Ruins, Shrine Seal)!
+  for (const gate of WORLD_GATES) {
+    if (isGateOpen(gate.id, runtime.stats)) continue;
+    const gx = Math.round(gate.x - camX);
+    if (gx < -24 || gx > VIRTUAL_W + 24) continue;
+    const topY = gate.y - 52;
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(gx - 5, topY, 10, 52);
+    ctx.fillStyle = "#5c3c2e";
+    ctx.fillRect(gx - 3, topY + 2, 6, 48);
+    ctx.fillStyle = PAL.goldAmber;
+    ctx.fillRect(gx - 2, topY + 14, 4, 4);
+    ctx.fillRect(gx - 2, topY + 28, 4, 4);
+    // Floating glowing seal diamond showing it can be unsealed!
+    const bob = Math.round(Math.sin(runtime.time * 4) * 2);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.3)";
+    ctx.fillRect(gx - 6, topY - 12 + bob, 12, 10);
+    drawPixelText(ctx, gx - 4, topY - 10 + bob, "SEAL", PAL.goldGlow, PAL.inkDeep);
+  }
+
+  // Rare brief Companion NPC cameos (real walk-in -> dynamically faces Poppy -> walks cleanly offscreen!).
   for (const c of runtime.cameos) {
-    if (!c.active || c.alpha <= 0.02) continue;
+    if (!c.active) continue;
     const cx = Math.round(c.curX - camX);
-    if (cx < -48 || cx > VIRTUAL_W + 48) continue;
-    const walking = c.timer < 1.6;
+    if (cx < -64 || cx > VIRTUAL_W + 64) continue;
+    const walking = c.phase === "enter" || c.phase === "exit";
     const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : (COMPANION_FRAMES[c.pose] ?? 0);
     ctx.save();
-    ctx.globalAlpha = c.alpha;
-    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, cx - 24, c.y - 42, 48, 48);
+    ctx.translate(cx, c.y);
+    ctx.scale(c.facing < 0 ? -1 : 1, 1);
+    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
     if (c.pose === "rain_umbrella" && !walking) {
-      ctx.drawImage(imgs.umbrella, cx - 15, c.y - 62);
+      ctx.drawImage(imgs.umbrella, -15, -62);
     }
     ctx.restore();
   }
@@ -3754,7 +3891,8 @@ function render() {
     ctx.strokeStyle = PAL.cloudShadow; ctx.strokeRect(9.5, 8.5, lw - 3, 12);
     drawPixelText(ctx, 14, 12, label, PAL.skyCream, PAL.inkPlum);
 
-    for (let i = 0; i < 3; i++) {
+    const maxH = maxHeartsFor(runtime.stats);
+    for (let i = 0; i < maxH; i++) {
       ctx.drawImage(imgs.hearts, (i < runtime.player.hearts ? 0 : 2) * 12, 0, 12, 12, 8 + i * 14, 25, 12, 12);
     }
     // Diegetic micro-status droplets next to hearts (ONLY visible when muddy or wet!).
