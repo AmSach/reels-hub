@@ -13,7 +13,7 @@ export const COMPANION_STAY_ZONES = {
   "c-gust":   { minX: 2710, maxX: 3014, follow: false, minGap: 34, maxOffsetFromAnchor: 140, sendOff: "Mind the waterfall gorge ahead - see you at the canyon bridge!" },
   "c-bamboo": { minX: 5430, maxX: 6060, follow: true, minGap: 36, maxOffsetFromAnchor: 460, sendOff: "Ring all 3 bells! I'll check the trail further east." },
   "c-rain":   { minX: 7968, maxX: 8320, follow: false, minGap: 32, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
-  "c-ruins":  { minX: 12760, maxX: 13180, follow: true, minGap: 36, maxOffsetFromAnchor: 220, sendOff: "Govind's hens broke loose at the barn right ahead - coming with you!" },
+  "c-ruins":  { minX: 12720, maxX: 13060, follow: true, minGap: 36, maxOffsetFromAnchor: 160, sendOff: "Govind's hens broke loose at the barn right ahead - coming with you!" },
 };
 
 export function createCompanionState() {
@@ -36,6 +36,14 @@ export function isPlayerInsideStayZone(cameoId, playerX) {
 }
 
 export function computeCameoSpawnX(cameo, playerX, camX, virtualW, groundYAtFn) {
+  // Never spawn c-ruins directly over Govind's red barn door!
+  if (cameo.id === "c-ruins") {
+    const leftEdge = Math.round(camX - 24);
+    if (groundYAtFn(leftEdge) !== null && Math.abs(groundYAtFn(leftEdge) - cameo.y) <= 22 && leftEdge < cameo.x) {
+      return leftEdge;
+    }
+    return 12888;
+  }
   // Always try to enter naturally from outside the screen edge (or solid anchor if terrain ends!).
   const rightEdge = Math.round(camX + virtualW + 26);
   const leftEdge = Math.round(camX - 26);

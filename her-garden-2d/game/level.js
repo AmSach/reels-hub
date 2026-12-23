@@ -350,7 +350,7 @@ export const COMPANION_CAMEOS = [
   { id: "c-gust", triggerX: 2690, x: 2772, y: 192, duration: 6.2, pose: "crouch", exitDir: 1, whisper: "Wind gets silly up here - tuck down by the stone wall with me till it calms." },
   { id: "c-bamboo", triggerX: 5460, x: 5584, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Quiet out here, right? Tap those three wind-bells whenever you want to hear the valley wake up." },
   { id: "c-rain", triggerX: 7920, x: 8068, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Made sure you wouldn't get soaked. Keep this umbrella charm - no rush at all." },
-  { id: "c-ruins", triggerX: 12780, x: 12980, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the end of the walk. Kept a wishing ribbon for you - take your time." },
+  { id: "c-ruins", triggerX: 12760, x: 12936, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the end of the walk. Kept a wishing ribbon for you - take your time." },
 ];
 
 export const ROUTE_ZONES = [
