@@ -66,6 +66,15 @@ export function computeCameoSpawnX(cameo, playerX, camX, virtualW, groundYAtFn) 
 export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, helpers) {
   const z = getStayZoneForCameo(c.id);
   const p = player;
+  const prevX = c.curX;
+  const recordSpeed = () => {
+    const speedPx = dt > 0 ? Math.abs(c.curX - prevX) / dt : 0;
+    c.curVx = speedPx;
+    if (c.isWalking && speedPx > 2) {
+      const walkFps = Math.max(2.6, Math.min(9.6, speedPx * 0.088));
+      c.walkPhase = (c.walkPhase || 0) + dt * walkFps;
+    }
+  };
 
   // Umbrella opens smoothly while greeting or sheltering on the Lotus island.
   if (c.pose === "rain_umbrella" && (c.phase === "meet" || c.phase === "stay")) {
@@ -94,6 +103,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
       c.phase = "stay";
     }
     c.isWalking = true;
+    recordSpeed();
     return;
   }
 
@@ -116,7 +126,12 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
         const desiredX = Math.max(z.minX + 16, Math.min(z.maxX - 16, p.x - followDir * z.minGap));
         if (Math.abs(desiredX - c.curX) > 3 && Math.abs(desiredX - c.x) <= z.maxOffsetFromAnchor) {
           const stepDir = desiredX >= c.curX ? 1 : -1;
-          const nextCand = c.curX + stepDir * Math.min(Math.abs(desiredX - c.curX), 76 * dt);
+          const distGap = Math.abs(p.x - c.curX);
+          // Let R. jog warmly to catch up under the pink cherry tree in c-ruins when Poppy sprints ahead.
+          const followSpeed = c.id === "c-ruins" && distGap > 75
+            ? Math.min(128, Math.max(108, 96 + (distGap - 75) * 0.35))
+            : 76;
+          const nextCand = c.curX + stepDir * Math.min(Math.abs(desiredX - c.curX), followSpeed * dt);
           const gy = groundYAtFn(nextCand);
           const edgeAhead = groundYAtFn(nextCand + stepDir * 8);
           if (gy !== null && edgeAhead !== null && Math.abs(gy - (c.curY ?? c.y)) <= 22) {
@@ -130,6 +145,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
       if (!c.isWalking) {
         c.facing = p.x < c.curX ? -1 : 1;
       }
+      recordSpeed();
       return;
     }
 
@@ -141,6 +157,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
         helpers?.onMomentSkipped?.(c.id);
         c.facing = p.x < c.curX ? -1 : 1;
         c.whisper = "Hey, wait up! Still holding something for you right here!";
+        recordSpeed();
         return;
       }
       helpers?.onMomentShared?.(c.id);
@@ -154,6 +171,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
     } else {
       c.facing = p.x < c.curX ? -1 : 1;
     }
+    recordSpeed();
     return;
   }
 
@@ -162,6 +180,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
     if (isPlayerInsideStayZone(c.id, p.x)) {
       c.phase = "stay";
       c.facing = p.x < c.curX ? -1 : 1;
+      recordSpeed();
       return;
     }
     const dir = c.exitDir || 1;
@@ -173,6 +192,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
     if (offScreen) {
       c.active = false;
       if (!c.giftItem || helpers?.hasItem?.(c.giftItem)) c.done = true;
+      recordSpeed();
       return;
     }
     if (gy !== null && edgeAhead !== null && Math.abs(gy - (c.curY ?? c.y)) <= 22) {
@@ -186,4 +206,5 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
       c.isWalking = false;
     }
   }
+  recordSpeed();
 }

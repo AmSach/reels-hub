@@ -120,6 +120,8 @@ export function createCoopMoments() {
       heroX: BRIDGE_RUN.waitHeroX,
       heroY: BRIDGE_RUN.groundY,
       heroMoving: false,
+      heroVx: 0,
+      heroWalkPhase: 0,
       heroDir: 1,
       heroTrail: [],
       heroLine: "",
@@ -150,6 +152,8 @@ export function createCoopMoments() {
       macaronGot: [],
       macaronCombo: 0,
       heroX: TEA_RUN.waitHeroX,
+      heroVx: 0,
+      heroWalkPhase: 0,
       heroDir: 1,
       heroTrail: [],
       heroLine: "",
@@ -619,9 +623,11 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       player.onGround = u >= 1;
       br.heroX = (br.catchHeroFromX ?? 3560) + (3612 - (br.catchHeroFromX ?? 3560)) * ease;
       br.heroY = BRIDGE_RUN.groundY - Math.sin(u * Math.PI) * 12;
-      br.heroMoving = Math.abs(br.heroX - prevHX) > 0.2;
+      br.heroVx = dt > 0 ? Math.abs(br.heroX - prevHX) / dt : 0;
+      br.heroMoving = br.heroVx > 8;
+      if (br.heroMoving) br.heroWalkPhase = (br.heroWalkPhase || 0) + dt * Math.max(2.6, Math.min(9.5, br.heroVx * 0.09));
       br.heroDir = 1;
-      if (Math.abs(br.heroX - prevHX) > 0.3 && Math.random() < 0.65) {
+      if (br.heroVx > 80 && Math.random() < 0.65) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: u < 0.45 ? 8 : 9, dir: 1, life: 0, maxLife: 0.22 });
       }
       if (u >= 0.32 && u < 0.38 && Math.random() < 0.6) {
@@ -643,9 +649,11 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       const targetHeroX = Math.min(BRIDGE_RUN.x1 - 2, player.x + 36);
       br.heroX += (targetHeroX - br.heroX) * Math.min(1, dt * 6.5);
       br.heroY = BRIDGE_RUN.groundY;
-      br.heroMoving = Math.abs(br.heroX - prevHX) > 0.35;
+      br.heroVx = dt > 0 ? Math.abs(br.heroX - prevHX) / dt : 0;
+      br.heroMoving = br.heroVx > 8;
+      if (br.heroMoving) br.heroWalkPhase = (br.heroWalkPhase || 0) + dt * Math.max(2.6, Math.min(9.5, br.heroVx * 0.09));
       br.heroDir = br.heroMoving ? (br.heroX >= prevHX ? 1 : -1) : (player.x < br.heroX ? -1 : 1);
-      if (Math.abs(br.heroX - prevHX) > 1.2 && Math.random() < 0.28) {
+      if (br.heroVx > 80 && Math.random() < 0.28) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: 0, dir: 1, life: 0, maxLife: 0.16 });
       }
       for (const pl of br.planks) {
@@ -758,7 +766,11 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       const targetHeroX = Math.min(TEA_RUN.x1 + 20, player.x + 48);
       tea.heroDir = targetHeroX >= tea.heroX ? 1 : -1;
       tea.heroX += (targetHeroX - tea.heroX) * Math.min(1, dt * 6.0);
-      if (Math.abs(tea.heroX - prevHX) > 1.0 && Math.random() < 0.28) {
+      tea.heroVx = dt > 0 ? Math.abs(tea.heroX - prevHX) / dt : 0;
+      if (tea.heroVx > 8) {
+        tea.heroWalkPhase = (tea.heroWalkPhase || 0) + dt * Math.max(2.6, Math.min(9.5, tea.heroVx * 0.09));
+      }
+      if (tea.heroVx > 80 && Math.random() < 0.28) {
         tea.heroTrail.push({ x: tea.heroX, y: TEA_RUN.groundY, frame: Math.floor(performance.now() * 0.011) % 2, dir: tea.heroDir, life: 0, maxLife: 0.16 });
       }
 
@@ -1387,7 +1399,8 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.quadraticCurveTo((hx + px) * 0.5, Math.min(hy, py) - 24, px, py);
         ctx.stroke();
       }
-      if (br.heroMoving && br.active && actSheet) {
+      const useBrSprint = br.active && actSheet && (br.catching || (br.heroVx || 0) > 80);
+      if (useBrSprint) {
         const fi = br.catching ? (br.catchT < 0.45 ? 8 : 6) : (Math.floor(time * 12) % 2);
         ctx.save();
         ctx.translate(hx, hy);
@@ -1396,9 +1409,13 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         drawRBandaidIfEarned(ctx, hasRBandaid, fi);
         ctx.restore();
       } else if (imgs.companion) {
-        const fi = br.heroMoving ? (Math.floor(time * 9) % 2 === 0 ? 1 : 2) : (br.catching ? 3 : (Math.sin(time * 3.0) > 0.15 ? 3 : 0));
+        const isWalking = (br.heroVx || 0) > 8 || (br.done && !br.exited && br.heroMoving);
+        const fi = isWalking
+          ? (Math.floor(br.heroWalkPhase ?? time * 7) % 2 === 0 ? 1 : 2)
+          : (br.catching ? 3 : (Math.sin(time * 3.0) > 0.15 ? 3 : 0));
+        const idleBreathY = !isWalking && Math.sin(time * 2.2) > 0.65 ? -1 : 0;
         ctx.save();
-        ctx.translate(hx, hy);
+        ctx.translate(hx, hy + idleBreathY);
         ctx.scale(br.heroDir || 1, 1);
         ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
         drawRBandaidIfEarned(ctx, hasRBandaid, 0);
@@ -1529,8 +1546,10 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
       }
       const hx = Math.round(tea.heroX - camX);
       const isJoggingOut = tea.done && (player.x > TEA_RUN.x1 + 110 || tea.exitTimer >= 16.0);
-      const bob = tea.active ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
-      if (tea.active && actSheet) {
+      const teaHeroSpeed = tea.heroVx || 0;
+      const useTeaSprint = tea.active && actSheet && teaHeroSpeed > 80;
+      const bob = useTeaSprint ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
+      if (useTeaSprint) {
         const fi = Math.floor(time * 12) % 2;
         ctx.save();
         ctx.translate(hx, TEA_RUN.groundY + bob);
@@ -1546,13 +1565,17 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.fillStyle = "#c9ebf2"; ctx.fillRect(10, swY, 2, 4);
         ctx.restore();
       } else if (imgs.companion) {
-        const fi = isJoggingOut ? (Math.floor(time * 9) % 2 === 0 ? 1 : 2) : (tea.done ? 3 : 0);
+        const walkingSlow = (tea.active && teaHeroSpeed > 8) || isJoggingOut;
+        const fi = walkingSlow
+          ? (Math.floor(tea.heroWalkPhase ?? time * 7) % 2 === 0 ? 1 : 2)
+          : (tea.done ? 3 : 0);
+        const idleBreathY = !walkingSlow && Math.sin(time * 2.2) > 0.65 ? -1 : 0;
         ctx.save();
-        ctx.translate(hx, TEA_RUN.groundY);
+        ctx.translate(hx, TEA_RUN.groundY + idleBreathY);
         ctx.scale(tea.heroDir || 1, 1);
         ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
         if (!tea.done) {
-          drawBrassTrayAndCups(ctx, 16, -15, 0, 2, time);
+          drawBrassTrayAndCups(ctx, 16, -15, tea.active ? tea.heroTilt * 0.5 : 0, tea.heroTripT > 0 ? 1 : 2, time);
         }
         drawRBandaidIfEarned(ctx, hasRBandaid, 0);
         ctx.restore();

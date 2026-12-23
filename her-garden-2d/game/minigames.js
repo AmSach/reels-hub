@@ -50,9 +50,9 @@ export const UMBRELLA_SOCKETS = [
 // Active rain-note projectiles that bounce musically off Poppy's tilted red umbrella!
 export function createRainNotes() {
   return [
-    { x: 7640, y: 40, vy: 58, vx: 0, bouncing: false, note: 0 },
-    { x: 8140, y: 20, vy: 54, vx: 0, bouncing: false, note: 2 },
-    { x: 8460, y: 55, vy: 62, vx: 0, bouncing: false, note: 4 },
+    { x: 7640, y: 40, vy: 58, vx: 0, bouncing: false, note: 0, trail: [] },
+    { x: 8140, y: 20, vy: 54, vx: 0, bouncing: false, note: 2, trail: [] },
+    { x: 8460, y: 55, vy: 62, vx: 0, bouncing: false, note: 4, trail: [] },
   ];
 }
 
@@ -61,10 +61,18 @@ export function stepRainNotes(notes, sockets, dt, player, tiltAngle) {
   if (player.x < 7350 || player.x > 8950) return hit;
   for (let i = 0; i < notes.length; i++) {
     const rn = notes[i];
+    if (!rn.trail) rn.trail = [];
+    for (let ti = rn.trail.length - 1; ti >= 0; ti--) {
+      rn.trail[ti].life += dt;
+      if (rn.trail[ti].life >= 0.48) rn.trail.splice(ti, 1);
+    }
     if (rn.bouncing) {
       rn.x += rn.vx * dt;
       rn.y += rn.vy * dt;
       rn.vy += 120 * dt;
+      if (Math.random() < 0.42) {
+        rn.trail.push({ x: rn.x, y: rn.y, life: 0, kind: Math.random() > 0.5 ? 1 : 0 });
+      }
       for (const sk of sockets) {
         if (!sk.lit && Math.hypot(rn.x - sk.x, rn.y - sk.y) < 20) {
           sk.lit = true;
@@ -105,7 +113,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
     ctx.fillStyle = memory.windmillCranked ? "#fae078" : "#d08e44";
     ctx.save();
     ctx.translate(wcX, WINDMILL_CRANK.y - 10);
-    ctx.rotate(memory.windmillCranked ? 0.65 : -0.55);
+    ctx.rotate(runtime.windmillCrankAngle ?? (memory.windmillCranked ? 0.65 : -0.55));
     ctx.fillRect(-2, -16, 4, 16);
     ctx.fillStyle = "#d83e3b";
     ctx.fillRect(-3, -18, 6, 4);
@@ -282,6 +290,18 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
       ctx.beginPath(); ctx.arc(sx, sk.y, 6, 0, Math.PI * 2); ctx.stroke();
     }
     for (const rn of runtime.rainNotes || []) {
+      // Tiny musical eighth-note trail drifting off bounced Umbrella Echo notes.
+      for (const nt of rn.trail || []) {
+        const tx = Math.round(nt.x - camX);
+        const ty = Math.round(nt.y - nt.life * 8);
+        if (tx < -12 || tx > virtualW + 12) continue;
+        ctx.globalAlpha = Math.max(0, 1 - nt.life / 0.48) * 0.78;
+        ctx.fillStyle = nt.kind ? "#fae078" : "#c9ebf2";
+        ctx.fillRect(tx, ty, 2, 2);
+        ctx.fillRect(tx + 1, ty - 3, 1, 3);
+        if (nt.kind) ctx.fillRect(tx + 1, ty - 3, 2, 1);
+      }
+      ctx.globalAlpha = 1;
       const rx = Math.round(rn.x - camX);
       if (rx < -12 || rx > virtualW + 12) continue;
       ctx.fillStyle = rn.bouncing ? "#fae078" : "#fff1d6";
@@ -298,11 +318,23 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
     // Target floor pad
     ctx.fillStyle = sj.lit ? "rgba(250, 214, 114, 0.36)" : "rgba(140, 210, 220, 0.24)";
     ctx.fillRect(tx - 8, sj.y - 3, 16, 4);
-    // Glowing glass jar
+    // Glowing glass jar tilting smoothly while pushed + fluttering firefly specks inside!
+    const tilt = sj.tilt || 0;
+    ctx.save();
+    ctx.translate(sx, sj.y);
+    ctx.rotate(tilt);
     ctx.fillStyle = "#3a221d";
-    ctx.fillRect(sx - 6, sj.y - 14, 12, 14);
+    ctx.fillRect(-6, -14, 12, 14);
     ctx.fillStyle = sj.lit ? "#fae078" : "#96e0d2";
-    ctx.fillRect(sx - 4, sj.y - 11, 8, 9);
+    ctx.fillRect(-4, -11, 8, 9);
+    const flRate = Math.abs(tilt) > 0.02 ? 12 : 3.2;
+    for (let fi = 0; fi < 2; fi++) {
+      const fx = Math.round(Math.sin(time * flRate + fi * 2.4 + sx * 0.1) * 2.5);
+      const fy = Math.round(-7 + Math.cos(time * (flRate * 0.85) + fi * 1.7) * 2.5);
+      ctx.fillStyle = "#fff9e0";
+      ctx.fillRect(fx, fy, 1, 1);
+    }
+    ctx.restore();
   }
 
   // 8. Judging pixel raccoon peeking at Cairn Memory Stack (Act VII)!

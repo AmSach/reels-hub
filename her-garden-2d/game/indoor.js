@@ -28,6 +28,9 @@ export function createIndoorState(returnX = 4952, returnY = 208) {
     facing: 1,
     vx: 0,
     animTime: 0,
+    walkPhase: 0,
+    exiting: false,
+    exitDone: false,
     returnX,
     returnY,
     teaTimer: 0,
@@ -86,7 +89,15 @@ export function triggerIndoorCatPet(room, hintText) {
 }
 
 export function stepIndoorRoom(room, dt, keys) {
-  room.fade = Math.max(0, room.fade - dt * 2.8);
+  // Step 1: Smooth doorway fade-in (enter) and fade-out (exit) over ~0.5s.
+  if (room.exiting) {
+    room.fade = Math.min(1, room.fade + dt / 0.45);
+    room.vx = 0;
+    if (room.fade >= 1) room.exitDone = true;
+    room.animTime += dt;
+    return;
+  }
+  room.fade = Math.max(0, room.fade - dt / 0.55);
   room.animTime += dt;
   room.shake = Math.max(0, room.shake - dt);
   room.teaTimer = Math.max(0, room.teaTimer - dt);
@@ -113,7 +124,11 @@ export function stepIndoorRoom(room, dt, keys) {
   const moveR = keys.has("KeyD") || keys.has("ArrowRight");
   const dir = (moveR ? 1 : 0) - (moveL ? 1 : 0);
   room.vx = dir * 108;
-  if (dir !== 0) room.facing = dir;
+  if (dir !== 0) {
+    room.facing = dir;
+    // Scale walk cycle FPS smoothly with actual indoor horizontal speed.
+    room.walkPhase = (room.walkPhase || 0) + dt * (Math.abs(room.vx) / 108) * 7.2;
+  }
   room.x = Math.max(58, Math.min(364, room.x + room.vx * dt));
 }
 
@@ -494,10 +509,23 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
 
   // Draw Poppy walking or sipping her steaming ceramic mug!
   const walkMoving = Math.abs(room.vx) > 6;
-  const col = walkMoving ? Math.floor(room.animTime * 8) % 6 : Math.floor(room.animTime * 2) % 3;
-  const row = walkMoving ? 1 : 0;
+  let col;
+  let row;
+  if (walkMoving) {
+    row = 1;
+    col = Math.floor(room.walkPhase ?? room.animTime * 6) % 6;
+  } else if (room.teaTimer > 0) {
+    // Blend softly between blush [1, 5] and soft_smile [2, 0] while sipping warm tea.
+    const sipPhase = Math.sin(room.teaTimer * 3.2);
+    row = sipPhase > 0.1 ? 5 : 0;
+    col = sipPhase > 0.1 ? 1 : 2;
+  } else {
+    row = 0;
+    col = Math.floor(room.animTime * 1.2) % 3;
+  }
+  const idleBreathY = !walkMoving && Math.sin(room.animTime * 2.2) > 0.65 ? -1 : 0;
   ctx.save();
-  ctx.translate(Math.round(room.x), ROOM_FLOOR_Y);
+  ctx.translate(Math.round(room.x), ROOM_FLOOR_Y + idleBreathY);
   ctx.scale(room.facing, 1);
   ctx.drawImage(styledPoppySheet || imgs.poppy, col * 48, row * 48, 48, 48, -24, -42, 48, 48);
   if (drawEarAccFn) drawEarAccFn(ctx, runtime.stats.style?.accessory, false, time);
@@ -556,8 +584,10 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
 
   ctx.restore();
 
-  if (room.fade > 0.02) {
-    ctx.fillStyle = `rgba(22, 14, 28, ${room.fade.toFixed(2)})`;
+  if (room.fade > 0.01) {
+    const f = Math.max(0, Math.min(1, room.fade));
+    const easedFade = f * f * (3 - 2 * f);
+    ctx.fillStyle = `rgba(22, 14, 28, ${easedFade.toFixed(3)})`;
     ctx.fillRect(0, 0, virtualW, virtualH);
   }
 }

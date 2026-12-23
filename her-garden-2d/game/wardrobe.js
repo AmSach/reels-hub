@@ -97,7 +97,8 @@ export function buildStyledPoppySheet(baseImg, style) {
 export function drawEarAccessory(targetCtx, accessoryId, crouch, time) {
   if (!accessoryId || accessoryId === "bow") return;
   const oy = crouch ? 5 : 0;
-  const bob = Math.sin(time * 4.5) > 0.7 ? -1 : 0;
+  // Step 1: Soften accessory bob to a gentle breeze rhythm (~2.2 rad/s).
+  const bob = Math.sin(time * 2.2) > 0.7 ? -1 : 0;
   if (accessoryId === "poppy") {
     // Lush scarlet poppy tucked softly behind Poppy's ear on the side hair (clear of eyes!).
     targetCtx.fillStyle = "#1b1224";

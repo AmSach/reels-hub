@@ -147,6 +147,8 @@ export function createChickenCoop() {
     popups: [],
     shockRings: [],
     coopBurstTimer: 0,
+    poppyPenBounce: 0,
+    heroPenBounce: 0,
   };
 }
 
@@ -282,6 +284,7 @@ export function interactChickenCoop(coop, player, audio, helpers) {
         ch.x = COOP_ARENA.poppyCoopX + (Math.random() - 0.5) * 16;
         ch.y = COOP_ARENA.groundY;
         coop.poppyScore += pts;
+        coop.poppyPenBounce = 0.28;
         addFeathers(coop, COOP_ARENA.poppyCoopX, COOP_ARENA.groundY - 18, pts > 1 ? 14 : 7, pts > 1 ? "#fad672" : "#fff4e2");
         addPopup(coop, COOP_ARENA.poppyCoopX, COOP_ARENA.groundY - 46, pts > 1 ? "+2 ROOSTER!" : "+1 LATCHED!", "#fad672");
         audio?.playPedestal?.(Math.min(4, coop.poppyScore));
@@ -437,6 +440,7 @@ function stepHeroChasingAI(coop, dt, audio) {
         ch.x = COOP_ARENA.heroCoopX;
         ch.y = COOP_ARENA.groundY;
         coop.heroScore += KIND_META[ch.kind].pts;
+        coop.heroPenBounce = 0.28;
         addFeathers(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 18, 8, "#fff4e2");
         addPopup(coop, COOP_ARENA.heroCoopX, COOP_ARENA.groundY - 46, `+${KIND_META[ch.kind].pts} R.!`, "#f26b4a");
         pickBanter(coop, "latch");
@@ -534,6 +538,8 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
   if (!coop) return;
 
   coop.coopBurstTimer = Math.max(0, coop.coopBurstTimer - dt);
+  coop.poppyPenBounce = Math.max(0, (coop.poppyPenBounce || 0) - dt);
+  coop.heroPenBounce = Math.max(0, (coop.heroPenBounce || 0) - dt);
   if (coop.heroLineTimer > 0) {
     coop.heroLineTimer = Math.max(0, coop.heroLineTimer - dt);
   }
@@ -812,9 +818,20 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
   }
 
   if (imgs.coopPen) {
-    ctx.drawImage(imgs.coopPen, 0, 0, 60, 48, Math.round(COOP_ARENA.poppyCoopX - 30 - camX), COOP_ARENA.groundY - 46, 60, 48);
+    const drawPenWithBounce = (centerX, frame, bounceT) => {
+      const u = bounceT > 0 ? bounceT / 0.28 : 0;
+      const shakeX = u > 0 ? Math.round(Math.sin(time * 58) * u * 2.5) : 0;
+      const scaleX = 1 + Math.sin(u * Math.PI) * 0.12;
+      const scaleY = 1 - Math.sin(u * Math.PI) * 0.11;
+      ctx.save();
+      ctx.translate(Math.round(centerX - camX) + shakeX, COOP_ARENA.groundY + 2);
+      ctx.scale(scaleX, scaleY);
+      ctx.drawImage(imgs.coopPen, frame * 60, 0, 60, 48, -30, -48, 60, 48);
+      ctx.restore();
+    };
+    drawPenWithBounce(COOP_ARENA.poppyCoopX, 0, coop.poppyPenBounce || 0);
     const rFrame = coop.coopBurstTimer > 0 ? 1 : 0;
-    ctx.drawImage(imgs.coopPen, rFrame * 60, 0, 60, 48, Math.round(COOP_ARENA.heroCoopX - 30 - camX), COOP_ARENA.groundY - 46, 60, 48);
+    drawPenWithBounce(COOP_ARENA.heroCoopX, rFrame, coop.heroPenBounce || 0);
   }
   if (drawPixelText && (coop.phase === "play" || coop.phase === "mishap" || Math.abs(player.x - 13340) < 195)) {
     const drawScorePill = (sx, sy, txt, col) => {
@@ -865,7 +882,7 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
       if (coop.phase === "mishap" && coop.mishapBurstDone) frame = coop.mishapKind === "trip_tumble" ? 12 : 11;
       else if (coop.heroState === "stumble") frame = 12;
       else if (coop.heroState === "windup") frame = 6;
-      else frame = 3;
+      else frame = 8; // Forward dash lunge frame for dive (instead of standing wave frame 3).
     } else if (imgs.companion) {
       frame = coop.heroMoving ? (Math.floor(time * 9) % 2 === 0 ? 1 : 2) : (coop.phase === "won" ? 3 : 0);
     }
@@ -891,7 +908,7 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
       if (ch.state === "penned_poppy" || ch.state === "penned_hero") continue;
       const meta = KIND_META[ch.kind];
       const pose = (ch.state === "held_poppy" || ch.state === "held_hero")
-        ? 3
+        ? (Math.floor(ch.animT) % 2 === 0 ? 2 : 3)
         : ch.y < COOP_ARENA.groundY - 4
           ? 2
           : (Math.floor(ch.animT) % 2);
@@ -925,9 +942,13 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     ctx.restore();
   }
   for (const f of coop.feathers) {
+    ctx.save();
+    ctx.translate(Math.round(f.x - camX), Math.round(f.y));
+    ctx.rotate(f.rot || 0);
     ctx.fillStyle = f.color;
     ctx.globalAlpha = Math.max(0, 1 - f.life / f.maxLife);
-    ctx.fillRect(Math.round(f.x - camX), Math.round(f.y), 3, 2);
+    ctx.fillRect(-1.5, -1, 3, 2);
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
   if (drawPixelText && (coop.phase === "play" || coop.phase === "mishap" || Math.abs(player.x - 13340) < 195)) {

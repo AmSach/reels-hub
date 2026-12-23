@@ -277,8 +277,8 @@ export function createSpyglassView(spyglass, hasSeenMountainEye) {
 export function stepSpyglassView(view, dt, moveLeft, moveRight) {
   if (!view) return null;
   view.age += dt;
-  // Step 1: Smooth optical iris raise/lower transition.
-  const speed = view.closing ? 4.2 : 3.2;
+  // Step 1: Symmetrical optical iris raise/lower transition.
+  const speed = 3.2;
   view.openProgress = Math.max(0, Math.min(1, view.openProgress + (view.closing ? -dt * speed : dt * speed)));
   if (view.closing && view.openProgress <= 0.01) return null;
 
@@ -413,10 +413,9 @@ export function drawSpyglassPOV(ctx, view, drawBackdropFn, time, drawPixelText, 
   if (!view || view.openProgress <= 0.01) return;
   ensureBuffers(virtualW, virtualH);
 
-  // Step 1: Smooth cubic ease so lifting the brass tube feels weighted and tactile.
-  const eased = view.closing
-    ? view.openProgress * view.openProgress
-    : 1 - Math.pow(1 - view.openProgress, 3);
+  // Step 1: Symmetrical ease-in-out curve so raising and lowering feel equally weighted.
+  const prog = view.openProgress;
+  const eased = prog < 0.5 ? 2 * prog * prog : 1 - Math.pow(-2 * prog + 2, 2) / 2;
   const centerX = Math.round(virtualW * 0.5);
   const centerY = Math.round(virtualH * 0.5 - 6);
   const radius = Math.max(8, Math.round(SCOPE_RADIUS * eased));

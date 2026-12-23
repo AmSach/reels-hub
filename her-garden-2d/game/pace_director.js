@@ -99,16 +99,23 @@ export function stepLanternCarry(lc, dt, player) {
 
 export function drawLanternCarry(ctx, lc, camX) {
   if (lc.active) {
-    const lx = Math.round(lc.x - camX + lc.sway * 5);
-    const ly = Math.round(lc.y);
+    const pivotX = Math.round(lc.x - camX);
+    const pivotY = Math.round(lc.y - 7);
+    ctx.save();
+    ctx.translate(pivotX, pivotY);
+    // Rotate the lantern body around its handle pivot like a real pendulum.
+    ctx.rotate(Math.max(-0.55, Math.min(0.55, lc.sway * 0.42)));
     ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
-    ctx.beginPath(); ctx.arc(lx, ly, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 7, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#6e4622";
+    ctx.fillRect(-1, -1, 2, 3);
     ctx.fillStyle = "#2c1b33";
-    ctx.fillRect(lx - 4, ly - 5, 8, 10);
+    ctx.fillRect(-4, 2, 8, 10);
     ctx.fillStyle = "#f29d38";
-    ctx.fillRect(lx - 3, ly - 4, 6, 8);
+    ctx.fillRect(-3, 3, 6, 8);
     ctx.fillStyle = "#fae078";
-    ctx.fillRect(lx - 2, ly - 2, 4, 4);
+    ctx.fillRect(-2, 5, 4, 4);
+    ctx.restore();
   } else if (lc.droppedTimer > 0) {
     ctx.fillStyle = "#fae078";
     for (const fl of lc.scattered) {

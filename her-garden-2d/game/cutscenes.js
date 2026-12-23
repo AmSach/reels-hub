@@ -220,10 +220,16 @@ export function stepSpecialCutscene(sc, dt, runtime, virtualW = 480) {
 }
 
 // Helper: draw crisp tilted vintage Polaroid frame containing actual photo_placeholder.png!
-function drawPolaroidCard(ctx, imgs, cx, cy, w, h, tilt, tag) {
+function drawPolaroidCard(ctx, imgs, cx, cy, w, h, tilt, tag, introU = 1) {
+  const u = Math.max(0, Math.min(1, introU));
+  const eased = 1 - Math.pow(1 - u, 3);
+  const slideY = Math.round((1 - eased) * 12);
+  const scale = 0.84 + eased * 0.16;
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(tilt);
+  ctx.globalAlpha = Math.max(0, Math.min(1, eased * 1.15));
+  ctx.translate(cx, cy + slideY);
+  ctx.scale(scale, scale);
+  ctx.rotate(tilt * eased);
   ctx.fillStyle = "rgba(10, 6, 18, 0.52)";
   ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w, h);
   ctx.fillStyle = "#fbf5e8";
@@ -252,6 +258,12 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
     sakura: "#f8bcc8",
   };
   const midX = Math.round(virtualW * 0.5);
+  // Gentle ~1.3 Hz idle breathing offsets and periodic soft blink cycles across cutscenes.
+  const breathCycle = (phase = 0) => (Math.sin(sc.t * Math.PI * 2 * 1.3 + phase) > 0.55 ? -1 : 0);
+  const blinkTick = (period = 3.6, offset = 0) => ((sc.t + offset) % period) > (period - 0.16);
+  const poppyBreath = breathCycle(0);
+  const compBreath = breathCycle(1.4);
+  const catBreath = breathCycle(2.6);
 
   if (sc.kind === "firefly-parade") {
     ctx.fillStyle = "rgba(16, 36, 44, 0.48)";
@@ -269,19 +281,26 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       ctx.fillStyle = PAL.goldGlow;
       ctx.fillRect(x - 1, y - 1, 2, 2);
     }
-    // Stage Poppy, Companion & awake Giant Cat right together!
-    if (imgs.giantCat) ctx.drawImage(imgs.giantCat, 3 * 48, 0, 48, 48, midX - 24, 152, 48, 48);
-    if (imgs.poppy) ctx.drawImage(imgs.poppy, 6 * 48, 5 * 48, 48, 48, midX - 68, 152, 48, 48);
+    // Stage Poppy, Companion & awake Giant Cat right together with ~1.3 Hz breathing & blinks!
+    if (imgs.giantCat) {
+      const catFrame = blinkTick(3.8, 0.8) ? 2 : 3;
+      ctx.drawImage(imgs.giantCat, catFrame * 48, 0, 48, 48, midX - 24, 152 + catBreath, 48, 48);
+    }
+    if (imgs.poppy) {
+      const pCol = blinkTick(3.4, 0.2) ? 3 : 6;
+      const pRow = blinkTick(3.4, 0.2) ? 0 : 5;
+      ctx.drawImage(imgs.poppy, pCol * 48, pRow * 48, 48, 48, midX - 68, 152 + poppyBreath, 48, 48);
+    }
     if (imgs.companion) {
       ctx.save();
-      ctx.translate(midX + 52, 194);
+      ctx.translate(midX + 52, 194 + compBreath);
       ctx.scale(-1, 1);
-      ctx.drawImage(imgs.companion, 3 * 48, 0, 48, 48, -24, -42, 48, 48);
+      ctx.drawImage(imgs.companion, (blinkTick(4.2, 1.3) ? 0 : 3) * 48, 0, 48, 48, -24, -42, 48, 48);
       ctx.restore();
     }
-    // Center Polaroid placeholder slot drops in during beat 2!
+    // Center Polaroid placeholder slot slides and scales in during beat 2!
     if (sc.t >= 2.7 && sc.t < 5.7) {
-      drawPolaroidCard(ctx, imgs, midX, 102, 76, 62, -0.04, "SECRET CAT");
+      drawPolaroidCard(ctx, imgs, midX, 102, 76, 62, -0.04, "SECRET CAT", (sc.t - 2.7) / 0.48);
     }
   } else if (sc.kind === "rainy-bench") {
     ctx.fillStyle = "rgba(32, 34, 62, 0.44)";
@@ -314,27 +333,37 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       ctx.drawImage(imgs.tiles, 12 * 16, 80, 16, 16, midX - 16, 180, 16, 16);
       ctx.drawImage(imgs.tiles, 13 * 16, 80, 16, 16, midX, 180, 16, 16);
     }
-    if (imgs.poppy) ctx.drawImage(imgs.poppy, 1 * 48, 5 * 48, 48, 48, midX - 38, 152, 48, 48);
+    if (imgs.poppy) {
+      const pCol = blinkTick(3.5, 0.5) ? 3 : 1;
+      const pRow = blinkTick(3.5, 0.5) ? 0 : 5;
+      ctx.drawImage(imgs.poppy, pCol * 48, pRow * 48, 48, 48, midX - 38, 152 + poppyBreath, 48, 48);
+    }
     if (imgs.companion) {
       ctx.save();
-      ctx.translate(midX + 18, 194);
+      ctx.translate(midX + 18, 194 + compBreath);
       ctx.scale(-1, 1);
       ctx.drawImage(imgs.companion, 5 * 48, 0, 48, 48, -24, -42, 48, 48);
       ctx.restore();
     }
-    if (imgs.umbrella) ctx.drawImage(imgs.umbrella, midX - 24, 122);
+    if (imgs.umbrella) {
+      ctx.save();
+      ctx.translate(midX, 156 + compBreath);
+      ctx.rotate(Math.sin(sc.t * 1.9) * 0.036);
+      ctx.drawImage(imgs.umbrella, -24, -34);
+      ctx.restore();
+    }
     // Two steaming paper cups!
     for (const ox of [-6, 4]) {
       ctx.fillStyle = PAL.cream;
       ctx.fillRect(midX + ox, 184, 5, 5);
       ctx.fillStyle = PAL.goldAmber;
       ctx.fillRect(midX + ox + 1, 184, 3, 1);
-      const sy = 178 - Math.floor((sc.t * 10 + ox) % 8);
+      const sy = 178 - Math.floor((sc.t * 6 + ox) % 8);
       ctx.fillStyle = "rgba(255,244,226,0.65)";
       ctx.fillRect(midX + ox + 2, sy, 2, 2);
     }
     if (sc.t >= 2.8 && sc.t < 5.7) {
-      drawPolaroidCard(ctx, imgs, midX, 86, 76, 62, 0.03, "RAIN WALK");
+      drawPolaroidCard(ctx, imgs, midX, 86, 76, 62, 0.03, "RAIN WALK", (sc.t - 2.8) / 0.48);
     }
   } else if (sc.kind === "starlight-echo") {
     ctx.fillStyle = "rgba(20, 18, 48, 0.54)";
@@ -345,7 +374,7 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       const fx = startX + i * gap;
       const fy = Math.round(112 + Math.sin(sc.t * 2 + i * 1.3) * 6);
       const tilt = (i % 2 === 0 ? -1 : 1) * 0.06;
-      drawPolaroidCard(ctx, imgs, fx, fy, 56, 48, tilt, `PHOTO 0${i + 1}`);
+      drawPolaroidCard(ctx, imgs, fx, fy, 56, 48, tilt, `PHOTO 0${i + 1}`, (sc.t - i * 0.25) / 0.55);
     }
     for (const m of sc.meteors) {
       if (sc.t < m.delay) continue;
@@ -388,7 +417,10 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
         ctx.fillRect(bx - 4, by - (Math.floor(sc.t * 12) % 2 ? 2 : -1), 3, 1);
         ctx.fillRect(bx + 2, by - (Math.floor(sc.t * 12) % 2 ? 2 : -1), 3, 1);
       }
-      if (imgs.giantCat) ctx.drawImage(imgs.giantCat, 3 * 48, 0, 48, 48, midX - 118, 148, 48, 48);
+      if (imgs.giantCat) {
+        const catFrame = blinkTick(4.0, 1.1) ? 2 : 3;
+        ctx.drawImage(imgs.giantCat, catFrame * 48, 0, 48, 48, midX - 118, 148 + catBreath, 48, 48);
+      }
       if (imgs.bunny) {
         const hop = Math.floor(sc.t * 6) % 4;
         ctx.drawImage(imgs.bunny, hop * 24, 0, 24, 20, midX - 68, 173, 24, 20);
@@ -426,14 +458,15 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
     }
     // Center Polaroid finale slot!
     if (sc.t >= 8.9 && sc.t < 12.2) {
-      drawPolaroidCard(ctx, imgs, midX, 92, 84, 68, -0.02, "OUR FINALE");
+      drawPolaroidCard(ctx, imgs, midX, 92, 84, 68, -0.02, "OUR FINALE", (sc.t - 8.9) / 0.52);
     }
     if (imgs.companion && imgs.poppy) {
-      const popFrameX = sc.t >= 8.8 ? 7 * 48 : 0;
-      const popFrameY = sc.t >= 8.8 ? 5 * 48 : 0;
-      ctx.drawImage(imgs.poppy, popFrameX, popFrameY, 48, 48, midX - 34, 150, 48, 48);
+      const pBlink = sc.t < 8.8 && blinkTick(3.6, 0.3);
+      const popFrameX = (pBlink ? 3 : sc.t >= 8.8 ? 7 : 0) * 48;
+      const popFrameY = (pBlink ? 0 : sc.t >= 8.8 ? 5 : 0) * 48;
+      ctx.drawImage(imgs.poppy, popFrameX, popFrameY, 48, 48, midX - 34, 150 + poppyBreath, 48, 48);
       ctx.save();
-      ctx.translate(midX + 16, 192);
+      ctx.translate(midX + 16, 192 + compBreath);
       ctx.scale(-1, 1);
       const cFrame = sc.t < 6.0 ? 0 : sc.t < 8.4 ? 6 : 7;
       ctx.drawImage(imgs.companion, cFrame * 48, 0, 48, 48, -24, -42, 48, 48);

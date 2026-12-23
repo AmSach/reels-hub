@@ -662,6 +662,14 @@ const runtime = {
   whisperTimer: 0,
   toastTimer: 0,
   respawnFade: 0,
+  doorFade: 0,
+  windmillPhase: 0,
+  windmillRpm: 4.2,
+  windmillCrankAngle: -0.55,
+  umbrellaDip: 0,
+  umbrellaDipVel: 0,
+  skipThrowAnim: 0,
+  skipThrowDir: 1,
   deathSeq: null,
   bandaidTimer: 0,
   rescueCount: 0,
@@ -1877,6 +1885,7 @@ function startLetter12Handoff(heroStartX, groundY) {
   if (runtime.letter12Scene || runtime.stats.foundIds.has("last-ribbon")) return;
   runtime.letter12Scene = {
     t: 0,
+    letterbox: 0,
     compX: heroStartX ?? Math.max(15240, runtime.player.x - 42),
     groundY: groundY ?? runtime.player.y,
     opened: false,
@@ -2119,6 +2128,10 @@ function resetWalk(withOpening = true) {
   runtime.guideBird = null;
   runtime.idleGuideTimer = 0;
   runtime.umbrellaTilt = 0;
+  runtime.umbrellaDip = 0;
+  runtime.umbrellaDipVel = 0;
+  runtime.doorFade = 0;
+  runtime.skipThrowAnim = 0;
   runtime.activePrompt = null;
   document.getElementById("toyModal")?.classList.remove("open");
   refreshStyledPoppy();
@@ -2513,10 +2526,10 @@ function handleInteract(worldX = null, worldY = null) {
     const st = nearestIndoorStation(runtime.indoor);
     if (!st) return;
     if (st.id === "door") {
-      runtime.indoor = null;
-      runtime.respawnFade = 0.65;
-      audio.playUmbrellaClose?.();
-      showToast("Stepped back out to Orchard Village.", 1.6);
+      if (!runtime.indoor.exiting) {
+        runtime.indoor.exiting = true;
+        audio.playUmbrellaClose?.();
+      }
     } else if (st.id === "mirror") {
       if (runtime.player.dirt > 0.28) {
         runtime.stats.memory.muddyMirrorFogged = true;
@@ -3594,6 +3607,11 @@ function launchSkipStone(spot, stoneIdx, power, angleDeg) {
     runtime.magicPopups.push({ x: spot.x, y: spot.y - 38, text: "PERFECT RELEASE!", timer: 1.0, maxLife: 1.0, color: PAL.goldGlow });
   }
   runtime.skipStoneCursor = (runtime.skipStoneCursor + 1) % SKIP_STONES.length;
+  // Trigger throw follow-through squash/stretch and body lean.
+  runtime.skipThrowAnim = 0.28;
+  runtime.skipThrowDir = spot.dir;
+  runtime.player.scaleX = 1.22;
+  runtime.player.scaleY = 0.82;
 }
 
 window.addEventListener("keydown", (event) => {
@@ -4069,6 +4087,17 @@ function physicsStep(dt) {
   runtime.shake = Math.max(0, runtime.shake - dt);
   if (runtime.shake <= 0) runtime.shakeAmp = 0;
   runtime.respawnFade = Math.max(0, runtime.respawnFade - dt * 2.2);
+  runtime.doorFade = Math.max(0, (runtime.doorFade || 0) - dt / 0.48);
+  runtime.skipThrowAnim = Math.max(0, (runtime.skipThrowAnim || 0) - dt);
+  // Ease windmill blade RPM with crank state & gust strength, and smoothly lerp lever angle.
+  const targetMillRpm = (runtime.stats.memory?.windmillCranked ? 10.5 : 4.2) + (runtime.gust?.strength || 0) * 5.5;
+  runtime.windmillRpm = (runtime.windmillRpm ?? 4.2) + (targetMillRpm - (runtime.windmillRpm ?? 4.2)) * Math.min(1, dt * 1.8);
+  runtime.windmillPhase = ((runtime.windmillPhase || 0) + dt * runtime.windmillRpm) % 8;
+  const targetCrank = runtime.stats.memory?.windmillCranked ? 0.65 : -0.55;
+  runtime.windmillCrankAngle = (runtime.windmillCrankAngle ?? targetCrank) + (targetCrank - (runtime.windmillCrankAngle ?? targetCrank)) * Math.min(1, dt * 6.5);
+  // Spring-damper vertical bounce for umbrella echo note catches.
+  runtime.umbrellaDipVel = ((runtime.umbrellaDipVel || 0) - (runtime.umbrellaDip || 0) * 140 * dt) * Math.exp(-dt * 9.5);
+  runtime.umbrellaDip = Math.max(-2, Math.min(5, (runtime.umbrellaDip || 0) + runtime.umbrellaDipVel * dt));
 
   for (let i = runtime.wishCoins.length - 1; i >= 0; i--) {
     const wc = runtime.wishCoins[i];
@@ -4209,6 +4238,12 @@ function physicsStep(dt) {
     if (!runtime.modalOpen && !runtime.drawerOpen) {
       stepIndoorRoom(runtime.indoor, dt, keys);
     }
+    if (runtime.indoor.exitDone) {
+      runtime.indoor = null;
+      runtime.doorFade = 1.0;
+      showToast("Stepped back out to Orchard Village.", 1.6);
+      return;
+    }
     if (runtime.styleOpen && Math.abs(runtime.indoor.x - 138) > 54) {
       toggleStyleDrawer(false);
     }
@@ -4342,7 +4377,9 @@ function physicsStep(dt) {
   // Interactive in-world Opening Conversation (Companion walks in, hands Note 01, pulls player east!).
   if (runtime.opening) {
     const op = runtime.opening;
-    op.letterbox = Math.min(1, op.letterbox + dt * 3.0);
+    op.letterbox = op.phase === "exit"
+      ? Math.max(0, op.letterbox - dt / 0.65)
+      : Math.min(1, op.letterbox + dt / 0.65);
     runtime.player.exprTimer = Math.max(0, runtime.player.exprTimer - dt);
     runtime.player.pickupTimer = Math.max(0, runtime.player.pickupTimer - dt);
     runtime.player.animTime += dt;
@@ -4465,6 +4502,19 @@ function physicsStep(dt) {
       pt.y += pt.vy * 0.45 * dt;
       if (pt.y > VIRTUAL_H) pt.y = -4;
     }
+    if (cs.t > 0.4 && Math.random() < dt * 3.2) {
+      const mx = (cs.companionX + p.x) * 0.5 + (Math.random() - 0.5) * 34;
+      runtime.petals.push({
+        x: mx - runtime.camX,
+        y: Math.max(40, p.y - 46 - Math.random() * 18),
+        vx: 8 + Math.random() * 8,
+        vy: 14 + Math.random() * 8,
+        phase: Math.random() * Math.PI * 2,
+        color: Math.random() > 0.35 ? PAL.sakuraLit : PAL.creamPaper,
+        transient: true,
+      });
+      if (runtime.petals.length > 96) runtime.petals.shift();
+    }
     return;
   }
 
@@ -4473,7 +4523,7 @@ function physicsStep(dt) {
   runtime.rainAlpha += ((inRain ? 1 : 0) - runtime.rainAlpha) * Math.min(1, dt * 1.8);
   const cRainCheck = runtime.cameos.find((cm) => cm.id === "c-rain");
   const underHeroUmbrella = Boolean(cRainCheck?.active && cRainCheck.umbrellaProg > 0.2 && Math.abs(runtime.player.x - cRainCheck.curX) < 52);
-  const wantUmbrella = (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella;
+  const wantUmbrella = (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella && !runtime.stoneDuel?.active;
   const rp = runtime.player;
   if (wantUmbrella && !rp.umbrellaOpen) {
     rp.umbrellaOpen = true;
@@ -4789,6 +4839,9 @@ function physicsStep(dt) {
   if (runtime.letter12Scene) {
     const ls = runtime.letter12Scene;
     ls.t += dt;
+    ls.letterbox = ls.t < 6.75
+      ? Math.min(1, (ls.letterbox || 0) + dt / 0.65)
+      : Math.max(0, (ls.letterbox || 0) - dt / 0.65);
     runtime.player.vx = 0;
     const p = runtime.player;
     const side = ls.compX < p.x ? -1 : 1;
@@ -5013,6 +5066,23 @@ function physicsStep(dt) {
       pb.y = pb.surfaceY;
       pb.hops += 1;
       spawnSplash(pb.x, pb.surfaceY, pb.perfect ? 6 : 4);
+      // Directional droplet fan spray following the skipping stone's forward bounce.
+      const dirSign = pb.vx >= 0 ? 1 : -1;
+      const fanCount = pb.perfect ? 7 : 5;
+      for (let fi = 0; fi < fanCount; fi++) {
+        const spread = (fi / (fanCount - 1)) * 0.85;
+        runtime.dust.push({
+          x: pb.x,
+          y: pb.surfaceY - 1,
+          vx: dirSign * (24 + spread * 46),
+          vy: -26 - (1 - spread) * 32 - Math.random() * 10,
+          life: 0,
+          maxLife: 0.34 + Math.random() * 0.14,
+          color: fi % 2 === 0 ? PAL.waterFoam : "#fff9ee",
+          size: fi === 0 ? 2 : 1,
+          kind: "drop",
+        });
+      }
       runtime.skipRipples.push({
         x: pb.x,
         y: pb.surfaceY + 1,
@@ -6221,11 +6291,17 @@ function physicsStep(dt) {
     showToast("Delivered Jiya's lantern safely! Whole lane smiles.", 3.2);
   }
   for (const sj of runtime.scarabJars) {
+    const targetTilt = (!sj.lit && Math.abs(p.x - sj.x) < 16 && Math.abs(p.y - sj.y) < 16 && Math.abs(p.vx) > 8)
+      ? Math.sign(p.vx) * 0.16
+      : 0;
+    sj.tilt = (sj.tilt || 0) + (targetTilt - (sj.tilt || 0)) * Math.min(1, dt * 10);
     if (!sj.lit && Math.abs(p.x - sj.x) < 16 && Math.abs(p.y - sj.y) < 16 && Math.abs(p.vx) > 8) {
       sj.x += Math.sign(p.vx) * 52 * dt;
+      if (Math.random() < 0.35) spawnDust(sj.x - Math.sign(p.vx) * 6, sj.y - 1, 1, PAL.cloudLit);
       if (Math.abs(sj.x - sj.targetX) < 10) {
         sj.x = sj.targetX;
         sj.lit = true;
+        sj.tilt = 0;
         audio.playPedestal?.(2);
         spawnRing(sj.x, sj.y - 8, PAL.goldGlow, 24);
         showToast("Firefly jar locked into pad!", 2.2);
@@ -6235,6 +6311,8 @@ function physicsStep(dt) {
   const rainHit = stepRainNotes(runtime.rainNotes, runtime.umbrellaSockets, dt, p, runtime.umbrellaTilt || 0);
   if (rainHit?.kind === "bounce") {
     runtime.stats.memory.umbrellaNotesHit += 1;
+    // Spring-dip impulse on Poppy's umbrella dome when bouncing a rain note.
+    runtime.umbrellaDipVel = (runtime.umbrellaDipVel || 0) + 52;
     audio.playPedestal?.(rainHit.note);
     spawnRing(rainHit.x, rainHit.y, PAL.goldGlow, 16);
   } else if (rainHit?.kind === "socket") {
@@ -6823,12 +6901,32 @@ function drawBackdrop(targetCtx, camX) {
     }
     targetCtx.globalAlpha = 1;
   }
-  const bladeFrame = Math.floor(runtime.time * 6.5) % 8;
+  const bladeFrame = Math.floor(runtime.windmillPhase || 0) % 8;
+  const gustStrength = runtime.gust?.strength || 0;
+  const treeSwayAmp = 1.0 + gustStrength * 2.4;
+  // Slice canopy into 3 gentle multi-phase horizontal breeze bands while keeping the trunk planted.
+  const drawSwayingTree = (img, dx, dy, swayAmp, seed, trunkRatio = 0.28) => {
+    if (!img) return;
+    const w = img.width;
+    const h = img.height;
+    const trunkH = Math.round(h * trunkRatio);
+    const crownH = h - trunkH;
+    targetCtx.drawImage(img, 0, crownH, w, trunkH, Math.round(dx), Math.round(dy + crownH), w, trunkH);
+    const bands = 3;
+    for (let bi = 0; bi < bands; bi++) {
+      const y0 = Math.round((crownH * bi) / bands);
+      const y1 = Math.round((crownH * (bi + 1)) / bands);
+      const bh = Math.max(1, y1 - y0);
+      const weight = 1 - bi * 0.28;
+      const shift = Math.round(Math.sin(runtime.time * (1.35 + bi * 0.25) + seed + bi * 0.85) * swayAmp * weight);
+      targetCtx.drawImage(img, 0, y0, w, bh, Math.round(dx) + shift, Math.round(dy + y0), w, bh);
+    }
+  };
   for (const lm of LANDMARKS) {
     const sx = lm.x - camX;
     if (sx < -170 || sx > VIRTUAL_W + 40) continue;
     if (lm.type === "sakura") {
-      targetCtx.drawImage(imgs.sakura, sx, lm.y - 108);
+      drawSwayingTree(imgs.sakura, sx, lm.y - 108, treeSwayAmp, lm.x * 0.02, 0.30);
       // Soft falling 2x2 pixel sakura petals drifting from canopy!
       for (let pi = 0; pi < 3; pi++) {
         const prog = (runtime.time * (0.28 + pi * 0.06) + lm.x * 0.01 + pi * 0.33) % 1;
@@ -6841,8 +6939,8 @@ function drawBackdrop(targetCtx, camX) {
       targetCtx.drawImage(imgs.windmill, sx, lm.y - 94);
       targetCtx.drawImage(imgs.windmillBlades8, bladeFrame * 88, 0, 88, 88, sx - 8, lm.y - 112, 88, 88);
     } else if (lm.type === "torii") targetCtx.drawImage(imgs.torii, sx, lm.y - 90);
-    else if (lm.type === "willow") targetCtx.drawImage(imgs.willow, sx, lm.y - 122);
-    else if (lm.type === "bamboo") targetCtx.drawImage(imgs.bamboo, sx, lm.y - 132);
+    else if (lm.type === "willow") drawSwayingTree(imgs.willow, sx, lm.y - 122, treeSwayAmp * 1.15, lm.x * 0.025, 0.24);
+    else if (lm.type === "bamboo") drawSwayingTree(imgs.bamboo, sx, lm.y - 132, treeSwayAmp * 1.25, lm.x * 0.03, 0.16);
     else if (lm.type === "ruin_arch") targetCtx.drawImage(imgs.ruinArch, sx, lm.y - 82);
     else if (lm.type === "shrine_arch") targetCtx.drawImage(imgs.shrineArch, sx, lm.y - 100);
     else if (lm.type === "wishing_tree") {
@@ -6867,7 +6965,7 @@ function drawBackdrop(targetCtx, camX) {
     } else if (lm.type === "apple_tree") {
       const treeState = runtime.appleTrees.find((t) => t.x === lm.x);
       const jx = treeState && treeState.shake > 0 ? Math.round(Math.sin(runtime.time * 55) * 2) : 0;
-      targetCtx.drawImage(imgs.appleTree, sx + jx, lm.y - 106);
+      drawSwayingTree(imgs.appleTree, sx + jx, lm.y - 106, treeSwayAmp * 0.9, lm.x * 0.018, 0.30);
     } else if (lm.type === "glasshouse") {
       targetCtx.drawImage(imgs.glasshouse, sx, lm.y - 108);
       // Warm pixel fireflies rising softly inside the glasshouse dome!
@@ -6879,11 +6977,15 @@ function drawBackdrop(targetCtx, camX) {
       }
     } else if (lm.type === "tea_stall") {
       targetCtx.drawImage(imgs.teaStall, sx, lm.y - 62);
-      // Warm twin curling kettle steam wisps!
-      for (let si = 0; si < 2; si++) {
-        const stY = lm.y - 38 - Math.floor((runtime.time * 12 + si * 6) % 12);
-        targetCtx.fillStyle = "rgba(255, 244, 226, 0.55)";
-        targetCtx.fillRect(Math.round(sx + 28 + si * 4 + Math.sin(runtime.time * 3 + sx + si) * 2), stY, 3, 2);
+      // Slow warm kettle steam wisps (3 soft expanding fading puffs).
+      for (let si = 0; si < 3; si++) {
+        const prog = ((runtime.time * 6.0 + si * 5.0) % 15) / 15;
+        const stY = lm.y - 38 - Math.round(prog * 14);
+        const szW = 2 + Math.round(prog * 3);
+        const szH = 2 + Math.round(prog * 2);
+        const alpha = Math.max(0, Math.sin(prog * Math.PI) * 0.56);
+        targetCtx.fillStyle = `rgba(255, 244, 226, ${alpha.toFixed(3)})`;
+        targetCtx.fillRect(Math.round(sx + 28 + si * 3 + Math.sin(runtime.time * 2.1 + sx * 0.05 + si * 1.7) * (1.5 + prog * 2)), stY, szW, szH);
       }
     } else if (lm.type === "wishing_well") {
       targetCtx.drawImage(imgs.wishingWell, sx, lm.y - 46);
@@ -6902,14 +7004,30 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   const p = runtime.player;
   if (p.invulnTimer > 0 && !runtime.deathSeq && Math.floor(runtime.time * 18) % 2 === 0) return;
 
-  let col = 0;
-  let row = 0;
-  // Fixed priority: crouch ALWAYS wins immediately when holding S / ArrowDown!
   // Bend Poppy into real deep crouch sprite during Beat 1 of scooping snow!
   const bossScoopDip = runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.scoopAnim > 0.30;
+  // Cozy village/meadow bench sitting idle check (stand still near any bench or tap S!).
+  let onBench = false;
+  if (p.onGround && !p.inWater && Math.abs(p.vx) < 4 && !runtime.opening && !runtime.cutscene) {
+    for (const [bx, by, bk] of SCATTER) {
+      if (bk === "bench" && Math.abs(p.x - (bx + 16)) < 14 && Math.abs(p.y - by) < 8 && (p.crouch || p.idleTime > 1.2)) {
+        onBench = true;
+        break;
+      }
+    }
+  }
+  const inCalmBlink = p.onGround && !p.inWater && Math.abs(p.vx) < 4 && !p.crouch && !bossScoopDip && ((runtime.time + 0.4) % 3.8) > 3.64;
+  let col = 0;
+  let row = 0;
+  // Fixed priority: crouch ALWAYS wins immediately when holding S / ArrowDown (unless resting on a bench!).
+  // Bend Poppy into real deep crouch sprite during Beat 1 of scooping snow!
   if (p.hurtTimer > 0 || (runtime.deathSeq && runtime.deathSeq.t < 2.3)) [col, row] = POPPY_EXPRS.ouch;
   else if (runtime.deathSeq && runtime.deathSeq.t >= 2.3) [col, row] = POPPY_EXPRS.blush;
-  else if (p.crouch || bossScoopDip) { col = 0; row = 4; }
+  else if (onBench) {
+    [col, row] = inCalmBlink
+      ? [3, 0]
+      : (p.idleTime > 2.5 && Math.sin(runtime.time * 0.9) > 0.25 ? POPPY_EXPRS.soft_smile : POPPY_EXPRS.sit);
+  } else if (p.crouch || bossScoopDip) { col = 0; row = 4; }
   else if (p.pickupTimer > 0) [col, row] = POPPY_EXPRS.pickup;
   else if (p.celebrating) { row = Math.floor(runtime.time * 5) % 2 === 0 ? 5 : 4; col = 7; }
   else if (p.twirlTimer > 0) { row = 4; col = 1 + (Math.floor((0.44 - p.twirlTimer) * 11) % 4); }
@@ -6921,7 +7039,13 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   } else if (p.landTimer > 0) { row = 3; col = p.landTimer > 0.07 ? 5 : 6; }
   else if (p.skidTimer > 0) { row = 3; col = 5; }
   else if (Math.abs(p.vx) > 118 && p.runCharge > 0.35) { row = 2; col = Math.floor(p.animTime * (10 + p.runCharge * 4)) % 8; }
-  else if (Math.abs(p.vx) > 8) { row = 1; col = Math.floor(p.animTime * (6 + Math.abs(p.vx) / 28)) % 6; }
+  else if (Math.abs(p.vx) > 8) {
+    // Slow-walk cadence settles warmly to ~3.5-5 fps below 60 px/s.
+    const speedMag = Math.abs(p.vx);
+    const walkFps = speedMag < 60 ? 3.5 + (speedMag / 60) * 1.5 : 5.0 + Math.min(3.5, (speedMag - 60) / 24);
+    row = 1;
+    col = Math.floor(p.animTime * walkFps) % 6;
+  } else if (inCalmBlink) { row = 0; col = 3; }
   else if (p.expr && POPPY_EXPRS[p.expr]) [col, row] = POPPY_EXPRS[p.expr];
   else { row = 0; const cyc = Math.floor(p.animTime * 1.2) % 10; col = cyc === 9 ? 3 : cyc % 3; }
 
@@ -6931,20 +7055,16 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
     (p.x >= 9000 && p.wetness > 0.28)
   );
   const shiverX = coldWet ? ((Math.floor(runtime.time * 28) % 2 === 0) ? -1 : 1) : 0;
-
-  // Cozy village/meadow bench sitting idle check (stand still near any bench or tap S!).
-  let onBench = false;
-  if (p.onGround && !p.inWater && Math.abs(p.vx) < 4 && !runtime.opening && !runtime.cutscene) {
-    for (const [bx, by, bk] of SCATTER) {
-      if (bk === "bench" && Math.abs(p.x - (bx + 16)) < 14 && Math.abs(p.y - by) < 8 && (p.crouch || p.idleTime > 1.2)) {
-        onBench = true;
-        break;
-      }
-    }
-  }
+  // Subtle 1px idle chest breath offset (~1.3 Hz) when calm on ground or bench.
+  const idleBreathY = p.onGround && !p.inWater && Math.abs(p.vx) < 4 && !p.crouch && !bossScoopDip && Math.sin(runtime.time * Math.PI * 2 * 1.3) > 0.65 ? -1 : 0;
   const footX = Math.round(p.x - camX) + shiverX;
-  const footY = Math.round(p.y) + (onBench ? 2 : 0);
-  // Fluid dynamic body lean for skids, sprints, snowball charging, throwing, and scooping!
+  const footY = Math.round(p.y) + (onBench ? 2 : 0) + idleBreathY;
+  // Fluid dynamic body lean for skids, sprints, snowball charging, throwing, scooping, and skip-stone throws!
+  const skipLean = runtime.skipThrowAnim > 0
+    ? Math.sin((runtime.skipThrowAnim / 0.28) * Math.PI) * 0.20
+    : runtime.skipGame?.charging
+      ? -0.11 - runtime.skipGame.power * 0.08
+      : 0;
   const bossThrowLean = runtime.dogBoss?.active && !runtime.dogBoss.defeated
     ? (runtime.dogBoss.throwAnim > 0
       ? Math.sin((runtime.dogBoss.throwAnim / 0.28) * Math.PI) * 0.19
@@ -6952,7 +7072,7 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
         ? -0.10 - runtime.dogBoss.chargeTime * 0.08
         : bossScoopDip ? 0.14 : 0)
     : 0;
-  const skidLean = bossThrowLean || (p.skidTimer > 0 ? -0.14 : (Math.abs(p.vx) > 120 && p.onGround ? 0.06 : 0));
+  const skidLean = bossThrowLean || skipLean || (p.skidTimer > 0 ? -0.14 : (Math.abs(p.vx) > 120 && p.onGround ? 0.06 : 0));
 
   // Silhouette-clipped mud spatters & wet darkening tint via 48x48 offscreen canvas.
   const poppySheet = styledPoppyImg || imgs.poppy;
@@ -7006,9 +7126,11 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   } else {
     targetCtx.drawImage(poppySheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
   }
-  // Dynamic trailing scarf ribbon reacting to sprint velocity & gust winds!
+  // Dynamic trailing scarf ribbon reacting calmly at rest and lively to sprint velocity & gusts!
   const windPush = (runtime.gust?.state === "blast" ? 1 : 0) * 5 + Math.abs(p.vx) * 0.045;
-  const flutter = Math.sin(runtime.time * (9 + windPush * 1.4)) * (1.5 + windPush * 0.25);
+  const flutterSpeed = windPush < 0.15 ? 2.4 : 6.0 + windPush * 1.2;
+  const flutterAmp = windPush < 0.15 ? 0.55 : 1.0 + windPush * 0.25;
+  const flutter = Math.sin(runtime.time * flutterSpeed) * flutterAmp;
   const tailLen = Math.min(13, 4 + Math.round(windPush));
   const scarfStyle = runtime.stats.style?.scarf;
   targetCtx.fillStyle = scarfStyle === "gold" ? PAL.goldGlow : scarfStyle === "teal" ? "#58a0c4" : scarfStyle === "lilac" ? "#c29ce0" : scarfStyle === "cream" ? "#fff4e2" : PAL.poppyRed;
@@ -7039,7 +7161,7 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
     const uf = umbFrameFor(p.umbrellaProg, p.umbrellaOpen);
     if (uf >= 0) {
       const sway = p.umbrellaProg > 0.7 ? Math.sin(runtime.time * 2.4) * 0.045 + (runtime.umbrellaTilt || 0) : (runtime.umbrellaTilt || 0);
-      const liftY = Math.round((1 - Math.min(1, p.umbrellaProg)) * 7);
+      const liftY = Math.round((1 - Math.min(1, p.umbrellaProg)) * 7 + (runtime.umbrellaDip || 0));
       targetCtx.save();
       targetCtx.translate(5, -24 + liftY);
       targetCtx.rotate(sway);
@@ -7074,8 +7196,8 @@ function drawWaterBodies(camX) {
   flipCtx.drawImage(reflectCanvas, 0, 140, VIRTUAL_W, 76, 0, 0, VIRTUAL_W, 76);
   flipCtx.restore();
 
-  const waterAnim = Math.floor(runtime.time * 4) % 4;
-  const wfAnim = Math.floor(runtime.time * 6) % 2;
+  const waterAnim = Math.floor(runtime.time * 2.5) % 4;
+  const wfAnim = Math.floor(runtime.time * 5.0) % 2;
 
   for (const wz of WATER_ZONES) {
     const vis0 = Math.max(0, Math.round(wz.x0 - camX));
@@ -7116,16 +7238,27 @@ function drawWaterBodies(camX) {
     }
     ctx.fillStyle = PAL.waterFoam;
     for (let sy = wz.surfaceY + 10; sy < VIRTUAL_H - 4; sy += 9) {
-      const rx = vis0 + ((Math.floor(runtime.time * 9 + sy * 7)) % Math.max(12, vis1 - vis0 - 12));
+      const rx = vis0 + ((Math.floor(runtime.time * 4.5 + sy * 7)) % Math.max(12, vis1 - vis0 - 12));
       ctx.fillRect(rx, sy, 8, 1);
     }
-    // Live raindrop splash rings on pond surface during Act IV rain!
-    if (runtime.rainAlpha > 0.2 && wz.style === "lotus") {
+    // Gentle expanding oval raindrop rings on all visible ponds while raining!
+    if (runtime.rainAlpha > 0.25) {
+      const spanW = Math.max(20, vis1 - vis0 - 16);
+      ctx.save();
+      ctx.strokeStyle = PAL.waterFoam;
+      ctx.lineWidth = 1;
       for (let ri = 0; ri < 6; ri++) {
-        const px = vis0 + (((ri * 73 + Math.floor(runtime.time * 90)) % Math.max(16, vis1 - vis0 - 16)));
-        const rw = 4 + ((Math.floor(runtime.time * 24 + ri * 7)) % 10);
-        ctx.fillRect(px, wz.surfaceY + 4 + (ri % 3) * 8, rw, 1);
+        const ringPhase = (runtime.time * 0.95 + ri * 0.37) % 1;
+        const rCenterX = vis0 + 8 + ((ri * 73 + Math.floor((runtime.time * 0.95 + ri * 0.37)) * 41) % spanW);
+        const rCenterY = wz.surfaceY + 5 + (ri % 3) * 8;
+        const rx = 2 + ringPhase * 9;
+        const ry = 1 + ringPhase * 2.8;
+        ctx.globalAlpha = Math.max(0, (1 - ringPhase) * 0.58 * runtime.rainAlpha);
+        ctx.beginPath();
+        ctx.ellipse(Math.round(rCenterX), Math.round(rCenterY), rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
       }
+      ctx.restore();
     }
     for (const r of runtime.ripples) {
       if (r.x < wz.x0 || r.x > wz.x1) continue;
@@ -7406,11 +7539,19 @@ function render() {
     ctx.fillRect(px, pd.y, pd.w, 3);
     ctx.fillStyle = PAL.waterBright;
     ctx.fillRect(px + 2, pd.y, pd.w - 4, 2);
-    const shimmer = (Math.floor(runtime.time * 12 + pd.x) % Math.max(4, pd.w - 8));
+    const shimmer = (Math.floor(runtime.time * 5.0 + pd.x) % Math.max(4, pd.w - 8));
     ctx.fillStyle = PAL.waterFoam;
     ctx.fillRect(px + 2 + shimmer, pd.y, 4, 1);
-    if (runtime.rainAlpha > 0.25 && Math.sin(runtime.time * 9 + pd.x) > 0.3) {
-      ctx.fillRect(px + Math.round(pd.w * 0.5) - 3, pd.y + 1, 6, 1);
+    if (runtime.rainAlpha > 0.25) {
+      const pPhase = (runtime.time * 1.15 + pd.x * 0.07) % 1;
+      ctx.save();
+      ctx.strokeStyle = PAL.waterFoam;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = Math.max(0, (1 - pPhase) * 0.65 * runtime.rainAlpha);
+      ctx.beginPath();
+      ctx.ellipse(px + Math.round(pd.w * 0.5), pd.y + 1, 2 + pPhase * Math.min(8, pd.w * 0.35), 1 + pPhase * 1.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
   for (const pr of runtime.puddleRipples) {
@@ -7563,11 +7704,14 @@ function render() {
     if (hasChimney) {
       const chX = isExt ? hx + 98 : vh.cell === 0 ? hx + 92 : hx + 30;
       const chTop = isExt ? vh.y - 106 : vh.cell === 0 ? vh.y - 96 : vh.y - 104;
-      for (let si = 0; si < 2; si++) {
-        const sy = chTop - ((runtime.time * 12 + si * 10) % 20);
-        ctx.globalAlpha = Math.max(0, 0.55 - ((chTop - sy) / 20) * 0.45);
+      for (let si = 0; si < 3; si++) {
+        const prog = ((runtime.time * 5.5 + si * 7.5) % 22.5) / 22.5;
+        const sy = chTop - prog * 24;
+        const puffW = 3 + Math.round(prog * 3);
+        const puffH = 2 + Math.round(prog * 2);
+        ctx.globalAlpha = Math.max(0, Math.sin(prog * Math.PI) * 0.54);
         ctx.fillStyle = PAL.cloudLit;
-        ctx.fillRect(Math.round(chX + Math.sin(runtime.time * 2.2 + si) * 2), Math.round(sy), 4, 3);
+        ctx.fillRect(Math.round(chX + Math.sin(runtime.time * 1.6 + si * 2.1) * (1.8 + prog * 2.6)), Math.round(sy), puffW, puffH);
       }
       ctx.globalAlpha = 1;
     }
@@ -8234,16 +8378,19 @@ function render() {
   // Proximity [E] prompts for ALL interactive toys & landmarks!
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
-  // Subtle warm pixel pollen/firefly dust motes breathing gently across the valley!
+  // Subtle warm pixel pollen/firefly dust motes fading smoothly across the valley!
   for (let ai = 0; ai < 12; ai++) {
-    const mx = Math.round(((ai * 53 + runtime.time * (5 + (ai % 3) * 2) - camX * 0.3) % (VIRTUAL_W + 40) + (VIRTUAL_W + 40)) % (VIRTUAL_W + 40) - 20);
-    const my = Math.round(74 + ((ai * 27) % 124) + Math.sin(runtime.time * 1.9 + ai * 1.5) * 5);
-    const vis = Math.sin(runtime.time * 2.1 + ai * 2.4);
-    if (vis > -0.1) {
-      ctx.fillStyle = ai % 3 === 0 ? "rgba(250, 214, 114, 0.52)" : "rgba(255, 244, 226, 0.44)";
-      ctx.fillRect(mx, my, vis > 0.65 ? 2 : 1, vis > 0.65 ? 2 : 1);
+    const mx = Math.round(((ai * 53 + runtime.time * (4.2 + (ai % 3) * 1.8) - camX * 0.3) % (VIRTUAL_W + 40) + (VIRTUAL_W + 40)) % (VIRTUAL_W + 40) - 20);
+    const my = Math.round(74 + ((ai * 27) % 124) + Math.sin(runtime.time * 1.5 + ai * 1.5) * 5);
+    const vis = (Math.sin(runtime.time * 1.7 + ai * 2.4) + 1) * 0.5;
+    if (vis > 0.06) {
+      const sz = ai % 4 === 0 ? 2 : 1;
+      ctx.globalAlpha = Math.max(0, vis * (ai % 3 === 0 ? 0.58 : 0.46));
+      ctx.fillStyle = ai % 3 === 0 ? PAL.goldGlow : PAL.creamPaper;
+      ctx.fillRect(mx, my, sz, sz);
     }
   }
+  ctx.globalAlpha = 1;
   const activeBubbles = [];
   // Quiet "R. was just here" environmental traces (preserves solo wonder while keeping him felt in every act!).
   // Act II: fluttering crimson ribbon tied to Windmill Crank handle (x=2196)
@@ -8636,10 +8783,13 @@ function render() {
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
     const walking = Boolean(c.isWalking);
-    const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : (COMPANION_FRAMES[c.pose] ?? 0);
+    const fi = walking
+      ? (Math.floor(c.walkPhase ?? runtime.time * 6) % 2 === 0 ? 1 : 2)
+      : (COMPANION_FRAMES[c.pose] ?? 0);
+    const cBreathY = !walking && Math.sin(runtime.time * Math.PI * 2 * 1.3 + cx * 0.04) > 0.6 ? -1 : 0;
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, c.edgeFade ?? 1));
-    ctx.translate(cx, Math.round(c.curY ?? c.y));
+    ctx.translate(cx, Math.round(c.curY ?? c.y) + cBreathY);
     ctx.scale(c.facing < 0 ? -1 : 1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
     if (c.pose === "rain_umbrella" && !walking && imgs.umbrellaSheet && c.umbrellaProg > 0.04) {
@@ -8803,7 +8953,7 @@ function render() {
 
     const side = cs.side ?? 1;
     const facingTowardPoppy = cs.t > 10.0 ? 1 : (cs.t < 1.8 ? (cs.compX < p.x ? 1 : -1) : -side);
-    const swayY = cs.t >= 4.3 && cs.t < 7.1 ? Math.round(Math.sin(cs.t * 6.0) * 1.6) : 0;
+    const swayY = cs.t >= 4.3 && cs.t < 7.1 ? Math.round(Math.sin(cs.t * 2.4) * 1.4) : 0;
     const fi = cs.t < 1.8 || cs.t > 10.0 ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
     ctx.save();
     ctx.translate(cx, baseY + swayY);
@@ -8998,9 +9148,13 @@ function render() {
     vig.addColorStop(1, "rgba(27, 18, 36, 0.36)");
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
-    ctx.fillStyle = "#1b1224";
-    ctx.fillRect(0, 0, VIRTUAL_W, 12);
-    ctx.fillRect(0, VIRTUAL_H - 12, VIRTUAL_W, 12);
+    const l12E = Math.max(0, Math.min(1, ls.letterbox || 0));
+    const l12BarH = Math.round((l12E * l12E * (3 - 2 * l12E)) * 12);
+    if (l12BarH > 0) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(0, 0, VIRTUAL_W, l12BarH);
+      ctx.fillRect(0, VIRTUAL_H - l12BarH, VIRTUAL_W, l12BarH);
+    }
 
     const actSheet = imgs.companionAction || imgs.companion;
     const useAct = Boolean(imgs.companionAction);
@@ -9116,11 +9270,15 @@ function render() {
     const cs = runtime.cutscene;
     const cx = Math.round(cs.companionX - camX);
     const walking = cs.companionX > runtime.player.x + 35;
+    const csBreathY = !walking && Math.sin(cs.t * Math.PI * 2 * 1.3 + 1.1) > 0.55 ? -1 : 0;
+    const csBlink = !walking && ((cs.t + 0.6) % 3.8) > 3.64;
     const fi = walking
       ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2)
-      : (cs.t < 2.9 ? COMPANION_FRAMES.nervous_rub : COMPANION_FRAMES.bouquet);
+      : csBlink
+        ? 0
+        : (cs.t < 2.9 ? COMPANION_FRAMES.nervous_rub : COMPANION_FRAMES.bouquet);
     ctx.save();
-    ctx.translate(cx, 192);
+    ctx.translate(cx, 192 + csBreathY);
     ctx.scale(-1, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
     // Persistent heart band-aid souvenir stays on R.'s cheek at the Wishing Tree!
@@ -9380,6 +9538,12 @@ function render() {
     ctx.fillStyle = `rgba(252, 228, 188, ${(runtime.respawnFade * 0.55).toFixed(2)})`;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   }
+  if ((runtime.doorFade || 0) > 0.01) {
+    const df = Math.max(0, Math.min(1, runtime.doorFade));
+    const easedDoor = df * df * (3 - 2 * df);
+    ctx.fillStyle = `rgba(22, 14, 28, ${easedDoor.toFixed(3)})`;
+    ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+  }
   // Heroic Zero-Death Rescue & 7-Beat Band-Aid Choreography using companion_action_sheet (14 frames)!
   if (runtime.deathSeq) {
     const ds = runtime.deathSeq;
@@ -9612,8 +9776,9 @@ function render() {
   }
 
   // Thin subtle cinematic letterbox bars during Opening, Poppy Craft, Firefly Chase Intro & Note 01 gust!
+  const opLb = runtime.opening ? runtime.opening.letterbox : 0;
   const cineBarRatio = Math.max(
-    runtime.opening ? runtime.opening.letterbox : 0,
+    opLb * opLb * (3 - 2 * opLb),
     runtime.craftScene ? (runtime.craftScene.letterbox || 0) * 0.85 : 0,
     runtime.chaseIntro ? (runtime.chaseIntro.letterbox || 0) * 0.8 : 0,
     runtime.noteEscape?.active ? (runtime.noteEscape.letterbox || 0) * 0.6 : 0

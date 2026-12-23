@@ -98,6 +98,8 @@ export function createDogBoss() {
     // R. martial-arts choreography, guard stamina & injured state!
     heroX: 15336,
     heroPrevX: 15336,
+    heroVx: 0,
+    heroWalkPhase: 0,
     heroJumpY: 0,
     heroLean: 0,
     heroMove: "ready", // ready | walk_together | sweep | spin | thrust | vault
@@ -604,6 +606,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       dog.heroPrevX = dog.heroX;
       dog.heroX += (sideTarget - dog.heroX) * Math.min(1, dt * 4.5);
       dog.heroMoving = Math.abs(dog.heroX - dog.heroPrevX) > 0.25 || Math.abs(player.vx) > 10;
+      dog.heroVx = dt > 0 ? Math.abs(dog.heroX - dog.heroPrevX) / dt : 0;
+      if (dog.heroMoving) dog.heroWalkPhase = (dog.heroWalkPhase || 0) + dt * Math.max(2.6, Math.min(9.0, Math.max(dog.heroVx, Math.abs(player.vx)) * 0.085));
       dog.heroLine = dog.ambushT < 1.3
         ? "One last hill past the lantern arch... I saved this walk for us."
         : "Wait - why did the wind suddenly go quiet?";
@@ -791,10 +795,14 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     const guardTargetX = Math.max(DOG_ARENA.x0 + 28, Math.min(DOG_ARENA.x1 - 28, player.x + towardDog * 38 + patrolShift));
     dog.heroPrevX = dog.heroX;
     dog.heroX += (guardTargetX - dog.heroX) * Math.min(1, dt * 8.5);
-    dog.heroMoving = Math.abs(dog.heroX - dog.heroPrevX) > 0.28;
-    if (dog.heroMoving && Math.abs(dog.heroX - dog.heroPrevX) > 1.2) {
+    dog.heroVx = dt > 0 ? Math.abs(dog.heroX - dog.heroPrevX) / dt : 0;
+    dog.heroMoving = dog.heroVx > 10;
+    if (dog.heroMoving) dog.heroWalkPhase = (dog.heroWalkPhase || 0) + dt * Math.max(2.6, Math.min(9.5, dog.heroVx * 0.09));
+    if (dog.heroVx > 85) {
       dog.heroTrail.push({ x: dog.heroX, y: DOG_ARENA.groundY, frame: 0, dir: towardDog, life: 0, maxLife: 0.16 });
     }
+  } else {
+    dog.heroVx = 0;
   }
 
   const behindR = Math.abs(player.x - dog.heroX) <= 68 && (dog.dogX - dog.heroX) * (dog.heroX - player.x) >= -12;
@@ -1755,8 +1763,11 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
         frame = 9;
       } else if (dog.heroStumble > 0.25) {
         frame = 11;
-      } else if (dog.heroMoving) {
+      } else if ((dog.heroVx || 0) > 85) {
         frame = Math.floor(time * 11) % 2;
+      } else if (dog.heroMoving && imgs.companion) {
+        spriteImg = imgs.companion;
+        frame = Math.floor(dog.heroWalkPhase ?? time * 6) % 2 === 0 ? 1 : 2;
       } else {
         frame = 6;
       }
