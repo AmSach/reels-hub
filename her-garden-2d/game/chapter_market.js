@@ -1118,32 +1118,37 @@ export function drawMarketChapter(
   const heroScreenX = Math.round(state.hx - camX);
   const poppySheet = styledPoppyImg || imgs?.poppy;
 
-  // Step 1: Paint warm twilight bazaar sky, distant Glasshouse ridge silhouettes, and festival firework sparks.
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, MARKET_FLOOR_Y);
-  skyGrad.addColorStop(0, "#17132b");
-  skyGrad.addColorStop(0.55, "#2d2246");
-  skyGrad.addColorStop(1, "#543456");
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, virtualW, MARKET_FLOOR_Y);
-
-  for (let sIdx = 0; sIdx < 28; sIdx++) {
-    const sx = ((sIdx * 83 + Math.round(camX * 0.14)) % virtualW + virtualW) % virtualW;
-    const sy = 10 + ((sIdx * 29) % 86);
-    ctx.fillStyle = sIdx % 3 === 0 ? "#fad672" : "#fff4e2";
-    ctx.fillRect(sx, sy, 1, 1);
+  // Step 1: Composite ORIGINAL sky_twilight.png, clouds, bg_lotus.png & distant village_backrow.png rooflines!
+  if (imgs?.skyTwilight) {
+    ctx.drawImage(imgs.skyTwilight, 0, 0, virtualW, virtualH);
+  } else {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, MARKET_FLOOR_Y);
+    skyGrad.addColorStop(0, "#17132b");
+    skyGrad.addColorStop(0.55, "#2d2246");
+    skyGrad.addColorStop(1, "#543456");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, virtualW, MARKET_FLOOR_Y);
   }
-
-  // Bustling twilight mountains behind the bazaar rooftops
-  ctx.fillStyle = "#221938";
-  ctx.beginPath();
-  ctx.moveTo(0, MARKET_FLOOR_Y);
-  for (let mx = 0; mx <= virtualW + 48; mx += 44) {
-    const hillY = 132 - Math.sin((mx + camX * 0.25) * 0.02) * 20;
-    ctx.lineTo(mx, hillY);
+  if (imgs?.clouds) {
+    const cOff = -(((Math.round(camX * 0.06 + time * 3) % imgs.clouds.width) + imgs.clouds.width) % imgs.clouds.width);
+    for (let cx = cOff; cx < virtualW + imgs.clouds.width; cx += imgs.clouds.width) {
+      ctx.drawImage(imgs.clouds, cx, 0, imgs.clouds.width, virtualH);
+    }
   }
-  ctx.lineTo(virtualW, MARKET_FLOOR_Y);
-  ctx.closePath();
-  ctx.fill();
+  if (imgs?.bgLotus) {
+    const lw = imgs.bgLotus.width;
+    const lOff = -(((Math.round(camX * 0.2) % lw) + lw) % lw);
+    for (let lx = lOff; lx < virtualW + lw; lx += lw) {
+      ctx.drawImage(imgs.bgLotus, lx, MARKET_FLOOR_Y - 140);
+    }
+  }
+  if (imgs?.villageBackrow) {
+    const vw = imgs.villageBackrow.width;
+    const vOff = -(((Math.round(camX * 0.35) % vw) + vw) % vw);
+    for (let vx = vOff; vx < virtualW + vw; vx += vw) {
+      ctx.drawImage(imgs.villageBackrow, vx, MARKET_FLOOR_Y - 108);
+    }
+  }
 
   for (const spark of state.fireworkSparks) {
     ctx.globalAlpha = Math.max(0, 1 - spark.life / spark.maxLife);
@@ -1177,25 +1182,48 @@ export function drawMarketChapter(
     }
   }
 
-  // Stone-paved festival street + warm golden lantern reflections
-  ctx.fillStyle = "#2b2033";
-  ctx.fillRect(0, MARKET_FLOOR_Y, virtualW, virtualH - MARKET_FLOOR_Y);
-  ctx.fillStyle = "#3e2e47";
-  for (let tileX = -(camX % 28); tileX < virtualW; tileX += 28) {
-    ctx.fillRect(tileX, MARKET_FLOOR_Y + 1, 24, 5);
+  // Stone-paved festival street using REAL tiles_world.png Row 4 stone tiles + ground_strata_stone.png!
+  for (let wx = Math.floor(camX / 16) * 16 - 16; wx < camX + virtualW + 32; wx += 16) {
+    const sx = Math.round(wx - camX);
+    const tx = Math.floor(wx / 16);
+    const col = 1 + (Math.abs(tx * 5) % 2);
+    if (imgs?.tiles) {
+      ctx.drawImage(imgs.tiles, col * 16, 4 * 16, 16, 16, sx, MARKET_FLOOR_Y, 16, 16);
+    } else {
+      ctx.fillStyle = "#2b2033";
+      ctx.fillRect(sx, MARKET_FLOOR_Y, 16, 16);
+    }
+    if (imgs?.groundStrataStone) {
+      const subX = (((tx % 16) + 16) % 16) * 16;
+      ctx.drawImage(imgs.groundStrataStone, subX, 0, 16, 64, sx, MARKET_FLOOR_Y + 16, 16, 64);
+    } else {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(sx, MARKET_FLOOR_Y + 16, 16, 64);
+    }
   }
 
-  // West Entrance Arch (x = 48) and East Finale Arch (x = 1812)
+  // Real painted market_arch.png grand festival arches at West Entrance (48) and East Finale (1812)!
   const stallsLitCount = countCompletedStalls(state);
   for (const [archWorldX, isEast] of [[48, false], [1812, true]]) {
     const ax = Math.round(archWorldX - camX);
-    if (ax < -50 || ax > virtualW + 50) continue;
-    ctx.fillStyle = "#5c2828";
-    ctx.fillRect(ax - 18, MARKET_FLOOR_Y - 68, 5, 68);
-    ctx.fillRect(ax + 13, MARKET_FLOOR_Y - 68, 5, 68);
-    ctx.fillRect(ax - 22, MARKET_FLOOR_Y - 74, 44, 8);
-    ctx.fillStyle = (!isEast || stallsLitCount >= 2) ? "#fad672" : "#5e4c66";
-    ctx.fillRect(ax - 4, MARKET_FLOOR_Y - 64, 8, 10);
+    if (ax < -96 || ax > virtualW + 96) continue;
+    if (imgs?.marketArch) {
+      ctx.drawImage(imgs.marketArch, ax - 64, MARKET_FLOOR_Y - 110);
+      if (!isEast || stallsLitCount >= 2) {
+        const archGlow = ctx.createRadialGradient(ax, MARKET_FLOOR_Y - 76, 4, ax, MARKET_FLOOR_Y - 76, 36);
+        archGlow.addColorStop(0, "rgba(250, 214, 114, 0.34)");
+        archGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+        ctx.fillStyle = archGlow;
+        ctx.beginPath();
+        ctx.arc(ax, MARKET_FLOOR_Y - 76, 36, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = "#5c2828";
+      ctx.fillRect(ax - 18, MARKET_FLOOR_Y - 68, 5, 68);
+      ctx.fillRect(ax + 13, MARKET_FLOOR_Y - 68, 5, 68);
+      ctx.fillRect(ax - 22, MARKET_FLOOR_Y - 74, 44, 8);
+    }
   }
 
   // Step 3: Render all 5 interactive market stops (3 stalls, candy-apple bench, velvet photo booth).
@@ -1316,10 +1344,18 @@ export function drawMarketChapter(
   } else if (state.activeStop === "paint_lantern") {
     const motif = LANTERN_MOTIFS[state.motifIndex % LANTERN_MOTIFS.length];
     const previewX = Math.round((virtualW - 44) * 0.5);
-    drawLanternMotifPreview(ctx, previewX, 52, motif, time);
+    const previewY = 66;
+    drawLanternMotifPreview(ctx, previewX, previewY, motif, time);
     if (drawPixelText) {
       const label = `A/D MOTIF: ${motif.toUpperCase()} - E STAMP SEAL`;
-      drawPixelText(ctx, Math.round((virtualW - label.length * 4) * 0.5), 118, label, "#fad672", "#1b1224");
+      const lw = label.length * 4 + 12;
+      const lx = Math.round((virtualW - lw) * 0.5);
+      // Place caption cleanly ABOVE the preview lantern so R.'s speech bubble below never clips it!
+      ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+      ctx.fillRect(lx, previewY - 16, lw, 11);
+      ctx.strokeStyle = "#fad672";
+      ctx.strokeRect(lx + 0.5, previewY - 15.5, lw - 1, 10);
+      drawPixelText(ctx, lx + 6, previewY - 13, label, "#fad672", "#1b1224");
     }
   } else if (state.activeStop === "photo_booth") {
     drawPhotoBoothStripOverlay(ctx, state, virtualW);

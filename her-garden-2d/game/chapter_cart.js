@@ -689,58 +689,95 @@ export function drawCartChapter(
   const shakeX = state.shakeTimer > 0 ? Math.round(Math.sin(time * 48) * 2) : 0;
   const shakeY = state.shakeTimer > 0 ? Math.round(Math.cos(time * 42) * 2) : 0;
 
-  // Step 1: Golden-hour autumn orchard sky gradient.
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, virtualH);
-  skyGrad.addColorStop(0.0, "#3b467a");
-  skyGrad.addColorStop(0.35, "#b56c84");
-  skyGrad.addColorStop(0.7, "#f09b7c");
-  skyGrad.addColorStop(1.0, "#fce4bc");
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, virtualW, virtualH);
+  // Step 1: Composite ORIGINAL sky_sunset.png, clouds, bg_orchard.png, and real apple_tree.png sprites!
+  if (imgs?.skySunset) {
+    ctx.drawImage(imgs.skySunset, 0, 0, virtualW, virtualH);
+  } else {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, virtualH);
+    skyGrad.addColorStop(0.0, "#3b467a");
+    skyGrad.addColorStop(0.35, "#b56c84");
+    skyGrad.addColorStop(0.7, "#f09b7c");
+    skyGrad.addColorStop(1.0, "#fce4bc");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, virtualW, virtualH);
+  }
+  if (imgs?.clouds) {
+    const cloudOff = -(((Math.round(state.trackX * 0.08 + time * 4) % imgs.clouds.width) + imgs.clouds.width) % imgs.clouds.width);
+    for (let cx = cloudOff; cx < virtualW + imgs.clouds.width; cx += imgs.clouds.width) {
+      ctx.drawImage(imgs.clouds, cx, 0, imgs.clouds.width, virtualH);
+    }
+  }
 
   ctx.save();
   ctx.translate(sceneOffsetX + shakeX, shakeY);
 
-  // Rolling orchard hills parallax
-  const hillScroll = (state.trackX * 0.22) % 240;
-  ctx.fillStyle = "#5f7a58";
-  for (let hx = -240; hx < 720; hx += 120) {
-    const screenHx = Math.round(hx - hillScroll);
-    ctx.beginPath();
-    ctx.arc(screenHx + 60, 212, 74, Math.PI, 0);
-    ctx.fill();
+  // Rolling painted autumn orchard parallax hills
+  if (imgs?.bgOrchard) {
+    const ow = imgs.bgOrchard.width;
+    const oOff = -(((Math.round(state.trackX * 0.24) % ow) + ow) % ow);
+    for (let ox = oOff - ow; ox < 640; ox += ow) {
+      ctx.drawImage(imgs.bgOrchard, ox, BASE_GROUND_Y - 134);
+    }
+  } else {
+    const hillScroll = (state.trackX * 0.22) % 240;
+    ctx.fillStyle = "#5f7a58";
+    for (let hx = -240; hx < 720; hx += 120) {
+      const screenHx = Math.round(hx - hillScroll);
+      ctx.beginPath();
+      ctx.arc(screenHx + 60, 212, 74, Math.PI, 0);
+      ctx.fill();
+    }
   }
 
-  // Orchard apple trees scrolling past at 0.55x parallax
-  const treeScroll = (state.trackX * 0.55) % 140;
-  for (let tx = -140; tx < 620; tx += 140) {
+  // Real painted apple_tree.png sprites scrolling at 0.55x parallax + cedar orchard fence rails!
+  const treeScroll = (state.trackX * 0.55) % 148;
+  for (let tx = -148; tx < 620; tx += 148) {
     const sx = Math.round(tx - treeScroll);
-    ctx.fillStyle = "#4f2e2b";
-    ctx.fillRect(sx + 22, 146, 9, 58);
+    if (imgs?.appleTree) {
+      ctx.drawImage(imgs.appleTree, sx - 12, BASE_GROUND_Y - 104);
+    } else {
+      ctx.fillStyle = "#4f2e2b";
+      ctx.fillRect(sx + 22, 146, 9, 58);
+      ctx.fillStyle = "#538a46";
+      ctx.beginPath();
+      ctx.arc(sx + 26, 134, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const fenceScroll = (state.trackX * 0.85) % 48;
+  for (let fx = -48; fx < 560; fx += 48) {
+    const sx = Math.round(fx - fenceScroll);
     ctx.fillStyle = "#1b1224";
-    ctx.beginPath();
-    ctx.arc(sx + 26, 134, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#538a46";
-    ctx.beginPath();
-    ctx.arc(sx + 26, 134, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#d83e3b";
-    ctx.fillRect(sx + 15, 128, 3, 3);
-    ctx.fillRect(sx + 31, 124, 3, 3);
-    ctx.fillRect(sx + 24, 139, 3, 3);
+    ctx.fillRect(sx, BASE_GROUND_Y - 16, 48, 3);
+    ctx.fillRect(sx, BASE_GROUND_Y - 9, 48, 3);
+    ctx.fillStyle = "#864f3b";
+    ctx.fillRect(sx, BASE_GROUND_Y - 15, 48, 2);
+    ctx.fillRect(sx, BASE_GROUND_Y - 8, 48, 2);
+    ctx.fillRect(sx + 2, BASE_GROUND_Y - 20, 4, 20);
   }
 
-  // Step 2: Draw Orchard Dirt Track, Stage-2 High/Low Split Lanes, and Stage-3 Wooden Trestle!
+  // Step 2: Draw Orchard Turf & Dirt Track using REAL tiles_world.png Row 0 + ground_strata.png!
   const worldToScreenX = (wx) => Math.round(140 + (wx - state.trackX));
-
-  // Base dirt road & lush grass shoulder
-  ctx.fillStyle = "#47783e";
-  ctx.fillRect(-80, BASE_GROUND_Y - 6, 640, virtualH - BASE_GROUND_Y + 12);
-  ctx.fillStyle = "#9c6b49";
-  ctx.fillRect(-80, BASE_GROUND_Y - 2, 640, 18);
-  ctx.fillStyle = "#704832";
-  ctx.fillRect(-80, BASE_GROUND_Y + 14, 640, 56);
+  const roadOff = -(((Math.round(state.trackX) % 16) + 16) % 16);
+  for (let rx = roadOff - 80; rx < 560; rx += 16) {
+    const tx = Math.floor((rx + state.trackX) / 16);
+    const col = 1 + (Math.abs(tx * 7) % 6);
+    if (imgs?.tiles) {
+      ctx.drawImage(imgs.tiles, col * 16, 0, 16, 16, rx, BASE_GROUND_Y - 4, 16, 16);
+    } else {
+      ctx.fillStyle = "#47783e";
+      ctx.fillRect(rx, BASE_GROUND_Y - 4, 16, 16);
+    }
+    if (imgs?.groundStrata) {
+      const subX = (((tx % 16) + 16) % 16) * 16;
+      ctx.drawImage(imgs.groundStrata, subX, 0, 16, 64, rx, BASE_GROUND_Y + 12, 16, 64);
+    } else {
+      ctx.fillStyle = "#704832";
+      ctx.fillRect(rx, BASE_GROUND_Y + 12, 16, 64);
+    }
+  }
+  ctx.fillStyle = "rgba(184, 132, 92, 0.55)";
+  ctx.fillRect(-80, BASE_GROUND_Y + 2, 640, 6);
 
   // Draw Stage 2 Fork Puzzles: Wooden Signpost (crooked if wind-spun!) + TRUE White Ground-Chalk Arrow!
   for (const fork of FORK_PUZZLES) {
@@ -749,23 +786,40 @@ export function drawCartChapter(
     const mergeSx = worldToScreenX(fork.mergeX);
 
     if (mergeSx > -90 && signSx < 560) {
-      // High lane raised wooden orchard embankment
-      ctx.fillStyle = "#4f2e2b";
-      ctx.fillRect(splitSx, HIGH_LANE_Y + 4, Math.max(10, mergeSx - splitSx), 40);
-      ctx.fillStyle = "#78b853";
-      ctx.fillRect(splitSx, HIGH_LANE_Y - 2, Math.max(10, mergeSx - splitSx), 6);
-      ctx.fillStyle = "#b8845c";
-      ctx.fillRect(splitSx, HIGH_LANE_Y, Math.max(10, mergeSx - splitSx), 5);
+      // High lane raised orchard embankment tiled with REAL ground_strata.png + meadow turf & timber braces!
+      const highLen = Math.max(10, mergeSx - splitSx);
+      for (let lx = 0; lx < highLen; lx += 16) {
+        const segW = Math.min(16, highLen - lx);
+        if (imgs?.groundStrata) {
+          const subX = (((Math.floor((splitSx + lx) / 16) % 16) + 16) % 16) * 16;
+          ctx.drawImage(imgs.groundStrata, subX, 0, segW, 42, splitSx + lx, HIGH_LANE_Y + 6, segW, 42);
+        } else {
+          ctx.fillStyle = "#4f2e2b";
+          ctx.fillRect(splitSx + lx, HIGH_LANE_Y + 6, segW, 42);
+        }
+        if (imgs?.tiles) {
+          const col = lx === 0 ? 0 : lx + 16 >= highLen ? 7 : 1 + (Math.abs(Math.floor(lx / 16) * 5) % 6);
+          ctx.drawImage(imgs.tiles, col * 16, 0, segW, 12, splitSx + lx, HIGH_LANE_Y - 3, segW, 12);
+        } else {
+          ctx.fillStyle = "#78b853";
+          ctx.fillRect(splitSx + lx, HIGH_LANE_Y - 2, segW, 6);
+        }
+      }
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(splitSx, HIGH_LANE_Y + 5, 2, 42);
+      ctx.fillRect(splitSx + highLen - 2, HIGH_LANE_Y + 5, 2, 42);
 
-      // Blocked wrong-lane haystack obstacle so she sees WHY the chalk arrow mattered!
+      // Blocked wrong-lane haystack obstacle using REAL hay_bale.png sprite!
       const blockedY = fork.trueLane === "high" ? LOW_LANE_Y : HIGH_LANE_Y;
       const haySx = splitSx + 58;
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(haySx - 15, blockedY - 21, 30, 22);
-      ctx.fillStyle = "#e59638";
-      ctx.fillRect(haySx - 13, blockedY - 19, 26, 18);
-      ctx.fillStyle = "#fad672";
-      ctx.fillRect(haySx - 11, blockedY - 17, 22, 6);
+      if (imgs?.hayBale) {
+        ctx.drawImage(imgs.hayBale, haySx - 16, blockedY - 20);
+      } else {
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(haySx - 15, blockedY - 21, 30, 22);
+        ctx.fillStyle = "#e59638";
+        ctx.fillRect(haySx - 13, blockedY - 19, 26, 18);
+      }
 
       // Signpost + wobbling wooden arrow vs TRUE white ground-chalk arrow!
       if (signSx > -40 && signSx < 520) {

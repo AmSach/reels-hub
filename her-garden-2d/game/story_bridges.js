@@ -1263,7 +1263,15 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
     const previousHeroX = bridgeState.heroX;
     const startX = activeShot.heroX0 ?? bridgeState.heroX;
     const endX = activeShot.heroX1 ?? startX;
-    const candidateHeroX = startX + (endX - startX) * easedMove;
+    let candidateHeroX = startX + (endX - startX) * easedMove;
+    // Keep R. cleanly >= 28px clear of Poppy on solid ground so both 16-bit silhouettes read crisply side-by-side!
+    if (player && Math.abs(candidateHeroX - player.x) < 28) {
+      const side = (endX < player.x || bridgeState.heroX < player.x) ? -1 : 1;
+      const nudgedX = player.x + side * 28;
+      const altX = player.x - side * 28;
+      if (groundYAt(nudgedX) !== null) candidateHeroX = nudgedX;
+      else if (groundYAt(altX) !== null) candidateHeroX = altX;
+    }
     const candidateGroundY = groundYAt(candidateHeroX);
     if (candidateGroundY !== null) {
       bridgeState.heroX = candidateHeroX;

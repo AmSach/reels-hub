@@ -770,50 +770,70 @@ export function stepIceChapter(state, dt, keys, audio, helpers) {
   state.camX += (targetCamX - state.camX) * Math.min(1, dt * 6.8);
 }
 
-function drawAuroraRibbons(ctx, time, virtualW, flippedY = false) {
-  // Step 1: Paint 3 waving aurora borealis curtains (mint, rose, gold) in sky or mirror-ice reflection.
-  const bands = [
-    { color: "rgba(140, 224, 210, 0.22)", baseY: 42, amp: 11, freq: 0.016, speed: 1.3 },
-    { color: "rgba(248, 188, 200, 0.17)", baseY: 56, amp: 9, freq: 0.021, speed: 1.7 },
-    { color: "rgba(250, 214, 114, 0.14)", baseY: 34, amp: 7, freq: 0.013, speed: 1.0 },
-  ];
-  for (const band of bands) {
-    ctx.fillStyle = band.color;
-    for (let sx = 0; sx < virtualW; sx += 6) {
-      const wave = Math.sin(sx * band.freq + time * band.speed) * band.amp;
-      const ribbonY = flippedY
-        ? Math.round(ICE_SURFACE_Y + 10 + (band.baseY * 0.55) - wave * 0.5)
-        : Math.round(band.baseY + wave);
-      ctx.fillRect(sx, ribbonY, 6, flippedY ? 12 : 18);
-    }
+function drawTiledLayer(ctx, img, scrollX, destY, virtualW, destH = null) {
+  if (!img || !img.width) return;
+  const tileW = img.width;
+  const drawH = destH ?? img.height;
+  const offset = -(((Math.round(scrollX) % tileW) + tileW) % tileW);
+  for (let x = offset; x < virtualW + tileW; x += tileW) {
+    ctx.drawImage(img, 0, 0, tileW, img.height, x, destY, tileW, drawH);
   }
 }
 
-function drawSnowPines(ctx, camX, virtualW, reflected = false) {
-  // Step 1: Render snow-dusted pine silhouettes along the far lake rim (and inverted in the mirror ice).
+function drawAuroraRibbons(ctx, time, virtualW, flippedY = false) {
+  // Step 1: Soft undulating horizontal aurora veil with zero vertical bar stripes over the dithered night sky!
+  const bands = [
+    { color: "rgba(140, 224, 210, 0.11)", baseY: 36, amp: 8, freq: 0.015, speed: 1.1 },
+    { color: "rgba(248, 188, 200, 0.08)", baseY: 48, amp: 6, freq: 0.019, speed: 1.45 },
+    { color: "rgba(250, 214, 114, 0.06)", baseY: 28, amp: 5, freq: 0.012, speed: 0.85 },
+  ];
+  ctx.save();
+  for (const band of bands) {
+    ctx.fillStyle = band.color;
+    ctx.beginPath();
+    const thickness = flippedY ? 10 : 12;
+    for (let sx = 0; sx <= virtualW + 8; sx += 8) {
+      const wave = Math.sin(sx * band.freq + time * band.speed) * band.amp;
+      const topY = flippedY
+        ? ICE_SURFACE_Y + 8 + band.baseY * 0.48 - wave * 0.45
+        : band.baseY + wave;
+      if (sx === 0) ctx.moveTo(sx, topY);
+      else ctx.lineTo(sx, topY);
+    }
+    for (let sx = virtualW + 8; sx >= 0; sx -= 8) {
+      const wave = Math.sin(sx * band.freq + time * band.speed) * band.amp;
+      const botY = (flippedY
+        ? ICE_SURFACE_Y + 8 + band.baseY * 0.48 - wave * 0.45
+        : band.baseY + wave) + thickness;
+      ctx.lineTo(sx, botY);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSnowPines(ctx, imgs, camX, virtualW, reflected = false) {
+  // Step 1: Composite the REAL painted bg_winter.png mountains & snow-dusted pines (upright or mirror-reflected)!
+  if (imgs?.bgWinter) {
+    ctx.save();
+    if (reflected) {
+      ctx.translate(0, ICE_SURFACE_Y + 2);
+      ctx.scale(1, -0.52);
+      ctx.globalAlpha = 0.28;
+      drawTiledLayer(ctx, imgs.bgWinter, camX * 0.24, -140, virtualW, 140);
+    } else {
+      drawTiledLayer(ctx, imgs.bgWinter, camX * 0.24, ICE_SURFACE_Y - 140, virtualW, 140);
+    }
+    ctx.restore();
+    return;
+  }
+  // Minimal fallback only if bgWinter PNG somehow failed to load.
   for (let worldX = 40; worldX < CHAPTER_WIDTH; worldX += 68) {
     const screenX = Math.round(worldX - camX * 0.55);
     if (screenX < -32 || screenX > virtualW + 32) continue;
-    const treeHeight = 32 + ((worldX * 13) % 18);
-    ctx.save();
-    if (reflected) {
-      ctx.translate(screenX, ICE_SURFACE_Y + 4);
-      ctx.scale(1, -0.62);
-      ctx.globalAlpha = 0.25;
-    } else {
-      ctx.translate(screenX, ICE_SURFACE_Y - 12);
-    }
     ctx.fillStyle = "#17223d";
-    ctx.beginPath();
-    ctx.moveTo(0, -treeHeight);
-    ctx.lineTo(-13, 0);
-    ctx.lineTo(13, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#8ca3d1";
-    ctx.fillRect(-5, -treeHeight + 4, 10, 3);
-    ctx.fillRect(-8, -Math.round(treeHeight * 0.55), 14, 2);
-    ctx.restore();
+    ctx.fillRect(screenX - 2, ICE_SURFACE_Y - 28, 4, 28);
   }
 }
 
@@ -896,16 +916,16 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
     || (state.subPhase === "fracture_cutscene" && state.cutsceneTimer >= 1.15);
 
   if (heroInWater && !isReflection) {
-    // Clip R. waist-deep at the jagged ice water surface!
+    // Clip strictly at the ice surface line (y = -12 relative to state.hy = 218) so R.'s chest, scarf, head & raised arms read clearly!
     ctx.beginPath();
-    ctx.rect(-34, -56, 68, Math.max(18, 44 - (state.hy - ICE_SURFACE_Y)));
+    ctx.rect(-34, -58, 68, Math.max(42, 60 - (state.hy - ICE_SURFACE_Y)));
     ctx.clip();
     const shiverOffset = Math.round(Math.sin(time * 26) * 1);
     if (imgs?.coupleDuet) {
       const holeCol = (state.scarfConnected || state.scarfTossTimer > 0) ? 7 : 6;
-      ctx.drawImage(imgs.coupleDuet, holeCol * 64, 2 * 56, 64, 56, -32 + shiverOffset, -50, 64, 56);
+      ctx.drawImage(imgs.coupleDuet, holeCol * 64, 2 * 56, 64, 56, -32 + shiverOffset, -54, 64, 56);
     } else if (imgs?.companion) {
-      ctx.drawImage(imgs.companion, 4 * 48, 0, 48, 48, -24 + shiverOffset, -42, 48, 48);
+      ctx.drawImage(imgs.companion, 4 * 48, 0, 48, 48, -24 + shiverOffset, -46, 48, 48);
     }
   } else if (state.highFiveTimer > 0 && imgs?.interactExt) {
     ctx.drawImage(imgs.interactExt, 9 * 48, 3 * 48, 48, 48, -24, -42, 48, 48);
@@ -1002,52 +1022,52 @@ export function drawIceChapter(
   ctx.save();
   ctx.translate(shakeX, shakeY);
 
-  // Step 1: Paint starlit Act VIII night sky, aurora borealis ribbons, and snow-clad peaks.
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, ICE_SURFACE_Y);
-  skyGrad.addColorStop(0, "#0f152a");
-  skyGrad.addColorStop(0.58, "#1b284a");
-  skyGrad.addColorStop(1, "#2f436e");
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, virtualW, ICE_SURFACE_Y);
+  // Step 1: Composite the ORIGINAL moonlit dithered sky, drifting pixel clouds, subtle aurora & bg_winter mountains/pines!
+  if (imgs?.skyMoonlit) {
+    ctx.drawImage(imgs.skyMoonlit, 0, 0, virtualW, virtualH);
+  } else {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, ICE_SURFACE_Y);
+    skyGrad.addColorStop(0, "#0f152a");
+    skyGrad.addColorStop(0.58, "#1b284a");
+    skyGrad.addColorStop(1, "#2f436e");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, virtualW, ICE_SURFACE_Y);
+  }
 
-  for (let starIdx = 0; starIdx < 36; starIdx++) {
+  for (let starIdx = 0; starIdx < 24; starIdx++) {
     const sx = ((starIdx * 79 + Math.round(camX * 0.12)) % virtualW + virtualW) % virtualW;
-    const sy = 10 + ((starIdx * 37) % 108);
+    const sy = 10 + ((starIdx * 37) % 92);
     const twinkle = Math.sin(time * 2.6 + starIdx) > 0.35;
     ctx.fillStyle = twinkle ? "#fff4e2" : "#8ca3d1";
     ctx.fillRect(sx, sy, twinkle && starIdx % 4 === 0 ? 2 : 1, 1);
   }
 
-  drawAuroraRibbons(ctx, time, virtualW, false);
-
-  // Far snow-capped mountain ridge
-  ctx.fillStyle = "#223154";
-  ctx.beginPath();
-  ctx.moveTo(0, ICE_SURFACE_Y - 10);
-  for (let mx = 0; mx <= virtualW + 40; mx += 48) {
-    const peakH = 44 + Math.sin((mx + camX * 0.22) * 0.018) * 22;
-    ctx.lineTo(mx, ICE_SURFACE_Y - peakH);
+  if (imgs?.clouds) {
+    drawTiledLayer(ctx, imgs.clouds, camX * 0.08 + time * 4, 0, virtualW, virtualH);
   }
-  ctx.lineTo(virtualW, ICE_SURFACE_Y - 10);
-  ctx.closePath();
-  ctx.fill();
 
-  drawSnowPines(ctx, camX, virtualW, false);
+  drawAuroraRibbons(ctx, time, virtualW, false);
+  drawSnowPines(ctx, imgs, camX, virtualW, false);
 
-  // Step 2: Render the starlit mirror-ice surface + inverted reflections of aurora, pines, Poppy, and R.!
+  // Step 2: Render the starlit mirror-ice surface + inverted reflections of aurora, bg_winter pines, Poppy, and R.!
   const iceGrad = ctx.createLinearGradient(0, ICE_SURFACE_Y, 0, virtualH);
-  iceGrad.addColorStop(0, "#5c7ca8");
-  iceGrad.addColorStop(0.45, "#39527a");
-  iceGrad.addColorStop(1, "#1e2c4a");
+  iceGrad.addColorStop(0, "#4c6b96");
+  iceGrad.addColorStop(0.45, "#2f466e");
+  iceGrad.addColorStop(1, "#18233e");
   ctx.fillStyle = iceGrad;
   ctx.fillRect(0, ICE_SURFACE_Y, virtualW, virtualH - ICE_SURFACE_Y);
+  // Crisp snow-ice horizon rim matching original pixel outlines
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(0, ICE_SURFACE_Y - 1, virtualW, 2);
+  ctx.fillStyle = "#b9d4f2";
+  ctx.fillRect(0, ICE_SURFACE_Y, virtualW, 1);
 
   ctx.save();
   ctx.beginPath();
   ctx.rect(Math.max(0, ICE_SHEET_START_X - camX), ICE_SURFACE_Y, ICE_SHEET_END_X - ICE_SHEET_START_X, virtualH - ICE_SURFACE_Y);
   ctx.clip();
   drawAuroraRibbons(ctx, time, virtualW, true);
-  drawSnowPines(ctx, camX, virtualW, true);
+  drawSnowPines(ctx, imgs, camX, virtualW, true);
   drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, true, null);
 
   // Shimmering horizontal mirror sheen lines & curved skate-blade etchings
@@ -1063,23 +1083,54 @@ export function drawIceChapter(
   }
   ctx.restore();
 
-  // Solid snow-packed West Shore (0..88) and East Shrine Bank (1835..2400)
-  ctx.fillStyle = "#dce6f7";
-  ctx.fillRect(-camX, ICE_SURFACE_Y - 3, ICE_SHEET_START_X, 16);
-  ctx.fillRect(ICE_SHEET_END_X - camX, ICE_SURFACE_Y - 4, CHAPTER_WIDTH - ICE_SHEET_END_X, 24);
-  ctx.fillStyle = "#9bb0d4";
-  ctx.fillRect(-camX, ICE_SURFACE_Y + 9, ICE_SHEET_START_X, 58);
-  ctx.fillRect(ICE_SHEET_END_X - camX, ICE_SURFACE_Y + 12, CHAPTER_WIDTH - ICE_SHEET_END_X, 58);
+  // Solid snow-capped stone shoreline banks using REAL tiles_world.png Row 5 + ground_strata_stone.png!
+  const drawBank = (x0, x1) => {
+    for (let wx = x0; wx < x1; wx += 16) {
+      const sx = Math.round(wx - camX);
+      if (sx < -16 || sx > virtualW + 16) continue;
+      const isLeft = wx === x0;
+      const isRight = wx + 16 >= x1;
+      const col = isLeft ? 4 : isRight ? 7 : 5 + (Math.abs(Math.floor(wx / 16)) % 2);
+      if (imgs?.tiles) {
+        ctx.drawImage(imgs.tiles, col * 16, 5 * 16, 16, 16, sx, ICE_SURFACE_Y - 3, 16, 16);
+      } else {
+        ctx.fillStyle = "#dce6f7";
+        ctx.fillRect(sx, ICE_SURFACE_Y - 3, 16, 16);
+      }
+      if (imgs?.groundStrataStone) {
+        const subX = (((Math.floor(wx / 16) % 16) + 16) % 16) * 16;
+        ctx.drawImage(imgs.groundStrataStone, subX, 0, 16, 64, sx, ICE_SURFACE_Y + 13, 16, 64);
+      } else {
+        ctx.fillStyle = "#2b323e";
+        ctx.fillRect(sx, ICE_SURFACE_Y + 13, 16, 64);
+      }
+    }
+  };
+  drawBank(0, ICE_SHEET_START_X);
+  drawBank(ICE_SHEET_END_X, CHAPTER_WIDTH);
 
-  // East Shrine welcoming stone lantern post at x = 2120
+  // East Shrine real stone lantern & shrine arch welcoming her off the ice!
+  const shrineArchX = Math.round(2180 - camX);
+  if (shrineArchX > -90 && shrineArchX < virtualW + 90 && imgs?.shrineArch) {
+    ctx.drawImage(imgs.shrineArch, shrineArchX - 56, ICE_SURFACE_Y - 103);
+  }
   const shrinePostX = Math.round(2120 - camX);
-  if (shrinePostX > -30 && shrinePostX < virtualW + 30) {
-    ctx.fillStyle = "#2b334a";
-    ctx.fillRect(shrinePostX - 3, ICE_SURFACE_Y - 38, 6, 36);
-    ctx.fillStyle = "#1b1224";
-    ctx.fillRect(shrinePostX - 6, ICE_SURFACE_Y - 46, 12, 10);
-    ctx.fillStyle = "#fad672";
-    ctx.fillRect(shrinePostX - 4, ICE_SURFACE_Y - 44, 8, 6);
+  if (shrinePostX > -40 && shrinePostX < virtualW + 40) {
+    if (imgs?.lantern) {
+      ctx.drawImage(imgs.lantern, shrinePostX - 24, ICE_SURFACE_Y - 46);
+    } else {
+      ctx.fillStyle = "#2b334a";
+      ctx.fillRect(shrinePostX - 3, ICE_SURFACE_Y - 38, 6, 36);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(shrinePostX - 4, ICE_SURFACE_Y - 44, 8, 6);
+    }
+    const glow = ctx.createRadialGradient(shrinePostX, ICE_SURFACE_Y - 26, 2, shrinePostX, ICE_SURFACE_Y - 26, 28);
+    glow.addColorStop(0, "rgba(250, 214, 114, 0.36)");
+    glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(shrinePostX, ICE_SURFACE_Y - 26, 28, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Step 3: Draw Beat 1 golden aurora chime rings, Beat 2 thin-ice spiderwebs & snow ramps, and fracture hole.
@@ -1142,14 +1193,19 @@ export function drawIceChapter(
     }
     ctx.stroke();
 
-    // Dark icy water hole + jagged white ice rim
-    ctx.fillStyle = "#0e162b";
+    // Dark icy water hole + organic jagged 16-bit ice-shard rim (zero smooth oval!)
+    ctx.fillStyle = "#101b36";
     ctx.beginPath();
-    ctx.ellipse(holeScreenX, ICE_SURFACE_Y + 4, 27, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(holeScreenX, ICE_SURFACE_Y + 4, 27, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#f2f7ff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.fillStyle = "#dceafa";
+    for (const [dx, dy, w, h] of [[-29, 0, 9, 4], [-21, 5, 11, 3], [-8, 7, 14, 3], [8, 6, 12, 3], [21, 1, 9, 4], [-18, -2, 8, 2], [10, -2, 8, 2]]) {
+      ctx.fillRect(holeScreenX + dx, ICE_SURFACE_Y + dy, w, h);
+    }
+    ctx.fillStyle = "#1b1224";
+    for (const [dx, dy, w] of [[-29, 4, 9], [-21, 8, 11], [-8, 10, 14], [8, 9, 12], [21, 5, 9]]) {
+      ctx.fillRect(holeScreenX + dx, ICE_SURFACE_Y + dy, w, 1);
+    }
 
     if (state.crackBurstTimer > 0) {
       const burstX = Math.round(state.crackBurstX - camX);

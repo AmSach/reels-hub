@@ -779,13 +779,29 @@ export function drawTowerChapter(
   const sceneOffsetX = Math.round((virtualW - 480) * 0.5);
   const camY = Math.round(state.camY);
 
-  // Step 1: Deep Starlit Indigo Night Sky + Valley Panorama at Balcony Summit!
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, virtualH);
-  skyGrad.addColorStop(0.0, "#12172e");
-  skyGrad.addColorStop(0.55, "#232d54");
-  skyGrad.addColorStop(1.0, "#3f3861");
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, virtualW, virtualH);
+  // Step 1: Composite ORIGINAL sky_moonlit.png, clouds, and bg_winter.png panorama at open summit balcony!
+  if (imgs?.skyMoonlit) {
+    ctx.drawImage(imgs.skyMoonlit, 0, 0, virtualW, virtualH);
+  } else {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, virtualH);
+    skyGrad.addColorStop(0.0, "#12172e");
+    skyGrad.addColorStop(0.55, "#232d54");
+    skyGrad.addColorStop(1.0, "#3f3861");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, virtualW, virtualH);
+  }
+  if (imgs?.clouds) {
+    const cOff = -(((Math.round(time * 3) % imgs.clouds.width) + imgs.clouds.width) % imgs.clouds.width);
+    for (let cx = cOff; cx < virtualW + imgs.clouds.width; cx += imgs.clouds.width) {
+      ctx.drawImage(imgs.clouds, cx, 0, imgs.clouds.width, virtualH);
+    }
+  }
+  if (imgs?.bgWinter) {
+    const bw = imgs.bgWinter.width;
+    for (let bx = 0; bx < virtualW + bw; bx += bw) {
+      ctx.drawImage(imgs.bgWinter, bx, virtualH - 128);
+    }
+  }
 
   // Twinkling stars
   for (let s = 0; s < 32; s++) {
@@ -815,27 +831,70 @@ export function drawTowerChapter(
   ctx.save();
   ctx.translate(0, -camY);
 
-  ctx.fillStyle = "rgba(27, 18, 36, 0.72)";
+  // Textured stone clocktower shaft using coursed ashlar brick joints & glowing wall sconces!
+  ctx.fillStyle = "rgba(22, 16, 32, 0.84)";
   ctx.fillRect(36, 152, 408, SHAFT_HEIGHT - 152);
-  ctx.fillStyle = "#4c4d66";
-  ctx.fillRect(32, 148, 12, SHAFT_HEIGHT - 148);
-  ctx.fillRect(436, 148, 12, SHAFT_HEIGHT - 148);
+  ctx.fillStyle = "rgba(86, 86, 118, 0.22)";
+  for (let rowY = 160; rowY < SHAFT_HEIGHT; rowY += 16) {
+    ctx.fillRect(44, rowY, 392, 1);
+    const stagger = (Math.floor(rowY / 16) % 2) * 16;
+    for (let brickX = 44 + stagger; brickX < 436; brickX += 32) {
+      ctx.fillRect(brickX, rowY, 1, 16);
+    }
+  }
+  for (let wallY = 148; wallY < SHAFT_HEIGHT; wallY += 64) {
+    if (imgs?.groundStrataStone) {
+      ctx.drawImage(imgs.groundStrataStone, 0, 0, 12, Math.min(64, SHAFT_HEIGHT - wallY), 32, wallY, 12, Math.min(64, SHAFT_HEIGHT - wallY));
+      ctx.drawImage(imgs.groundStrataStone, 16, 0, 12, Math.min(64, SHAFT_HEIGHT - wallY), 436, wallY, 12, Math.min(64, SHAFT_HEIGHT - wallY));
+    } else {
+      ctx.fillStyle = "#4c4d66";
+      ctx.fillRect(32, wallY, 12, 64);
+      ctx.fillRect(436, wallY, 12, 64);
+    }
+  }
+  // Warm iron wall sconces casting soft radial amber pools along the ascent!
+  for (const sconceY of [1128, 920, 712, 480, 290]) {
+    for (const sx of [56, 424]) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(sx - 3, sconceY - 5, 6, 9);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(sx - 2, sconceY - 3, 4, 4);
+      const glow = ctx.createRadialGradient(sx, sconceY - 1, 2, sx, sconceY - 1, 34);
+      glow.addColorStop(0, "rgba(250, 214, 114, 0.24)");
+      glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sx, sconceY - 1, 34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
-  // Giant Illuminated Stained-Glass Clock Dial at Floor 3 (cx = 256, cy = 516)!
+  // Giant Illuminated Stained-Glass Clock Dial at Floor 3 with leaded mullion spokes!
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
-  ctx.arc(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, 116, 0, Math.PI * 2);
+  ctx.arc(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, 118, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(250, 214, 114, 0.14)";
+  ctx.fillStyle = "rgba(250, 214, 114, 0.16)";
   ctx.beginPath();
   ctx.arc(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, 110, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "#d9a86c";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, 88, 0, Math.PI * 2);
+  ctx.stroke();
   for (let hr = 0; hr < 12; hr++) {
     const a = (hr * Math.PI) / 6;
+    ctx.strokeStyle = "rgba(27, 18, 36, 0.65)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy);
+    ctx.lineTo(CLOCK_PIVOT.cx + Math.cos(a) * 110, CLOCK_PIVOT.cy + Math.sin(a) * 110);
+    ctx.stroke();
     const tx = Math.round(CLOCK_PIVOT.cx + Math.cos(a) * 98);
     const ty = Math.round(CLOCK_PIVOT.cy + Math.sin(a) * 98);
     ctx.fillStyle = "#fad672";
-    ctx.fillRect(tx - 2, ty - 2, 4, 4);
+    ctx.fillRect(tx - 3, ty - 3, 6, 6);
   }
 
   // Floor 2 Rotating Brass Gears
@@ -857,10 +916,23 @@ export function drawTowerChapter(
   ctx.fillRect(10, -4, CLOCK_PIVOT.handLength - 10, 3);
   ctx.restore();
 
-  // Floor 4 Ivy Vines & Wind-Telegraph Pennant!
+  // Floor 4 Leafy Hanging Ivy Vines with pixel leaf clusters!
   for (const iz of IVY_GRIP_ZONES) {
-    ctx.fillStyle = "rgba(83, 138, 70, 0.42)";
-    ctx.fillRect(iz.x0 + 8, iz.y0, iz.x1 - iz.x0 - 16, iz.y1 - iz.y0);
+    const midX = Math.round((iz.x0 + iz.x1) * 0.5);
+    for (let strandOff of [-10, 0, 10]) {
+      const vx = midX + strandOff;
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(vx - 1, iz.y0, 3, iz.y1 - iz.y0);
+      ctx.fillStyle = "#3f7a62";
+      ctx.fillRect(vx, iz.y0, 1, iz.y1 - iz.y0);
+      for (let ly = iz.y0 + 6; ly < iz.y1 - 4; ly += 10) {
+        const side = ((ly + strandOff) % 20 === 0) ? -4 : 2;
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(vx + side - 1, ly - 1, 6, 5);
+        ctx.fillStyle = ly % 30 === 0 ? "#78b853" : "#3f7a62";
+        ctx.fillRect(vx + side, ly, 4, 3);
+      }
+    }
   }
   // Fluttering belfry pennant at (396, 248)
   const pennantWave = state.gustState === "calm" ? 4 : state.gustState === "telegraph" ? 13 : 22;
@@ -872,14 +944,20 @@ export function drawTowerChapter(
     drawPixelText(ctx, 268, 224, "WIND GUST! HOLD [S / E] GRIP!", "#fad672", "#1b1224");
   }
 
-  // Static Stone Ledges, Co-Op Chalk Marks & Dropped Hemp Ropes!
+  // Static Stone Ledges using REAL tiles_world.png Row 4 ruin stone tiles!
   for (const ledge of STATIC_LEDGES) {
-    ctx.fillStyle = "#1b1224";
-    ctx.fillRect(ledge.x - 1, ledge.y - 1, ledge.w + 2, 12);
-    ctx.fillStyle = "#767691";
-    ctx.fillRect(ledge.x, ledge.y, ledge.w, 10);
-    ctx.fillStyle = "#a6a5ba";
-    ctx.fillRect(ledge.x, ledge.y, ledge.w, 3);
+    if (imgs?.tiles) {
+      for (let lx = ledge.x; lx < ledge.x + ledge.w; lx += 16) {
+        const segW = Math.min(16, ledge.x + ledge.w - lx);
+        const col = lx === ledge.x ? 14 : 15;
+        ctx.drawImage(imgs.tiles, col * 16, 4 * 16, segW, 12, lx, ledge.y, segW, 12);
+      }
+    } else {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(ledge.x - 1, ledge.y - 1, ledge.w + 2, 12);
+      ctx.fillStyle = "#767691";
+      ctx.fillRect(ledge.x, ledge.y, ledge.w, 10);
+    }
   }
 
   // Co-Op Stirrup Boost Chalk Marks & Rope Spools

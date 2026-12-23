@@ -863,78 +863,103 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
   state.camX += (targetCamX - state.camX) * Math.min(1, clampedDt * 5.6);
 }
 
-function drawFogForestBackdrop(ctx, state, time, virtualW, virtualH) {
+function drawFogForestBackdrop(ctx, state, imgs, time, virtualW, virtualH) {
   // Step 1: Blend from cool desaturated indigo mist sky into warm golden-rose twilight as fog blasts clear!
   const warmMix = 1 - state.fogDensity;
   const skyGrad = ctx.createLinearGradient(0, 0, 0, LOWER_FLOOR_Y);
-  if (warmMix < 0.5) {
-    skyGrad.addColorStop(0, "#19213c");
-    skyGrad.addColorStop(0.55, "#2e3f78");
-    skyGrad.addColorStop(1, "#4b436e");
+  // Step 1: Composite ORIGINAL moonlit/sunset sky, clouds, bg_bamboo -> bg_orchard & real foreground trees!
+  if (imgs?.skyMoonlit) {
+    ctx.drawImage(imgs.skyMoonlit, 0, 0, virtualW, virtualH);
+    if (warmMix > 0.02 && imgs?.skySunset) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, warmMix);
+      ctx.drawImage(imgs.skySunset, 0, 0, virtualW, virtualH);
+      ctx.restore();
+    }
   } else {
-    skyGrad.addColorStop(0, "#2e3f78");
-    skyGrad.addColorStop(0.45, "#9b648f");
-    skyGrad.addColorStop(0.78, "#cc7892");
-    skyGrad.addColorStop(1, "#f8be95");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, virtualW, virtualH);
   }
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, virtualW, virtualH);
-
-  // Distant parallax cedar silhouettes across 2 depth planes
-  const parallaxFar = Math.round(state.camX * 0.25);
-  ctx.fillStyle = warmMix > 0.5 ? "#4b436e" : "#1e2752";
-  for (let treeIdx = -1; treeIdx < 24; treeIdx++) {
-    const tx = treeIdx * 48 - (parallaxFar % 48);
-    const crownH = 84 + ((treeIdx * 17) % 32);
-    ctx.fillRect(tx + 16, LOWER_FLOOR_Y - crownH, 10, crownH);
-    ctx.beginPath();
-    ctx.moveTo(tx, LOWER_FLOOR_Y - 22);
-    ctx.lineTo(tx + 21, LOWER_FLOOR_Y - crownH - 18);
-    ctx.lineTo(tx + 42, LOWER_FLOOR_Y - 22);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  const parallaxMid = Math.round(state.camX * 0.55);
-  ctx.fillStyle = warmMix > 0.5 ? "#2e5c5c" : "#223448";
-  for (let treeIdx = -1; treeIdx < 18; treeIdx++) {
-    const tx = treeIdx * 74 - (parallaxMid % 74);
-    const trunkH = 112 + ((treeIdx * 23) % 28);
-    ctx.fillRect(tx + 22, LOWER_FLOOR_Y - trunkH, 14, trunkH);
-    ctx.fillStyle = warmMix > 0.5 ? "#3f7a62" : "#29424f";
-    ctx.fillRect(tx + 6, LOWER_FLOOR_Y - trunkH - 10, 46, 26);
-    ctx.fillStyle = warmMix > 0.5 ? "#2e5c5c" : "#223448";
-  }
-
-  // Rolling mid-plane mist bank
-  if (state.fogDensity > 0.02) {
-    ctx.fillStyle = `rgba(140, 163, 209, ${(0.16 * state.fogDensity).toFixed(3)})`;
-    for (let band = 0; band < 5; band++) {
-      const driftX = Math.round(((time * (10 + band * 3) + band * 110 - state.camX * 0.7) % (virtualW + 180)) - 90);
-      const bandY = 96 + band * 22;
-      ctx.fillRect(driftX, bandY, 156, 14);
+  if (imgs?.clouds) {
+    const cloudOff = -(((Math.round(state.camX * 0.08 + time * 3) % imgs.clouds.width) + imgs.clouds.width) % imgs.clouds.width);
+    for (let cx = cloudOff; cx < virtualW + imgs.clouds.width; cx += imgs.clouds.width) {
+      ctx.drawImage(imgs.clouds, cx, 0, imgs.clouds.width, virtualH);
     }
   }
 
-  // Forest moss floor & rich dark soil
-  ctx.fillStyle = "#1d4338";
-  ctx.fillRect(0, LOWER_FLOOR_Y, virtualW, 8);
-  ctx.fillStyle = warmMix > 0.5 ? "#78b853" : "#3f7a62";
-  ctx.fillRect(0, LOWER_FLOOR_Y, virtualW, 2);
-  ctx.fillStyle = "#382026";
-  ctx.fillRect(0, LOWER_FLOOR_Y + 8, virtualW, virtualH - LOWER_FLOOR_Y - 8);
+  // Real painted parallax bamboo forest -> warm sunset orchard hills as mist lifts!
+  if (imgs?.bgBamboo) {
+    const bw = imgs.bgBamboo.width;
+    const bOff = -(((Math.round(state.camX * 0.24) % bw) + bw) % bw);
+    for (let bx = bOff; bx < virtualW + bw; bx += bw) {
+      ctx.drawImage(imgs.bgBamboo, bx, LOWER_FLOOR_Y - 140);
+    }
+  }
+  if (warmMix > 0.05 && imgs?.bgOrchard) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.85, warmMix);
+    const ow = imgs.bgOrchard.width;
+    const oOff = -(((Math.round(state.camX * 0.28) % ow) + ow) % ow);
+    for (let ox = oOff; ox < virtualW + ow; ox += ow) {
+      ctx.drawImage(imgs.bgOrchard, ox, LOWER_FLOOR_Y - 140);
+    }
+    ctx.restore();
+  }
 
-  // West Breather Arch (x = 34) & East Ruin Lantern Arch (x = 3110)
-  for (const archX of [34, 3110]) {
-    const sx = Math.round(archX - state.camX);
-    if (sx < -60 || sx > virtualW + 60) continue;
-    ctx.fillStyle = "#4c4d66";
-    ctx.fillRect(sx - 16, LOWER_FLOOR_Y - 58, 7, 58);
-    ctx.fillRect(sx + 9, LOWER_FLOOR_Y - 58, 7, 58);
-    ctx.fillStyle = "#767691";
-    ctx.fillRect(sx - 20, LOWER_FLOOR_Y - 64, 40, 8);
-    ctx.fillStyle = "#fad672";
-    ctx.fillRect(sx - 2, LOWER_FLOOR_Y - 52, 4, 6);
+  // Grounded foreground bamboo clusters & weeping willow depth sprites
+  if (imgs?.bamboo) {
+    for (let treeWorldX = 64; treeWorldX < 3200; treeWorldX += 188) {
+      const sx = Math.round(treeWorldX - state.camX * 0.72);
+      if (sx < -68 || sx > virtualW + 68) continue;
+      ctx.drawImage(imgs.bamboo, sx - 32, LOWER_FLOOR_Y - 132);
+    }
+  }
+  if (imgs?.willow) {
+    for (let wx = 420; wx < 3100; wx += 560) {
+      const sx = Math.round(wx - state.camX * 0.85);
+      if (sx < -116 || sx > virtualW + 116) continue;
+      ctx.drawImage(imgs.willow, sx - 56, LOWER_FLOOR_Y - 122);
+    }
+  }
+
+  // Soft diagonal forest mist shafts & rolling clouds
+  if (state.fogDensity > 0.02) {
+    ctx.fillStyle = `rgba(196, 214, 238, ${(0.11 * state.fogDensity).toFixed(3)})`;
+    for (let band = 0; band < 4; band++) {
+      const driftX = Math.round(((time * (9 + band * 2.5) + band * 124 - state.camX * 0.52) % (virtualW + 200)) - 100);
+      const bandY = 92 + band * 24;
+      ctx.fillRect(driftX, bandY, 168, 12);
+    }
+  }
+
+  // Mossy bamboo-stone floor using REAL tiles_world.png Row 4 + ground_strata_stone.png!
+  for (let wx = Math.floor(state.camX / 16) * 16 - 16; wx < state.camX + virtualW + 32; wx += 16) {
+    const sx = Math.round(wx - state.camX);
+    const tx = Math.floor(wx / 16);
+    const col = 1 + (Math.abs(tx * 7) % 2);
+    if (imgs?.tiles) {
+      ctx.drawImage(imgs.tiles, col * 16, 4 * 16, 16, 16, sx, LOWER_FLOOR_Y, 16, 16);
+    } else {
+      ctx.fillStyle = "#1d4338";
+      ctx.fillRect(sx, LOWER_FLOOR_Y, 16, 16);
+    }
+    if (imgs?.groundStrataStone) {
+      const subX = (((tx % 16) + 16) % 16) * 16;
+      ctx.drawImage(imgs.groundStrataStone, subX, 0, 16, 64, sx, LOWER_FLOOR_Y + 16, 16, 64);
+    } else {
+      ctx.fillStyle = "#262838";
+      ctx.fillRect(sx, LOWER_FLOOR_Y + 16, 16, 64);
+    }
+  }
+
+  // West Breather Ruin Arch (x = 34) & East Shrine Arch (x = 3110) using REAL painted sprites!
+  const westArchX = Math.round(34 - state.camX);
+  if (westArchX > -96 && westArchX < virtualW + 96 && imgs?.ruinArch) {
+    ctx.drawImage(imgs.ruinArch, westArchX - 48, LOWER_FLOOR_Y - 86);
+  }
+  const eastArchX = Math.round(3110 - state.camX);
+  if (eastArchX > -96 && eastArchX < virtualW + 96 && imgs?.shrineArch) {
+    ctx.drawImage(imgs.shrineArch, eastArchX - 56, LOWER_FLOOR_Y - 102);
   }
 }
 
@@ -963,12 +988,14 @@ function drawForkStructuresAndClues(ctx, state, imgs, time, virtualW, drawPixelT
   for (const fork of FORK_SPECS) {
     const lanternScreenX = Math.round(fork.lanternX - state.camX);
     if (lanternScreenX > -40 && lanternScreenX < virtualW + 40) {
-      ctx.fillStyle = "#4c4d66";
-      ctx.fillRect(lanternScreenX - 4, LOWER_FLOOR_Y - 24, 8, 24);
-      ctx.fillStyle = "#767691";
-      ctx.fillRect(lanternScreenX - 6, LOWER_FLOOR_Y - 28, 12, 4);
-      ctx.fillStyle = "#fad672";
-      ctx.fillRect(lanternScreenX - 2, LOWER_FLOOR_Y - 21, 4, 5);
+      if (imgs?.lantern) {
+        ctx.drawImage(imgs.lantern, lanternScreenX - 24, LOWER_FLOOR_Y - 43);
+      } else {
+        ctx.fillStyle = "#4c4d66";
+        ctx.fillRect(lanternScreenX - 4, LOWER_FLOOR_Y - 24, 8, 24);
+        ctx.fillStyle = "#fad672";
+        ctx.fillRect(lanternScreenX - 2, LOWER_FLOOR_Y - 21, 4, 5);
+      }
 
       const halo = ctx.createRadialGradient(
         lanternScreenX,
@@ -1383,7 +1410,7 @@ export function drawFogChapter(
   if (!state || !state.active) return;
 
   // Step 1: Render sky, parallax cedars, mossy floor & archways.
-  drawFogForestBackdrop(ctx, state, time, virtualW, virtualH);
+  drawFogForestBackdrop(ctx, state, imgs, time, virtualW, virtualH);
 
   // Step 2: Render 4 misty forks, decoy cyan wisps, warm acoustic whistle arcs, and 3 keepsake clues.
   drawForkStructuresAndClues(ctx, state, imgs, time, virtualW, drawPixelText);

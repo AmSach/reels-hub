@@ -898,68 +898,44 @@ export function drawKiteChapter(
   if (!state) return;
   const sceneOffsetX = Math.round((virtualW - 480) * 0.5);
 
-  // Step 1: Sunset Windmill Ridge sky gradient (palette.json sky_sunset ramp!)
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, virtualH);
-  skyGrad.addColorStop(0.0, "#2e3f78");
-  skyGrad.addColorStop(0.28, "#9b648f");
-  skyGrad.addColorStop(0.54, "#cc7892");
-  skyGrad.addColorStop(0.76, "#ea9482");
-  skyGrad.addColorStop(1.0, "#fce4bc");
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, virtualW, virtualH);
+  // Step 1: Composite ORIGINAL sky_sunset.png, clouds, horizon, midHills & real spinning Windmill!
+  if (imgs?.skySunset) {
+    ctx.drawImage(imgs.skySunset, 0, 0, virtualW, virtualH);
+  } else {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, virtualH);
+    skyGrad.addColorStop(0.0, "#2e3f78");
+    skyGrad.addColorStop(0.54, "#cc7892");
+    skyGrad.addColorStop(1.0, "#fce4bc");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, virtualW, virtualH);
+  }
+  if (imgs?.clouds) {
+    const cloudOff = -(((Math.round(time * 4) % imgs.clouds.width) + imgs.clouds.width) % imgs.clouds.width);
+    for (let cx = cloudOff; cx < virtualW + imgs.clouds.width; cx += imgs.clouds.width) {
+      ctx.drawImage(imgs.clouds, cx, 0, imgs.clouds.width, virtualH);
+    }
+  }
 
   ctx.save();
   ctx.translate(sceneOffsetX, 0);
 
-  // Warm setting sun disk & layered valley clouds
-  ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
-  ctx.beginPath();
-  ctx.arc(366, 134, 42, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#fce4bc";
-  ctx.beginPath();
-  ctx.arc(366, 134, 22, 0, Math.PI * 2);
-  ctx.fill();
+  if (imgs?.horizon) ctx.drawImage(imgs.horizon, 0, 0, 480, 270);
+  if (imgs?.midHills) ctx.drawImage(imgs.midHills, 0, 0, 480, 270);
 
-  for (let cloudIdx = 0; cloudIdx < 5; cloudIdx++) {
-    const cloudX = Math.round(((cloudIdx * 112 - time * (4 + cloudIdx)) % 560 + 560) % 560 - 40);
-    const cloudY = 38 + (cloudIdx % 3) * 24;
-    ctx.fillStyle = "#c99cae";
-    ctx.fillRect(cloudX + 2, cloudY + 5, 42, 7);
-    ctx.fillStyle = "#f2d6cc";
-    ctx.fillRect(cloudX, cloudY + 2, 40, 7);
-    ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(cloudX + 6, cloudY, 26, 4);
+  // Real painted windmill.png & spinning 8-frame windmill_blades_8.png on the west ridge crest!
+  if (imgs?.windmill) {
+    ctx.drawImage(imgs.windmill, 24, RIDGE_GROUND_Y - 102);
+    if (imgs?.windmillBlades8) {
+      const bf = Math.floor(time * 5.2) % 8;
+      ctx.drawImage(imgs.windmillBlades8, bf * 88, 0, 88, 88, 16, RIDGE_GROUND_Y - 116, 88, 88);
+    }
+  } else {
+    ctx.fillStyle = "#2c1b33";
+    ctx.fillRect(71, 126, 10, 28);
   }
-
-  // Far valley ridges & turning wooden Windmill silhouette in the distance
-  ctx.fillStyle = "#4b436e";
-  ctx.beginPath();
-  ctx.moveTo(-40, 198);
-  ctx.lineTo(74, 152);
-  ctx.lineTo(196, 174);
-  ctx.lineTo(332, 146);
-  ctx.lineTo(448, 168);
-  ctx.lineTo(520, 198);
-  ctx.closePath();
-  ctx.fill();
-
-  // Distant rotating Windmill on the west crest (x = 76, y = 152)
-  ctx.fillStyle = "#2c1b33";
-  ctx.fillRect(71, 126, 10, 28);
-  ctx.fillRect(73, 122, 6, 4);
-  ctx.save();
-  ctx.translate(76, 128);
-  ctx.rotate(time * 0.65);
-  ctx.fillStyle = "#fce4bc";
-  ctx.fillRect(-16, -1, 32, 2);
-  ctx.fillRect(-1, -16, 2, 32);
-  ctx.fillStyle = "#e59638";
-  ctx.fillRect(4, -4, 11, 3);
-  ctx.fillRect(-15, 1, 11, 3);
-  ctx.fillRect(-4, -15, 3, 11);
-  ctx.fillRect(1, 4, 3, 11);
-  ctx.restore();
+  if (imgs?.sakura) {
+    ctx.drawImage(imgs.sakura, 390, RIDGE_GROUND_Y - 108);
+  }
 
   // Step 2: Glowing Sky-Heart Ribbon Trail (Stage 4 Signature Moment & Afterglow!)
   if (state.heartTrail.length > 1) {
@@ -983,20 +959,42 @@ export function drawKiteChapter(
     ctx.restore();
   }
 
-  // Step 3: Ridge turf, wildflowers, stone marker post (Letter 02 nod), and wind-bent grass blades (Law 6 World Recoil)
-  ctx.fillStyle = "#1d4338";
-  ctx.fillRect(-40, RIDGE_GROUND_Y, 560, virtualH - RIDGE_GROUND_Y + 8);
-  ctx.fillStyle = "#46884b";
-  ctx.fillRect(-40, RIDGE_GROUND_Y, 560, 7);
-  ctx.fillStyle = "#78b853";
-  ctx.fillRect(-40, RIDGE_GROUND_Y, 560, 3);
+  // Step 3: Ridge turf using REAL tiles_world.png Row 0 + ground_strata.png + cedar rail fence + wind-bent grass!
+  for (let rx = -48; rx < 528; rx += 16) {
+    const tx = Math.floor(rx / 16);
+    const col = 1 + (Math.abs(tx * 7) % 6);
+    if (imgs?.tiles) {
+      ctx.drawImage(imgs.tiles, col * 16, 0, 16, 16, rx, RIDGE_GROUND_Y, 16, 16);
+    } else {
+      ctx.fillStyle = "#46884b";
+      ctx.fillRect(rx, RIDGE_GROUND_Y, 16, 16);
+    }
+    if (imgs?.groundStrata) {
+      const subX = (((tx % 16) + 16) % 16) * 16;
+      ctx.drawImage(imgs.groundStrata, subX, 0, 16, 64, rx, RIDGE_GROUND_Y + 16, 16, 64);
+    } else {
+      ctx.fillStyle = "#1d4338";
+      ctx.fillRect(rx, RIDGE_GROUND_Y + 16, 16, 64);
+    }
+  }
+  // Cozy cedar ridge rail fence behind characters
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-24, RIDGE_GROUND_Y - 12, 528, 3);
+  ctx.fillStyle = "#864f3b";
+  ctx.fillRect(-24, RIDGE_GROUND_Y - 11, 528, 2);
+  for (let postX = 8; postX < 480; postX += 54) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(postX - 1, RIDGE_GROUND_Y - 16, 5, 16);
+    ctx.fillStyle = "#864f3b";
+    ctx.fillRect(postX, RIDGE_GROUND_Y - 15, 3, 15);
+  }
 
   const grassBend = Math.round((1.5 + state.gustStrength * 4.5) * Math.sin(time * 5.2) + state.gustStrength * 3);
-  for (let gx = 12; gx < 468; gx += 14) {
-    ctx.fillStyle = gx % 28 === 0 ? "#b6d86c" : "#78b853";
+  for (let gx = 12; gx < 468; gx += 16) {
+    ctx.fillStyle = gx % 32 === 0 ? "#b6d86c" : "#78b853";
     ctx.fillRect(gx, RIDGE_GROUND_Y - 3, 2, 3);
     ctx.fillRect(gx + grassBend, RIDGE_GROUND_Y - 6, 2, 3);
-    if (gx % 42 === 0) {
+    if (gx % 48 === 0) {
       ctx.fillStyle = "#d83e3b";
       ctx.fillRect(gx + 5, RIDGE_GROUND_Y - 4, 3, 3);
       ctx.fillStyle = "#fad672";
@@ -1004,15 +1002,10 @@ export function drawKiteChapter(
     }
   }
 
-  // West breather stone post & East Letter-02 ridge cairn nod
-  ctx.fillStyle = "#4c4d66";
-  ctx.fillRect(36, RIDGE_GROUND_Y - 18, 8, 18);
-  ctx.fillStyle = "#a6a5ba";
-  ctx.fillRect(37, RIDGE_GROUND_Y - 17, 5, 16);
-  ctx.fillStyle = "#4c4d66";
-  ctx.fillRect(426, RIDGE_GROUND_Y - 16, 10, 16);
-  ctx.fillStyle = "#fad672";
-  ctx.fillRect(429, RIDGE_GROUND_Y - 13, 4, 3);
+  // Real stone lantern cairn nod at east ridge (x = 426)
+  if (imgs?.lantern) {
+    ctx.drawImage(imgs.lantern, 402, RIDGE_GROUND_Y - 43);
+  }
 
   // Step 4: Golden Wind-Rings (and Amber-Copper Decoy Rings in Stage 2!)
   for (const ring of state.rings) {
