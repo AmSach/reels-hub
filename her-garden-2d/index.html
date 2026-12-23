@@ -93,6 +93,29 @@
         <div class="journey-track" aria-hidden="true">
           <div class="journey-fill" id="journeyFill"></div>
         </div>
+        <!-- Dreamy live-canvas Title Overlay (auto-skipped for ?x= and ?secret= deep-links!) -->
+        <div class="title-overlay" id="titleOverlay" hidden role="dialog" aria-modal="true" aria-label="Poppy's Garden title screen">
+          <div class="title-card">
+            <span class="title-eyebrow">A SMALL WALK FOR YOU</span>
+            <h1 class="title-heading">Poppy's Garden</h1>
+            <p class="title-sub">Twelve letters hidden down a sunlit valley, plus one very stubborn guide.</p>
+            <button class="title-btn" id="beginWalkBtn" type="button">Begin Walk</button>
+          </div>
+        </div>
+        <!-- Phone / touch controls (strictly hidden on desktop; visible only on coarse pointers or <= 900px) -->
+        <div class="touch-controls" id="touchControls" aria-label="Touch controls">
+          <div class="touch-cluster touch-left">
+            <button class="touch-btn" type="button" data-code="KeyA" aria-label="Move left">&#9664;</button>
+            <button class="touch-btn" type="button" data-code="KeyS" aria-label="Crouch or scoop">&#9660;</button>
+            <button class="touch-btn" type="button" data-code="KeyD" aria-label="Move right">&#9654;</button>
+          </div>
+          <div class="touch-cluster touch-right">
+            <button class="touch-btn touch-sm" type="button" data-code="ShiftLeft" aria-label="Dash">DASH</button>
+            <button class="touch-btn touch-sm" type="button" data-code="KeyF" aria-label="Throw snowball">SNOW</button>
+            <button class="touch-btn touch-accent" type="button" data-code="KeyE" aria-label="Interact">E</button>
+            <button class="touch-btn touch-jump" type="button" data-code="Space" aria-label="Jump">JUMP</button>
+          </div>
+        </div>
         <div class="loading-mask" id="loading">LOADING POPPY'S VALLEY...</div>
       </div>
     </main>
@@ -198,6 +221,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./game/engine.js?v=20261223k"></script>
+    <script type="module" src="./game/engine.js?v=20261223l"></script>
   </body>
 </html>

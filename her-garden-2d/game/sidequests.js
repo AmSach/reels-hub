@@ -119,8 +119,8 @@ export const SPYGLASSES = [
 // Music-Box Gramophones (press E to cycle 4 live procedural cozy melody moods!).
 export const MUSIC_BOX_MOODS = [
   { id: "auto", label: "Biome Natural" },
-  { id: "meadow", label: "Morning Lullaby" },
-  { id: "lotus", label: "Rainy Waltz" },
+  { id: "meadow", label: "Morning Sun Waltz" },
+  { id: "lotus", label: "Rainy Jazz Lo-Fi" },
   { id: "shrine", label: "Midnight Music-Box" },
 ];
 export const GRAMOPHONES = [
@@ -133,7 +133,7 @@ export const FIREFLY_JARS = [
   { id: "fj-1", x: 9264, y: 208 },
   { id: "fj-2", x: 9434, y: 208 },
   { id: "fj-3", x: 10208, y: 192 },
-  { id: "fj-4", x: 10448, y: 192 },
+  { id: "fj-4", x: 10260, y: 192 },
 ];
 
 // 4 Brass Ruin Echo Pedestals (ringing all 4 completes Sidequest IV!).

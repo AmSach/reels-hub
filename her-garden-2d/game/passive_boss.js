@@ -126,8 +126,11 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
     const dxPoppy = BOSS_ARENA.poppySpotX - player.x;
     if (Math.abs(dxPoppy) > 2) {
       player.x += Math.sign(dxPoppy) * Math.min(Math.abs(dxPoppy), 96 * dt);
+      // Turn Poppy warmly toward R. while settling in (never overwrite manual facing afterward!).
+      player.facing = boss.heroX < player.x ? -1 : 1;
+    } else if (boss.phaseTimer < 0.25) {
+      player.facing = boss.heroX < player.x ? -1 : 1;
     }
-    player.facing = 1;
     // Lantern floats lower into reach as it warms up between them!
     const targetY = boss.step === 0 ? 150 : boss.step === 1 ? 142 : 136;
     boss.x += (BOSS_ARENA.centerX - boss.x) * Math.min(1, dt * 4.0);
@@ -136,11 +139,32 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
       addLanternSparks(boss, (BOSS_ARENA.heroSpotX + BOSS_ARENA.poppySpotX) * 0.5 + 10, boss.y + 12, 1, boss.step >= 2 ? "#f8bcc8" : "#fad672");
     }
   } else if (boss.phase === 4) {
+    // Glowing lantern lifts skyward while R. calls out where he is heading next!
     boss.calmedT += dt;
     boss.y -= 30 * dt;
     boss.x += Math.sin(boss.calmedT * 2.2) * 8 * dt;
     if (Math.random() < 0.35) addLanternSparks(boss, boss.x, boss.y + 12, 1, "#fad672");
-    if (boss.calmedT >= 2.8) {
+    if (boss.calmedT >= 1.9) {
+      boss.phase = 5;
+      boss.exitT = 0;
+      helpers.spawnDust?.(boss.heroX, BOSS_ARENA.groundY, 6, "#fad672");
+    }
+  } else if (boss.phase === 5) {
+    // R. dashes east off-screen toward Govind's red barn (zero sudden pop-out!).
+    boss.calmedT += dt;
+    boss.exitT = (boss.exitT || 0) + dt;
+    if (boss.calmedT < 3.0) {
+      boss.y -= 30 * dt;
+      boss.x += Math.sin(boss.calmedT * 2.2) * 8 * dt;
+    }
+    const prevHX = boss.heroX;
+    boss.heroX += 168 * dt;
+    boss.heroY = BOSS_ARENA.groundY - Math.abs(Math.sin(boss.exitT * 13)) * 2.5;
+    if (Math.abs(boss.heroX - prevHX) > 0.8 && Math.random() < 0.48) {
+      boss.heroTrail.push({ x: boss.heroX, y: boss.heroY, frame: Math.floor(boss.exitT * 12) % 2, life: 0, maxLife: 0.24 });
+    }
+    if (Math.random() < 0.22) helpers.spawnDust?.(boss.heroX - 6, BOSS_ARENA.groundY, 1, "#fad672");
+    if (boss.heroX > Math.max(player.x + 290, BOSS_ARENA.x1 + 80) || boss.exitT >= 3.6) {
       boss.active = false;
       boss.defeated = true;
     }
@@ -238,14 +262,17 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
         let sprite = imgs.companion;
         let rFrame = boss.phase === 4 ? 3 : boss.step >= 2 ? 7 : rWarmed ? 0 : 6;
         if (useAct && entering) { sprite = actSheet; rFrame = 9; }
+        else if (useAct && boss.phase === 5) { sprite = actSheet; rFrame = Math.floor((boss.exitT || 0) * 12) % 2; }
         else if (useAct && boss.phase === 4) { sprite = actSheet; rFrame = 10; }
         ctx.drawImage(sprite, rFrame * 48, 0, 48, 48, -24, -42, 48, 48);
-        // Tiny shared matchstick/wick flame glowing between R. and Poppy!
-        const flameCol = boss.step >= 2 ? "#f8bcc8" : rWarmed ? "#fad672" : "#a8c7ff";
-        ctx.fillStyle = "#1b1224";
-        ctx.fillRect(10, -25, 7, 7);
-        ctx.fillStyle = flameCol;
-        ctx.fillRect(11, -24, 5, 5);
+        // Tiny shared matchstick/wick flame glowing between R. and Poppy (only before release!).
+        if (boss.phase === 1) {
+          const flameCol = boss.step >= 2 ? "#f8bcc8" : rWarmed ? "#fad672" : "#a8c7ff";
+          ctx.fillStyle = "#1b1224";
+          ctx.fillRect(10, -25, 7, 7);
+          ctx.fillStyle = flameCol;
+          ctx.fillRect(11, -24, 5, 5);
+        }
         if (hasRBandaid) {
           ctx.fillStyle = "#f2c6a0";
           ctx.fillRect(3, -25, 5, 3);
@@ -254,11 +281,14 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
         }
         ctx.restore();
       }
-      if (activeBubbles && !entering && boss.phase === 1) {
+      if (activeBubbles && !entering && (boss.phase === 1 || boss.phase === 4)) {
         const meta = LANTERN_STEPS[Math.min(boss.step, LANTERN_STEPS.length - 1)];
+        const msg = boss.phase === 4
+          ? "Govind needs help with runaway hens at the red barn east - race you there!"
+          : meta.line;
         activeBubbles.push({
           name: heroName || "R.",
-          text: meta.line,
+          text: msg,
           screenX: rx,
           headY: ry - 56,
           dist: 0,
@@ -276,7 +306,8 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
   const bodyDark = boss.phase === 4 || calmRatio >= 1 ? "#c89442" : calmRatio > 0.5 ? "#c7688a" : calmRatio > 0.1 ? "#8b729c" : "#5e7ea8";
   const bodyCol = boss.phase === 4 || calmRatio >= 1 ? "#fad672" : calmRatio > 0.5 ? "#f8bcc8" : calmRatio > 0.1 ? "#f7ecd8" : "#a8c7ff";
   const glowRgb = boss.phase === 4 || calmRatio >= 1 ? "250, 214, 114" : calmRatio > 0.5 ? "248, 188, 200" : "168, 199, 255";
-  const alpha = boss.phase === 4 ? Math.max(0, 1 - boss.calmedT / 2.8) : 1;
+  if (boss.phase === 5 && boss.calmedT >= 2.8) return;
+  const alpha = boss.phase >= 4 ? Math.max(0, 1 - boss.calmedT / 2.8) : 1;
 
   // Rising warmth ribbon arcing straight up from their cupped hands into the sky-lantern!
   if (boss.active && boss.phase === 1 && boss.step >= 1) {

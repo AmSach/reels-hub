@@ -127,7 +127,7 @@ export function nearestIndoorStation(room) {
   return best;
 }
 
-export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, drawPixelText, styledPoppySheet, drawEarAccFn) {
+export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, drawPixelText, styledPoppySheet, drawEarAccFn, keepsakes = null) {
   const time = runtime.time;
   const offX = Math.round((virtualW - 480) * 0.5);
   const shX = room.shake > 0 ? Math.round((Math.random() - 0.5) * 4 * (room.shake / 0.34)) : 0;
@@ -201,6 +201,97 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
       ctx.fillRect(bx, sy - h, 5, h);
     }
   }
+
+  // Keepsake Photo & Memory Pin-Board (x=166..226, y=58..122, between left window & oak bookshelf!).
+  ctx.fillStyle = "#3a221d";
+  ctx.fillRect(166, 58, 60, 64);
+  ctx.fillStyle = "#c89442";
+  ctx.fillRect(168, 60, 56, 60);
+  ctx.fillStyle = "#8a5a42";
+  ctx.fillRect(170, 62, 52, 56);
+  // Subtle cork grain speckles so the board looks handmade and tactile.
+  ctx.fillStyle = "#a06d52";
+  for (let gi = 0; gi < 16; gi++) {
+    ctx.fillRect(172 + ((gi * 13) % 48), 65 + ((gi * 19) % 50), 1, 1);
+  }
+  // Tiny dark walnut & gold brass plaque right above the frame reading MEMORIES.
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(176, 49, 40, 11);
+  ctx.fillStyle = "#3a221d";
+  ctx.fillRect(177, 50, 38, 9);
+  ctx.fillStyle = "#c89442";
+  ctx.fillRect(177, 50, 38, 1);
+  ctx.fillRect(177, 58, 38, 1);
+  drawPixelText(ctx, 180, 52, "MEMORIES", "#fad672", "#1b1224");
+  // Subtle twine string running across the top row holding pinned wax-sealed letters!
+  ctx.fillStyle = "#cbb08c";
+  ctx.fillRect(171, 68, 50, 1);
+  ctx.fillRect(171, 82, 50, 1);
+  const foundSet = runtime.stats?.foundIds || new Set();
+  const polSet = runtime.stats?.polaroidIds || new Set();
+  const allLetters = keepsakes?.letters || [];
+  const allPols = keepsakes?.polaroids || [];
+  const totalLetterSlots = 12;
+  for (let li = 0; li < totalLetterSlots; li++) {
+    const col = li % 6;
+    const row = Math.floor(li / 6);
+    const ex = 172 + col * 8;
+    const ey = 66 + row * 14;
+    const unlocked = li < allLetters.length ? foundSet.has(allLetters[li].id) : li < foundSet.size;
+    if (unlocked) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(ex - 1, ey, 8, 7);
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(ex, ey + 1, 6, 5);
+      ctx.fillStyle = "#e6d2b5";
+      ctx.fillRect(ex + 1, ey + 2, 4, 1);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(ex + 2, ey + 3, 2, 2);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(ex + 2, ey, 2, 1);
+    } else {
+      ctx.fillStyle = "#6e4635";
+      ctx.fillRect(ex, ey + 1, 6, 5);
+      ctx.fillStyle = "#563529";
+      ctx.fillRect(ex + 1, ey + 2, 4, 3);
+    }
+  }
+  // Bottom row of the cork board: 4 miniature Polaroid snapshot prints!
+  const polPalettes = [
+    ["#7eb4cf", "#6ca052"],
+    ["#8ea8d8", "#db80a2"],
+    ["#485284", "#fad672"],
+    ["#2c2b4a", "#e59638"],
+  ];
+  for (let pi = 0; pi < 4; pi++) {
+    const px = 172 + pi * 12;
+    const py = 96 + (pi % 2 === 1 ? 2 : 0);
+    const unlocked = pi < allPols.length ? polSet.has(allPols[pi].id) : pi < polSet.size;
+    if (unlocked) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(px - 1, py - 1, 11, 15);
+      ctx.fillStyle = "#fff6e6";
+      ctx.fillRect(px, py, 9, 13);
+      ctx.fillStyle = polPalettes[pi][0];
+      ctx.fillRect(px + 1, py + 1, 7, 5);
+      ctx.fillStyle = polPalettes[pi][1];
+      ctx.fillRect(px + 1, py + 5, 7, 4);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(px + 4, py - 1, 1, 2);
+      if (Math.sin(time * 2.8 + pi * 1.9) > 0.72) {
+        ctx.fillStyle = "#fff6e6";
+        ctx.fillRect(px + 2, py + 2, 2, 1);
+      }
+    } else {
+      ctx.fillStyle = "#6e4635";
+      ctx.fillRect(px, py, 9, 13);
+      ctx.fillStyle = "#563529";
+      ctx.fillRect(px + 1, py + 1, 7, 8);
+    }
+  }
+  // Tiny live badge count pinned below the Polaroids when anything is collected!
+  const memCountText = `${foundSet.size}/12  ${polSet.size}/4`;
+  drawPixelText(ctx, 174, 112, memCountText, "#fff4e2", "#3a221d");
 
   // Front wooden Door back outside.
   ctx.fillStyle = "#3a221d";
@@ -362,9 +453,9 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     }
   }
 
-  // Slowly swinging warm pendant paper lamps casting gently breathing light cones.
+  // Slowly swinging warm pendant paper lamps lighting left mirror & center tea counter.
   for (let li = 0; li < 2; li++) {
-    const lx = li === 0 ? 112 : 212;
+    const lx = li === 0 ? 112 : 264;
     const sway = Math.round(Math.sin(time * 1.5 + li * 1.4));
     const breath = 0.23 + 0.04 * Math.sin(time * 2.2 + li);
     ctx.fillStyle = "#2c1b33";

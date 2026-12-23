@@ -628,6 +628,7 @@ const runtime = {
   wellBlessTimer: 0,
   cutscene: null, // null | { t, companionX, zoom, letterbox, shownModal }
   opening: null, // null | { phase, step, compX, letterbox, gifted, exitTimer }
+  titleOpen: false,
   meta: loadMetaState(),
   pacing: createPacingDirector(),
   lanternCarry: createLanternCarry(),
@@ -2418,9 +2419,13 @@ function handleInteract(worldX = null, worldY = null) {
       audio.playStyleSwap();
     } else if (st.id === "vinyl") {
       runtime.stats.musicModeIdx = (runtime.stats.musicModeIdx + 1) % MUSIC_BOX_MOODS.length;
-      runtime.indoor.musicNoteTimer = 3.0;
-      audio.playStyleSwap();
-      showToast(`Vinyl playing: ${MUSIC_BOX_MOODS[runtime.stats.musicModeIdx].label}`, 2.2);
+      const chosen = MUSIC_BOX_MOODS[runtime.stats.musicModeIdx];
+      const previewKey = chosen.id === "auto" ? biomeAt(runtime.player.x).music : chosen.id;
+      runtime.indoor.musicNoteTimer = 4.0;
+      audio.playGramophoneSwitch?.(previewKey, chosen.id);
+      runtime.gramoBanner = `NOW: ${chosen.label.toUpperCase()}`;
+      runtime.gramoBannerTimer = 3.2;
+      showToast(`Vinyl playing: ${chosen.label}`, 2.4);
       saveProgress();
     } else if (st.id === "tea") {
       audio.playSip();
@@ -2714,7 +2719,7 @@ function handleInteract(worldX = null, worldY = null) {
       runtime.stats.musicModeIdx = (runtime.stats.musicModeIdx + 1) % MUSIC_BOX_MOODS.length;
       const chosen = MUSIC_BOX_MOODS[runtime.stats.musicModeIdx];
       const previewKey = chosen.id === "auto" ? biomeAt(runtime.player.x).music : chosen.id;
-      audio.playGramophoneSwitch?.(previewKey);
+      audio.playGramophoneSwitch?.(previewKey, chosen.id);
       runtime.gramoNoteTimer = 4.2;
       runtime.gramoBanner = `NOW: ${chosen.label.toUpperCase()}`;
       runtime.gramoBannerTimer = 3.2;
@@ -3460,6 +3465,13 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
   audio.unlock();
+  if (runtime.titleOpen) {
+    if (code === "Enter" || code === "Space") {
+      event.preventDefault();
+      dismissTitleOverlay();
+    }
+    return;
+  }
   keys.add(code);
   if (code === "Space" || code === "KeyW" || code === "ArrowUp" || code === "Enter") {
     if (runtime.skipGame) {
@@ -3655,12 +3667,14 @@ window.addEventListener("keyup", (event) => {
 });
 window.addEventListener("blur", () => {
   keys.clear();
+  clearAllTouchButtons();
   if (runtime.skipGame) runtime.skipGame.charging = false;
   if (runtime.dogBoss) { runtime.dogBoss.charging = false; runtime.dogBoss.chargeTime = 0; }
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     keys.clear();
+    clearAllTouchButtons();
     if (runtime.skipGame) runtime.skipGame.charging = false;
     if (runtime.dogBoss) { runtime.dogBoss.charging = false; runtime.dogBoss.chargeTime = 0; }
   }
@@ -3749,6 +3763,74 @@ document.getElementById("openingNextBtn")?.addEventListener("click", () => {
   audio.unlock();
   advanceOpeningConversation();
 });
+
+function dismissTitleOverlay() {
+  if (!runtime.titleOpen) return;
+  hasUserGesture = true;
+  runtime.titleOpen = false;
+  audio.unlock();
+  audio.playNoteRing?.(4);
+  const ov = document.getElementById("titleOverlay");
+  if (ov) {
+    ov.classList.add("gone");
+    window.setTimeout(() => { ov.hidden = true; }, 440);
+  }
+  if (!runtime.stats.openingSeen) {
+    startOpeningConversation();
+  } else {
+    const startBiome = biomeAt(runtime.player.x);
+    showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
+    triggerGuidingWind();
+  }
+}
+
+document.getElementById("beginWalkBtn")?.addEventListener("click", dismissTitleOverlay);
+
+// Multi-touch safe virtual thumb controls dispatching standard key events (zero logic drift!).
+const activeTouchCodes = new Map();
+function clearAllTouchButtons() {
+  activeTouchCodes.clear();
+  document.querySelectorAll("#touchControls .touch-btn.is-down").forEach((el) => el.classList.remove("is-down"));
+}
+function releaseTouchPointer(btn, code, pointerId) {
+  const ptrSet = activeTouchCodes.get(code);
+  if (ptrSet) {
+    ptrSet.delete(pointerId);
+    if (ptrSet.size > 0) return;
+    activeTouchCodes.delete(code);
+  }
+  btn.classList.remove("is-down");
+  window.dispatchEvent(new KeyboardEvent("keyup", { code, cancelable: true }));
+}
+document.querySelectorAll("#touchControls .touch-btn").forEach((btn) => {
+  const code = btn.getAttribute("data-code");
+  if (!code) return;
+  btn.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    hasUserGesture = true;
+    audio.unlock();
+    if (runtime.titleOpen) {
+      dismissTitleOverlay();
+      return;
+    }
+    let ptrSet = activeTouchCodes.get(code);
+    if (!ptrSet) {
+      ptrSet = new Set();
+      activeTouchCodes.set(code, ptrSet);
+    }
+    const alreadyDown = ptrSet.size > 0;
+    ptrSet.add(ev.pointerId);
+    btn.classList.add("is-down");
+    try { btn.setPointerCapture(ev.pointerId); } catch (_err) { /* ignore capture quirks */ }
+    if (!alreadyDown) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { code, cancelable: true }));
+    }
+  });
+  const onUp = (ev) => releaseTouchPointer(btn, code, ev.pointerId);
+  btn.addEventListener("pointerup", onUp);
+  btn.addEventListener("pointercancel", onUp);
+  btn.addEventListener("pointerleave", onUp);
+});
 document.getElementById("openingSkipBtn")?.addEventListener("click", () => {
   audio.unlock();
   finishOpeningConversation();
@@ -3800,6 +3882,16 @@ document.getElementById("bookmarkBtn").addEventListener("click", () => {
 function physicsStep(dt) {
   runtime.time += dt;
   runtime.cloudDrift = (runtime.cloudDrift + dt * 5.0) % VIRTUAL_W;
+  // Keep meadow petals drifting softly behind the floating title overlay without advancing gameplay!
+  if (runtime.titleOpen) {
+    for (const pt of runtime.petals) {
+      pt.x -= pt.vx * 0.45 * dt;
+      pt.y += pt.vy * 0.55 * dt;
+      if (pt.y > VIRTUAL_H + 8) { pt.y = -6; pt.x = Math.random() * VIRTUAL_W; }
+      if (pt.x < -8) pt.x = VIRTUAL_W + 6;
+    }
+    return;
+  }
   runtime.shake = Math.max(0, runtime.shake - dt);
   if (runtime.shake <= 0) runtime.shakeAmp = 0;
   runtime.respawnFade = Math.max(0, runtime.respawnFade - dt * 2.2);
@@ -3883,7 +3975,7 @@ function physicsStep(dt) {
 
   const musicMood = MUSIC_BOX_MOODS[runtime.stats.musicModeIdx]?.id || "auto";
   const activeMusic = musicMood === "auto" ? biomeAt(runtime.player.x).music : musicMood;
-  audio.tickAmbience(dt, activeMusic, runtime.modalOpen);
+  audio.tickAmbience(dt, activeMusic, runtime.modalOpen, musicMood);
 
   if (runtime.hitstop > 0) {
     runtime.hitstop -= dt;
@@ -6964,7 +7056,7 @@ function render() {
     document.getElementById("toast")?.classList.add("in-room");
     const indoorGoal = document.getElementById("goalTracker");
     if (indoorGoal) indoorGoal.hidden = true;
-    drawIndoorRoom(ctx, runtime.indoor, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText, styledPoppyImg, drawEarAccessory);
+    drawIndoorRoom(ctx, runtime.indoor, runtime, imgs, VIRTUAL_W, VIRTUAL_H, drawPixelText, styledPoppyImg, drawEarAccessory, { letters: LETTERS, polaroids: POLAROID_PICKUPS });
     ctx.restore();
     return;
   }
@@ -7933,7 +8025,22 @@ function render() {
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq));
   drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
-  drawCoopMoments(ctx, runtime.coopMoments, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq || runtime.cutscene), Boolean(runtime.stats.memory?.rBandaid));
+  drawCoopMoments(
+    ctx,
+    runtime.coopMoments,
+    imgs,
+    camX,
+    runtime.time,
+    VIRTUAL_W,
+    drawWorldPrompt,
+    activeBubbles,
+    PERSONAL_CONFIG.yourName || "R.",
+    runtime.player,
+    drawPixelText,
+    Boolean(runtime.deathSeq || runtime.cutscene),
+    Boolean(runtime.stats.memory?.rBandaid),
+    Boolean(runtime.chickenCoop?.active && !runtime.chickenCoop?.heroExited && !runtime.coopMoments?.lantern?.active)
+  );
   // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
   if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
     const px = Math.round(runtime.player.x - camX + runtime.player.facing * 9);
@@ -9131,6 +9238,8 @@ function render() {
     !runtime.spyglassView &&
     !runtime.modalOpen &&
     !runtime.deathSeq &&
+    !runtime.titleOpen &&
+    !isAnyCoopMomentExclusive(runtime.coopMoments) &&
     !runtime.skipGame &&
     runtime.dogBoss?.dogState !== "ambush"
   ) {
@@ -9175,7 +9284,7 @@ function render() {
   // Live next-goal compass pill (hidden during cutscenes, spyglass POV & indoor shop!) + glitch styling on 2nd Restart!
   const goalEl = document.getElementById("goalTracker");
   if (goalEl) {
-    const showGoal = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor && !runtime.spyglassView;
+    const showGoal = !runtime.titleOpen && !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor && !runtime.spyglassView;
     goalEl.hidden = !showGoal;
     goalEl.classList.toggle("glitch", false);
     if (showGoal) {
@@ -9295,13 +9404,23 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
     syncHeaderCounters();
     document.getElementById("loading").style.display = "none";
     setPoppyMood("wave", 0, 1.8);
-    showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
     const secretParam = params.get("secret");
     if (secretParam && ["firefly-parade", "rainy-bench", "starlight-echo", "grand-100"].includes(secretParam)) {
+      showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
       triggerSpecialCutscene(secretParam, false);
-    } else if (!params.has("x") && !runtime.stats.openingSeen) {
-      startOpeningConversation();
+    } else if (!params.has("x")) {
+      // Float dreamy live-canvas Title Overlay on normal entry; clicking Begin Walk unlocks audio immediately!
+      runtime.titleOpen = true;
+      const ov = document.getElementById("titleOverlay");
+      if (ov) {
+        ov.classList.remove("gone");
+        ov.hidden = false;
+      }
+      document.getElementById("whisperBar")?.classList.remove("on");
+      const goalEl = document.getElementById("goalTracker");
+      if (goalEl) goalEl.hidden = true;
     } else {
+      showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
       triggerGuidingWind();
     }
   // Also update adaptive viewport cleanly right before first frame.

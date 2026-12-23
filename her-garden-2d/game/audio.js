@@ -57,6 +57,52 @@ const BIOME_PROGRESSIONS = {
   ],
 };
 
+// Distinct track styles so switching the Gramophone or indoor Vinyl feels unmistakable!
+const TRACK_PROFILES = {
+  meadow: {
+    // Bright sunlit morning waltz: warm celesta-like piano, brisk lilting 3/4 feel.
+    stepSec: 0.42,
+    padSec: 3.8,
+    padGain: 0.028,
+    melodyGain: 0.068,
+    bassGain: 0.048,
+    fifthGain: 0.028,
+    voice: "celesta",
+    pattern: [0, 2, 4, 5, 4, 2, 3, 2, 0, null, 2, 4],
+    rainBed: 0,
+    octaveShift: 1,
+    graceChance: 0.35,
+  },
+  lotus: {
+    // Cozy rainy lo-fi jazz: warm mellow rhodes chords, lazy swung groove, gentle rain bed anywhere!
+    stepSec: 0.56,
+    padSec: 4.8,
+    padGain: 0.032,
+    melodyGain: 0.056,
+    bassGain: 0.054,
+    fifthGain: 0.024,
+    voice: "rhodes",
+    pattern: [0, null, 2, 1, null, 3, 4, 2, null, 1, 0, null],
+    rainBed: 0.58,
+    octaveShift: 0.5,
+    graceChance: 0.25,
+  },
+  shrine: {
+    // Sparkling midnight music-box: crystalline bell tones floating an octave up over soft velvet pad.
+    stepSec: 0.36,
+    padSec: 5.0,
+    padGain: 0.024,
+    melodyGain: 0.064,
+    bassGain: 0.036,
+    fifthGain: 0.022,
+    voice: "musicbox",
+    pattern: [0, 4, 2, 4, 3, 4, 1, 4, 2, 3, 4, null],
+    rainBed: 0,
+    octaveShift: 2,
+    graceChance: 0.4,
+  },
+};
+
 // Gentle felt-piano phrasing patterns (null = natural breathing rest!).
 const PHRASE_PATTERNS = [
   [0, null, 2, 4, null, 3, 2, null],
@@ -82,6 +128,8 @@ export class GardenAudio {
     this.rainNode = null;
     this.rainGain = null;
     this.rainTarget = 0;
+    this.baseRainTarget = 0;
+    this.activeMoodId = "auto";
     this.breezeGain = null;
   }
 
@@ -264,6 +312,97 @@ export class GardenAudio {
     oscOct.stop(now + duration + 0.05);
   }
 
+  _rhodesNote(freq, duration = 2.6, velocity = 0.052, delay = 0) {
+    // Mellow electric Rhodes tine tone w/ subtle warm tremolo for rainy lo-fi jazz.
+    if (this.muted || !this.ctx || !this.musicBus || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime + delay;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(Math.min(1400, freq * 2.6), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(300, freq * 1.15), now + duration);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0006, now);
+    env.gain.linearRampToValueAtTime(velocity, now + 0.02);
+    env.gain.exponentialRampToValueAtTime(velocity * 0.42, now + duration * 0.25);
+    env.gain.exponentialRampToValueAtTime(0.0006, now + duration);
+
+    const fundamental = this.ctx.createOscillator();
+    fundamental.type = "sine";
+    fundamental.frequency.setValueAtTime(freq, now);
+    const lfo = this.ctx.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 4.6;
+    const lfoDepth = this.ctx.createGain();
+    lfoDepth.gain.value = 0.14;
+    const trem = this.ctx.createGain();
+    trem.gain.value = 0.86;
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(trem.gain);
+
+    const tine = this.ctx.createOscillator();
+    tine.type = "triangle";
+    tine.frequency.setValueAtTime(freq * 2.0, now);
+    const tineGain = this.ctx.createGain();
+    tineGain.gain.setValueAtTime(velocity * 0.45, now);
+    tineGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
+
+    fundamental.connect(trem);
+    trem.connect(filter);
+    tine.connect(tineGain);
+    tineGain.connect(filter);
+    filter.connect(env);
+    env.connect(this.musicBus);
+
+    fundamental.start(now);
+    tine.start(now);
+    lfo.start(now);
+    fundamental.stop(now + duration + 0.05);
+    tine.stop(now + 0.28);
+    lfo.stop(now + duration + 0.05);
+  }
+
+  _musicBoxNote(freq, duration = 2.1, velocity = 0.058, delay = 0) {
+    // Sparkling high music-box plucked steel tine with crystalline shimmer.
+    if (this.muted || !this.ctx || !this.musicBus || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime + delay;
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0005, now);
+    env.gain.linearRampToValueAtTime(velocity, now + 0.006);
+    env.gain.exponentialRampToValueAtTime(velocity * 0.28, now + 0.18);
+    env.gain.exponentialRampToValueAtTime(0.0005, now + duration);
+
+    const bell = this.ctx.createOscillator();
+    bell.type = "sine";
+    bell.frequency.setValueAtTime(freq, now);
+    const overtone = this.ctx.createOscillator();
+    overtone.type = "sine";
+    overtone.frequency.setValueAtTime(freq * 3.0, now);
+    const overGain = this.ctx.createGain();
+    overGain.gain.setValueAtTime(0.18, now);
+    overGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+    bell.connect(env);
+    overtone.connect(overGain);
+    overGain.connect(env);
+    env.connect(this.musicBus);
+
+    bell.start(now);
+    overtone.start(now);
+    bell.stop(now + duration + 0.04);
+    overtone.stop(now + 0.3);
+  }
+
+  _playMoodVoice(voice, freq, duration, velocity, delay = 0) {
+    if (voice === "rhodes") return this._rhodesNote(freq, duration, velocity, delay);
+    if (voice === "musicbox") return this._musicBoxNote(freq, duration, velocity, delay);
+    if (voice === "celesta") {
+      this._feltPiano(freq, duration, velocity, delay);
+      return this._musicBoxNote(freq * 2.0, duration * 0.65, velocity * 0.32, delay);
+    }
+    return this._feltPiano(freq, duration, velocity, delay);
+  }
+
   _warmPad(freqs, duration = 6.2, peakGain = 0.015) {
     // Slow breathing string/choir chord bed with gentle detune shimmer.
     if (this.muted || !this.ctx || !this.musicBus || this.ctx.state !== "running") return;
@@ -344,15 +483,20 @@ export class GardenAudio {
   }
 
   setRainLevel(level) {
-    this.rainTarget = this.muted ? 0 : Math.max(0, Math.min(1, level)) * 0.055;
+    this.baseRainTarget = Math.max(0, Math.min(1, level));
+    const profileRain = TRACK_PROFILES[this.activeMoodId]?.rainBed || 0;
+    this.rainTarget = this.muted ? 0 : Math.max(this.baseRainTarget, profileRain) * 0.068;
     if (this.rainGain && this.ctx && this.ctx.state === "running") {
       this.rainGain.gain.setTargetAtTime(this.rainTarget, this.ctx.currentTime, 0.35);
     }
   }
 
-  tickAmbience(dt, musicKey, paused) {
+  tickAmbience(dt, musicKey, paused, explicitMoodId = "auto") {
     if (!this.ctx || this.ctx.state !== "running") return;
-    const targetRain = this.muted ? 0 : this.rainTarget;
+    this.activeMoodId = explicitMoodId || "auto";
+    const profile = explicitMoodId !== "auto" ? TRACK_PROFILES[explicitMoodId] : null;
+    const desiredRain = Math.max(this.baseRainTarget, profile?.rainBed || 0);
+    const targetRain = this.muted ? 0 : desiredRain * 0.068;
     if (this.rainGain) this.rainGain.gain.setTargetAtTime(targetRain, this.ctx.currentTime, 0.35);
     if (this.breezeGain) {
       const breezeTarget = this.muted || paused ? 0 : 0.011;
@@ -364,61 +508,92 @@ export class GardenAudio {
     if (key !== this.lastMusicKey) {
       this.lastMusicKey = key;
       this.chordIdx = 0;
+      this.stepIdx = 0;
       this.padTimer = Math.min(this.padTimer, 0.25);
     }
     const prog = BIOME_PROGRESSIONS[key];
     const chord = prog[this.chordIdx % prog.length];
 
-    // 1. Slow breathing harmonic string pad (gentle even while reading letters!).
+    // 1. Breathing harmonic string pad (distinct tempo & warmth per Gramophone mood!).
     this.padTimer -= dt;
     if (this.padTimer <= 0) {
-      this._warmPad(chord.pad, 6.8, paused ? 0.009 : 0.017);
-      // Deep warm root piano bass note opening every new bar!
-      this._feltPiano(chord.pad[0], 4.2, paused ? 0.016 : 0.028, 0.02);
-      // Soft rolling left-hand 5th interval for acoustic piano intimacy.
-      this._feltPiano(chord.pad[1], 3.1, paused ? 0.010 : 0.017, 0.62);
-      this.padTimer = 5.6;
+      const padPeak = profile ? profile.padGain : 0.021;
+      const bassPeak = profile ? profile.bassGain : 0.032;
+      const fifthPeak = profile ? profile.fifthGain : 0.019;
+      this._warmPad(chord.pad, (profile ? profile.padSec : 5.6) + 1.2, paused ? padPeak * 0.55 : padPeak);
+      this._playMoodVoice(profile ? profile.voice : "felt", chord.pad[0], 3.8, paused ? bassPeak * 0.6 : bassPeak, 0.02);
+      this._playMoodVoice(profile ? profile.voice : "felt", chord.pad[1], 2.9, paused ? fifthPeak * 0.6 : fifthPeak, profile?.stepSec || 0.58);
+      this.padTimer = profile ? profile.padSec : 5.2;
       this.chordIdx = (this.chordIdx + 1) % prog.length;
-      if (this.chordIdx === 0) {
+      if (this.chordIdx === 0 && !profile) {
         this.patternIdx = (this.patternIdx + 1) % PHRASE_PATTERNS.length;
       }
     }
 
-    // 2. Unhurried felt-piano top melody with organic breathing rests (quieter when letter open).
+    // 2. Track-specific melody phrasing & timbre (clearly audible difference across moods!).
     this.musicTimer -= dt;
     if (this.musicTimer <= 0) {
-      const pat = PHRASE_PATTERNS[this.patternIdx % PHRASE_PATTERNS.length];
+      const pat = profile ? profile.pattern : PHRASE_PATTERNS[this.patternIdx % PHRASE_PATTERNS.length];
       const deg = pat[this.stepIdx % pat.length];
       this.stepIdx += 1;
       if (deg !== null && deg !== undefined) {
-        const noteHz = chord.melody[deg % chord.melody.length];
-        const velBase = paused ? 0.016 : 0.032;
-        const vel = velBase * (0.84 + Math.random() * 0.28);
-        this._feltPiano(noteHz, 2.8, vel, 0);
-        // Occasional soft delicate upper grace shimmer (~22% chance) for Ghibli warmth!
-        if (!paused && Math.random() < 0.22) {
-          const graceHz = chord.melody[(deg + 2) % chord.melody.length];
-          this._feltPiano(graceHz, 2.1, vel * 0.42, 0.14);
+        const octMul = profile ? profile.octaveShift : 1;
+        const rawHz = chord.melody[deg % chord.melody.length] * octMul;
+        const noteHz = rawHz > 1650 ? rawHz * 0.5 : (rawHz < 220 ? rawHz * 2 : rawHz);
+        const velBase = paused ? (profile ? profile.melodyGain * 0.5 : 0.022) : (profile ? profile.melodyGain : 0.042);
+        const vel = velBase * (0.86 + Math.random() * 0.24);
+        this._playMoodVoice(profile ? profile.voice : "felt", noteHz, profile?.voice === "musicbox" ? 1.9 : 2.6, vel, 0);
+        const graceProb = profile ? profile.graceChance : 0.24;
+        if (!paused && Math.random() < graceProb) {
+          const graceRaw = chord.melody[(deg + 2) % chord.melody.length] * octMul;
+          const graceHz = graceRaw > 1650 ? graceRaw * 0.5 : (graceRaw < 220 ? graceRaw * 2 : graceRaw);
+          this._playMoodVoice(profile ? profile.voice : "felt", graceHz, 1.8, vel * 0.45, 0.14);
         }
       }
-      const slow = key === "lotus" || key === "shrine" || key === "ruins" || key === "bamboo";
-      this.musicTimer = (slow ? 0.86 : 0.72) + Math.random() * 0.18;
+      if (profile) {
+        const swing = profile.voice === "rhodes" && (this.stepIdx % 2 === 1) ? 0.08 : 0;
+        this.musicTimer = profile.stepSec + swing;
+      } else {
+        const slow = key === "lotus" || key === "shrine" || key === "ruins" || key === "bamboo";
+        this.musicTimer = (slow ? 0.82 : 0.68) + Math.random() * 0.16;
+      }
     }
   }
 
-  playGramophoneSwitch(musicKey = "meadow") {
-    // Immediate audible chord arpeggio so switching gramophone moods feels unmistakable!
-    if (this.muted || !this.ctx) return;
+  playGramophoneSwitch(musicKey = "meadow", explicitMoodId = "auto") {
+    // Unlock audio FIRST so clicking Gramophone or Vinyl works even on the very first gesture!
     this.unlock();
+    if (this.muted || !this.ctx) return;
+    if (this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+    const mood = explicitMoodId || "auto";
+    this.activeMoodId = mood;
+    const profile = mood !== "auto" ? TRACK_PROFILES[mood] : null;
     const key = BIOME_PROGRESSIONS[musicKey] ? musicKey : "meadow";
     const chord = BIOME_PROGRESSIONS[key][0];
     this.lastMusicKey = key;
     this.chordIdx = 0;
-    this.padTimer = 4.8;
-    this.musicTimer = 0.55;
-    this._warmPad(chord.pad, 4.4, 0.032);
-    for (let i = 0; i < Math.min(4, chord.melody.length); i++) {
-      this._feltPiano(chord.melody[i], 2.2, 0.056, i * 0.11);
+    this.stepIdx = 0;
+    this.padTimer = profile ? profile.padSec : 4.6;
+    this.musicTimer = 0.65;
+    if (this.rainGain) {
+      const targetRain = Math.max(this.baseRainTarget, profile?.rainBed || 0) * 0.068;
+      this.rainGain.gain.setTargetAtTime(targetRain, this.ctx.currentTime, 0.25);
+    }
+    // Immediate 5-note signature intro riff in the new track's voice!
+    this._warmPad(chord.pad, 4.4, 0.036);
+    const riffNotes = mood === "lotus"
+      ? [0, 2, 1, 3, 4]
+      : mood === "shrine"
+        ? [0, 4, 2, 4, 5]
+        : [0, 2, 3, 4, 2];
+    const octMul = profile ? profile.octaveShift : 1;
+    const riffStep = mood === "lotus" ? 0.13 : mood === "shrine" ? 0.095 : 0.105;
+    for (let i = 0; i < riffNotes.length; i++) {
+      const rawHz = chord.melody[riffNotes[i] % chord.melody.length] * octMul;
+      const hz = rawHz > 1650 ? rawHz * 0.5 : (rawHz < 220 ? rawHz * 2 : rawHz);
+      this._playMoodVoice(profile ? profile.voice : "felt", hz, 2.2, 0.068, i * riffStep);
     }
   }
 

@@ -266,7 +266,7 @@ export const SCATTER = [
   // Glasshouse Terrace
   [9032, 208, "flower", 2], [9168, 208, "flower", 0], [9392, 208, "bench", 0], [9548, 208, "petals", 0],
   [9620, 208, "flower", 3], [9848, 208, "reed", 0], [9980, 212, "lotus", 0], [10068, 212, "lotus", 0],
-  [10184, 192, "reed", 0], [10336, 192, "nightflower", 0], [10484, 192, "pinwheel", 0], [10688, 192, "petals", 1],
+  [10184, 192, "reed", 0], [10336, 192, "nightflower", 0], [10744, 192, "pinwheel", 0], [10688, 192, "petals", 1],
   // Twilight Ruins
   [10912, 208, "nightflower", 0], [11136, 208, "nightflower", 1], [11324, 208, "nightflower", 0],
   [11748, 192, "nightflower", 1], [11884, 192, "nightflower", 0], [12204, 192, "nightflower", 1],

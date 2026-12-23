@@ -113,6 +113,8 @@ export function createChickenCoop() {
   return {
     active: false,
     won: false,
+    heroExited: false,
+    wonT: 0,
     attempt: 1,
     phase: "idle", // idle | play | mishap | won
     timer: COOP_ARENA.roundDuration,
@@ -212,6 +214,8 @@ export function startCoopRace(coop, audio, helpers, fromMishap = false) {
   if (!fromMishap && (coop.phase === "play" || coop.phase === "mishap")) return false;
   coop.active = true;
   coop.phase = "play";
+  coop.heroExited = false;
+  coop.wonT = 0;
   coop.timer = COOP_ARENA.roundDuration;
   coop.finishDelay = 0;
   coop.mishapTimer = 0;
@@ -340,8 +344,10 @@ function finishRound(coop, audio, helpers) {
   if (coop.poppyScore > coop.heroScore) {
     coop.phase = "won";
     coop.won = true;
-    coop.heroLine = "Okay, fair win! You're officially the village's chicken champion.";
-    coop.heroLineTimer = 5.0;
+    coop.heroLine = "Okay, fair win! Meet me east by Mirror Lake for lanterns!";
+    coop.heroLineTimer = 2.8;
+    coop.wonT = 0;
+    coop.heroExited = false;
     coop.keeperLine = "Ha! Never seen anyone out-catch him. Here's a Barn Ribbon!";
     addFeathers(coop, 12540, COOP_ARENA.groundY - 40, 26, "#fad672");
     addShockRing(coop, COOP_ARENA.poppyCoopX, COOP_ARENA.groundY - 24, 52, "#fad672");
@@ -560,8 +566,25 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
   }
 
   if (coop.phase === "won") {
-    coop.heroMoving = false;
-    coop.heroDir = player.x >= coop.heroX ? 1 : -1;
+    coop.wonT = (coop.wonT || 0) + dt;
+    if (coop.heroExited) {
+      coop.heroMoving = false;
+      return;
+    }
+    if (coop.wonT < 1.8) {
+      coop.heroMoving = false;
+      coop.heroDir = player.x >= coop.heroX ? 1 : -1;
+      return;
+    }
+    // Same single R. jogs east past the crate straight to Mirror Lake (12800), handing off cleanly!
+    coop.heroDir = 1;
+    coop.heroMoving = true;
+    coop.heroX += 116 * dt;
+    if (coop.heroX >= 12798) {
+      coop.heroX = 12800;
+      coop.heroMoving = false;
+      coop.heroExited = true;
+    }
     return;
   }
 
@@ -794,11 +817,11 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
 
   const actSheet = imgs.companionAction || imgs.companion;
   const useAct = Boolean(imgs.companionAction);
-  if (actSheet && coop.active && !hideHero) {
+  if (actSheet && coop.active && !hideHero && !coop.heroExited) {
     const hx = Math.round(coop.heroX - camX);
     let frame = 0;
     if (useAct) {
-      if (coop.phase === "won") frame = 10;
+      if (coop.phase === "won") frame = coop.heroMoving ? (Math.floor(time * 11) % 2) : 10;
       else if (coop.phase === "mishap") {
         if (coop.mishapBurstDone && coop.heroMoving) frame = Math.floor(time * 12) % 2;
         else if (coop.mishapBurstDone) frame = coop.mishapKind === "trip_tumble" ? 12 : 11;
@@ -816,7 +839,7 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     ctx.scale(coop.heroDir, 1);
     ctx.drawImage(actSheet, frame * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
-    if (activeBubbles && coop.heroLine && coop.phase !== "idle" && (coop.heroLineTimer > 0 || coop.phase === "won")) {
+    if (activeBubbles && coop.heroLine && coop.phase !== "idle" && coop.heroLineTimer > 0) {
       activeBubbles.push({
         name: heroName || "R.",
         text: coop.heroLine,

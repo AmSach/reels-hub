@@ -88,6 +88,8 @@ export function createCoopMoments() {
       heroTrail: [],
       heroLine: "",
       heroLineTimer: 0,
+      exitTimer: 0,
+      exited: false,
       planks: makeBridgePlanks(),
       bursts: [],
       rings: [],
@@ -107,6 +109,8 @@ export function createCoopMoments() {
       heroTrail: [],
       heroLine: "",
       heroLineTimer: 0,
+      exitTimer: 0,
+      exited: false,
       heroBanterIdx: 0,
       heroBanterCd: 2.2,
       bursts: [],
@@ -125,6 +129,12 @@ export function createCoopMoments() {
       heroX: LANTERN_TOSS.spotX - 24,
       heroLine: "",
       heroLineTimer: 0,
+      seqT: 0,
+      stage: 0, // 0=ignite, 1=wish_stamp, 2=lift_ready, 3=constellation_bloom
+      released: false,
+      sisterCount: 0,
+      sisterCd: 0,
+      wishStamped: false,
       floatingLanterns: [],
       bursts: [],
       rings: [],
@@ -273,93 +283,70 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     return true;
   }
 
-  // 2) Rhythm Lantern Toss start or timing-ring launch!
+  // 2) Cinematic Mirror Lake Lantern Release Together (optional single release tap, zero button spam!)
   const lt = cm.lantern;
   if (!lt.done && !lt.active && Math.abs(player.x - LANTERN_TOSS.spotX) < 58 && Math.abs(player.y - LANTERN_TOSS.groundY) < 28) {
     lt.active = true;
+    lt.seqT = 0;
+    lt.stage = 0;
+    lt.released = false;
+    lt.sisterCount = 0;
+    lt.sisterCd = 0;
+    lt.wishStamped = false;
     lt.launched = 0;
-    lt.perfects = 0;
-    lt.ringU = 0.08;
-    lt.ringDir = 1;
     lt.tossAnimT = 0;
-    lt.heroX = LANTERN_TOSS.spotX - 38;
-    player.x = LANTERN_TOSS.spotX + 10;
+    lt.heroX = LANTERN_TOSS.spotX - 24;
+    player.x = LANTERN_TOSS.spotX + 20;
     player.vx = 0;
-    player.facing = 1;
-    lt.heroLine = "Hit [E/Space] when the gold ring meets the lantern!";
-    lt.heroLineTimer = 3.0;
-    addRing(lt.rings, LANTERN_TOSS.spotX, LANTERN_TOSS.groundY - 26, 30, "#fad672");
+    // Face Poppy warmly toward R. across the lantern between them!
+    player.facing = -1;
+    lt.heroLine = "Cup your hands under the paper with me - watch it catch.";
+    lt.heroLineTimer = 2.4;
+    addRing(lt.rings, LANTERN_TOSS.spotX - 2, LANTERN_TOSS.groundY - 26, 30, "#fad672");
     audio?.playBell?.(2);
+    helpers?.onZoom?.(0.075, 1.4, LANTERN_TOSS.spotX - 2, LANTERN_TOSS.groundY - 28);
     return true;
   }
-  if (lt.active) {
-    const perfect = lt.ringU >= 0.58 && lt.ringU <= 0.90;
-    const launchX = (lt.heroX + player.x) * 0.5 + 8;
-    const launchY = LANTERN_TOSS.groundY - 38;
-    lt.launched += 1;
-    lt.tossAnimT = 0.55;
-    if (perfect) lt.perfects += 1;
-    lt.floatingLanterns.push({
-      x: launchX,
-      y: launchY,
-      targetY: 36 + (lt.launched % 3) * 18,
-      vx: 26 + lt.launched * 7 + (perfect ? 10 : 0),
-      vy: 38 + (perfect ? 10 : 0),
-      ph: lt.launched * 1.4,
-      gold: perfect,
-      settled: false,
-      trail: [],
-    });
-    lt.popups.push({
-      x: launchX,
-      y: launchY - 18,
-      text: perfect ? "PERFECT!" : "GOOD!",
-      color: perfect ? "#fad672" : "#f8bcc8",
-      life: 0,
-    });
-    lt.ringU = 0.06;
-    if (perfect) {
-      addRing(lt.rings, launchX, launchY, 40, "#fad672", 0.56);
-      addRing(lt.rings, launchX, launchY, 24, "#fff4e2", 0.36);
-      addParticles(lt.bursts, launchX, launchY, 16, "#fad672", "spark");
-      addHeart(lt.hearts, launchX, launchY - 6, "#f8bcc8");
-      audio?.playCatchSnap?.();
-      audio?.playNoteRing?.(Math.min(7, lt.launched + 1));
-      helpers?.onHitstop?.(0.055);
-      helpers?.onZoom?.(0.072, 0.54, player.x + 8, LANTERN_TOSS.groundY - 38);
-      helpers?.buzz?.([18, 22]);
-      lt.heroLine = lt.launched >= LANTERN_TOSS.total ? "Five lanterns glowing straight toward the Wishing Tree!" : "Synced! Catch the next gold ring together!";
-    } else {
-      addRing(lt.rings, launchX, launchY, 24, "#f8bcc8", 0.42);
-      addParticles(lt.bursts, launchX, launchY, 8, "#f8bcc8", "spark");
-      audio?.playNoteRing?.(Math.min(5, lt.launched));
-      lt.heroLine = "Still super pretty! Aim right when the ticks meet!";
-    }
-    lt.heroLineTimer = 2.0;
-
-    if (lt.launched >= LANTERN_TOSS.total) {
-      lt.active = false;
-      lt.done = true;
-      // Transition right into a sweet hand-holding stroll along Mirror Lake!
-      if (cm.handHold) {
-        cm.handHold.active = true;
-        cm.handHold.zone = "shore";
-        cm.handHold.heroX = Math.max(12756, player.x - 30);
-        cm.handHold.heroY = LANTERN_TOSS.groundY;
-        cm.handHold.line = "Walk toward the Shrine together?";
-        cm.handHold.lineTimer = 3.6;
-      }
-      for (let hi = 0; hi < 5; hi++) addHeart(lt.hearts, launchX + (hi - 2) * 10, LANTERN_TOSS.groundY - 30, hi % 2 === 0 ? "#e85c6e" : "#fad672");
-      audio?.playVictorySwell?.();
-      helpers?.onZoom?.(0.085, 0.9, LANTERN_TOSS.spotX + 26, LANTERN_TOSS.groundY - 48);
-      helpers?.triggerMagicCleanse?.(player.x, player.y, "LANTERNS SENT!", true);
-      helpers?.showWhisper?.("Five lanterns shimmer across Mirror Lake toward the Wishing Tree.", 4.4);
-      helpers?.onMomentWin?.("lantern");
-    }
+  if (lt.active && lt.stage === 2 && !lt.released) {
+    triggerLanternReleaseTogether(lt, player, audio, helpers);
     return true;
   }
-
   return false;
+}
+
+function triggerLanternReleaseTogether(lt, player, audio, helpers) {
+  lt.released = true;
+  lt.stage = 3;
+  lt.sisterCd = 0.42;
+  lt.tossAnimT = 0.72;
+  lt.launched = 1;
+  const launchX = (lt.heroX + player.x) * 0.5;
+  const launchY = LANTERN_TOSS.groundY - 44;
+  lt.floatingLanterns.push({
+    x: launchX,
+    y: launchY,
+    targetY: 52,
+    vx: 26,
+    vy: 38,
+    ph: 0.4,
+    gold: true,
+    settled: false,
+    trail: [],
+  });
+  addRing(lt.rings, launchX, launchY, 44, "#fad672", 0.72);
+  addRing(lt.rings, launchX, launchY, 26, "#fff4e2", 0.48);
+  addParticles(lt.bursts, launchX, launchY, 22, "#fad672", "spark");
+  for (let hi = 0; hi < 4; hi++) {
+    addHeart(lt.hearts, launchX + (hi - 1.5) * 9, launchY - 4, hi % 2 === 0 ? "#e85c6e" : "#fad672");
+  }
+  audio?.playCatchSnap?.();
+  audio?.playVictorySwell?.();
+  helpers?.onHitstop?.(0.055);
+  helpers?.onZoom?.(0.09, 1.2, launchX + 18, LANTERN_TOSS.groundY - 42);
+  helpers?.buzz?.([20, 24, 30]);
+  lt.heroLine = "Look at them shimmer out across the lake together.";
+  lt.heroLineTimer = 3.2;
+}
 }
 
 export function stepCoopMoments(cm, dt, player, audio, helpers) {
@@ -380,13 +367,26 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
       if (player.x < bounds[0] - 20 || player.x > bounds[1] + 20 || Math.abs(player.y - bounds[2]) > 34) {
         hh.active = false;
       } else {
-        const side = player.facing >= 0 ? -1 : 1;
-        const targetX = Math.max(bounds[0], Math.min(bounds[1], player.x + side * 30));
+        const walking = Math.abs(player.vx) > 8;
         const prev = hh.heroX;
-        hh.heroX += (targetX - hh.heroX) * Math.min(1, dt * 11.0);
+        if (walking) {
+          // While strolling, walk side-by-side in lockstep holding hands!
+          const side = player.facing >= 0 ? -1 : 1;
+          const targetX = Math.max(bounds[0], Math.min(bounds[1], player.x + side * 30));
+          hh.heroX += (targetX - hh.heroX) * Math.min(1, dt * 10.0);
+          hh.heroDir = player.facing >= 0 ? 1 : -1;
+        } else {
+          // When paused holding hands, stay put and turn BOTH characters to face each other!
+          const gap = player.x - hh.heroX;
+          if (Math.abs(gap) < 28) {
+            const desiredX = Math.max(bounds[0], Math.min(bounds[1], player.x + (gap >= 0 ? -30 : 30)));
+            hh.heroX += (desiredX - hh.heroX) * Math.min(1, dt * 8.0);
+          }
+          hh.heroDir = player.x >= hh.heroX ? 1 : -1;
+          player.facing = hh.heroX >= player.x ? 1 : -1;
+        }
         hh.heroY = bounds[2];
-        hh.heroDir = player.facing >= 0 ? 1 : -1;
-        hh.heroMoving = Math.abs(hh.heroX - prev) > 0.25 || Math.abs(player.vx) > 8;
+        hh.heroMoving = Math.abs(hh.heroX - prev) > 0.25 || walking;
         // Softly pace Poppy so they truly stroll together hand-in-hand!
         if (Math.abs(player.vx) > 128) player.vx *= 0.86;
         hh.heartCd -= dt;
@@ -497,8 +497,9 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
       if (player.x >= BRIDGE_RUN.x1 - 4) {
         br.active = false;
         br.done = true;
-        br.heroLine = "Heart rate officially maxed out. Orchard ahead!";
-        br.heroLineTimer = 3.2;
+        br.exitTimer = 0;
+        br.heroLine = "Heart rate maxed! Running ahead to check the Orchard & Tea Shop - catch up!";
+        br.heroLineTimer = 2.6;
         addParticles(br.bursts, player.x, BRIDGE_RUN.groundY - 18, 20, "#fad672", "spark");
         addRing(br.rings, player.x, BRIDGE_RUN.groundY - 14, 42, "#fad672");
         audio?.playVictorySwell?.();
@@ -506,6 +507,18 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
         helpers?.triggerMagicCleanse?.(player.x, player.y, "BRIDGE CLEARED!", true);
         helpers?.onMomentWin?.("bridge");
       }
+    }
+  } else if (br.done && !br.exited) {
+    // R. lingers briefly to wave & tell Poppy where he's headed, then sprints east off-screen!
+    br.exitTimer = (br.exitTimer || 0) + dt;
+    if (br.exitTimer >= 1.6) {
+      const prevHX = br.heroX;
+      br.heroX += 168 * dt;
+      br.heroY = BRIDGE_RUN.groundY - Math.abs(Math.sin(br.exitTimer * 13)) * 2.0;
+      if (Math.abs(br.heroX - prevHX) > 0.8 && Math.random() < 0.45) {
+        br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: Math.floor(br.exitTimer * 12) % 2, dir: 1, life: 0, maxLife: 0.22 });
+      }
+      if (br.heroX > player.x + 300 || br.exitTimer >= 4.8) br.exited = true;
     }
   }
 
@@ -571,15 +584,28 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
     if (player.x >= TEA_RUN.x1 - 4) {
       tea.active = false;
       tea.done = true;
+      tea.exitTimer = 0;
       tea.popCup = null;
-      tea.heroLine = `Made it! ${tea.cupsLeft}/3 cups intact - absolute legends!`;
-      tea.heroLineTimer = 3.8;
+      tea.heroLine = `Made it! ${tea.cupsLeft}/3 intact! Heading east to warm the Ruins lantern - meet me there!`;
+      tea.heroLineTimer = 2.8;
       addParticles(tea.bursts, player.x, TEA_RUN.groundY - 26, 26, "#fad672", "confetti");
       addRing(tea.rings, player.x, TEA_RUN.groundY - 18, 44, "#fad672");
       audio?.playVictorySwell?.();
       helpers?.onZoom?.(0.08, 0.78, player.x, TEA_RUN.groundY - 24);
       helpers?.triggerMagicCleanse?.(player.x, player.y, "TEA SERVED!", true);
       helpers?.onMomentWin?.("tea");
+    }
+  } else if (tea.done && !tea.exited) {
+    // R. waves goodbye with a clear destination cue, then dashes east off-screen (zero vanish!).
+    tea.exitTimer = (tea.exitTimer || 0) + dt;
+    if (tea.exitTimer >= 1.8) {
+      const prevHX = tea.heroX;
+      tea.heroDir = 1;
+      tea.heroX += 168 * dt;
+      if (Math.abs(tea.heroX - prevHX) > 0.8 && Math.random() < 0.45) {
+        tea.heroTrail.push({ x: tea.heroX, y: TEA_RUN.groundY, frame: Math.floor(tea.exitTimer * 12) % 2, dir: 1, life: 0, maxLife: 0.22 });
+      }
+      if (tea.heroX > player.x + 300 || tea.exitTimer >= 5.0) tea.exited = true;
     }
   }
 
@@ -609,8 +635,69 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
   }
   if (lt.active) {
     player.vx = 0;
-    lt.ringU += lt.ringDir * 0.92 * dt;
-    if (lt.ringU >= 1.04) lt.ringU = 0.08;
+    player.facing = -1;
+    lt.seqT = (lt.seqT || 0) + dt;
+    // Stage 0 -> 1: ignite lantern wick -> wish stamp silk ribbons!
+    if (lt.stage === 0 && lt.seqT >= 2.2) {
+      lt.stage = 1;
+      lt.heroLine = "Make a quiet wish... I already know what mine is.";
+      lt.heroLineTimer = 2.4;
+      audio?.playNoteRing?.(3);
+      addRing(lt.rings, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 28, 28, "#f8bcc8", 0.55);
+      addParticles(lt.bursts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 28, 12, "#f8bcc8", "spark");
+    } else if (lt.stage === 1) {
+      if (!lt.wishStamped && lt.seqT >= 3.2) {
+        lt.wishStamped = true;
+        audio?.playNoteRing?.(5);
+        addHeart(lt.hearts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 36, "#e85c6e");
+        addParticles(lt.bursts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 30, 14, "#fad672", "spark");
+      }
+      if (lt.seqT >= 4.4) {
+        lt.stage = 2;
+        lt.heroLine = "One, two... let's send it up together!";
+        lt.heroLineTimer = 2.6;
+      }
+    } else if (lt.stage === 2 && !lt.released && lt.seqT >= 6.8) {
+      // Gentle auto-release if she simply watches the cutscene unfold!
+      triggerLanternReleaseTogether(lt, player, audio, helpers);
+    } else if (lt.stage === 3) {
+      lt.sisterCd -= dt;
+      if (lt.sisterCount < 4 && lt.sisterCd <= 0) {
+        lt.sisterCount += 1;
+        lt.sisterCd = 0.45;
+        lt.launched = 1 + lt.sisterCount;
+        const sx = (lt.heroX + player.x) * 0.5 + lt.sisterCount * 10;
+        const sy = LANTERN_TOSS.groundY - 38;
+        lt.floatingLanterns.push({
+          x: sx,
+          y: sy,
+          targetY: 36 + (lt.sisterCount % 3) * 18,
+          vx: 28 + lt.sisterCount * 7,
+          vy: 34 + (lt.sisterCount % 2) * 8,
+          ph: lt.sisterCount * 1.5,
+          gold: lt.sisterCount % 2 === 1,
+          settled: false,
+          trail: [],
+        });
+        audio?.playNoteRing?.(Math.min(7, lt.sisterCount + 2));
+        addParticles(lt.bursts, sx, sy, 8, "#fad672", "spark");
+      }
+      if (lt.sisterCount >= 4 && lt.sisterCd <= -1.2) {
+        lt.active = false;
+        lt.done = true;
+        if (cm.handHold) {
+          cm.handHold.active = true;
+          cm.handHold.zone = "shore";
+          cm.handHold.heroX = Math.max(12756, player.x - 32);
+          cm.handHold.heroY = LANTERN_TOSS.groundY;
+          cm.handHold.line = "Walk toward the Shrine together?";
+          cm.handHold.lineTimer = 3.8;
+        }
+        helpers?.triggerMagicCleanse?.(player.x, player.y, "LANTERNS SENT!", true);
+        helpers?.showWhisper?.("Five lanterns drift across Mirror Lake toward the Wishing Tree.", 4.4);
+        helpers?.onMomentWin?.("lantern");
+      }
+    }
   } else if (!lt.done && Math.abs(player.x - LANTERN_TOSS.spotX) < 130) {
     // Always keep R. clearly visible side by side instead of overlapping behind Poppy!
     const desired = keepHeroClearOfPoppy(LANTERN_TOSS.spotX - 38, player.x, 36, 12756, 12910);
@@ -659,29 +746,29 @@ function drawBrassTrayAndCups(ctx, cx, cy, tilt, cupCount, time) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(tilt);
-  // Outlined ornate brass tray
+  // Crisp outlined brass serving tray sized cleanly for waist/hand level (never covers faces!).
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-15, -1, 30, 5);
+  ctx.fillRect(-12, -1, 24, 5);
   ctx.fillStyle = "#c89442";
-  ctx.fillRect(-14, 0, 28, 3);
+  ctx.fillRect(-11, 0, 22, 3);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(-13, 0, 26, 1);
+  ctx.fillRect(-10, 0, 20, 1);
   for (let c = 0; c < cupCount; c++) {
-    const ux = -10 + c * 8;
-    // Porcelain cup w/ handle & chai rim
+    const ux = -9 + c * 7;
+    // Small porcelain teacup w/ handle & gold rim
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(ux - 1, -7, 7, 7);
-    ctx.fillRect(ux + 5, -5, 2, 3);
+    ctx.fillRect(ux - 1, -6, 6, 6);
+    ctx.fillRect(ux + 4, -4, 2, 2);
     ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(ux, -6, 5, 5);
+    ctx.fillRect(ux, -5, 4, 4);
     ctx.fillStyle = "#c89442";
-    ctx.fillRect(ux, -6, 5, 1);
-    // Curling rising steam ribbon
+    ctx.fillRect(ux, -5, 4, 1);
+    // Gentle curling steam puff
     const sp = (time * 2.2 + c * 0.4) % 1;
-    const stX = Math.round(ux + 2 + Math.sin(time * 6 + c * 2) * 1.5);
+    const stX = Math.round(ux + 1 + Math.sin(time * 6 + c * 2) * 1.2);
     ctx.globalAlpha = Math.max(0, (1 - sp) * 0.72);
     ctx.fillStyle = "#fff9ee";
-    ctx.fillRect(stX, Math.round(-9 - sp * 10), 2, 2);
+    ctx.fillRect(stX, Math.round(-8 - sp * 7), 2, 2);
     ctx.globalAlpha = 1;
   }
   ctx.restore();
@@ -755,7 +842,7 @@ function drawRBandaidIfEarned(ctx, hasRBandaid) {
   ctx.fillRect(5, -24, 1, 1);
 }
 
-export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPrompt, activeBubbles, heroName, player, drawPixelText, hideHero = false, hasRBandaid = false) {
+export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPrompt, activeBubbles, heroName, player, drawPixelText, hideHero = false, hasRBandaid = false, hideLanternWaitHero = false) {
   if (!cm) return;
   const actSheet = imgs.companionAction || imgs.companion;
   const useAct = Boolean(imgs.companionAction);
@@ -888,7 +975,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.quadraticCurveTo((hx + px) * 0.5, Math.min(hy, py) - 24, px, py);
         ctx.stroke();
       }
-      const fi = br.catching ? (br.catchT < 0.35 ? 8 : 6) : br.active ? (Math.floor(time * 12) % 2) : (Math.sin(time * 2.5) > 0.2 ? 10 : 0);
+      const fi = br.catching ? (br.catchT < 0.35 ? 8 : 6) : (br.active || (br.done && br.exitTimer >= 1.6)) ? (Math.floor(time * 12) % 2) : (Math.sin(time * 2.5) > 0.2 ? 10 : 0);
       if (actSheet) {
         ctx.save();
         ctx.translate(hx, hy);
@@ -919,7 +1006,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     ctx.fillStyle = "#fad672"; ctx.fillRect(fx + 2, TEA_RUN.groundY - 39, 12, 8);
     ctx.fillStyle = "#d83e3b"; ctx.fillRect(fx + 10, TEA_RUN.groundY - 39 + (wave > 0 ? 1 : 0), 4, 4);
 
-    if (!hideHero && (tea.active || !tea.done || Math.abs(player.x - tea.heroX) < 120)) {
+    if (!hideHero && (tea.active || !tea.exited)) {
       if (actSheet) {
         for (const tr of tea.heroTrail) {
           ctx.save();
@@ -931,20 +1018,24 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         }
       }
       const hx = Math.round(tea.heroX - camX);
-      const bob = tea.active ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
-      const fi = tea.active ? (Math.floor(time * 12) % 2) : (tea.done ? 10 : 0);
+      const bob = (tea.active || (tea.done && tea.exitTimer >= 1.8)) ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
+      const fi = (tea.active || (tea.done && tea.exitTimer >= 1.8)) ? (Math.floor(time * 12) % 2) : (tea.done ? 10 : 0);
       if (actSheet) {
         ctx.save();
         ctx.translate(hx, TEA_RUN.groundY + bob);
         ctx.scale(tea.heroDir, 1);
         ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
         drawRBandaidIfEarned(ctx, hasRBandaid);
-        drawBrassTrayAndCups(ctx, 11, -24, tea.active ? tea.heroTilt : 0, 2, time);
-        // Comic sky-blue sweat-drop flying off frantic R.'s forehead!
+        // Outstretched coat arm reaching forward so the brass tray rests clearly in front of R.'s chest (zero face overlap!).
+        ctx.fillStyle = "#1b1224"; ctx.fillRect(4, -18, 12, 5);
+        ctx.fillStyle = "#3f7a85"; ctx.fillRect(5, -17, 10, 3);
+        ctx.fillStyle = "#f2c6a0"; ctx.fillRect(14, -17, 3, 3);
+        drawBrassTrayAndCups(ctx, 18, -15, tea.active ? tea.heroTilt : 0, 2, time);
+        // Comic sky-blue sweat-drop flying off frantic R.'s forehead (clear of eyes/tray!).
         if (tea.active) {
-          const swY = Math.round(-36 + Math.sin(time * 14) * 3);
-          ctx.fillStyle = "#1b1224"; ctx.fillRect(-10, swY - 1, 4, 6);
-          ctx.fillStyle = "#c9ebf2"; ctx.fillRect(-9, swY, 2, 4);
+          const swY = Math.round(-36 + Math.sin(time * 14) * 2.5);
+          ctx.fillStyle = "#1b1224"; ctx.fillRect(-13, swY - 1, 4, 6);
+          ctx.fillStyle = "#c9ebf2"; ctx.fillRect(-12, swY, 2, 4);
         }
         ctx.restore();
       }
@@ -957,7 +1048,14 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     }
     if (tea.active) {
       const shown = tea.popCup ? Math.max(0, tea.cupsLeft - 1) : tea.cupsLeft;
-      drawBrassTrayAndCups(ctx, Math.round(player.x - camX), Math.round(player.y - 34), tea.tilt, shown, time);
+      const pDir = player.facing >= 0 ? 1 : -1;
+      const px = Math.round(player.x - camX);
+      const py = Math.round(player.y);
+      // Outstretched sleeve holding brass tray cleanly in front of Poppy's hands (never slicing across her head!).
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(pDir > 0 ? px + 4 : px - 14, py - 18, 10, 5);
+      ctx.fillStyle = "#f7ecd8"; ctx.fillRect(pDir > 0 ? px + 5 : px - 13, py - 17, 8, 3);
+      ctx.fillStyle = "#f2c6a0"; ctx.fillRect(pDir > 0 ? px + 12 : px - 15, py - 17, 3, 3);
+      drawBrassTrayAndCups(ctx, px + pDir * 17, py - 15, tea.tilt, shown, time);
       // Flying tea droplets
       for (const dr of tea.droplets) {
         ctx.globalAlpha = Math.max(0, 1 - dr.life / 0.55);
@@ -1009,7 +1107,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     if (!tea.active && !tea.done && Math.abs(player.x - tea.heroX) < 120) {
     tea.heroX = keepHeroClearOfPoppy(TEA_RUN.waitHeroX, player.x, 34, 10396, 10520);
   }
-  if (!lt.done && !hideHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
+  if (!lt.done && !hideHero && !hideLanternWaitHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
       const hx = Math.round(lt.heroX - camX);
       const fi = lt.tossAnimT > 0.25 ? 3 : lt.tossAnimT > 0 ? 10 : lt.active ? 7 : lt.done ? 10 : 0;
       const heaveY = lt.tossAnimT > 0.15 ? -3 : 0;
@@ -1021,43 +1119,73 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.restore();
       }
       if (!lt.active && !lt.done && Math.abs(player.x - LANTERN_TOSS.spotX) < 64) {
-        drawWorldPrompt(LANTERN_TOSS.spotX, LANTERN_TOSS.groundY - 56, "E TOSS LANTERNS", 4);
+        drawWorldPrompt(LANTERN_TOSS.spotX, LANTERN_TOSS.groundY - 56, "E LIGHT LANTERNS", 4);
       }
       if (activeBubbles && lt.heroLine && lt.heroLineTimer > 0) {
         activeBubbles.push({ name: heroName || "R.", text: lt.heroLine, screenX: hx, headY: LANTERN_TOSS.groundY - 62, dist: 0, priority: -2 });
       }
     }
     if (lt.active) {
-      const rx = Math.round((lt.heroX + player.x) * 0.5 + 8 - camX);
-      const ry = LANTERN_TOSS.groundY - 40;
-      const targetR = 12;
-      const curR = Math.round(targetR + (1 - lt.ringU) * 26);
-      const inSweet = lt.ringU >= 0.58 && lt.ringU <= 0.90;
-      // Compass-tick converging ring!
-      ctx.strokeStyle = inSweet ? "#fad672" : "#f8bcc8";
-      ctx.lineWidth = inSweet ? 2.5 : 1.5;
-      ctx.beginPath(); ctx.arc(rx, ry, Math.max(8, curR), 0, Math.PI * 2); ctx.stroke();
-      for (const ang of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
-        const tx = Math.round(rx + Math.cos(ang) * Math.max(8, curR));
-        const ty = Math.round(ry + Math.sin(ang) * Math.max(8, curR));
-        ctx.fillStyle = inSweet ? "#fff4e2" : "#fad672";
-        ctx.fillRect(tx - 1, ty - 1, 3, 3);
-      }
-      ctx.strokeStyle = "rgba(255, 244, 226, 0.78)";
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(rx, ry, targetR, 0, Math.PI * 2); ctx.stroke();
-      drawOutlinedLantern(ctx, rx, ry, time, 0, inSweet, 1.0);
-      if (drawPixelText) {
-        const lbl = `${lt.launched}/${LANTERN_TOSS.total} [E/SPACE]`;
-        const lw = lbl.length * 4 + 8;
-        const lx = Math.round(rx + 22);
-        const ly = Math.round(ry - 4);
-        ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
-        ctx.fillRect(lx, ly, lw, 9);
-        ctx.strokeStyle = inSweet ? "#fad672" : "#f8bcc8";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(lx + 0.5, ly + 0.5, lw - 1, 8);
-        drawPixelText(ctx, lx + 4, ly + 2, lbl, inSweet ? "#fad672" : "#fff4e2", "#1b1224");
+      // Soft intimate cinema letterbox + warm firelight vignette during the together sequence!
+      const midX = Math.round((lt.heroX + player.x) * 0.5 - camX);
+      const midY = Math.round(LANTERN_TOSS.groundY - 26);
+      const vig = ctx.createRadialGradient(midX, midY, 26, midX, midY, 195);
+      vig.addColorStop(0, "rgba(27, 18, 36, 0)");
+      vig.addColorStop(1, "rgba(27, 18, 36, 0.36)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, virtualW, 270);
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(0, 0, virtualW, 12);
+      ctx.fillRect(0, 258, virtualW, 12);
+
+      // Warm cupped hands sleeves linking R. & Poppy toward the shared glowing lantern!
+      const px = Math.round(player.x - camX);
+      const hx = Math.round(lt.heroX - camX);
+      if (lt.stage <= 2) {
+        const lift = lt.stage === 2 ? Math.round(-6 - Math.abs(Math.sin(time * 4)) * 3) : 0;
+        const lanY = LANTERN_TOSS.groundY - 28 + lift;
+        const glow = ctx.createRadialGradient(midX, lanY, 4, midX, lanY, lt.stage === 0 ? 32 : 52);
+        glow.addColorStop(0, lt.stage >= 1 ? "rgba(250, 214, 114, 0.55)" : "rgba(248, 188, 200, 0.42)");
+        glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(midX - 56, lanY - 56, 112, 112);
+
+        // Teal & cream sleeves cupping underneath the lantern together!
+        ctx.strokeStyle = "#1b1224"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(hx + 6, LANTERN_TOSS.groundY - 18); ctx.lineTo(midX - 4, lanY + 7); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px - 6, LANTERN_TOSS.groundY - 18); ctx.lineTo(midX + 4, lanY + 7); ctx.stroke();
+        ctx.strokeStyle = "#3f7a85"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(hx + 6, LANTERN_TOSS.groundY - 18); ctx.lineTo(midX - 4, lanY + 7); ctx.stroke();
+        ctx.strokeStyle = "#f7ecd8"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px - 6, LANTERN_TOSS.groundY - 18); ctx.lineTo(midX + 4, lanY + 7); ctx.stroke();
+
+        // Swirling gold & blush wish ribbons orbiting the lantern during Stage 1+!
+        if (lt.stage >= 1) {
+          for (let ri = 0; ri < 8; ri++) {
+            const ang = time * 3.8 + (ri / 8) * Math.PI * 2;
+            const rx = Math.round(midX + Math.cos(ang) * 18);
+            const ry = Math.round(lanY + Math.sin(ang) * 7 - Math.sin(time * 2 + ri) * 3);
+            ctx.fillStyle = ri % 2 === 0 ? "#fad672" : "#f8bcc8";
+            ctx.fillRect(rx - 1, ry - 1, 2, 2);
+          }
+        }
+        drawOutlinedLantern(ctx, midX, lanY, time, 0, lt.stage >= 1, lt.stage === 2 ? 1.15 : 1.0);
+        if (lt.wishStamped) {
+          ctx.fillStyle = "#d83e3b";
+          ctx.fillRect(midX - 1, lanY - 1, 3, 3);
+        }
+        if (lt.stage === 2 && !lt.released && drawPixelText) {
+          const lbl = "[E/SPACE] LIFT TOGETHER!";
+          const lw = lbl.length * 4 + 10;
+          const lx = Math.round(midX - lw * 0.5);
+          const ly = Math.round(lanY - 22);
+          ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
+          ctx.fillRect(lx, ly, lw, 10);
+          ctx.strokeStyle = "#fad672";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(lx + 0.5, ly + 0.5, lw - 1, 9);
+          drawPixelText(ctx, lx + 5, ly + 2, lbl, "#fad672", "#1b1224");
+        }
       }
     }
     for (const fl of lt.floatingLanterns) {
