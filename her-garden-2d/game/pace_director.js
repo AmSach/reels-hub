@@ -28,14 +28,14 @@ export function stepPacingDirector(director, dt, ctxState) {
   if (flavor === "noise") {
     if (x < 3600) return { flavor, toast: "A gust lifts dandelion fluff east! Try clicking birds or the mill." };
     if (x < 7200) return { flavor, toast: "Distant bamboo chime! Crouch on moss to hear the lantern secrets." };
-    if (x < 10800) return { flavor, toast: "Fireflies spell a tiny arrow east. Check the Glasshouse window fog!" };
+    if (x < 11200) return { flavor, toast: "Fireflies spell a tiny arrow east. Check the Glasshouse window fog!" };
     return { flavor, toast: "A shooting star splits the ruins. Check the spyglass ridge!" };
   }
   if (flavor === "nudge") {
     if (x < 3600 && !ctxState.memory.windmillCranked) return { flavor, toast: "Tip: Crank the Windmill lever ahead to shift the valley breeze." };
     if (x < 5400 && !ctxState.memory.ciderStreakDone) return { flavor, toast: "Tip: Tap on the beat at Kabir's Cider Cart for a frothy hat." };
     if (x < 9000 && !ctxState.memory.umbrellaEchoDone) return { flavor, toast: "Tip: Tilt the rain umbrella [Q / E] to bounce glowing rain notes." };
-    if (x < 10800 && !ctxState.memory.fireflyDjDone) return { flavor, toast: "Tip: Try the Firefly Jar echo game inside Glasshouse Terrace." };
+    if (x < 11200 && !ctxState.memory.fireflyDjDone) return { flavor, toast: "Tip: Try the Firefly Jar echo game inside Glasshouse Terrace." };
     if (!ctxState.memory.cairnPuzzleDone) return { flavor, toast: "Tip: Listen and match the 3-stone Cairn order in the Ruins." };
     return { flavor, toast: "Tip: Sit on a bench [S] to rest or click world props to poke them." };
   }

@@ -53,14 +53,14 @@ export const WORLD_GATES = [
   },
   {
     id: "gate-ruins",
-    x: 10784,
+    x: 11184,
     y: 192,
     title: "TWILIGHT ARCH",
     hint: "R.'s note: Wake both Glasshouse echo chimes or share tea with the sleepy cat first.",
   },
   {
     id: "gate-shrine",
-    x: 13396,
+    x: 14696,
     y: 192,
     title: "WISHING PATH",
     hint: "R.'s note: Open 6 notes (or 3 cozy sidequests) before taking the final steps under the tree.",
@@ -79,8 +79,8 @@ export const SIDEQUEST_PICKUPS = [
   { id: "mt-3", kind: "mint", x: 7106, y: 178, label: "Firefly Mint 3/3" },
   // Golden Wish Ribbons (Act VI + VII + VIII)
   { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Wish Ribbon 1/3" },
-  { id: "wr-2", kind: "ribbon", x: 11944, y: 114, label: "Wish Ribbon 2/3" },
-  { id: "wr-3", kind: "ribbon", x: 14036, y: 184, label: "Wish Ribbon 3/3" },
+  { id: "wr-2", kind: "ribbon", x: 12344, y: 114, label: "Wish Ribbon 2/3" },
+  { id: "wr-3", kind: "ribbon", x: 16436, y: 184, label: "Wish Ribbon 3/3" },
 ];
 
 // Shakeable golden orchard apple trees (press E or jump-bump near trunk to drop ripe apples!).
@@ -113,7 +113,7 @@ export const WELL_WISHES = [
 export const SPYGLASSES = [
   { id: "sg-cliff", x: 1982, y: 192, vista: "From the aqueduct you can spot the golden orchard and bamboo mist miles east." },
   { id: "sg-glass", x: 10312, y: 192, vista: "Past the ruins sits the moonlit Wishing Tree and the lantern pier beyond." },
-  { id: "sg-pier", x: 14312, y: 192, vista: "No edge to the sky out here. Launch a lantern whenever you feel like it." },
+  { id: "sg-pier", x: 16712, y: 192, vista: "No edge to the sky out here. Launch a lantern whenever you feel like it." },
 ];
 
 // Music-Box Gramophones (press E to cycle 4 live procedural cozy melody moods!).
@@ -125,7 +125,7 @@ export const MUSIC_BOX_MOODS = [
 ];
 export const GRAMOPHONES = [
   { id: "gm-glass", x: 9324, y: 208 },
-  { id: "gm-pier", x: 14086, y: 192 },
+  { id: "gm-pier", x: 16486, y: 192 },
 ];
 
 // Firefly Mason Jars (press E to pop open and release a golden swirl!).
@@ -139,9 +139,9 @@ export const FIREFLY_JARS = [
 // 4 Brass Ruin Echo Pedestals (ringing all 4 completes Sidequest IV!).
 export const ECHO_PEDESTALS = [
   { id: "ep-1", x: 9796, y: 208, note: 0 },
-  { id: "ep-2", x: 10716, y: 192, note: 1 },
-  { id: "ep-3", x: 11124, y: 208, note: 2 },
-  { id: "ep-4", x: 12212, y: 192, note: 3 },
+  { id: "ep-2", x: 11116, y: 192, note: 1 },
+  { id: "ep-3", x: 11524, y: 208, note: 2 },
+  { id: "ep-4", x: 12612, y: 192, note: 3 },
 ];
 
 // Stackable Zen Stone Cairns along ponds & ridges (separated cleanly from water skip spots!).
@@ -149,7 +149,7 @@ export const STONE_CAIRNS = [
   { id: "cn-1", x: 696, y: 208 },
   { id: "cn-2", x: 4050, y: 192 },
   { id: "cn-3", x: 7440, y: 208 },
-  { id: "cn-4", x: 12776, y: 208 },
+  { id: "cn-4", x: 14076, y: 208 },
 ];
 
 // Hand-crafted wooden milepost signboards teasing secrets & directions!
@@ -159,7 +159,7 @@ export const SIGNPOSTS = [
   { x: 5424, y: 208, text: "Bamboo Grove: 3 iron wind-bells hang overhead. Ring all 3 to wake the swarm." },
   { x: 7220, y: 208, text: "Lotus Pond: Rainstorm ahead. Try [E] near water edges to skip stones." },
   { x: 9032, y: 208, text: "Firefly Glasshouse: Release jars, tune the gramophone, check the spyglass." },
-  { x: 13948, y: 192, text: "Forever Pier: [E] sky to launch lanterns, [T] cycle time of day, stay forever." },
+  { x: 16348, y: 192, text: "Forever Pier: [E] sky to launch lanterns, [T] cycle time of day, stay forever." },
 ];
 
 // Time-of-day mood overrides (accessible anytime from Forever Pier or pressing [T]!).
@@ -178,7 +178,7 @@ export const SKIP_SPOTS = [
   { id: "sk-jade", x: 6122, y: 208, waterX: 6148, waterY: 214, dir: 1 },
   { id: "sk-lotus", x: 7514, y: 208, waterX: 7540, waterY: 214, dir: 1 },
   { id: "sk-glass", x: 9882, y: 208, waterX: 9906, waterY: 214, dir: 1 },
-  { id: "sk-mirror", x: 12938, y: 208, waterX: 12964, waterY: 214, dir: 1 },
+  { id: "sk-mirror", x: 14238, y: 208, waterX: 14264, waterY: 214, dir: 1 },
 ];
 
 // Active vertical Updraft Wind Thermals (step or jump inside to SOAR skyward!).
@@ -190,7 +190,7 @@ export const UPDRAFTS = [
   { x: 5690, w: 36, topY: 66, baseY: 208, tint: "jade" },
   { x: 9516, w: 42, topY: 62, baseY: 208, tint: "gold" },
   { x: 10348, w: 40, topY: 60, baseY: 192, tint: "gold" },
-  { x: 11524, w: 42, topY: 64, baseY: 208, tint: "blue" },
+  { x: 11924, w: 42, topY: 64, baseY: 208, tint: "blue" },
 ];
 
 // Active Chain-Bounce Floating Paper Lanterns (bounce across ponds & chasms for ascending harp combos!).
@@ -217,12 +217,12 @@ export const BOUNCE_LANTERNS = [
   { id: "bl-15", x: 9954, y: 170 },
   { id: "bl-16", x: 10044, y: 156 },
   // Ruin moat chasm
-  { id: "bl-17", x: 11524, y: 168 },
-  { id: "bl-18", x: 11618, y: 154 },
+  { id: "bl-17", x: 11924, y: 168 },
+  { id: "bl-18", x: 12018, y: 154 },
   // Mirror lake starlight chain
-  { id: "bl-19", x: 13038, y: 170 },
-  { id: "bl-20", x: 13196, y: 156 },
-  { id: "bl-21", x: 13312, y: 168 },
+  { id: "bl-19", x: 14338, y: 170 },
+  { id: "bl-20", x: 14496, y: 156 },
+  { id: "bl-21", x: 14612, y: 168 },
 ];
 
 // Catenary glowing warm festival lantern garlands strung between key landmarks!
@@ -234,6 +234,6 @@ export const LANTERN_STRINGS = [
   { x0: 6692, y0: 136, x1: 6904, y1: 132, count: 6 },
   { x0: 9248, y0: 138, x1: 9524, y1: 138, count: 7 },
   { x0: 10228, y0: 122, x1: 10574, y1: 126, count: 8 },
-  { x0: 13406, y0: 108, x1: 13820, y1: 124, count: 9 },
-  { x0: 13984, y0: 134, x1: 14304, y1: 134, count: 8 },
+  { x0: 14706, y0: 108, x1: 16220, y1: 124, count: 14 },
+  { x0: 16384, y0: 134, x1: 16704, y1: 134, count: 8 },
 ];

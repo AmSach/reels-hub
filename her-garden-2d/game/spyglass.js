@@ -14,9 +14,9 @@ const SCOPE_LANDMARKS = [
   { x: 6630, label: "BAMBOO GROVE", color: "#8ce0d2" },
   { x: 8140, label: "LOTUS SANCTUARY", color: "#a8c7ff" },
   { x: 9522, label: "GLASS CONSERVATORY", color: "#c9ebf2" },
-  { x: 11424, label: "STONE RIDGE", color: "#f5c47a" },
-  { x: 13760, label: "WISHING TREE", color: "#fad672" },
-  { x: 14312, label: "FOREVER PIER", color: "#fff2cc" },
+  { x: 11824, label: "STONE RIDGE", color: "#f5c47a" },
+  { x: 15560, label: "WISHING TREE", color: "#fad672" },
+  { x: 16712, label: "FOREVER PIER", color: "#fff2cc" },
 ];
 
 // Faint pixelated horizon memory slots shimmering beyond the distant mountain ridge.

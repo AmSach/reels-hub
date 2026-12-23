@@ -1567,7 +1567,7 @@ function launchCelebration() {
   setPoppyMood("proposal_yes", 0, 8.0);
   for (let i = 0; i < 24; i++) {
     runtime.skyLanterns.push({
-      x: 13580 + Math.random() * 400,
+      x: 15380 + Math.random() * 400,
       y: 196 - Math.random() * 34,
       vy: 16 + Math.random() * 18,
       phase: Math.random() * Math.PI * 2,
@@ -1575,7 +1575,7 @@ function launchCelebration() {
   }
   for (let i = 0; i < 64; i++) {
     runtime.confetti.push({
-      x: 13680 + Math.random() * 260,
+      x: 15480 + Math.random() * 260,
       y: 30 + Math.random() * 80,
       vx: (Math.random() - 0.5) * 32,
       vy: 18 + Math.random() * 26,
@@ -1787,7 +1787,7 @@ function startEndingCutscene() {
   runtime.callbackDone = false;
   runtime.askNoClicks = 0;
   runtime.askRoast = "";
-  const compStart = Math.max(runtime.player.x + 114, 13800);
+  const compStart = Math.max(runtime.player.x + 114, 16200);
   runtime.cutscene = { t: 0, companionX: compStart, shownModal: false, letterbox: 0 };
   runtime.whisperTimer = 0;
   runtime.toastTimer = 0;
@@ -1799,7 +1799,7 @@ function startEndingCutscene() {
   // Launch warm celebratory lanterns drifting beneath the crescent moon!
   for (let i = 0; i < 14; i++) {
     runtime.skyLanterns.push({
-      x: 13600 + Math.random() * 340,
+      x: 15400 + Math.random() * 340,
       y: 196 - Math.random() * 24,
       vy: 14 + Math.random() * 14,
       phase: Math.random() * Math.PI * 2,
@@ -1838,7 +1838,7 @@ function startLetter12Handoff(heroStartX, groundY) {
   if (runtime.letter12Scene || runtime.stats.foundIds.has("last-ribbon")) return;
   runtime.letter12Scene = {
     t: 0,
-    compX: heroStartX ?? Math.max(13440, runtime.player.x - 42),
+    compX: heroStartX ?? Math.max(15240, runtime.player.x - 42),
     groundY: groundY ?? runtime.player.y,
     opened: false,
     sparkDone: false,
@@ -1972,8 +1972,8 @@ function computeNextGoalText() {
   if (x < 5400 && !st.sidequestsDone.has("sq-cider")) return "Goal: Shake apples -> Cider Cart (or Tea Shop [E])";
   if (x < 7200 && !st.chaseWon) return "Goal: Ring 3 Bamboo Bells & catch Firefly Swarm";
   if (x < 9000 && !st.sidequestsDone.has("sq-fish")) return `Goal: Press [E] to skip pebbles at Lotus Pond (${Math.min(3, st.skipsDone)}/3)`;
-  if (x < 10800 && st.pedestalsLit.size < 2) return `Goal: Ring Glasshouse Pedestals (${st.pedestalsLit.size}/2)`;
-  if (x < 12600 && cryCount < 2) return `Goal: Dusk Crystals in Ruins (${cryCount}/2)`;
+  if (x < 11200 && st.pedestalsLit.size < 2) return `Goal: Ring Glasshouse Pedestals (${st.pedestalsLit.size}/2)`;
+  if (x < 13400 && cryCount < 2) return `Goal: Dusk Crystals in Ruins (${cryCount}/2)`;
   if (!st.finaleShown) return "Goal: Reach the Moonlit Wishing Tree east";
   return `Valley ${comp.pct}% - Launch lanterns on Forever Pier`;
 }
@@ -3131,7 +3131,7 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  if (Math.abs(rx - 13760) < 88) openFinale();
+  if (Math.abs(rx - 15560) < 88) openFinale();
 }
 
 const HERO_RESCUE_LINES = [
@@ -3187,8 +3187,8 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   let liveHero = null;
   if (runtime.dogBoss && (runtime.dogBoss.active || runtime.dogBoss.defeated) && Math.abs(runtime.dogBoss.heroX - safe.x) < 280) {
     liveHero = { x: runtime.dogBoss.heroX, y: DOG_ARENA.groundY + (runtime.dogBoss.heroJumpY || 0), owner: "dog" };
-  } else if (runtime.boss?.active && !runtime.boss.defeated && Math.abs((runtime.boss.heroX ?? 11836) - safe.x) < 280) {
-    liveHero = { x: runtime.boss.heroX ?? 11836, y: runtime.boss.heroY ?? 192, owner: "boss" };
+  } else if (runtime.boss?.active && !runtime.boss.defeated && Math.abs((runtime.boss.heroX ?? 12236) - safe.x) < 280) {
+    liveHero = { x: runtime.boss.heroX ?? 12236, y: runtime.boss.heroY ?? 192, owner: "boss" };
   } else if (runtime.chickenCoop?.active && Math.abs(runtime.chickenCoop.heroX - safe.x) < 280) {
     liveHero = { x: runtime.chickenCoop.heroX, y: COOP_ARENA.groundY, owner: "coop" };
   } else if (runtime.craftScene && Math.abs(runtime.craftScene.compX - safe.x) < 280) {
@@ -4356,7 +4356,7 @@ function physicsStep(dt) {
     if (cs.t > 2.2 && (!p.expr || p.expr === "surprised")) {
       setPoppyMood("blush", 0, 4.0);
     }
-    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 13720 - VIRTUAL_W * 0.45));
+    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 15520 - VIRTUAL_W * 0.45));
     runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * 3.0));
     if (cs.t >= 6.8 && !cs.shownModal) {
       cs.shownModal = true;
@@ -4657,7 +4657,7 @@ function physicsStep(dt) {
       if (lanternStepBtnEl.textContent !== meta.label) lanternStepBtnEl.textContent = meta.label;
     }
   }
-  // Final Climax Team Dog Boss right before the Wishing Tree (x=13410..13750)!
+  // Final Climax Team Dog Boss right before the Wishing Tree (x=15210..15550)!
   if (!runtime.deathSeq) {
     stepDogBoss(runtime.dogBoss, dt, runtime.player, audio, {
       addShake,
@@ -5179,8 +5179,8 @@ function physicsStep(dt) {
     }
   }
 
-  // Cool evening/night breath puffs in Acts VII-VIII (10800..14400)!
-  if (p.x >= 10800 && Math.abs(p.vx) < 35 && !p.inWater && !runtime.modalOpen) {
+  // Cool evening/night breath puffs in Acts VII-VIII (11200..16800)!
+  if (p.x >= 11200 && Math.abs(p.vx) < 35 && !p.inWater && !runtime.modalOpen) {
     p.breathTimer -= dt;
     if (p.breathTimer <= 0) {
       p.breathTimer = 2.4;
@@ -5920,7 +5920,7 @@ function physicsStep(dt) {
   }
 
   // Secret II trigger: crouch calmly (S) beside willow sanctuary during Act V rainstorm!
-  if (p.crouch && runtime.rainAlpha > 0.4 && p.x >= 8048 && p.x <= 8256 && !runtime.stats.secretsFound.has("rainy-bench")) {
+  if (p.crouch && runtime.rainAlpha > 0.4 && p.x >= 7968 && p.x <= 8320 && !runtime.stats.secretsFound.has("rainy-bench")) {
     runtime.rainCrouchTimer += dt;
     if (runtime.rainCrouchTimer >= 1.55) {
       runtime.rainCrouchTimer = 0;
@@ -7088,7 +7088,7 @@ function drawLighting(camX) {
     for (const l of runtime.lanterns) if (l.lit) punch(l.x + 12 - camX, l.y - 24, 62 + flk);
     for (const lt of LETTERS) if (!runtime.stats.foundIds.has(lt.id)) punch(lt.x + 10 - camX, lt.y + 8, 42 + flk);
     for (const ms of MEMORY_STARS) if (!runtime.stats.memoryIds.has(ms.id)) punch(ms.x - camX, ms.y, 28 + flk);
-    punch(13880 - camX, 118, 134 + flk * 1.4);
+    punch(16280 - camX, 118, 134 + flk * 1.4);
     for (const ep of ECHO_PEDESTALS) if (runtime.stats.pedestalsLit.has(ep.id)) punch(ep.x + 16 - camX, ep.y - 18, 52 + flk);
     for (const fj of FIREFLY_JARS) punch(fj.x + 16 - camX, fj.y - 16, runtime.stats.jarsOpen.has(fj.id) ? 58 + flk : 32);
     for (const ms of MARKET_STALLS) {
@@ -7099,8 +7099,8 @@ function drawLighting(camX) {
     }
     punch(9304 - camX, 152, 86);
     punch(10284 - camX, 138, 86);
-    if (runtime.player.x > 13800) {
-      for (const lx of [13968, 14128, 14288]) punch(lx + 16 - camX, 174, 62 + flk);
+    if (runtime.player.x > 16200) {
+      for (const lx of [16368, 16528, 16688]) punch(lx + 16 - camX, 174, 62 + flk);
     }
     for (const c of runtime.cameos) {
       if (c.active && c.id === "c-ruins") punch(c.curX - camX, c.y - 26, 76 + flk);
@@ -8094,8 +8094,8 @@ function render() {
     ctx.fillStyle = "#fad672";
     ctx.fillRect(blX - 2, 199, 4, 4);
   }
-  // Act VIII Persistent Keepsake Callback: grown blossoming Act II Sapling at x=14180 (clear of bench & gramophone!).
-  const sapX = Math.round(14180 - camX);
+  // Act VIII Persistent Keepsake Callback: grown blossoming Act II Sapling at x=16580 (clear of bench & gramophone!).
+  const sapX = Math.round(16580 - camX);
   if (sapX > -40 && sapX < VIRTUAL_W + 40) {
     const gm = runtime.stats.memory?.graftMode || 0;
     const leafDark = gm === 1 ? "#c7688a" : gm === 2 ? "#7aa4cc" : "#c05d30";
@@ -8146,7 +8146,7 @@ function render() {
     PERSONAL_CONFIG.yourName || "R.",
     runtime.player,
     drawPixelText,
-    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 13792))
+    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 16192))
   );
   drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   drawCoopMoments(
@@ -8163,7 +8163,7 @@ function render() {
     drawPixelText,
     Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || (runtime.dogBoss?.active && !runtime.dogBoss?.defeated)),
     Boolean(runtime.stats.memory?.rBandaid),
-    Boolean(runtime.chickenCoop?.active && runtime.chickenCoop.phase !== "idle" && !runtime.chickenCoop?.heroExited && runtime.player.x <= 12755 && !runtime.coopMoments?.lantern?.active)
+    Boolean(runtime.chickenCoop?.active && runtime.chickenCoop.phase !== "idle" && !runtime.chickenCoop?.heroExited && runtime.player.x <= 14055 && !runtime.coopMoments?.lantern?.active)
   );
   // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
   if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
@@ -8431,7 +8431,7 @@ function render() {
   const exclusiveHeroScene = Boolean(
     runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment || runtime.letter12Scene
     || runtime.chaseIntro || runtime.specialCutscene
-    || runtime.cutscene || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 13200)
+    || runtime.cutscene || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14500)
     || runtime.chickenCoop?.active
     || isAnyCoopMomentExclusive(runtime.coopMoments)
     || (runtime.boss?.active && !runtime.boss?.defeated)
@@ -9558,7 +9558,7 @@ function render() {
       drawPixelText(ctx, 10, 42, `POPPIES ${popCount}/3`, PAL.goldGlow, PAL.inkDeep);
     }
     const cryCount = Number(runtime.stats.items.dusk_crystals || 0);
-    if (!goalShown && runtime.player.x > 10800 && runtime.player.x < 12600 && cryCount < 2) {
+    if (!goalShown && runtime.player.x > 11200 && runtime.player.x < 13400 && cryCount < 2) {
       drawPixelText(ctx, 10, 42, `CRYSTALS ${cryCount}/2`, PAL.waterFoam, PAL.inkDeep);
     }
 

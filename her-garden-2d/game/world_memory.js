@@ -35,7 +35,7 @@ export const NAMEABLE_SPOTS = [
   },
   {
     id: "name-ruins",
-    x: 11060,
+    x: 11460,
     y: 208,
     prompt: "Very old mossy brick. Official plaque:",
     options: [

@@ -13,11 +13,11 @@ export const CIDER_RHYTHM_SPOT = { x: 5280, y: 208 };
 export const GRAFTED_TREE_SPOT = { x: 3916, y: 192 };
 export const FOG_WINDOW_SPOT = { x: 9522, y: 208 };
 export const FIREFLY_DJ_SPOT = { x: 9664, y: 208 };
-export const CAIRN_PUZZLE_SPOT = { x: 11424, y: 208 };
+export const CAIRN_PUZZLE_SPOT = { x: 11824, y: 208 };
 export const GOSSIP_RELAY_SPOT = { x: 4828, y: 208 };
 export const TRUTH_STRETCH_SPOT = { x: 1052, y: 208 };
 export const SENTENCE_FINISH_SPOT = { x: 1480, y: 192 };
-export const SILENCE_CHOICE_SPOT = { x: 8140, y: 192 };
+export const SILENCE_CHOICE_SPOT = { x: 8148, y: 192 };
 
 export const SCARAB_JARS = [
   { id: "sj-1", x: 10186, y: 192, targetX: 10248, lit: false },
@@ -32,7 +32,7 @@ export const POINT_COMMENTS = [
   { x: 6692, y: 162, r: 32, who: "R.", text: "Quiet zone ahead. Walk softly on moss and listen." },
   { x: 9480, y: 142, r: 42, who: "R.", text: "Look up at the clock tower. Always five minutes late." },
   { x: 10312, y: 182, r: 34, who: "R.", text: "Seriously, hold look on that spyglass toward the ridge." },
-  { x: 13868, y: 152, r: 48, who: "R.", text: "The Wishing Tree. Walk under it whenever you are ready." },
+  { x: 16268, y: 152, r: 48, who: "R.", text: "The Wishing Tree. Walk under it whenever you are ready." },
 ];
 
 export const WHISPER_SECRETS = [

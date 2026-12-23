@@ -49,9 +49,9 @@ export const NOTE_RINGS = [
   { id: "nr-24", x: 9536, y: 114, note: 2 },
   { id: "nr-25", x: 9536, y: 78, note: 4 },
   // Shrine mirror lake glide
-  { id: "nr-26", x: 13076, y: 148, note: 0 },
-  { id: "nr-27", x: 13160, y: 132, note: 2 },
-  { id: "nr-28", x: 13244, y: 144, note: 4 },
+  { id: "nr-26", x: 14376, y: 148, note: 0 },
+  { id: "nr-27", x: 14460, y: 132, note: 2 },
+  { id: "nr-28", x: 14544, y: 144, note: 4 },
 ];
 
 // 3 Timed Chime Gate aerial courses (5 rhythmic moving/jump/dash/slide rings -> medal & fireworks!).
@@ -101,5 +101,5 @@ export const CHIME_GATES = [
 export const KITE_RIBBONS = [
   { id: "kr-cliff", baseX: 2560, baseY: 136, spanX: 64, spanY: 22, label: "Cliffside Kite Ribbon" },
   { id: "kr-orchard", baseX: 4610, baseY: 128, spanX: 58, spanY: 20, label: "Orchard Kite Ribbon" },
-  { id: "kr-pier", baseX: 14210, baseY: 90, spanX: 70, spanY: 20, label: "Starlight Kite Ribbon" },
+  { id: "kr-pier", baseX: 16610, baseY: 90, spanX: 70, spanY: 20, label: "Starlight Kite Ribbon" },
 ];

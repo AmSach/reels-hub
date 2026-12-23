@@ -6,12 +6,12 @@
 //   - Once lit and released skyward, R. waves warmly with his destination line, then jogs calmly east off-screen.
 
 export const BOSS_ARENA = {
-  x0: 11740,
-  x1: 12260,
-  centerX: 11980,
+  x0: 12140,
+  x1: 12660,
+  centerX: 12380,
   groundY: 192,
-  poppySpotX: 11958,
-  heroSpotX: 11914,
+  poppySpotX: 12358,
+  heroSpotX: 12314,
 };
 
 export const LANTERN_STEPS = [
@@ -33,8 +33,8 @@ export function createPassiveBoss() {
     hitFlash: 0,
     calmedT: 0,
     exitT: 0,
-    heroX: 11732,
-    heroStartX: 11732,
+    heroX: 12132,
+    heroStartX: 12132,
     heroY: BOSS_ARENA.groundY,
     heroEntryT: 0,
     heroArrived: false,
@@ -85,7 +85,7 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
     boss.phaseTimer = 0;
     boss.x = BOSS_ARENA.centerX;
     boss.y = 148;
-    boss.heroX = Math.max(11760, Math.min(BOSS_ARENA.heroSpotX - 72, player.x - 86));
+    boss.heroX = Math.max(12160, Math.min(BOSS_ARENA.heroSpotX - 72, player.x - 86));
     boss.heroStartX = boss.heroX;
     boss.heroY = BOSS_ARENA.groundY;
     boss.heroEntryT = 0;

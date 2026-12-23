@@ -1,5 +1,5 @@
 // Epic Final Climax 2-Person Boss Encounter: "Barkus the Fierce Stray Hound"
-// Located right on the flat Moonlit Shrine terrace BEFORE the Wishing Tree (x = 13410..13750, groundY = 192).
+// Located right on the flat Moonlit Shrine terrace BEFORE the Wishing Tree (x = 15210..15550, groundY = 192).
 //   - R. waits visibly facing west ("There you are. Saved the last walk for us.") before the fight!
 //   - Walk-Together Ambush Lead-Up (3.4s): R. strolls beside Poppy toward the Wishing Tree, branches
 //     rustle violently, R. pushes her safely behind him, and Barkus leaps out slamming onto the stone!
@@ -9,13 +9,13 @@
 //     letter (Note 12) and limps warmly beside the camp lantern right before the Wishing Tree promposal!
 
 export const DOG_ARENA = {
-  x0: 13410,
-  x1: 13750,
+  x0: 15210,
+  x1: 15550,
   groundY: 192,
   maxBravery: 14,
   maxAmmo: 5,
   maxGuard: 2,
-  restX: 13654,
+  restX: 15454,
 };
 
 const HERO_GUARD_LINES = [
@@ -27,9 +27,9 @@ const HERO_GUARD_LINES = [
 
 function createSnowDrifts() {
   return [
-    { id: "west", x: 13462, stock: 2, maxStock: 2, regrow: 0, buriedTimer: 0, golden: false, goldenTimer: 0, pulse: 0 },
-    { id: "mid", x: 13564, stock: 2, maxStock: 2, regrow: 0, buriedTimer: 0, golden: false, goldenTimer: 0, pulse: 1.4 },
-    { id: "east", x: 13646, stock: 1, maxStock: 1, regrow: 0, buriedTimer: 0, golden: true, goldenTimer: 0, pulse: 2.8 },
+    { id: "west", x: 15262, stock: 2, maxStock: 2, regrow: 0, buriedTimer: 0, golden: false, goldenTimer: 0, pulse: 0 },
+    { id: "mid", x: 15364, stock: 2, maxStock: 2, regrow: 0, buriedTimer: 0, golden: false, goldenTimer: 0, pulse: 1.4 },
+    { id: "east", x: 15446, stock: 1, maxStock: 1, regrow: 0, buriedTimer: 0, golden: true, goldenTimer: 0, pulse: 2.8 },
   ];
 }
 
@@ -60,16 +60,16 @@ export function createDogBoss() {
     ambushT: 0,
     ambushRustled: false,
     ambushSlammed: false,
-    dogX: 13772,
+    dogX: 15572,
     dogY: DOG_ARENA.groundY,
     dogDir: -1,
     dogState: "idle", // idle | ambush | feint | windup | charge | leap_windup | leap | howl_windup | howl | roar | stunned | flee
     stateTimer: 0,
     doubleChargeLeft: 0,
-    feintStartX: 13710,
-    feintTargetX: 13734,
-    leapStartX: 13710,
-    leapTargetX: 13500,
+    feintStartX: 15510,
+    feintTargetX: 15534,
+    leapStartX: 15510,
+    leapTargetX: 15300,
     leapDuration: 0.68,
     leapElapsed: 0,
     attackCount: 0,
@@ -90,21 +90,21 @@ export function createDogBoss() {
     scoopDur: 0.52,
     scoopCd: 0,
     scoopGolden: false,
-    scoopOriginX: 13564,
+    scoopOriginX: 15364,
     throwAnim: 0,
     throwDir: 1,
     charging: false,
     chargeTime: 0,
     // R. martial-arts choreography, guard stamina & injured state!
-    heroX: 13536,
-    heroPrevX: 13536,
+    heroX: 15336,
+    heroPrevX: 15336,
     heroJumpY: 0,
     heroLean: 0,
     heroMove: "ready", // ready | walk_together | sweep | spin | thrust | vault
     heroMoveT: 0,
     heroMoveDur: 0.5,
-    heroMoveStartX: 13536,
-    heroMoveTargetX: 13536,
+    heroMoveStartX: 15336,
+    heroMoveTargetX: 15336,
     heroMoving: false,
     heroSwing: 0,
     heroStumble: 0,
@@ -120,7 +120,7 @@ export function createDogBoss() {
     tauntTimer: 0,
     tauntCd: 3.4,
     campTimer: 0,
-    lastPoppyX: 13500,
+    lastPoppyX: 15300,
     // Projectiles, waves, particles, blizzard & popups!
     snowballs: [],
     frostWaves: [],
@@ -306,7 +306,7 @@ export function resetDogBossRound(dog) {
   dog.phase2Triggered = false;
   dog.phase3Triggered = false;
   dog.bravery = DOG_ARENA.maxBravery;
-  dog.dogX = 13698;
+  dog.dogX = 15498;
   dog.dogY = DOG_ARENA.groundY;
   dog.dogDir = -1;
   dog.dogState = "windup";
@@ -318,8 +318,8 @@ export function resetDogBossRound(dog) {
   dog.leapElapsed = 0;
   dog.ammo = 3;
   dog.megaReady = false;
-  dog.heroX = 13536;
-  dog.heroPrevX = 13536;
+  dog.heroX = 15336;
+  dog.heroPrevX = 15336;
   dog.heroJumpY = 0;
   dog.heroLean = 0;
   dog.heroStumble = 0;
@@ -334,11 +334,11 @@ export function resetDogBossRound(dog) {
   dog.tauntTimer = 0;
   dog.tauntCd = 3.0;
   dog.campTimer = 0;
-  dog.lastPoppyX = 13500;
+  dog.lastPoppyX = 15300;
   dog.heroMove = "ready";
   dog.heroMoveT = 0;
-  dog.heroMoveStartX = 13536;
-  dog.heroMoveTargetX = 13536;
+  dog.heroMoveStartX = 15336;
+  dog.heroMoveTargetX = 15336;
   dog.heroTrail = [];
   dog.slashArcs = [];
   dog.shockRings = [];
@@ -575,7 +575,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     dog.ambushRustled = false;
     dog.ambushSlammed = false;
     dog.heroMove = "walk_together";
-    dog.dogX = 13782;
+    dog.dogX = 15582;
     dog.dogY = DOG_ARENA.groundY;
     dog.dogDir = -1;
     dog.heroLine = "There you are. Saved the last walk to the Wishing Tree for us.";
@@ -586,7 +586,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     resetDogBossRound(dog);
     dog.active = false;
     dog.dogState = "idle";
-    dog.dogX = 13772;
+    dog.dogX = 15572;
     dog.heroLine = "";
     dog.phaseBanner = "";
     dog.phaseBannerTimer = 0;
@@ -610,10 +610,10 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     } else if (dog.ambushT < 4.8) {
       if (!dog.ambushRustled) {
         dog.ambushRustled = true;
-        spawnSnowBurst(dog, 13742, DOG_ARENA.groundY - 26, 14, true, "snow");
-        addPopup(dog, 13734, DOG_ARENA.groundY - 52, "RUSTLE!", "#fad672");
+        spawnSnowBurst(dog, 15542, DOG_ARENA.groundY - 26, 14, true, "snow");
+        addPopup(dog, 15534, DOG_ARENA.groundY - 52, "RUSTLE!", "#fad672");
         helpers.addShake(0.18, 2.0);
-        helpers.onZoom?.(0.06, 1.4, 13720, DOG_ARENA.groundY - 26);
+        helpers.onZoom?.(0.06, 1.4, 15520, DOG_ARENA.groundY - 26);
         audio.playHowlWarning?.();
       }
       dog.heroMove = "ready";
@@ -623,7 +623,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       dog.heroLine = "Hold on... don't move. Stay right behind me.";
     } else {
       const u = Math.min(1, (dog.ambushT - 4.8) / 0.85);
-      dog.dogX = 13782 + (13712 - 13782) * easeOutCubic(u);
+      dog.dogX = 15582 + (15512 - 15582) * easeOutCubic(u);
       dog.dogY = DOG_ARENA.groundY - Math.sin(u * Math.PI) * 62;
       dog.dogDir = -1;
       if (u >= 1 && !dog.ambushSlammed) {
@@ -1492,7 +1492,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
   // Telegraph lanes, glowing FLANK 2X target arrow behind Barkus, & amber ambush eye glint!
   if (dog.active && !dog.defeated) {
     if (dog.dogState === "ambush" && dog.ambushT >= 2.6 && dog.ambushT < 4.9) {
-      const ex = Math.round(13752 - camX);
+      const ex = Math.round(15552 - camX);
       const ey = DOG_ARENA.groundY - 26;
       ctx.fillStyle = "#fad672";
       ctx.fillRect(ex, ey, 3, 2);

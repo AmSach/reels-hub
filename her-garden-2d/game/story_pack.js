@@ -30,7 +30,7 @@ export function detectStoryMode() {
   }
 }
 
-export const WORLD_WIDTH = 14400;
+export const WORLD_WIDTH = 16800;
 
 export const BIOMES = [
   {
@@ -94,7 +94,7 @@ export const BIOMES = [
     name: "FIREFLY GLASSHOUSE",
     whisper: "Warm conservatory lights ahead. Pop open firefly jars or change the gramophone tune.",
     x0: 9000,
-    x1: 10800,
+    x1: 11200,
     music: "lotus",
     groundRow: 5,
     tint: "rgba(250, 214, 114, 0.08)",
@@ -104,8 +104,8 @@ export const BIOMES = [
     act: "ACT VII",
     name: "TWILIGHT RUIN TERRACE",
     whisper: "Evening chill settling in. Echo pedestals hum in harmony when you wake all four.",
-    x0: 10800,
-    x1: 12600,
+    x0: 11200,
+    x1: 13700,
     music: "ruins",
     groundRow: 4,
     tint: "rgba(46, 63, 120, 0.18)",
@@ -115,7 +115,7 @@ export const BIOMES = [
     act: "ACT VIII",
     name: "MOONLIT SHRINE & FOREVER PIER",
     whisper: "The Wishing Tree waits ahead, and past it the lantern pier stays open forever.",
-    x0: 12600,
+    x0: 13700,
     x1: WORLD_WIDTH + 1,
     music: "shrine",
     groundRow: 5,
@@ -321,7 +321,7 @@ export const LETTERS = [
     index: 9,
     biomeId: "ruins",
     landmark: "Mossy Ruin Arch",
-    x: 11284,
+    x: 11684,
     y: 132,
     expression: "thoughtful",
     emote: 0,
@@ -341,7 +341,7 @@ export const LETTERS = [
     index: 10,
     biomeId: "ruins",
     landmark: "Lantern Cliff Overlook",
-    x: 12024,
+    x: 12424,
     y: 102,
     expression: "blush",
     emote: 0,
@@ -361,7 +361,7 @@ export const LETTERS = [
     index: 11,
     biomeId: "shrine",
     landmark: "Starlight Mirror Lake",
-    x: 13128,
+    x: 14428,
     y: 134,
     expression: "sparkle",
     emote: 2,
@@ -381,7 +381,7 @@ export const LETTERS = [
     index: 12,
     biomeId: "shrine",
     landmark: "Shrine Torii Steps",
-    x: 13588,
+    x: 15388,
     y: 146,
     expression: "bouquet",
     emote: 0,
@@ -398,14 +398,14 @@ export const LETTERS = [
   },
 ];
 
-// 6 optional hidden stars spread across the 14400px 8-biome valley.
+// 6 optional hidden stars spread across the 16800px 8-biome valley.
 export const MEMORY_STARS = [
   { id: "ms-1", biome: "meadow", x: 1044, y: 142, line: "Star 1: Sugar cubes vs sugar powder at GAEE's induction." },
   { id: "ms-2", biome: "cliffside", x: 2860, y: 132, line: "Star 2: Lukewarm canteen snacks, 4/10, great talk." },
   { id: "ms-3", biome: "orchard", x: 4680, y: 140, line: "Star 3: Wired earphones yanked out by every street dog." },
-  { id: "ms-4", biome: "lotus", x: 8140, y: 146, line: "Star 4: That blue chai-shop awning in the rain." },
+  { id: "ms-4", biome: "lotus", x: 8148, y: 146, line: "Star 4: That blue chai-shop awning in the rain." },
   { id: "ms-5", biome: "glasshouse", x: 9920, y: 138, line: "Star 5: Still pretending you didn't need your glasses." },
-  { id: "ms-6", biome: "shrine", x: 13312, y: 158, line: "Star 6: Stealing half your dessert after saying I'm full." },
+  { id: "ms-6", biome: "shrine", x: 14612, y: 158, line: "Star 6: Stealing half your dessert after saying I'm full." },
 ];
 
 export const SECRET_LETTER_13 = {

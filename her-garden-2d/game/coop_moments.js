@@ -20,26 +20,27 @@ export const BRIDGE_RUN = {
 
 export const TEA_RUN = {
   x0: 10396,
-  x1: 10676,
+  x1: 10936,
   groundY: 192,
   waitHeroX: 10418,
 };
 
 export const TEA_PUDDLES = [
-  { x: 10474, w: 22 },
-  { x: 10548, w: 22 },
-  { x: 10616, w: 20 },
+  { x: 10496, w: 22 },
+  { x: 10596, w: 22 },
+  { x: 10700, w: 22 },
+  { x: 10816, w: 22 },
 ];
 
 export const HANDHOLD_ZONES = {
-  shore: { minX: 12580, maxX: 12940, anchorMin: 12594, anchorMax: 12922, y: 208 },
-  pier:  { minX: 13792, maxX: 14368, anchorMin: 13804, anchorMax: 14348, y: 192 },
+  shore: { minX: 13840, maxX: 14240, anchorMin: 13856, anchorMax: 14222, y: 208 },
+  pier:  { minX: 16140, maxX: 16768, anchorMin: 16154, anchorMax: 16748, y: 192 },
 };
 
 export const LANTERN_TOSS = {
-  x0: 12748,
-  x1: 12912,
-  spotX: 12838,
+  x0: 14048,
+  x1: 14212,
+  spotX: 14138,
   groundY: 208,
   total: 5,
 };
@@ -76,7 +77,7 @@ export function createCoopMoments() {
     handHold: {
       active: false,
       zone: null, // null | "shore" | "pier"
-      heroX: 12800,
+      heroX: 14100,
       heroY: 208,
       heroDir: 1,
       heroMoving: false,
@@ -396,8 +397,8 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     const pz = HANDHOLD_ZONES.pier;
     const inShore = cm.lantern.done && player.x >= sz.minX && player.x <= sz.maxX && Math.abs(player.y - sz.y) < 32;
     const inPier = player.x >= pz.minX && player.x <= pz.maxX && Math.abs(player.y - pz.y) < 32;
-    // Stay visibly on the shore waving & calling her back until she actually finishes crossing Mirror Lake (x >= 13380)!
-    const shoreNearEdge = cm.lantern.done && !inPier && player.x >= sz.minX - 190 && player.x < 13380;
+    // Stay visibly on the shore waving & calling her back until she actually finishes crossing Mirror Lake (x >= 14680)!
+    const shoreNearEdge = cm.lantern.done && !inPier && player.x >= sz.minX - 190 && player.x < 14680;
     const pierNearEdge = player.x >= pz.minX - 240 && player.x < sz.maxX + 1000;
     hh.callingBack = false;
 
@@ -406,7 +407,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         if (hh.zone !== "pier") {
           hh.zone = "pier";
           hh.heroY = pz.y;
-          hh.heroX = keepHeroClearOfPoppy(14140, player.x, 36, pz.anchorMin, pz.anchorMax);
+          hh.heroX = keepHeroClearOfPoppy(16540, player.x, 36, pz.anchorMin, pz.anchorMax);
         } else {
           const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, pz.anchorMin, pz.anchorMax);
           hh.heroX += (desired - hh.heroX) * Math.min(1, dt * 6.0);
@@ -417,7 +418,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         if (hh.zone !== "shore") {
           hh.zone = "shore";
           hh.heroY = sz.y;
-          hh.heroX = keepHeroClearOfPoppy(12800, player.x, 36, sz.anchorMin, sz.anchorMax);
+          hh.heroX = keepHeroClearOfPoppy(14100, player.x, 36, sz.anchorMin, sz.anchorMax);
         } else {
           const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, sz.anchorMin, sz.anchorMax);
           hh.heroX += (desired - hh.heroX) * Math.min(1, dt * 6.0);
@@ -744,7 +745,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
 
       // Guaranteed joyful R. Mid-Run Cooperative Cup Pass right around x = 10520!
-      if (!tea.passDone && !tea.popCup && player.x >= 10520) {
+      if (!tea.passDone && !tea.popCup && player.x >= 10648) {
         tea.passDone = true;
         tea.heroTripT = 0.7;
         tea.heroLine = "WHOA - tripped! CATCH MINE [E]!";
@@ -849,7 +850,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       tea.heroDir = player.x < tea.heroX ? -1 : 1;
     }
   } else if (!tea.active && !tea.done && Math.abs(player.x - tea.heroX) < 120) {
-    const desired = keepHeroClearOfPoppy(TEA_RUN.waitHeroX, player.x, 34, 10396, 10520);
+    const desired = keepHeroClearOfPoppy(TEA_RUN.waitHeroX, player.x, 34, 10396, 10540);
     tea.heroX += (desired - tea.heroX) * Math.min(1, dt * 8.0);
     tea.heroDir = player.x >= tea.heroX ? 1 : -1;
   }
@@ -874,7 +875,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     } else {
       // Gently drift across the Starlight Lake sky forever reflecting on the water!
       fl.x += 5.5 * dt;
-      if (fl.x > 13380) fl.x = 12948;
+      if (fl.x > 14680) fl.x = 14248;
       if (fl.trail.length) fl.trail.shift();
     }
   }
@@ -935,7 +936,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         if (cm.handHold) {
           cm.handHold.active = true;
           cm.handHold.zone = "shore";
-          cm.handHold.heroX = Math.max(12756, player.x - 32);
+          cm.handHold.heroX = Math.max(14056, player.x - 32);
           cm.handHold.heroY = LANTERN_TOSS.groundY;
           cm.handHold.line = "Walk toward the Shrine together?";
           cm.handHold.lineTimer = 3.8;
@@ -947,7 +948,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     }
   } else if (!lt.done && Math.abs(player.x - LANTERN_TOSS.spotX) < 130) {
     // Always keep R. clearly visible side by side instead of overlapping behind Poppy!
-    const desired = keepHeroClearOfPoppy(LANTERN_TOSS.spotX - 38, player.x, 36, 12756, 12910);
+    const desired = keepHeroClearOfPoppy(LANTERN_TOSS.spotX - 38, player.x, 36, 14056, 14210);
     lt.heroX += (desired - lt.heroX) * Math.min(1, dt * 8.0);
   }
 }
@@ -1103,7 +1104,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     const pz = HANDHOLD_ZONES.pier;
     const inShore = cm.lantern.done && player.x >= sz.minX && player.x <= sz.maxX && Math.abs(player.y - sz.y) < 32;
     const inPier = player.x >= pz.minX && player.x <= pz.maxX && Math.abs(player.y - pz.y) < 32;
-    const showAtEdge = (hh.zone === "shore" && cm.lantern.done && player.x >= sz.minX - 190 && player.x < 13380)
+    const showAtEdge = (hh.zone === "shore" && cm.lantern.done && player.x >= sz.minX - 190 && player.x < 14680)
       || (hh.zone === "pier" && player.x >= pz.minX - 240 && player.x < sz.maxX + 1000);
     if (hh.active || inShore || inPier || (hh.callingBack && showAtEdge)) {
       const hx = Math.round(hh.heroX - camX);
@@ -1592,7 +1593,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     const flx = Math.round(fl.x - camX + Math.sin(fl.ph) * 4);
     if (flx < -40 || flx > virtualW + 40) continue;
     // Shimmering vertical water reflection across Starlight Mirror Lake!
-    if (fl.x >= 12944 && fl.x <= 13392) {
+    if (fl.x >= 14244 && fl.x <= 14692) {
       ctx.fillStyle = fl.gold ? "rgba(250, 214, 114, 0.24)" : "rgba(248, 188, 200, 0.20)";
       for (let wy = 216; wy <= 238; wy += 4) {
         const rw = Math.max(2, 8 - Math.round((wy - 216) * 0.2));
