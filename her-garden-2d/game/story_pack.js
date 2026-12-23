@@ -168,7 +168,7 @@ export const LETTERS = [
       "Funny how even when you ended up with someone else right after, the next four months with you still quietly became the part of my week I looked forward to the most.",
       "Come on, take a walk with me - I kept all the little moments I never really knew how to tell you in person.",
     ],
-    sign: "still glad I picked that morning to sit near you",
+    sign: "still glad I picked that evening to sit near you",
   },
   {
     id: "half-a-second",
