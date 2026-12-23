@@ -1258,11 +1258,20 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
   // then R. walks in, weaves all 3 flowers through an intricate silk-ribbon braid,
   // places the Scarlet Poppy hairpin permanently behind her ear, and hands Note 02 over!
   if (itemKey === "poppies" && prev < 3 && next >= 3 && !runtime.craftScene && !runtime.opening) {
+    const activeCameo = runtime.cameos.find((c) => c.active && Math.abs(c.curX - runtime.player.x) < 320);
+    const startX = activeCameo ? activeCameo.curX : runtime.player.x + 110;
+    const startY = activeCameo ? (activeCameo.curY ?? runtime.player.y) : runtime.player.y;
+    if (activeCameo) {
+      activeCameo.active = false;
+      activeCameo.done = true;
+    }
+    const side = startX < runtime.player.x ? -1 : 1;
     runtime.craftScene = {
       t: 0,
       settled: Boolean(runtime.player.onGround),
-      compX: runtime.player.x + 92,
-      compY: runtime.player.y,
+      side,
+      compX: startX,
+      compY: startY,
       groundY: runtime.player.y,
       poppyPop: 0,
       fused: false,
@@ -1273,7 +1282,7 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
       letterbox: 0,
     };
     runtime.player.vx = 0;
-    runtime.player.facing = 1;
+    runtime.player.facing = side;
     setPoppyMood("happy", 0, 3.0);
   }
 }
@@ -4119,8 +4128,9 @@ function physicsStep(dt) {
   if (runtime.craftScene) {
     const cs = runtime.craftScene;
     const p = runtime.player;
+    const side = cs.side ?? 1;
     p.vx = 0;
-    p.facing = 1;
+    p.facing = side;
     p.animTime += dt;
     p.exprTimer = Math.max(0, p.exprTimer - dt);
 
@@ -4157,7 +4167,7 @@ function physicsStep(dt) {
 
     cs.t += dt;
     cs.letterbox = Math.min(1, cs.t < 10.6 ? cs.letterbox + dt * 2.2 : cs.letterbox - dt * 2.6);
-    const meetX = p.x + 34;
+    const meetX = p.x + side * 34;
     if (cs.t < 1.8) {
       cs.compX += (meetX - cs.compX) * Math.min(1, dt * 3.4);
     } else if (cs.t < 10.0) {
@@ -5497,6 +5507,13 @@ function physicsStep(dt) {
         }
       }
     }
+    if (!p.onGround && runtime.coopMoments?.bridge?.planks) {
+      // Real suspension bridge planks carry Poppy across the 3420..3648 canyon chasm until they fall!
+      for (const pl of runtime.coopMoments.bridge.planks) {
+        if (pl.fallen) continue;
+        if (p.x >= pl.x - 5 && p.x <= pl.x + pl.w + 5 && tryLand(BRIDGE_RUN.groundY)) break;
+      }
+    }
     if (!p.onGround) {
       for (let li = 0; li < runtime.lilypads.length; li++) {
         const lp = runtime.lilypads[li];
@@ -5700,9 +5717,9 @@ function physicsStep(dt) {
       c.facing = -1;
       const nextCand = Math.max(c.x, c.curX - 42 * dt);
       const gy = groundYAt(nextCand);
-      if (gy !== null && Math.abs(gy - c.y) <= 12) {
+      if (gy !== null && Math.abs(gy - (c.curY ?? c.y)) <= 20) {
         c.curX = nextCand;
-        c.curY = gy;
+        c.curY = (c.curY ?? gy) + (gy - (c.curY ?? gy)) * Math.min(1, dt * 10);
       } else {
         c.phase = "meet";
         c.timer = c.duration;
@@ -5733,10 +5750,10 @@ function physicsStep(dt) {
       const nextCand = c.curX + dir * 44 * dt;
       const gy = groundYAt(nextCand);
       const edgeAhead = groundYAt(nextCand + dir * 10);
-      if (gy !== null && edgeAhead !== null && Math.abs(gy - c.y) <= 12 && Math.abs(edgeAhead - c.y) <= 12) {
+      if (gy !== null && edgeAhead !== null && Math.abs(gy - (c.curY ?? c.y)) <= 20 && Math.abs(edgeAhead - gy) <= 20) {
         c.facing = dir;
         c.curX = nextCand;
-        c.curY = gy;
+        c.curY = (c.curY ?? gy) + (gy - (c.curY ?? gy)) * Math.min(1, dt * 10);
       } else {
         // Stop solidly on cliff/waterfall lip and gently fade out behind edge (zero mid-air hovering!).
         c.facing = p.x < c.curX ? -1 : 1;
@@ -8595,12 +8612,13 @@ function render() {
     ctx.fillStyle = spot;
     ctx.fillRect(midX - 86, midY - 80, 172, 152);
 
-    // Subtle weaving rhythm sway while braiding poppies!
+    const side = cs.side ?? 1;
+    const facingTowardPoppy = cs.t > 10.0 ? 1 : (cs.t < 1.8 ? (cs.compX < p.x ? 1 : -1) : -side);
     const swayY = cs.t >= 4.3 && cs.t < 7.1 ? Math.round(Math.sin(cs.t * 6.0) * 1.6) : 0;
     const fi = cs.t < 1.8 || cs.t > 10.0 ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
     ctx.save();
     ctx.translate(cx, baseY + swayY);
-    ctx.scale(cs.t > 10.0 ? 1 : -1, 1);
+    ctx.scale(facingTowardPoppy, 1);
     ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
     // Persistent heart band-aid souvenir stays on R.'s cheek at the Wishing Tree!
     if (runtime.stats.memory?.rBandaid) {
@@ -8749,7 +8767,9 @@ function render() {
     } else if (cs.t >= 9.9 && cs.t < 11.1) {
       // Beat 6: Note 02 glides warmly from R.'s hand straight into Poppy's hands!
       const u = Math.min(1, (cs.t - 9.9) / 0.85);
-      const ex = Math.round((cx - 12) + ((px + 10) - (cx - 12)) * u);
+      const startEnvX = cx + (-side) * 12;
+      const endEnvX = px + side * 10;
+      const ex = Math.round(startEnvX + (endEnvX - startEnvX) * u);
       const ey = Math.round((p.y - 24) - Math.sin(u * Math.PI) * 14);
       ctx.fillStyle = "rgba(250, 214, 114, 0.36)";
       ctx.beginPath(); ctx.arc(ex, ey, 12, 0, Math.PI * 2); ctx.fill();
@@ -8769,7 +8789,7 @@ function render() {
       activeBubbles.push({
         name: PERSONAL_CONFIG.yourName || "R.",
         text: txt,
-        screenX: cx + 26,
+        screenX: cx + side * 26,
         headY: Math.min(baseY, p.y) - 70,
         dist: 0,
         priority: -2,

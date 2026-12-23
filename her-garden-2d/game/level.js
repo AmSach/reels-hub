@@ -25,10 +25,11 @@ export const TERRAIN_SPANS = [
   // Canyon drop 2432..2720 crossed via crumbling bridges & raft
   { x0: 2720, x1: 3024, y: 192, biome: "cliffside" }, // Gust-Tunnel ridge!
   // Roaring Waterfall gorge 3024..3360
-  { x0: 3360, x1: 3600, y: 192, biome: "cliffside" },
+  { x0: 3360, x1: 3420, y: 192, biome: "cliffside" },
+  // Deep Valley Suspension Bridge Chasm 3420..3648 (crossed via 244px BREAKING BRIDGE RUN!)
 
   // ACT III: Amber Orchard & Cider Mill (3600..5400)
-  { x0: 3600, x1: 4384, y: 192, biome: "orchard" }, // Rolling golden orchard w/ shakeable apple trees & Wishing Well!
+  { x0: 3648, x1: 4384, y: 192, biome: "orchard" }, // Rolling golden orchard w/ shakeable apple trees & Wishing Well!
   // Cozy Orchard Duck Pond: 4384..4688
   { x0: 4688, x1: 5400, y: 208, biome: "orchard" }, // Cider Tea Stall & cozy fence lane!
 
@@ -182,7 +183,7 @@ export const LANTERNS = [
   { id: "l-meadow-1", x: 656, y: 208, lit: true },
   { id: "l-cliff-1", x: 1852, y: 192, lit: false },
   { id: "l-cliff-2", x: 2746, y: 192, lit: false },
-  { id: "l-orchard-1", x: 3676, y: 192, lit: false },
+  { id: "l-orchard-1", x: 3708, y: 192, lit: false },
   { id: "l-bamboo-1", x: 5460, y: 208, lit: false },
   { id: "l-lotus-1", x: 7248, y: 208, lit: false },
   { id: "l-lotus-2", x: 8072, y: 192, lit: false },
@@ -247,9 +248,9 @@ export const SCATTER = [
   [1676, 192, "petals", 1], [1728, 192, "flower", 0],
   // Cliffside
   [1828, 192, "flower", 2], [1938, 192, "pinwheel", 0], [2318, 208, "flower", 3],
-  [2848, 192, "flower", 1], [3460, 192, "flower", 2], [3520, 192, "fence_end", 0],
+  [2848, 192, "flower", 1],
   // Amber Orchard
-  [3628, 192, "fence_mid", 0], [3660, 192, "fence_end", 0], [3784, 192, "flower", 1], [3928, 192, "flower", 3],
+  [3728, 192, "fence_end", 0], [3784, 192, "flower", 1], [3928, 192, "flower", 3],
   [4056, 192, "petals", 0], [4124, 192, "bench", 0], [4304, 192, "flower", 0], [4352, 192, "reed", 0],
   [4516, 212, "lotus", 0], [4696, 208, "reed", 0],
   [5044, 208, "flower", 1], [5264, 208, "flower", 0], [5328, 208, "petals", 1],
@@ -332,16 +333,16 @@ export const POLAROID_PICKUPS = [
 
 // Collectible Task Items for core Letters 02 & 10 (wide-open clear spots, zero prop overlap!).
 export const TASK_ITEMS = [
-  { id: "pop-1", kind: "poppy", x: 342, y: 192, label: "Wild Poppy 1/3" },
-  { id: "pop-2", kind: "poppy", x: 998, y: 192, label: "Wild Poppy 2/3" },
-  { id: "pop-3", kind: "poppy", x: 1324, y: 176, label: "Wild Poppy 3/3" },
+  { id: "pop-1", kind: "poppy", x: 1252, y: 176, label: "Wild Poppy 1/3" },
+  { id: "pop-2", kind: "poppy", x: 1476, y: 176, label: "Wild Poppy 2/3" },
+  { id: "pop-3", kind: "poppy", x: 1682, y: 176, label: "Wild Poppy 3/3" },
   { id: "cry-1", kind: "crystal", x: 11816, y: 136, label: "Dusk Crystal 1/2" },
   { id: "cry-2", kind: "crystal", x: 12146, y: 134, label: "Dusk Crystal 2/2" },
 ];
 
 // 5 Rare brief Companion NPC cameos (warm check-ins; 2 gift key charms for Letters 07 & 11!).
 export const COMPANION_CAMEOS = [
-  { id: "c-meadow", triggerX: 556, x: 704, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Hey, glad you came. Saved a tiny detour east if you feel like picking 3 poppies." },
+  { id: "c-meadow", triggerX: 1030, x: 1180, y: 192, duration: 6.2, pose: "wave", exitDir: 1, whisper: "Took a breather by the Torii. Spot 3 wild poppies east? I'll weave something for you." },
   { id: "c-gust", triggerX: 2690, x: 2772, y: 192, duration: 6.2, pose: "crouch", exitDir: 1, whisper: "Wind gets silly up here - tuck down by the stone wall with me till it calms." },
   { id: "c-bamboo", triggerX: 5460, x: 5584, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Quiet out here, right? Tap those three wind-bells whenever you want to hear the valley wake up." },
   { id: "c-rain", triggerX: 7970, x: 8080, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Made sure you wouldn't get soaked. Keep this umbrella charm - no rush at all." },

@@ -1,8 +1,8 @@
 // Three Co-op Two-Person Action Moments with R. (handcrafted 16-bit SNES/Ghibli flat 2D animation):
 // Locked 48-color palette, crisp 1px #1b1224 outlines, zero flat box props:
-//   1. Breaking Bridge Run (Act II -> III, x = 3390..3576, groundY = 192):
-//      Anchor cedar posts, snapping hemp ropes, spinning falling planks + wood splinters,
-//      R. afterimage lunge catch, golden silk crescent arc, rising hearts & shock-ring landing!
+//   1. Breaking Bridge Run (Act II -> III, x = 3412..3656 over deep valley chasm 3420..3648, groundY = 192):
+//      Deep misty canyon walls, tall timber towers, snapping hemp ropes, 12 spinning falling planks,
+//      R. afterimage lunge catch over the abyss, golden silk catch arc, rising hearts & shock-ring landing!
 //   2. Chaotic Tea-Tray Balance Run (Act VI overlook, x = 10390..10680, groundY = 192):
 //      Ornate brass trays, porcelain teacups w/ handles & curling steam ribbons, tumbling airborne
 //      cup w/ curved trajectory trail, frantic sweating R. spilling droplets, confetti pennant!
@@ -11,10 +11,10 @@
 //      dual wind-up toss choreography, compass-tick timing ring, double starburst PERFECT burst!
 
 export const BRIDGE_RUN = {
-  x0: 3390,
-  x1: 3576,
+  x0: 3412,
+  x1: 3656,
   groundY: 192,
-  plankCount: 8,
+  plankCount: 12,
   waitHeroX: 3418,
 };
 
@@ -81,13 +81,15 @@ export function createCoopMoments() {
       catching: false,
       catchTriggered: false,
       catchT: 0,
-      catchFromX: 3478,
+      catchFromX: 3528,
       catchFromY: BRIDGE_RUN.groundY,
-      catchHeroFromX: 3482,
+      catchHeroFromX: 3560,
       ropeSnapped: false,
       landBurstDone: false,
       heroX: BRIDGE_RUN.waitHeroX,
       heroY: BRIDGE_RUN.groundY,
+      heroMoving: false,
+      heroDir: 1,
       heroTrail: [],
       heroLine: "",
       heroLineTimer: 0,
@@ -452,15 +454,17 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       const u = Math.min(1, br.catchT / 0.92);
       const ease = u * u * (3 - 2 * u);
       const prevHX = br.heroX;
-      player.x = (br.catchFromX ?? 3478) + (3520 - (br.catchFromX ?? 3478)) * ease;
+      player.x = (br.catchFromX ?? 3528) + (3576 - (br.catchFromX ?? 3528)) * ease;
       const dip = u < 0.25 ? Math.sin((u / 0.25) * Math.PI) * 14 : 0;
-      const arc = u >= 0.2 ? -Math.sin(((u - 0.2) / 0.8) * Math.PI) * 24 : 0;
+      const arc = u >= 0.2 ? -Math.sin(((u - 0.2) / 0.8) * Math.PI) * 26 : 0;
       player.y = (br.catchFromY ?? BRIDGE_RUN.groundY) + dip + arc;
       player.vx = 0;
       player.vy = 0;
       player.onGround = u >= 1;
-      br.heroX = (br.catchHeroFromX ?? 3482) + (3552 - (br.catchHeroFromX ?? 3482)) * ease;
+      br.heroX = (br.catchHeroFromX ?? 3560) + (3612 - (br.catchHeroFromX ?? 3560)) * ease;
       br.heroY = BRIDGE_RUN.groundY - Math.sin(u * Math.PI) * 12;
+      br.heroMoving = Math.abs(br.heroX - prevHX) > 0.2;
+      br.heroDir = 1;
       if (Math.abs(br.heroX - prevHX) > 0.3 && Math.random() < 0.65) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: u < 0.45 ? 8 : 9, dir: 1, life: 0, maxLife: 0.22 });
       }
@@ -480,16 +484,18 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
     } else {
       const prevHX = br.heroX;
-      const targetHeroX = Math.min(BRIDGE_RUN.x1 + 14, player.x + 36);
+      const targetHeroX = Math.min(BRIDGE_RUN.x1 - 2, player.x + 36);
       br.heroX += (targetHeroX - br.heroX) * Math.min(1, dt * 6.5);
       br.heroY = BRIDGE_RUN.groundY;
+      br.heroMoving = Math.abs(br.heroX - prevHX) > 0.35;
+      br.heroDir = br.heroMoving ? (br.heroX >= prevHX ? 1 : -1) : (player.x < br.heroX ? -1 : 1);
       if (Math.abs(br.heroX - prevHX) > 1.2 && Math.random() < 0.28) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: 0, dir: 1, life: 0, maxLife: 0.16 });
       }
       for (const pl of br.planks) {
-        if (!pl.fallen && player.x > pl.x + pl.w * 0.36) {
+        if (!pl.fallen && player.x > pl.x + pl.w * 0.45) {
           pl.crackT += dt;
-          if (pl.crackT >= 0.26) {
+          if (pl.crackT >= 0.32) {
             pl.fallen = true;
             addParticles(br.bursts, pl.x + pl.w * 0.5, BRIDGE_RUN.groundY, 8, "#c89442", "splinter");
             addParticles(br.bursts, pl.x + pl.w * 0.5, BRIDGE_RUN.groundY + 2, 5, "#f7ecd8", "dust");
@@ -498,11 +504,11 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
           }
         }
         if (pl.fallen) {
-          pl.dropY = Math.min(96, pl.dropY + 195 * dt);
+          pl.dropY = Math.min(130, pl.dropY + 205 * dt);
           pl.rot += pl.rotVel * dt;
         }
       }
-      if (!br.catchTriggered && player.x >= 3476 && player.x <= 3502) {
+      if (!br.catchTriggered && player.x >= 3520 && player.x <= 3552) {
         br.catchTriggered = true;
         br.catching = true;
         br.ropeSnapped = true;
@@ -510,7 +516,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         br.catchFromX = player.x;
         br.catchFromY = player.y;
         br.catchHeroFromX = br.heroX;
-        br.heroLine = "GOTCHA! Hold my hand - not dropping you today!";
+        br.heroLine = "GOTCHA! Hold my hand - not dropping you over that canyon!";
         br.heroLineTimer = 2.8;
         addParticles(br.bursts, player.x, player.y - 16, 18, "#f8bcc8", "spark");
         addRing(br.rings, player.x + 8, BRIDGE_RUN.groundY - 18, 36, "#fad672");
@@ -522,17 +528,19 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         helpers?.addShake?.(0.24, 3.0);
         helpers?.buzz?.([24, 20, 32]);
       }
-      if (player.x >= BRIDGE_RUN.x1 - 4) {
+      if (player.x >= BRIDGE_RUN.x1 - 12) {
         br.active = false;
         br.done = true;
         br.exitTimer = 0;
+        br.heroMoving = false;
+        br.heroDir = -1;
         br.heroLine = "Heart rate maxed! Running ahead to check the Orchard & Tea Shop - catch up!";
         br.heroLineTimer = 2.6;
         addParticles(br.bursts, player.x, BRIDGE_RUN.groundY - 18, 20, "#fad672", "spark");
         addRing(br.rings, player.x, BRIDGE_RUN.groundY - 14, 42, "#fad672");
         audio?.playVictorySwell?.();
         helpers?.onZoom?.(0.072, 0.72, player.x, BRIDGE_RUN.groundY - 24);
-        helpers?.triggerMagicCleanse?.(player.x, player.y, "BRIDGE CLEARED!", true);
+        helpers?.triggerMagicCleanse?.(player.x, player.y, "CANYON CROSSED!", true);
         helpers?.onMomentWin?.("bridge");
       }
     }
@@ -541,13 +549,24 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     br.exitTimer = (br.exitTimer || 0) + dt;
     if (br.exitTimer >= 1.6) {
       const prevHX = br.heroX;
+      br.heroDir = 1;
       br.heroX += 168 * dt;
+      br.heroMoving = true;
       br.heroY = BRIDGE_RUN.groundY - Math.abs(Math.sin(br.exitTimer * 13)) * 2.0;
       if (Math.abs(br.heroX - prevHX) > 0.8 && Math.random() < 0.45) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: Math.floor(br.exitTimer * 12) % 2, dir: 1, life: 0, maxLife: 0.22 });
       }
       const offRight = camX !== null ? (br.heroX - camX > virtualW + 48) : (br.heroX > player.x + 420);
       if (offRight || br.exitTimer >= 5.6) br.exited = true;
+    } else {
+      br.heroMoving = false;
+      br.heroDir = player.x < br.heroX ? -1 : 1;
+    }
+  } else if (br.done && Math.abs(player.x - 3534) > 260) {
+    // Repair bridge timber softly once Poppy leaves the valley so backtracking east/west never softlocks!
+    if (br.planks.some((pl) => pl.fallen)) {
+      br.planks = makeBridgePlanks();
+      br.ropeSnapped = false;
     }
   }
 
@@ -951,36 +970,73 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     }
   }
 
-  // 1) Breaking Bridge Run w/ cedar posts, snapping hemp ropes, spinning planks & R. lunge catch!
+  // 1) Breaking Bridge Run over REAL DEEP VALLEY CHASM (3420..3648) w/ mist, towers, ropes & spinning planks!
   const br = cm.bridge;
   const brLeft = Math.round(BRIDGE_RUN.x0 - camX);
-  if (brLeft < virtualW + 100 && brLeft > -260) {
+  if (brLeft < virtualW + 140 && brLeft > -360) {
     const postL = Math.round(BRIDGE_RUN.x0 + 4 - camX);
     const postR = Math.round(BRIDGE_RUN.x1 - 8 - camX);
-    const ropeY = BRIDGE_RUN.groundY - 22;
-    // Swaying double hemp guard-ropes (whip loose once snapped!)
+    const ropeY = BRIDGE_RUN.groundY - 34;
+    const chasmL = Math.round(3420 - camX);
+    const chasmR = Math.round(3648 - camX);
+    // Deep valley mist & rising twilight haze inside the chasm below the bridge!
+    const mistGrad = ctx.createLinearGradient(0, BRIDGE_RUN.groundY + 6, 0, 270);
+    mistGrad.addColorStop(0, "rgba(28, 22, 46, 0)");
+    mistGrad.addColorStop(0.55, "rgba(182, 152, 198, 0.28)");
+    mistGrad.addColorStop(1, "rgba(248, 226, 212, 0.56)");
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(chasmL, BRIDGE_RUN.groundY + 6, chasmR - chasmL, 270 - (BRIDGE_RUN.groundY + 6));
+    // Soft drifting mist clouds deep down in the valley!
+    for (let mi = 0; mi < 4; mi++) {
+      const mx = Math.round(chasmL + ((mi * 64 + time * (8 + mi * 2)) % Math.max(80, chasmR - chasmL)));
+      const my = Math.round(234 + (mi % 2) * 14 + Math.sin(time * 1.4 + mi) * 3);
+      ctx.fillStyle = "rgba(255, 240, 230, 0.22)";
+      ctx.fillRect(mx - 18, my, 36, 7);
+      ctx.fillRect(mx - 10, my - 4, 20, 4);
+    }
+    // Vertical stone cliff-face abutments anchoring both sides of the gorge!
+    for (const [cx0, side] of [[chasmL - 10, -1], [chasmR - 2, 1]]) {
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(cx0, BRIDGE_RUN.groundY, 12, 80);
+      ctx.fillStyle = "#483a4d"; ctx.fillRect(cx0 + (side < 0 ? 1 : 2), BRIDGE_RUN.groundY, 9, 80);
+      ctx.fillStyle = "#70607c"; ctx.fillRect(cx0 + (side < 0 ? 6 : 2), BRIDGE_RUN.groundY + 2, 3, 74);
+      ctx.fillStyle = "#5c8c42"; ctx.fillRect(cx0 + 1, BRIDGE_RUN.groundY, 10, 4);
+    }
+    // Swaying double catenary suspension cables (whip loose once snapped!)
     ctx.strokeStyle = "#1b1224";
     ctx.lineWidth = 3;
     ctx.beginPath();
     if (!br.ropeSnapped) {
       ctx.moveTo(postL + 2, ropeY);
-      ctx.quadraticCurveTo((postL + postR) * 0.5, ropeY + 6 + Math.sin(time * 3.8) * 2, postR + 2, ropeY);
+      ctx.quadraticCurveTo((postL + postR) * 0.5, BRIDGE_RUN.groundY - 12 + Math.sin(time * 3.8) * 2, postR + 2, ropeY);
     } else {
       ctx.moveTo(postL + 2, ropeY);
-      ctx.quadraticCurveTo(postL + 28, ropeY + 22 + Math.sin(time * 9) * 3, postL + 52, ropeY + 18);
+      ctx.quadraticCurveTo(postL + 42, ropeY + 34 + Math.sin(time * 9) * 3, postL + 78, ropeY + 28);
       ctx.moveTo(postR + 2, ropeY);
-      ctx.quadraticCurveTo(postR - 26, ropeY + 18 + Math.cos(time * 8) * 3, postR - 46, ropeY + 14);
+      ctx.quadraticCurveTo(postR - 38, ropeY + 28 + Math.cos(time * 8) * 3, postR - 72, ropeY + 24);
     }
     ctx.stroke();
     ctx.strokeStyle = "#c89442";
     ctx.lineWidth = 1;
     ctx.stroke();
-    // Cedar anchor posts
+    // Vertical rope hangers connecting main suspension cable straight down to the timber deck!
+    if (!br.ropeSnapped) {
+      const midX = (postL + postR) * 0.5;
+      for (let hi = 1; hi < 10; hi++) {
+        const u = hi / 10;
+        const hx = Math.round(postL + 2 + (postR - postL) * u);
+        const topY = Math.round((1 - u) * (1 - u) * ropeY + 2 * (1 - u) * u * (BRIDGE_RUN.groundY - 12) + u * u * ropeY);
+        ctx.fillStyle = "#864f3b";
+        ctx.fillRect(hx, topY, 1, Math.max(2, BRIDGE_RUN.groundY - 2 - topY));
+      }
+      void midX;
+    }
+    // Tall timber suspension bridge towers with glowing warm lantern finials!
     for (const px of [postL, postR]) {
-      ctx.fillStyle = "#1b1224"; ctx.fillRect(px - 1, BRIDGE_RUN.groundY - 28, 8, 30);
-      ctx.fillStyle = "#6e4622"; ctx.fillRect(px, BRIDGE_RUN.groundY - 27, 6, 28);
-      ctx.fillStyle = "#c89442"; ctx.fillRect(px + 1, BRIDGE_RUN.groundY - 26, 2, 24);
-      ctx.fillStyle = "#fad672"; ctx.fillRect(px + 1, BRIDGE_RUN.groundY - 24, 2, 2);
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(px - 2, BRIDGE_RUN.groundY - 40, 10, 42);
+      ctx.fillStyle = "#6e4622"; ctx.fillRect(px - 1, BRIDGE_RUN.groundY - 39, 8, 40);
+      ctx.fillStyle = "#c89442"; ctx.fillRect(px + 1, BRIDGE_RUN.groundY - 38, 2, 36);
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(px, BRIDGE_RUN.groundY - 47, 6, 7);
+      ctx.fillStyle = "#fad672"; ctx.fillRect(px + 1, BRIDGE_RUN.groundY - 46, 4, 5);
     }
     // Spinning cracked timber planks
     for (const pl of br.planks) {
@@ -1023,10 +1079,15 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.quadraticCurveTo((hx + px) * 0.5, Math.min(hy, py) - 24, px, py);
         ctx.stroke();
       }
-      const fi = br.catching ? (br.catchT < 0.35 ? 8 : 6) : (br.active || (br.done && br.exitTimer >= 1.6)) ? (Math.floor(time * 12) % 2) : (Math.sin(time * 2.5) > 0.2 ? 10 : 0);
+      const fi = br.catching
+        ? (br.catchT < 0.35 ? 8 : 6)
+        : br.heroMoving
+          ? (Math.floor(time * 12) % 2)
+          : (Math.sin(time * 2.5) > 0.2 ? 10 : 0);
       if (actSheet) {
         ctx.save();
         ctx.translate(hx, hy);
+        ctx.scale(br.heroDir || 1, 1);
         ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
         drawRBandaidIfEarned(ctx, hasRBandaid, fi);
         ctx.restore();

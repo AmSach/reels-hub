@@ -155,7 +155,7 @@ export const STONE_CAIRNS = [
 // Hand-crafted wooden milepost signboards teasing secrets & directions!
 export const SIGNPOSTS = [
   { x: 208, y: 208, text: "East: Poppy Brook & Aqueduct. Press [G] for wind, [J] for Journal & Sidequests." },
-  { x: 3632, y: 192, text: "Amber Orchard ahead! Press [E] beside golden trees to shake apples down." },
+  { x: 3668, y: 192, text: "Amber Orchard ahead! Press [E] beside golden trees to shake apples down." },
   { x: 5424, y: 208, text: "Bamboo Grove: 3 iron wind-bells hang overhead. Ring all 3 to wake the swarm." },
   { x: 7220, y: 208, text: "Lotus Pond: Rainstorm ahead. Try [E] near water edges to skip stones." },
   { x: 9032, y: 208, text: "Firefly Glasshouse: Release jars, tune the gramophone, check the spyglass." },
