@@ -713,10 +713,10 @@ export function stepFrogBrain(frog, pad, dt, player, time) {
 const MISSION_WAIT_ANCHORS = [
   { id: "kite", gateX: 2360, waitX: 2394, triggerRange: 170, line: "Right here by the kite launch - tap [E] whenever you want to fly!" },
   { id: "cart", gateX: 3890, waitX: 3918, triggerRange: 190, line: "Granny Wen's cider cart is ready! Tap [E] and we ride together!" },
-  { id: "market", gateX: 9320, waitX: 9350, triggerRange: 165, line: "Lantern Market archway is open - ready when you are!" },
-  { id: "fog", gateX: 11240, waitX: 11270, triggerRange: 160, line: "Stay close to my lantern glow through the silver mist!" },
-  { id: "tower", gateX: 12280, waitX: 12308, triggerRange: 165, line: "Starlight Clocktower ahead - let's climb for the meteor wish!" },
-  { id: "ice", gateX: 15020, waitX: 15050, triggerRange: 165, line: "Mirror Ice Lake shines ahead - grab my hand for the crossing!" },
+  { id: "market", gateX: 9848, waitX: 9878, triggerRange: 165, line: "Lantern Market archway is open - ready when you are!" },
+  { id: "fog", gateX: 11528, waitX: 11556, triggerRange: 160, line: "Stay close to my lantern glow through the silver mist!" },
+  { id: "tower", gateX: 12724, waitX: 12752, triggerRange: 165, line: "Starlight Clocktower ahead - let's climb for the meteor wish!" },
+  { id: "ice", gateX: 14174, waitX: 14202, triggerRange: 165, line: "Mirror Ice Lake shines ahead - grab my hand for the crossing!" },
 ];
 
 export function createCompanionEntity(startX = 256, startY = 208) {
@@ -727,6 +727,7 @@ export function createCompanionEntity(startX = 256, startY = 208) {
     vx: 0,
     vy: 0,
     facing: 1,
+    side: -1, // Keeps R. steadily on his current side of Poppy (never dashes across her when she turns!)
     onGround: true,
     walkPhase: 0,
     aiState: "idle", // idle | follow | vault | leap | wait_gate | wave_edge
@@ -740,7 +741,7 @@ export function createCompanionEntity(startX = 256, startY = 208) {
   };
 }
 
-export function adoptCompanionAt(entity, worldX, worldY, facing = 1) {
+export function adoptCompanionAt(entity, worldX, worldY, facing = 1, sideHint = null) {
   // Step 1: Continuous zero-teleport handoff from any Opening, Bridge, Chapter, or Co-op moment!
   if (!entity || !Number.isFinite(worldX)) return;
   entity.active = true;
@@ -749,6 +750,7 @@ export function adoptCompanionAt(entity, worldX, worldY, facing = 1) {
   entity.vx = 0;
   entity.vy = 0;
   entity.facing = facing >= 0 ? 1 : -1;
+  if (sideHint === -1 || sideHint === 1) entity.side = sideHint;
   entity.onGround = true;
   entity.aiState = "idle";
   entity.waitLine = "";
@@ -817,7 +819,28 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     }
   }
 
-  let goalX = player.x + (player.facing >= 0 ? -38 : 38);
+  // Keep R. consistently on whichever side of Poppy he ALREADY occupies! Never dash across her when she simply turns around.
+  if (Math.abs(entity.x - player.x) > 10) {
+    entity.side = entity.x >= player.x ? 1 : -1;
+  } else if (entity.side !== -1 && entity.side !== 1) {
+    entity.side = -1;
+  }
+  let goalX = player.x + entity.side * 38;
+  // Never stand directly inside or touching red thorns: shift cleanly onto safe grass away from spikes!
+  if (isThornNear(thorns, goalX, player.y)) {
+    const flippedX = player.x - entity.side * 38;
+    if (!isThornNear(thorns, flippedX, player.y) && groundYAtFn(flippedX) !== null) {
+      goalX = flippedX;
+      entity.side = -entity.side;
+    } else {
+      for (let off = 14; off <= 64; off += 10) {
+        const safeRight = player.x + entity.side * (38 + off);
+        if (!isThornNear(thorns, safeRight, player.y) && groundYAtFn(safeRight) !== null) { goalX = safeRight; break; }
+        const safeLeft = player.x + entity.side * Math.max(24, 38 - off);
+        if (!isThornNear(thorns, safeLeft, player.y) && groundYAtFn(safeLeft) !== null) { goalX = safeLeft; break; }
+      }
+    }
+  }
   if (chosenAnchor) {
     goalX = chosenAnchor.waitX;
     if (entity.activeAnchorId !== chosenAnchor.id) {

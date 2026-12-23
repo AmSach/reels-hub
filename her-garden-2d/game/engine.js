@@ -143,6 +143,7 @@ import {
   drawCoopMoments,
   interactCoopMoments,
   isAnyCoopMomentExclusive,
+  isAnyCoopMomentShowingHero,
   restoreBridgePlanks,
   stepCoopMoments,
 } from "./coop_moments.js";
@@ -3522,15 +3523,42 @@ const HERO_RESCUE_LINES = [
   "Okay, all stitched up. Careful with those thorns, hero.",
 ];
 
+function isNearThornHazard(x, y, pad = 26) {
+  for (const th of THORNS) {
+    const tw = Math.max(20, (th.count || 2) * 14);
+    const mid = th.x + tw * 0.5;
+    if (Math.abs(x - mid) < tw * 0.5 + pad && Math.abs((th.y ?? y) - y) < 28) return true;
+  }
+  return false;
+}
+
 function nearestSafeGround(x, fallbackX, fallbackY) {
-  for (let offset = 0; offset <= 220; offset += 12) {
+  for (let offset = 0; offset <= 240; offset += 10) {
     for (const sign of offset === 0 ? [1] : [-1, 1]) {
       const testX = Math.max(48, Math.min(WORLD_WIDTH - 48, x + offset * sign));
       const gy = groundYAt(testX);
-      if (gy !== null) return { x: testX, y: gy };
+      if (gy !== null && !isNearThornHazard(testX, gy, 24)) return { x: testX, y: gy };
     }
   }
   return { x: fallbackX, y: fallbackY };
+}
+
+function thornVaultArc(compX, startX, targetX, groundY) {
+  // Smooth natural jump arc over any red thorns sitting between R.'s start and meet spot!
+  const lo = Math.min(startX, targetX);
+  const hi = Math.max(startX, targetX);
+  for (const th of THORNS) {
+    const tw = Math.max(20, (th.count || 2) * 14);
+    const mid = th.x + tw * 0.5;
+    if (mid < lo - 12 || mid > hi + 12) continue;
+    if (Math.abs((th.y ?? groundY) - groundY) > 28) continue;
+    const dist = Math.abs(compX - mid);
+    const halfSpan = tw * 0.5 + 22;
+    if (dist < halfSpan) {
+      return Math.cos((dist / halfSpan) * Math.PI * 0.5) * 28;
+    }
+  }
+  return 0;
 }
 
 function startDeathSequence(reason = "thorns", _fullReset = false) {
@@ -3558,9 +3586,9 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
           : (p.x > 160 ? -1 : 1);
   const preferredMeetX = safe.x + startFromSide * 34;
   const meetGroundY = groundYAt(preferredMeetX);
-  const meetX = (meetGroundY !== null && Math.abs(meetGroundY - safe.y) <= 20)
+  const meetX = (meetGroundY !== null && Math.abs(meetGroundY - safe.y) <= 20 && !isNearThornHazard(preferredMeetX, meetGroundY, 20))
     ? preferredMeetX
-    : safe.x - startFromSide * 28;
+    : safe.x - startFromSide * 30;
   const actualSide = meetX >= safe.x ? 1 : -1;
   const isFall = reason === "fall";
   const chasmSide = -actualSide;
@@ -3570,10 +3598,19 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     ? (liveHero.x >= safe.x ? safe.x + 30 : safe.x - 30)
     : meetX;
   const heroSideGroundOk = groundYAt(heroSideMeetX);
-  const finalMeetX = (heroSideGroundOk !== null && Math.abs(heroSideGroundOk - safe.y) <= 22) ? heroSideMeetX : meetX;
-  const startCompX = liveHero ? liveHero.x : (finalMeetX + actualSide * 108);
-  const startCompY = liveHero ? liveHero.y : safe.y;
+  const finalMeetX = (heroSideGroundOk !== null && Math.abs(heroSideGroundOk - safe.y) <= 22 && !isNearThornHazard(heroSideMeetX, heroSideGroundOk, 20)) ? heroSideMeetX : meetX;
+  let startCompX = liveHero ? liveHero.x : (runtime.camX + (actualSide > 0 ? VIRTUAL_W + 24 : -24));
+  if (!liveHero) {
+    const edgeGy = groundYAt(startCompX);
+    if (edgeGy === null || Math.abs(edgeGy - safe.y) > 40) {
+      const altX = runtime.camX + (actualSide > 0 ? -24 : VIRTUAL_W + 24);
+      startCompX = groundYAt(altX) !== null ? altX : (finalMeetX + actualSide * 150);
+    }
+    startCompX = Math.max(finalMeetX - 220, Math.min(finalMeetX + 220, startCompX));
+  }
+  const startCompY = liveHero ? liveHero.y : (groundYAt(startCompX) ?? safe.y);
   const continuous = Boolean(liveHero);
+  const stayAfterHeal = !continuous || liveHero.owner === "companion" || liveHero.owner === "openingHost";
   // Defer resetting Barkus until the rescue animation finishes so he stays put behind R. mid-cutscene!
   const lostToDog = reason === "dog" && runtime.dogBoss?.active && !runtime.dogBoss?.defeated;
   const fallLine = "Gotcha! Hold tight - never letting you drop down there.";
@@ -3591,9 +3628,11 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     isFall,
     lostToDog,
     continuous,
+    stayAfterHeal,
     heroOwner: liveHero ? liveHero.owner : null,
     startCompX,
     startCompY,
+    compFacing: safe.x >= startCompX ? 1 : -1,
     returnX: clampedReturnX,
     returnY: liveHero ? liveHero.y : safe.y,
     chasmSide,
@@ -3639,6 +3678,7 @@ function updateDeathSequence(dt) {
   const meetX = ds.meetX ?? (ds.safeX + ds.compSide * 28);
   const targetMax = maxHeartsFor(runtime.stats);
 
+  const prevCompX = ds.compX;
   if (ds.isFall) {
     // REAL ABYSS ROPE RESCUE: drop into chasm -> R. sprints to edge -> throws golden rope -> hauls her up!
     if (ds.t < 0.55) {
@@ -3651,8 +3691,10 @@ function updateDeathSequence(dt) {
       const fromX = ds.startCompX ?? (meetX + ds.compSide * 116);
       ds.compX = fromX + (meetX - fromX) * dease;
       const gY = groundYAt(ds.compX);
-      ds.compY = gY !== null ? gY : (ds.startCompY ?? ds.safeY) - Math.sin(du * Math.PI) * 18;
-      ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
+      const baseGY = gY !== null ? gY : (ds.startCompY ?? ds.safeY) - Math.sin(du * Math.PI) * 18;
+      ds.compY = baseGY - thornVaultArc(ds.compX, fromX, meetX, ds.safeY);
+      ds.compFacing = Math.abs(ds.compX - prevCompX) > 0.2 ? (ds.compX >= prevCompX ? 1 : -1) : (ds.safeX >= ds.compX ? 1 : -1);
+      ds.trail.push({ x: ds.compX, y: ds.compY, frame: Math.abs(ds.compY - (gY ?? ds.safeY)) > 4 ? 9 : Math.floor(ds.t * 14) % 2 });
       if (ds.trail.length > 5) ds.trail.shift();
     } else if (ds.t < 1.05) {
       p.x = ds.chasmX;
@@ -3690,17 +3732,27 @@ function updateDeathSequence(dt) {
       ds.compX = meetX;
       ds.compY = ds.safeY;
     } else {
-      if (ds.continuous) {
+      if (ds.stayAfterHeal) {
+        ds.compX = meetX;
+        ds.compY = ds.safeY;
+        ds.compFacing = ds.safeX >= ds.compX ? 1 : -1;
+      } else if (ds.continuous) {
         const retU = Math.min(1, (ds.t - exitAt) / Math.max(0.1, endAt - exitAt));
         const retE = retU * retU * (3 - 2 * retU);
         ds.compX = meetX + ((ds.returnX ?? meetX) - meetX) * retE;
+        const gY = groundYAt(ds.compX);
+        ds.compY = (gY !== null ? gY : ds.safeY - 10) - thornVaultArc(ds.compX, meetX, ds.returnX ?? meetX, ds.safeY);
+        ds.compFacing = Math.abs(ds.compX - prevCompX) > 0.2 ? (ds.compX >= prevCompX ? 1 : -1) : ds.compSide;
+        ds.trail.push({ x: ds.compX, y: ds.compY, frame: Math.abs(ds.compY - (gY ?? ds.safeY)) > 4 ? 9 : Math.floor(ds.t * 14) % 2 });
+        if (ds.trail.length > 5) ds.trail.shift();
       } else {
         ds.compX += ds.compSide * 144 * dt;
+        const gY = groundYAt(ds.compX);
+        ds.compY = gY !== null ? gY : ds.safeY - 10;
+        ds.compFacing = ds.compSide;
+        ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
+        if (ds.trail.length > 5) ds.trail.shift();
       }
-      const gY = groundYAt(ds.compX);
-      ds.compY = gY !== null ? gY : ds.safeY - 10;
-      ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
-      if (ds.trail.length > 5) ds.trail.shift();
     }
     p.inWater = false;
     p.facing = ds.compSide;
@@ -3739,12 +3791,15 @@ function updateDeathSequence(dt) {
       const startCompX = ds.startCompX ?? (meetX + ds.compSide * 116);
       ds.compX = startCompX + (meetX - startCompX) * dease;
       const gY = groundYAt(ds.compX);
-      ds.compY = gY !== null ? gY : ds.safeY - Math.sin(du * Math.PI) * 20;
-      ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
+      const baseGY = gY !== null ? gY : ds.safeY - Math.sin(du * Math.PI) * 20;
+      ds.compY = baseGY - thornVaultArc(ds.compX, startCompX, meetX, ds.safeY);
+      ds.compFacing = Math.abs(ds.compX - prevCompX) > 0.2 ? (ds.compX >= prevCompX ? 1 : -1) : (ds.safeX >= ds.compX ? 1 : -1);
+      ds.trail.push({ x: ds.compX, y: ds.compY, frame: Math.abs(ds.compY - (gY ?? ds.safeY)) > 4 ? 9 : Math.floor(ds.t * 14) % 2 });
       if (ds.trail.length > 5) ds.trail.shift();
     } else if (ds.t < exitAt) {
       ds.compX = meetX;
       ds.compY = ds.safeY;
+      ds.compFacing = ds.safeX >= ds.compX ? 1 : -1;
       if (!ds.skidded) {
         ds.skidded = true;
         audio.playSlide?.();
@@ -3753,17 +3808,27 @@ function updateDeathSequence(dt) {
         addShake(0.16, 2.0);
       }
     } else {
-      if (ds.continuous) {
+      if (ds.stayAfterHeal) {
+        ds.compX = meetX;
+        ds.compY = ds.safeY;
+        ds.compFacing = ds.safeX >= ds.compX ? 1 : -1;
+      } else if (ds.continuous) {
         const retU = Math.min(1, (ds.t - exitAt) / Math.max(0.1, endAt - exitAt));
         const retE = retU * retU * (3 - 2 * retU);
         ds.compX = meetX + ((ds.returnX ?? meetX) - meetX) * retE;
+        const gY = groundYAt(ds.compX);
+        ds.compY = (gY !== null ? gY : ds.safeY - 12) - thornVaultArc(ds.compX, meetX, ds.returnX ?? meetX, ds.safeY);
+        ds.compFacing = Math.abs(ds.compX - prevCompX) > 0.2 ? (ds.compX >= prevCompX ? 1 : -1) : ds.compSide;
+        ds.trail.push({ x: ds.compX, y: ds.compY, frame: Math.abs(ds.compY - (gY ?? ds.safeY)) > 4 ? 9 : Math.floor(ds.t * 14) % 2 });
+        if (ds.trail.length > 5) ds.trail.shift();
       } else {
         ds.compX += ds.compSide * 144 * dt;
+        const gY = groundYAt(ds.compX);
+        ds.compY = gY !== null ? gY : ds.safeY - 12;
+        ds.compFacing = ds.compSide;
+        ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
+        if (ds.trail.length > 5) ds.trail.shift();
       }
-      const gY = groundYAt(ds.compX);
-      ds.compY = gY !== null ? gY : ds.safeY - 12;
-      ds.trail.push({ x: ds.compX, y: ds.compY, frame: gY === null ? 9 : Math.floor(ds.t * 14) % 2 });
-      if (ds.trail.length > 5) ds.trail.shift();
     }
 
     if (ds.t >= 2.20 && !ds.bandaidPopped) {
@@ -3809,8 +3874,10 @@ function updateDeathSequence(dt) {
       else if (ds.heroOwner === "tea" && runtime.coopMoments?.tea) runtime.coopMoments.tea.heroX = ds.compX;
       else if (ds.heroOwner === "handHold" && runtime.coopMoments?.handHold) runtime.coopMoments.handHold.heroX = ds.compX;
       else if (ds.heroOwner === "craft" && runtime.craftScene) runtime.craftScene.compX = ds.compX;
-      else if (ds.heroOwner === "companion" && runtime.companionEntity) adoptCompanionAt(runtime.companionEntity, ds.compX, ds.safeY, ds.compX < p.x ? 1 : -1);
+      else if (ds.heroOwner === "companion" && runtime.companionEntity) adoptCompanionAt(runtime.companionEntity, ds.compX, ds.safeY, ds.compX < p.x ? 1 : -1, ds.compX >= p.x ? 1 : -1);
       else if (ds.heroOwner === "openingHost" && runtime.openingHost) runtime.openingHost.x = ds.compX;
+    } else if (runtime.companionEntity && p.x > 580 && !(p.x >= 7956 && p.x <= 8332)) {
+      adoptCompanionAt(runtime.companionEntity, ds.compX, ds.safeY, ds.compX < p.x ? 1 : -1, ds.compX >= p.x ? 1 : -1);
     }
     if (ds.isFall && ds.safeX >= 3390 && ds.safeX <= 3680) {
       restoreBridgePlanks(runtime.coopMoments);
@@ -7147,16 +7214,23 @@ function physicsStep(rawDt) {
 
   // Persistent valley-wide player-style companion entity (R.): vaults red spikes, leaps gaps, waits at mission gates!
   const insideLotusIsland = runtime.player.x >= 7956 && runtime.player.x <= 8332;
+  const coopShownHero = isAnyCoopMomentShowingHero(runtime.coopMoments, runtime.player);
   const companionBusyElsewhere = Boolean(
     runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.openingHost?.active || runtime.rainMoment || runtime.letter12Scene
     || runtime.chaseIntro || runtime.specialCutscene || runtime.activeChapter || runtime.chapterTransition
     || runtime.rainDance?.active || runtime.storyBridge || runtime.cutscene
     || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14500)
     || runtime.chickenCoop?.active || runtime.stoneDuel?.active
-    || isAnyCoopMomentExclusive(runtime.coopMoments)
+    || coopShownHero
     || (runtime.boss?.active && !runtime.boss?.defeated)
     || insideLotusIsland
   );
+  // Keep companionEntity silently mirrored to any coop-moment R. so handoff is instantaneous with zero dual clones!
+  if (coopShownHero && runtime.companionEntity) {
+    runtime.companionEntity.x = coopShownHero.x;
+    runtime.companionEntity.y = coopShownHero.y;
+    runtime.companionEntity.side = coopShownHero.x >= runtime.player.x ? 1 : -1;
+  }
   if (!companionBusyElsewhere && runtime.companionEntity) {
     if (!runtime.companionEntity.active && runtime.player.x > 580) {
       const startX = Math.max(540, runtime.player.x - 42);
@@ -7342,7 +7416,7 @@ function physicsStep(rawDt) {
     const pad = LILYPADS[fr.padIdx];
     const didCroak = stepFrogBrain(fr, pad, dt, p, runtime.time);
     if (didCroak && Math.abs(p.x - fr.x) < 280) {
-      spawnRipple(fr.x, pad.y + 4, 14);
+      runtime.ripples.push({ x: fr.x, y: pad.y + 4, life: 0, maxLife: 0.72 });
     }
     if (fr.state === "leap" && fr.y > 218) {
       spawnSplash(fr.x, 214, 4);
@@ -9872,7 +9946,7 @@ function render() {
     || runtime.cutscene || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14500)
     || runtime.chickenCoop?.active
     || runtime.stoneDuel?.active
-    || isAnyCoopMomentExclusive(runtime.coopMoments)
+    || Boolean(isAnyCoopMomentShowingHero(runtime.coopMoments, runtime.player))
     || (runtime.boss?.active && !runtime.boss?.defeated)
   );
   for (const c of runtime.cameos) {
@@ -10890,7 +10964,9 @@ function render() {
     const cy = Math.round(ds.compY ?? ds.safeY);
     const actSheet = imgs.companionAction || imgs.companion;
     const useAct = Boolean(imgs.companionAction);
-    const exitAt = ds.isFall ? 4.55 : 3.95;
+    const exitAt = ds.isFall ? 5.25 : 4.45;
+    const isSprinting = ds.t < (ds.isFall ? 0.55 : 0.80) || (ds.t > exitAt && !ds.stayAfterHeal);
+    const drawFacing = ds.compFacing ?? (ds.safeX >= ds.compX ? 1 : -1);
 
     // Draw golden braided rescue rope arcing down into the abyss & hauling Poppy hand-over-hand!
     if (ds.isFall && ds.t >= 0.55 && ds.t < 2.40) {
@@ -10938,9 +11014,9 @@ function render() {
     ctx.fillStyle = aura;
     ctx.fillRect(midX - 80, midY - 76, 160, 148);
 
-    // Sprint afterimages & horizontal speed streaks on entry and exit!
-    if (ds.t < (ds.isFall ? 0.55 : 0.80) || ds.t > exitAt) {
-      const faceDash = ds.t > exitAt ? ds.compSide : -ds.compSide;
+    // Sprint afterimages & horizontal speed streaks on entry and exit (only while genuinely moving!).
+    if (isSprinting) {
+      const faceDash = drawFacing;
       for (let ti = 0; ti < ds.trail.length; ti++) {
         const tp = ds.trail[ti];
         const ghostFrame = useAct ? (tp.frame ?? 0) : 1;
@@ -10962,7 +11038,7 @@ function render() {
     let strainLean = 0;
     if (useAct) {
       if (ds.isFall) {
-        if (ds.t < 0.55 || ds.t > exitAt) hfi = Math.abs(cy - ds.safeY) > 4 ? 9 : Math.floor(ds.t * 14) % 2;
+        if (isSprinting) hfi = Math.abs(cy - ds.safeY) > 4 ? 9 : Math.floor(ds.t * 14) % 2;
         else if (ds.t < 0.80) hfi = 2; // skid at cliff rim!
         else if (ds.t < 1.08) hfi = 7; // coil back & whip rope down!
         else if (ds.t < 2.35) { hfi = 6; strainLean = -0.18 + Math.sin(ds.t * 14) * 0.05; } // brace & haul!
@@ -10971,7 +11047,7 @@ function render() {
         else if (ds.t < 4.05) hfi = 5; // gentle band-aid!
         else hfi = 10; // warm smile!
       } else {
-        if (ds.t < 0.80 || ds.t > exitAt) hfi = Math.abs(cy - ds.safeY) > 4 ? 9 : Math.floor(ds.t * 14) % 2;
+        if (isSprinting) hfi = Math.abs(cy - ds.safeY) > 4 ? 9 : Math.floor(ds.t * 14) % 2;
         else if (ds.t < 1.10) hfi = 2;
         else if (ds.t < 1.55) hfi = 3;
         else if (ds.t < 2.20) hfi = 4;
@@ -10979,7 +11055,7 @@ function render() {
         else hfi = 10;
       }
     } else {
-      hfi = ds.t < 0.80 || ds.t > exitAt ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2) : 0;
+      hfi = isSprinting ? (Math.floor(runtime.time * 12) % 2 === 0 ? 1 : 2) : 0;
     }
 
     const breathY = (ds.t >= 1.10 && ds.t < exitAt) ? (Math.sin(ds.t * 3.2) > 0.45 ? -1 : 0) : 0;
@@ -10991,7 +11067,7 @@ function render() {
 
     ctx.save();
     ctx.translate(cx, cy + breathY);
-    ctx.scale(ds.t > exitAt ? ds.compSide : -ds.compSide, 1);
+    ctx.scale(drawFacing, 1);
     if (strainLean) ctx.rotate(strainLean);
     ctx.drawImage(actSheet, hfi * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();

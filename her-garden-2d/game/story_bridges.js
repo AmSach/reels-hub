@@ -325,10 +325,8 @@ export const STORY_BRIDGES = [
         heroFacing: 1,
         heroFrame: 0,
         sfx: "mugClink",
-        speaker: "Granny Wen",
-        speakerX: 4312,
-        speakerY: 192,
-        line: "Not one barrel cracked! Here - one hot clay mug of cinnamon press to warm four cold hands.",
+        speaker: "hero",
+        line: "Not one barrel cracked! Granny Wen handed us a hot clay mug of cinnamon press - warm up both hands!",
       },
       {
         from: 3.4,
@@ -1130,6 +1128,7 @@ export function checkStoryBridgeTrigger(runtime) {
 
 const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
   "BR-02a",
+  "BR-02b",
   "BR-03a",
   "BR-04a",
   "BR-05b",
@@ -1208,6 +1207,7 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
       shots: definition.shots,
       activeShot: firstShot,
       entryStartX: startHeroX,
+      shotStartHeroX: startHeroX,
       heroX: startHeroX,
       heroY: groundedY,
       heroVy: 0,
@@ -1370,6 +1370,8 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
   const activeShot = activeShotIndex >= 0 ? shots[activeShotIndex] : shots[shots.length - 1];
   if (activeShotIndex >= 0 && bridgeState.triggeredShotIdx !== activeShotIndex) {
     bridgeState.triggeredShotIdx = activeShotIndex;
+    // Anchor next shot smoothly from R.'s exact live X so he NEVER teleports backward between shots!
+    bridgeState.shotStartHeroX = bridgeState.heroX;
     playBridgeShotAudio(activeShot, audio);
   }
 
@@ -1386,16 +1388,18 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
     const previousHeroX = bridgeState.heroX;
     const startX = activeShot.duetOwnsPoppy
       ? (activeShot.heroX1 ?? activeShot.heroX0 ?? bridgeState.heroX)
-      : (activeShotIndex === 0 && typeof bridgeState.entryStartX === "number")
-        ? bridgeState.entryStartX
-        : (activeShot.heroX0 ?? bridgeState.heroX);
-    const endX = activeShot.heroX1 ?? startX;
+      : (typeof bridgeState.shotStartHeroX === "number"
+        ? bridgeState.shotStartHeroX
+        : (activeShot.heroX0 ?? bridgeState.heroX));
+    const endX = (activeShot.duetOwnsPoppy || Math.abs((activeShot.heroX1 ?? startX) - startX) < 18)
+      ? (activeShot.heroX1 ?? startX)
+      : startX + Math.sign((activeShot.heroX1 ?? startX) - startX) * Math.min(48, Math.abs((activeShot.heroX1 ?? startX) - startX));
     let candidateHeroX = startX + (endX - startX) * easedMove;
-    // Keep R. cleanly >= 28px clear of Poppy ONLY when not rendering a combined coupleDuet frame!
-    if (!activeShot.duetOwnsPoppy && player && Math.abs(candidateHeroX - player.x) < 28) {
-      const side = (endX < player.x || bridgeState.heroX < player.x) ? -1 : 1;
-      const nudgedX = player.x + side * 28;
-      const altX = player.x - side * 28;
+    // Keep R. cleanly >= 34px clear of Poppy ONLY when not rendering a combined coupleDuet frame!
+    if (!activeShot.duetOwnsPoppy && player && Math.abs(candidateHeroX - player.x) < 34) {
+      const side = (bridgeState.heroX < player.x) ? -1 : 1;
+      const nudgedX = player.x + side * 34;
+      const altX = player.x - side * 34;
       if (groundYAt(nudgedX) !== null) candidateHeroX = nudgedX;
       else if (groundYAt(altX) !== null) candidateHeroX = altX;
     }
@@ -1642,22 +1646,33 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       ctx.fillRect(lx, cordY + sag, 1, 6);
 
       if (isLit) {
-        const glowR = 20 + ignitePop * 14 + Math.sin(time * 4 + lampIndex) * 2;
+        const glowR = 24 + ignitePop * 18 + Math.sin(time * 4 + lampIndex) * 2;
         const glow = ctx.createRadialGradient(lx + sway, ly + 6, 2, lx + sway, ly + 6, glowR);
-        glow.addColorStop(0, "rgba(255, 244, 226, 0.58)");
-        glow.addColorStop(0.45, "rgba(250, 214, 114, 0.26)");
+        glow.addColorStop(0, "rgba(255, 244, 226, 0.65)");
+        glow.addColorStop(0.45, "rgba(250, 214, 114, 0.30)");
         glow.addColorStop(1, "rgba(250, 214, 114, 0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
         ctx.arc(lx + sway, ly + 6, glowR, 0, Math.PI * 2);
         ctx.fill();
 
+        // Ignition shock ring burst popping right as each lantern catches light!
+        if (ignitePop > 0.05) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(250, 214, 114, ${(ignitePop * 0.85).toFixed(2)})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(lx + sway, ly + 6, 8 + (1 - ignitePop) * 18, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
         // Warm golden lantern pool reflecting on grass & bamboo water below!
-        const pool = ctx.createRadialGradient(lx + sway, heroScreenY + 4, 1, lx + sway, heroScreenY + 4, 22);
-        pool.addColorStop(0, "rgba(250, 214, 114, 0.20)");
+        const pool = ctx.createRadialGradient(lx + sway, heroScreenY + 4, 1, lx + sway, heroScreenY + 4, 24);
+        pool.addColorStop(0, "rgba(250, 214, 114, 0.24)");
         pool.addColorStop(1, "rgba(250, 214, 114, 0)");
         ctx.fillStyle = pool;
-        ctx.fillRect(lx + sway - 22, heroScreenY - 12, 44, 28);
+        ctx.fillRect(lx + sway - 24, heroScreenY - 12, 48, 28);
       }
 
       // Iron top cap & outlined ribbed paper globe
@@ -1686,18 +1701,58 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       ctx.fillRect(gx + Math.round(Math.sin(time * 4.2 + lampIndex) * 1.4), ly + 19, 2, 4);
     }
 
-    // 36 golden fireflies swirling up in a luminous beating heart between R. and Poppy!
-    const heartCenterX = heroScreenX - 6;
-    const heartCenterY = heroScreenY - 30;
-    const heartBeatScale = 1 + Math.sin(time * 4.8) * 0.08;
+    // Travelling golden spark comet racing down the cord lighting lanterns 1 -> 7!
+    const cometU = (elapsed - 1.3) / (7 * 0.52);
+    if (cometU >= 0 && cometU <= 1.05) {
+      const clampedU = Math.max(0, Math.min(1, cometU));
+      const comX = Math.round(cordStartX + (cordEndX - cordStartX) * clampedU);
+      const comY = Math.round(cordY + Math.sin(clampedU * Math.PI) * 10);
+      for (let tail = 0; tail < 6; tail++) {
+        const tu = Math.max(0, clampedU - tail * 0.025);
+        const tx = Math.round(cordStartX + (cordEndX - cordStartX) * tu);
+        const ty = Math.round(cordY + Math.sin(tu * Math.PI) * 10);
+        ctx.fillStyle = tail === 0 ? "#fff4e2" : tail < 3 ? "#fad672" : "rgba(248, 188, 200, 0.6)";
+        ctx.fillRect(tx - (tail === 0 ? 2 : 1), ty - (tail === 0 ? 2 : 1), tail === 0 ? 5 : 3, tail === 0 ? 5 : 3);
+      }
+      ctx.fillStyle = "rgba(255, 244, 226, 0.45)";
+      ctx.beginPath();
+      ctx.arc(comX, comY, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 36 sweeping fireflies with curved motion trails rising from bamboo into a grand overhead heart!
+    const riseBlend = Math.min(1, elapsed / 2.6);
+    const heartCenterX = heroScreenX + 16;
+    const heartCenterY = Math.round(heroScreenY - 22 - riseBlend * 30);
+    const heartBeatScale = (0.72 + riseBlend * 0.72) * (1 + Math.sin(time * 4.8) * 0.08);
     for (let index = 0; index < 36; index++) {
-      const paramT = (index / 36) * Math.PI * 2 + time * 0.35;
+      const paramT = (index / 36) * Math.PI * 2 + time * 0.55;
       const rawHeartX = 16 * Math.pow(Math.sin(paramT), 3);
       const rawHeartY = -(13 * Math.cos(paramT) - 5 * Math.cos(2 * paramT) - 2 * Math.cos(3 * paramT) - Math.cos(4 * paramT));
-      const fx = Math.round(heartCenterX + rawHeartX * 1.25 * heartBeatScale);
-      const fy = Math.round(heartCenterY + rawHeartY * 1.1 * heartBeatScale);
-      ctx.fillStyle = index % 3 === 0 ? BRIDGE_PALETTE.sakuraLit : BRIDGE_PALETTE.goldGlow;
-      ctx.fillRect(fx, fy, 2, 2);
+      const fx = Math.round(heartCenterX + rawHeartX * 1.45 * heartBeatScale);
+      const fy = Math.round(heartCenterY + rawHeartY * 1.15 * heartBeatScale);
+      // Soft trailing streak for liquid 16-bit motion readability!
+      const prevT = paramT - 0.18;
+      const pfx = Math.round(heartCenterX + 16 * Math.pow(Math.sin(prevT), 3) * 1.45 * heartBeatScale);
+      const pfy = Math.round(heartCenterY - (13 * Math.cos(prevT) - 5 * Math.cos(2 * prevT) - 2 * Math.cos(3 * prevT) - Math.cos(4 * prevT)) * 1.15 * heartBeatScale);
+      ctx.strokeStyle = index % 3 === 0 ? "rgba(248, 188, 200, 0.36)" : "rgba(250, 214, 114, 0.36)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pfx, pfy);
+      ctx.lineTo(fx, fy);
+      ctx.stroke();
+      ctx.fillStyle = index % 4 === 0 ? "#fff4e2" : index % 3 === 0 ? BRIDGE_PALETTE.sakuraLit : BRIDGE_PALETTE.goldGlow;
+      ctx.fillRect(fx, fy, index % 4 === 0 ? 3 : 2, index % 4 === 0 ? 3 : 2);
+    }
+
+    // Gentle upward festival petal cascade once the final lantern catches glow!
+    if (elapsed >= 4.8) {
+      for (let pi = 0; pi < 14; pi++) {
+        const px = Math.round(heartCenterX - 78 + ((pi * 17 + Math.round(time * 18)) % 176));
+        const py = Math.round(heroScreenY - ((elapsed - 4.8) * 26 + pi * 11) % 108);
+        ctx.fillStyle = pi % 2 === 0 ? "#f8bcc8" : "#fad672";
+        ctx.fillRect(px, py, 3, 2);
+      }
     }
     return;
   }

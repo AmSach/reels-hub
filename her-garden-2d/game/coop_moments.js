@@ -269,6 +269,38 @@ export function isAnyCoopMomentExclusive(cm) {
   return Boolean(cm.bridge.active || cm.tea.active || cm.lantern.active || cm.handHold?.active);
 }
 
+export function isAnyCoopMomentShowingHero(cm, player) {
+  // Single-source-of-truth mutex: returns the exact live R. owned by coop_moments whenever it draws R. on screen!
+  if (!cm || !player) return null;
+  const px = Number(player.x || 0);
+  const py = Number(player.y || 192);
+  const br = cm.bridge;
+  if (br && !br.exited && (br.active || (!br.done && Math.abs(px - br.heroX) < 120) || (br.done && Math.abs(px - br.heroX) < 260) || px >= BRIDGE_RUN.x0 - 200 && px <= BRIDGE_RUN.x1 + 220)) {
+    return { x: br.heroX, y: br.heroY ?? BRIDGE_RUN.groundY, dir: br.heroDir ?? 1, owner: "bridge" };
+  }
+  const tea = cm.tea;
+  if (tea && !tea.exited && (tea.active || (!tea.done && Math.abs(px - TEA_RUN.waitHeroX) < 160) || (tea.done && Math.abs(px - tea.heroX) < 240))) {
+    return { x: tea.heroX, y: TEA_RUN.groundY, dir: tea.heroDir ?? 1, owner: "tea" };
+  }
+  const lt = cm.lantern;
+  if (lt && !lt.done && (lt.active || Math.abs(px - lt.heroX) < 130)) {
+    return { x: lt.heroX, y: LANTERN_TOSS.groundY, dir: 1, owner: "lantern" };
+  }
+  const hh = cm.handHold;
+  if (hh) {
+    const sz = HANDHOLD_ZONES.shore;
+    const pz = HANDHOLD_ZONES.pier;
+    const inShore = lt?.done && px >= sz.minX && px <= sz.maxX && Math.abs(py - sz.y) < 32;
+    const inPier = px >= pz.minX && px <= pz.maxX && Math.abs(py - pz.y) < 32;
+    const showAtEdge = (hh.zone === "shore" && lt?.done && px >= sz.minX - 190 && px < 15208)
+      || (hh.zone === "pier" && px >= pz.minX - 240 && px < sz.maxX + 1000);
+    if (hh.active || inShore || inPier || showAtEdge) {
+      return { x: hh.heroX, y: hh.heroY ?? 192, dir: hh.heroDir ?? 1, owner: "handHold" };
+    }
+  }
+  return null;
+}
+
 export function interactCoopMoments(cm, player, audio, helpers) {
   if (!cm) return false;
 
@@ -775,7 +807,10 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         br.heroDir = player.x < br.heroX ? -1 : 1;
         br.heroLine = "Made it! Catch your breath - Granny Wen's apple cart waits just ahead.";
         br.heroLineTimer = 2.8;
+        // Animated relief breath + cinnamon leaf swirl right on landing (replaces frozen BR-02b cutscene!).
+        br.breathReliefT = 2.4;
         addParticles(br.bursts, player.x, BRIDGE_RUN.groundY - 18, 20, "#fad672", "spark");
+        addParticles(br.bursts, br.heroX, BRIDGE_RUN.groundY - 24, 10, "#f26b4a", "petal");
         addRing(br.rings, player.x, BRIDGE_RUN.groundY - 14, 42, "#fad672");
         audio?.playVictorySwell?.();
         audio?.playMugClink?.();
@@ -787,6 +822,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
   } else if (br.done && !br.exited) {
     // Keep R. standing safely on solid grass east of the chasm (never hanging off the snapped beam edge!).
     br.exitTimer = (br.exitTimer || 0) + dt;
+    br.breathReliefT = Math.max(0, (br.breathReliefT || 0) - dt);
     const safeEastX = Math.max(BRIDGE_RUN.x1 + 32, Math.min(3740, br.heroX));
     if (br.heroX < safeEastX) {
       br.heroX = Math.min(safeEastX, br.heroX + 84 * dt);
@@ -1559,10 +1595,13 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.restore();
       } else if (imgs.companion) {
         const isWalking = (br.heroVx || 0) > 8 || (br.done && !br.exited && br.heroMoving);
+        const panting = br.done && (br.breathReliefT || 0) > 0;
         const fi = isWalking
           ? (Math.floor(br.heroWalkPhase ?? time * 7) % 2 === 0 ? 1 : 2)
-          : (br.catching ? 3 : (Math.sin(time * 3.0) > 0.15 ? 3 : 0));
-        const idleBreathY = !isWalking && Math.sin(time * 2.2) > 0.65 ? -1 : 0;
+          : panting
+            ? (Math.sin(time * 9) > 0 ? 6 : 0)
+            : (br.catching ? 3 : (Math.sin(time * 3.0) > 0.15 ? 3 : 0));
+        const idleBreathY = panting ? Math.round(Math.sin(time * 9) * 1.4) : (!isWalking && Math.sin(time * 2.2) > 0.65 ? -1 : 0);
         ctx.save();
         ctx.translate(hx, hy + idleBreathY);
         ctx.scale(br.heroDir || 1, 1);

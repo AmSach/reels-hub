@@ -37,8 +37,13 @@ export const CART_GATE = {
 const TRACK_TOTAL_LENGTH = 4680;
 const BASE_GROUND_Y = 204;
 const HIGH_LANE_Y = 166;
-const LOW_LANE_Y = 208;
+const LOW_LANE_Y = 204; // Flush with green grass turf so the cart NEVER sinks underground!
 const STAGE_START_X = [0, 0, 1300, 2900, 4460];
+const BOOST_PADS = [
+  { x: 540, hit: false },
+  { x: 1880, hit: false },
+  { x: 3620, hit: false },
+];
 
 // Deterministic downhill orchard obstacles & curve drift zones across 4680px.
 const CURVE_ZONES = [
@@ -160,6 +165,9 @@ export function createCartChapter(returnX = CART_GATE.x, returnY = CART_GATE.y, 
     turboTimer: 0,
     suspOffset: 0,
     suspVel: 0,
+    jumpBufferTimer: 0,
+    coyoteTimer: 0,
+    boostPadsHit: {},
     poppyScarfWave: 0,
     apples: createApplePickups(),
     floatingTexts: [],
@@ -167,8 +175,8 @@ export function createCartChapter(returnX = CART_GATE.x, returnY = CART_GATE.y, 
     invulnTimer: 0,
     damagePopup: "",
     damagePopupTimer: 0,
-    launchTimer: initialBeat === 1 ? 1.25 : 0,
-    introTimer: initialBeat === 1 ? 3.4 : 1.0,
+    launchTimer: initialBeat === 1 ? 0.55 : 0,
+    introTimer: initialBeat === 1 ? 2.2 : 1.0,
     resetTimer: 0,
     resetReason: "",
     hitstopTimer: 0,
@@ -192,8 +200,8 @@ export function createCartChapter(returnX = CART_GATE.x, returnY = CART_GATE.y, 
     hx: 122,
     hy: BASE_GROUND_Y,
     heroLine:
-      "Brake rope snapped on Granny Wen's cider cart! Lean [A/D] on curves, [SPACE] over logs, and [S] under low boughs!",
-    heroLineTimer: 4.8,
+      "Brake snapped! [A/D] lean, [SPACE] hop, [S] duck/fast-drop! Grab gold apples for TURBO!",
+    heroLineTimer: 3.4,
     poppyLine: "",
     poppyLineTimer: 0,
     emoteActor: "none",
@@ -565,8 +573,8 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     state.heroLineTimer = 4.2;
   }
 
-  // Forward downhill speed & wheel spin (eases smoothly from hillside brake-snap launch + COMBO TURBO SLIPSTREAM!)
-  const launchRamp = state.launchTimer > 0 ? Math.max(0.28, 1 - state.launchTimer / 1.25) : 1.0;
+  // Forward downhill speed & wheel spin (snappy 0.55s hillside launch + COMBO TURBO SLIPSTREAM!)
+  const launchRamp = state.launchTimer > 0 ? Math.max(0.45, 1 - state.launchTimer / 0.55) : 1.0;
   const turboMult = state.turboTimer > 0 ? 1.26 : 1.0;
   const targetSpeed = (state.beat === 1 ? 142 : state.beat === 2 ? 152 : 164) * launchRamp * turboMult;
   const speedFactor = guidance.shouldAssist ? 0.88 : 1.0;
@@ -611,29 +619,48 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   // Crouch / duck under boughs & tunnel beams (outside fork lane selection or whenever [S] held)
   state.ducking = Boolean(downPressed && (!activeFork || state.trackX > activeFork.splitX + 24));
 
-  // Jump physics ([Space]) with wheelie lift bonus when leaning back [A]!
-  if (jumpPressed && state.cartOnGround) {
+  // Responsive 120ms Jump Buffer + Coyote Time + fast [S] Air-Drop Smash!
+  state.jumpBufferTimer = jumpPressed ? 0.12 : Math.max(0, (state.jumpBufferTimer || 0) - dt);
+  state.coyoteTimer = state.cartOnGround ? 0.10 : Math.max(0, (state.coyoteTimer || 0) - dt);
+  if ((state.jumpBufferTimer || 0) > 0 && (state.coyoteTimer || 0) > 0) {
     const wheelieBoost = leanLeft ? -18 : 0;
-    state.cartVy = -196 + wheelieBoost;
+    state.cartVy = -200 + wheelieBoost;
     state.cartOnGround = false;
-    state.suspVel = -54;
+    state.jumpBufferTimer = 0;
+    state.coyoteTimer = 0;
+    state.suspVel = -58;
     audio?.playJump?.();
     pushCartParticles(state, 136, state.py, 9, ["#fad672", "#fff4e2", "#f8bcc8"], 0.92);
   }
   if (!state.cartOnGround) {
+    const airDropBoost = downPressed ? 380 : 0;
     state.cartOffsetY += state.cartVy * dt;
-    state.cartVy += 470 * dt;
+    state.cartVy += (470 + airDropBoost) * dt;
     if (state.cartOffsetY >= 0) {
       state.cartOffsetY = 0;
       state.cartVy = 0;
       state.cartOnGround = true;
-      state.suspVel = 78;
-      pushCartParticles(state, 136, state.py, 8, ["#e59638", "#78b853", "#fad672"], 0.72);
+      state.suspVel = downPressed ? 104 : 78;
+      pushCartParticles(state, 136, state.py, downPressed ? 12 : 8, ["#e59638", "#78b853", "#fad672"], downPressed ? 1.05 : 0.72);
+    }
+  }
+
+  // Glowing golden downhill speed boost pads!
+  if (!state.boostPadsHit) state.boostPadsHit = {};
+  for (const pad of BOOST_PADS) {
+    if (!state.boostPadsHit[pad.x] && Math.abs(state.trackX - pad.x) < 24 && state.cartOnGround) {
+      state.boostPadsHit[pad.x] = true;
+      state.turboTimer = Math.max(state.turboTimer || 0, 1.8);
+      state.combo = (state.combo || 0) + 1;
+      state.suspVel = -48;
+      state.floatingTexts.push({ x: 148, y: state.py - 60, text: "TURBO BOOST!!", color: "#fad672", life: 0 });
+      audio?.playNoteRing?.(5);
+      pushCartParticles(state, 130, state.py, 14, ["#fad672", "#f8bcc8", "#fff4e2"], 1.2);
     }
   }
 
   const targetFloorY = state.inSplitZone ? (state.currentLane === "high" ? HIGH_LANE_Y : LOW_LANE_Y) : BASE_GROUND_Y;
-  state.py += (targetFloorY - state.py) * Math.min(1, dt * 11.0);
+  state.py = Math.max(HIGH_LANE_Y, Math.min(BASE_GROUND_Y, state.py + (targetFloorY - state.py) * Math.min(1, dt * 12.0)));
   state.hy = state.py;
 
   // Step 6: 2-Wheel Tilt Balance around orchard embankments!
@@ -690,7 +717,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
           state.turboTimer = Math.max(state.turboTimer || 0, ap.gold ? 1.55 : 0.85);
           state.floatingTexts.push({
             x: 150,
-            y: cartRiderY - 12,
+            y: Math.min(cartRiderY - 28, state.py - 62),
             text: ap.gold ? "+2 GOLD!" : "+1 APPLE",
             color: ap.gold ? "#fad672" : "#f8bcc8",
             life: 0,
@@ -915,28 +942,46 @@ export function drawCartChapter(
     const mergeSx = worldToScreenX(fork.mergeX);
 
     if (mergeSx > -90 && signSx < 560) {
-      // High lane raised orchard embankment tiled with REAL ground_strata.png + meadow turf & timber braces!
+      // Angled wooden ramp connecting ground track smoothly up onto High Lane trestle!
+      ctx.fillStyle = "#1b1224";
+      ctx.beginPath();
+      ctx.moveTo(splitSx - 42, BASE_GROUND_Y);
+      ctx.lineTo(splitSx, HIGH_LANE_Y - 2);
+      ctx.lineTo(splitSx, HIGH_LANE_Y + 7);
+      ctx.lineTo(splitSx - 28, BASE_GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#d9a86c";
+      ctx.beginPath();
+      ctx.moveTo(splitSx - 38, BASE_GROUND_Y);
+      ctx.lineTo(splitSx, HIGH_LANE_Y);
+      ctx.lineTo(splitSx, HIGH_LANE_Y + 5);
+      ctx.lineTo(splitSx - 26, BASE_GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+
+      // High lane raised wooden orchard trestle deck (slim cedar posts + open daylight below so Low Lane NEVER looks buried in dirt!).
       const highLen = Math.max(10, mergeSx - splitSx);
-      for (let lx = 0; lx < highLen; lx += 16) {
-        const segW = Math.min(16, highLen - lx);
-        if (imgs?.groundStrata) {
-          const subX = (((Math.floor((splitSx + lx) / 16) % 16) + 16) % 16) * 16;
-          ctx.drawImage(imgs.groundStrata, subX, 0, segW, 42, splitSx + lx, HIGH_LANE_Y + 6, segW, 42);
-        } else {
-          ctx.fillStyle = "#4f2e2b";
-          ctx.fillRect(splitSx + lx, HIGH_LANE_Y + 6, segW, 42);
-        }
-        if (imgs?.tiles) {
-          const col = lx === 0 ? 0 : lx + 16 >= highLen ? 7 : 1 + (Math.abs(Math.floor(lx / 16) * 5) % 6);
-          ctx.drawImage(imgs.tiles, col * 16, 0, segW, 12, splitSx + lx, HIGH_LANE_Y - 3, segW, 12);
-        } else {
-          ctx.fillStyle = "#78b853";
-          ctx.fillRect(splitSx + lx, HIGH_LANE_Y - 2, segW, 6);
-        }
+      for (let lx = 0; lx < highLen; lx += 48) {
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(splitSx + lx + 8, HIGH_LANE_Y + 6, 5, BASE_GROUND_Y - HIGH_LANE_Y - 6);
+        ctx.fillStyle = "#6e4730";
+        ctx.fillRect(splitSx + lx + 9, HIGH_LANE_Y + 6, 3, BASE_GROUND_Y - HIGH_LANE_Y - 6);
       }
       ctx.fillStyle = "#1b1224";
-      ctx.fillRect(splitSx, HIGH_LANE_Y + 5, 2, 42);
-      ctx.fillRect(splitSx + highLen - 2, HIGH_LANE_Y + 5, 2, 42);
+      ctx.fillRect(splitSx - 1, HIGH_LANE_Y - 3, highLen + 2, 11);
+      ctx.fillStyle = "#864f3b";
+      ctx.fillRect(splitSx, HIGH_LANE_Y - 1, highLen, 8);
+      for (let lx = 0; lx < highLen; lx += 16) {
+        const segW = Math.min(16, highLen - lx);
+        if (imgs?.tiles) {
+          const col = lx === 0 ? 0 : lx + 16 >= highLen ? 7 : 1 + (Math.abs(Math.floor(lx / 16) * 5) % 6);
+          ctx.drawImage(imgs.tiles, col * 16, 0, segW, 8, splitSx + lx, HIGH_LANE_Y - 3, segW, 8);
+        } else {
+          ctx.fillStyle = "#78b853";
+          ctx.fillRect(splitSx + lx, HIGH_LANE_Y - 3, segW, 5);
+        }
+      }
 
       // Blocked wrong-lane haystack obstacle (bursts into scattered straw wisps if smashed through!)
       const blockedY = fork.trueLane === "high" ? LOW_LANE_Y : HIGH_LANE_Y;
@@ -999,6 +1044,19 @@ export function drawCartChapter(
           ctx.fillRect(signSx - 4, BASE_GROUND_Y + 4, 8, 2);
         }
       }
+    }
+  }
+
+  // Draw glowing golden downhill speed boost strips along the orchard turf!
+  for (const pad of BOOST_PADS) {
+    const pxPad = worldToScreenX(pad.x);
+    if (pxPad < -36 || pxPad > 520) continue;
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(pxPad - 18, BASE_GROUND_Y - 4, 36, 7);
+    ctx.fillStyle = state.boostPadsHit?.[pad.x] ? "#78b853" : "#fad672";
+    ctx.fillRect(pxPad - 16, BASE_GROUND_Y - 3, 32, 4);
+    if (drawPixelText && !state.boostPadsHit?.[pad.x]) {
+      drawPixelText(ctx, pxPad - 10, BASE_GROUND_Y - 12, ">>>", "#fad672", "#1b1224");
     }
   }
 
@@ -1065,8 +1123,8 @@ export function drawCartChapter(
         }
       }
     } else if (obs.kind === "bough" || obs.kind === "tunnel_beam") {
-      // Lift timber arches & leafy apple boughs gracefully above head height with crimson pennant warning (zero boxy brown bar glued to Poppy's ear!).
-      const beamY = laneY - 50;
+      // Lift timber arches & leafy apple boughs gracefully clear above head height with crimson pennant warning!
+      const beamY = laneY - 56;
       if (obs.kind === "tunnel_beam") {
         // Side timber gantry pillars flanking behind the beam
         ctx.fillStyle = "#3a2328";
