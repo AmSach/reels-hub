@@ -640,6 +640,8 @@ const runtime = {
   mountainEyeTimer: 0,
   spyglassView: null,
   noteEscape: null, // null | { active, x, y, teasesLeft, ... }
+  letter12Scene: null, // null | { t, compX, groundY, opened, sparkDone, catchBurstDone, hearts }
+  camLeadX: 0,
   chickenCoop: createChickenCoop(),
   coopMoments: createCoopMoments(),
   zoomAmt: 0,
@@ -1802,6 +1804,27 @@ function closeFinale(keepWandering = true) {
   }
 }
 
+function isLetter12Gated(letter) {
+  return letter.id === "last-ribbon" && !runtime.dogBoss?.defeated;
+}
+
+function startLetter12Handoff(heroStartX, groundY) {
+  if (runtime.letter12Scene || runtime.stats.foundIds.has("last-ribbon")) return;
+  runtime.letter12Scene = {
+    t: 0,
+    compX: heroStartX ?? Math.max(13440, runtime.player.x - 42),
+    groundY: groundY ?? runtime.player.y,
+    opened: false,
+    sparkDone: false,
+    catchBurstDone: false,
+    hearts: [],
+  };
+  runtime.player.vx = 0;
+  runtime.player.facing = (heroStartX ?? runtime.player.x - 42) < runtime.player.x ? -1 : 1;
+  audio.playNoteRing?.(2);
+  triggerCameraZoom(0.08, 2.0, (runtime.player.x + (heroStartX ?? runtime.player.x - 42)) * 0.5, (groundY ?? runtime.player.y) - 24);
+}
+
 function startOpeningConversation() {
   runtime.opening = {
     phase: "enter",
@@ -1942,6 +1965,8 @@ function resetWalk(withOpening = true) {
   runtime.umbrellaSockets = UMBRELLA_SOCKETS.map((s) => ({ ...s }));
   runtime.rainNotes = createRainNotes();
   runtime.noteEscape = null;
+  runtime.letter12Scene = null;
+  runtime.camLeadX = 0;
   runtime.chickenCoop = createChickenCoop();
   runtime.coopMoments = createCoopMoments();
   runtime.zoomAmt = 0;
@@ -2496,9 +2521,10 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Letters (skip Note 01 while R. is handing it off or it is blowing away!)
+  // Letters (skip Note 01 while blowing away, and keep Final Letter 12 hidden until Barkus is defeated!)
   for (const letter of LETTERS) {
     if (letter.id === LETTERS[0].id && (runtime.opening || runtime.noteEscape)) continue;
+    if (isLetter12Gated(letter)) continue;
     if (Math.hypot(letter.x + 10 - rx, letter.y + 8 - ry) < 50) {
       openLetter(letter);
       return;
@@ -4017,21 +4043,21 @@ function physicsStep(dt) {
     return;
   }
 
-  // Firefly Chase dramatic 1.8s camera pan intro cutscene (wakes the swarm & builds urgency!)
+  // Eased 3.1s Firefly Chase camera pan intro (gives player time to read the Jade Pool route!).
   if (runtime.chaseIntro) {
     const ci = runtime.chaseIntro;
     ci.t += dt;
-    ci.letterbox = Math.min(1, ci.t < 1.55 ? ci.letterbox + dt * 3.5 : ci.letterbox - dt * 3.2);
-    const panU = Math.min(1, ci.t / 0.85);
+    ci.letterbox = Math.min(1, ci.t < 2.65 ? ci.letterbox + dt * 2.8 : ci.letterbox - dt * 2.6);
+    const panU = Math.min(1, Math.max(0, (ci.t - 0.3) / 1.05));
     const ease = panU * panU * (3 - 2 * panU);
-    const targetX = ci.t < 1.2
+    const targetX = ci.t < 2.05
       ? Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, FIREFLY_CHASE.startX + 180 * ease - VIRTUAL_W * 0.45))
       : Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.4));
-    runtime.camX += (targetX - runtime.camX) * Math.min(1, dt * 6.5);
-    if (Math.random() < 0.45) {
+    runtime.camX += (targetX - runtime.camX) * (1 - Math.exp(-dt * 5.2));
+    if (Math.random() < 0.48) {
       spawnDust(FIREFLY_CHASE.startX + (Math.random() - 0.5) * 32, FIREFLY_CHASE.startY + (Math.random() - 0.5) * 20, 1, PAL.goldGlow);
     }
-    if (ci.t >= 1.8) {
+    if (ci.t >= 3.1) {
       runtime.chaseIntro = null;
       runtime.chase.active = true;
       runtime.chase.timer = FIREFLY_CHASE.duration;
@@ -4262,8 +4288,8 @@ function physicsStep(dt) {
       setPoppyMood("blush", 0, 4.0);
     }
     const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 13720 - VIRTUAL_W * 0.45));
-    runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 3.0);
-    if (cs.t >= 4.6 && !cs.shownModal) {
+    runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * 3.0));
+    if (cs.t >= 6.8 && !cs.shownModal) {
       cs.shownModal = true;
       openFinale();
     }
@@ -4566,13 +4592,53 @@ function physicsStep(dt) {
         runtime.stats.memory.rBandaid = true;
         saveProgress();
       },
-      onHandNote11: () => {
-        if (!runtime.modalOpen && LETTERS[10]) {
-          if (!runtime.stats.foundIds.has(LETTERS[10].id)) openLetter(LETTERS[10]);
-          else showToast("Note 11 is kept safely in your Journal.", 2.4);
+      onHandFinalLetter12: (hx, hy) => {
+        if (!runtime.modalOpen && LETTERS[11]) {
+          startLetter12Handoff(hx, hy);
         }
       },
     });
+  }
+  // Animated Final Letter 12 Handoff Cutscene right after Barkus retreats & R. is patched up!
+  if (runtime.letter12Scene) {
+    const ls = runtime.letter12Scene;
+    ls.t += dt;
+    runtime.player.vx = 0;
+    const p = runtime.player;
+    const side = ls.compX < p.x ? -1 : 1;
+    const desiredHeroX = p.x + side * 42;
+    ls.compX += (desiredHeroX - ls.compX) * (1 - Math.exp(-dt * 4.2));
+    p.facing = ls.compX < p.x ? -1 : 1;
+    for (let hi = ls.hearts.length - 1; hi >= 0; hi--) {
+      const h = ls.hearts[hi];
+      h.life += dt;
+      h.y += h.vy * dt;
+      if (h.life >= 1.15) ls.hearts.splice(hi, 1);
+    }
+    if (ls.t >= 1.5 && !ls.sparkDone) {
+      ls.sparkDone = true;
+      audio.playNoteRing?.(4);
+      spawnBurstPetals(ls.compX - runtime.camX, ls.groundY - 22, 12);
+    }
+    if (ls.t >= 4.4 && !ls.catchBurstDone) {
+      ls.catchBurstDone = true;
+      audio.playCatchSnap?.();
+      audio.playVictorySwell?.();
+      spawnRing(p.x, p.y - 20, PAL.goldGlow, 34);
+      spawnBurstPetals(p.x - runtime.camX, p.y - 20, 14);
+      setPoppyMood("blush", 1, 2.4);
+      for (let i = 0; i < 4; i++) {
+        ls.hearts.push({ x: (ls.compX + p.x) * 0.5 + (i - 1.5) * 9, y: ls.groundY - 30, vy: -22 - i * 4, life: 0 });
+      }
+    }
+    if (ls.t >= 5.6 && !ls.opened) {
+      ls.opened = true;
+      runtime.letter12Scene = null;
+      if (LETTERS[11] && !runtime.stats.foundIds.has(LETTERS[11].id)) {
+        openLetter(LETTERS[11]);
+      }
+    }
+    return;
   }
   // Barn Chicken Coop Race with R. (catch -> carry -> lock-in + creative loss mishaps!)
   if (!runtime.deathSeq) {
@@ -5878,7 +5944,7 @@ function physicsStep(dt) {
     if (!runtime.stats.foundIds.has(letter.id)) {
       const dist = Math.hypot(p.x - (letter.x + 10), p.y - 20 - (letter.y + 8));
       const taskState = evalLetterTask(letter, runtime.stats, runtime);
-      if (dist < 42 && taskState.unlocked && !runtime.modalOpen && !runtime.opening && !(letter.id === LETTERS[0].id && runtime.noteEscape) && (runtime.autoCooldowns["lt-" + letter.id] || 0) <= 0) {
+      if (dist < 42 && taskState.unlocked && !runtime.modalOpen && !runtime.opening && !(letter.id === LETTERS[0].id && runtime.noteEscape) && !isLetter12Gated(letter) && (runtime.autoCooldowns["lt-" + letter.id] || 0) <= 0) {
         runtime.autoCooldowns["lt-" + letter.id] = 14.0;
         const snippet = letter.paragraphs[0].slice(0, 88) + "...";
         showMiniCard({
@@ -6177,15 +6243,16 @@ function physicsStep(dt) {
   if (runtime.sprintCam > 0.08) {
     runtime.parallaxDrift += p.vx * dt * runtime.sprintCam * 0.095;
   }
-  const sprintLead = p.facing * (26 + runtime.sprintCam * 30);
+  const desiredLead = p.facing * (24 + runtime.sprintCam * 28);
+  runtime.camLeadX = (runtime.camLeadX || 0) + (desiredLead - (runtime.camLeadX || 0)) * (1 - Math.exp(-dt * 4.2));
   const escCamX = runtime.noteEscape?.active && runtime.noteEscape.t < 5.3
     ? runtime.noteEscape.x
     : runtime.chase.active
       ? (p.x * 0.65 + runtime.chase.x * 0.35)
       : null;
   const focusX = escCamX !== null ? (p.x * 0.48 + escCamX * 0.52) : p.x;
-  const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.4 + sprintLead));
-  runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * (escCamX !== null ? 3.2 : 7.2 + runtime.sprintCam * 2.4));
+  const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.4 + runtime.camLeadX));
+  runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * (escCamX !== null ? 3.2 : 6.8 + runtime.sprintCam * 2.2)));
 
   // Bunnies (petted friendly bunnies hop right beside Poppy, ALWAYS stopping on solid ground - never flying over water!).
   for (const b of runtime.bunnies) {
@@ -7754,9 +7821,13 @@ function render() {
     const sx = lantern.x - camX;
     if (sx >= -32 && sx <= VIRTUAL_W + 32) {
       if (lantern.lit) {
-        const lBreath = (0.14 + 0.06 * Math.sin(runtime.time * 2.5 + lantern.x * 0.02)).toFixed(2);
-        ctx.fillStyle = `rgba(250, 214, 114, ${lBreath})`;
-        ctx.fillRect(Math.round(sx + 1), lantern.y - 34, 22, 18);
+        const lBreath = 0.24 + 0.06 * Math.sin(runtime.time * 2.6 + lantern.x * 0.02);
+        const lGrad = ctx.createRadialGradient(sx + 12, lantern.y - 25, 2, sx + 12, lantern.y - 25, 34);
+        lGrad.addColorStop(0, `rgba(250, 214, 114, ${lBreath.toFixed(2)})`);
+        lGrad.addColorStop(0.55, `rgba(248, 188, 120, ${(lBreath * 0.42).toFixed(2)})`);
+        lGrad.addColorStop(1, "rgba(250, 214, 114, 0)");
+        ctx.fillStyle = lGrad;
+        ctx.fillRect(Math.round(sx - 24), lantern.y - 60, 72, 72);
       }
       ctx.drawImage(imgs.lantern, lantern.lit ? 24 : 0, 0, 24, 44, sx, lantern.y - 40, 24, 44);
     }
@@ -7773,17 +7844,20 @@ function render() {
   for (const b of runtime.bunnies) {
     const bx = Math.round(b.x - camX);
     if (bx < -28 || bx > VIRTUAL_W + 28) continue;
-    ctx.globalAlpha = 0.28;
+    const hopPhase = b.hopTimer % 1;
+    const hopLift = Math.round(Math.sin(hopPhase * Math.PI) * (b.friendlyTimer > 0 ? 7 : 3));
+    const shW = Math.max(8, Math.round(14 - hopLift * 0.8));
+    ctx.globalAlpha = Math.max(0.14, 0.28 - hopLift * 0.015);
     ctx.fillStyle = PAL.inkDeep;
-    ctx.fillRect(bx + 5, b.y - 1, 14, 2);
+    ctx.fillRect(bx + Math.round((24 - shW) * 0.5), b.y - 1, shW, 2);
     ctx.globalAlpha = 1;
     ctx.save();
-    if (b.dir < 0) { ctx.translate(bx + 12, 0); ctx.scale(-1, 1); ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, -12, b.y - 18, 24, 20); }
-    else ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, bx, b.y - 18, 24, 20);
+    if (b.dir < 0) { ctx.translate(bx + 12, 0); ctx.scale(-1, 1); ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, -12, b.y - 18 - hopLift, 24, 20); }
+    else ctx.drawImage(imgs.bunny, (Math.floor(b.hopTimer) % 4) * 24, 0, 24, 20, bx, b.y - 18 - hopLift, 24, 20);
     ctx.restore();
     if (b.friendlyTimer > 0) {
       ctx.fillStyle = PAL.poppyRed;
-      ctx.fillRect(bx + 10, b.y - 23, 3, 2);
+      ctx.fillRect(bx + 10, b.y - 23 - hopLift, 3, 2);
     }
   }
 
@@ -8023,7 +8097,20 @@ function render() {
     }
   }
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq));
-  drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
+  drawDogBoss(
+    ctx,
+    runtime.dogBoss,
+    imgs,
+    camX,
+    runtime.time,
+    VIRTUAL_W,
+    drawWorldPrompt,
+    activeBubbles,
+    PERSONAL_CONFIG.yourName || "R.",
+    runtime.player,
+    drawPixelText,
+    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 13675))
+  );
   drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   drawCoopMoments(
     ctx,
@@ -8188,6 +8275,7 @@ function render() {
   for (const letter of LETTERS) {
     if (runtime.stats.foundIds.has(letter.id)) continue;
     if (letter.id === LETTERS[0].id && (runtime.opening || runtime.noteEscape)) continue;
+    if (isLetter12Gated(letter)) continue;
     const lx = Math.round(letter.x - camX);
     if (lx < -28 || lx > VIRTUAL_W + 28) continue;
     const ly = Math.round(letter.y + Math.sin(runtime.time * 3.1 + letter.index * 1.1) * 2.2);
@@ -8304,7 +8392,7 @@ function render() {
 
   // Rare brief Companion NPC cameos (NEVER duplicate R. when any rescue, craft, cutscene, or boss R. is on screen!).
   const exclusiveHeroScene = Boolean(
-    runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment
+    runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment || runtime.letter12Scene
     || runtime.cutscene || runtime.dogBoss?.active || runtime.dogBoss?.defeated
     || runtime.chickenCoop?.active
     || isAnyCoopMomentExclusive(runtime.coopMoments)
@@ -8658,6 +8746,81 @@ function render() {
         text: txt,
         screenX: cx + 26,
         headY: Math.min(baseY, p.y) - 70,
+        dist: 0,
+        priority: -2,
+      });
+    }
+  }
+  // Animated Final Letter 12 Satchel-Pull & Glowing Silk Arc Handoff Cutscene!
+  if (runtime.letter12Scene) {
+    const ls = runtime.letter12Scene;
+    const px = Math.round(runtime.player.x - camX);
+    const hx = Math.round(ls.compX - camX);
+    const gy = Math.round(ls.groundY);
+    const hDir = ls.compX < runtime.player.x ? 1 : -1;
+    const midX = Math.round((hx + px) * 0.5);
+    const vig = ctx.createRadialGradient(midX, gy - 24, 24, midX, gy - 24, 185);
+    vig.addColorStop(0, "rgba(27, 18, 36, 0)");
+    vig.addColorStop(1, "rgba(27, 18, 36, 0.36)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(0, 0, VIRTUAL_W, 12);
+    ctx.fillRect(0, VIRTUAL_H - 12, VIRTUAL_W, 12);
+
+    const actSheet = imgs.companionAction || imgs.companion;
+    const useAct = Boolean(imgs.companionAction);
+    const walking = ls.t < 0.9;
+    const fi = useAct ? (walking ? Math.floor(ls.t * 9) % 2 : ls.t >= 1.5 && ls.t < 4.4 ? 10 : 0) : 0;
+    ctx.save();
+    ctx.translate(hx, gy);
+    ctx.scale(hDir, 1);
+    ctx.drawImage(actSheet, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    if (runtime.stats.memory?.rBandaid) {
+      ctx.fillStyle = "#f2c6a0"; ctx.fillRect(3, -25, 5, 3);
+      ctx.fillStyle = "#d83e3b"; ctx.fillRect(5, -24, 1, 1);
+    }
+    ctx.restore();
+
+    // Glowing cream & gold wax-sealed Letter 12 pulled from satchel -> offered -> curved silk arc to Poppy!
+    if (ls.t >= 1.2 && ls.t < 5.2) {
+      const arcU = Math.max(0, Math.min(1, (ls.t - 2.9) / 1.45));
+      const easedU = arcU < 0.5 ? 4 * arcU * arcU * arcU : 1 - Math.pow(-2 * arcU + 2, 3) / 2;
+      const sx = hx + hDir * 12;
+      const tx = px - hDir * 10;
+      const ex = Math.round(sx + (tx - sx) * easedU);
+      const ey = Math.round(gy - 22 - Math.sin(easedU * Math.PI) * 18 + Math.sin(runtime.time * 5) * 1.4);
+      const halo = ctx.createRadialGradient(ex, ey, 2, ex, ey, 16);
+      halo.addColorStop(0, "rgba(250, 214, 114, 0.58)");
+      halo.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(ex - 16, ey - 16, 32, 32);
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(Math.sin(easedU * Math.PI) * -0.18 * hDir);
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(-7, -5, 14, 10);
+      ctx.fillStyle = "#fff6e6"; ctx.fillRect(-6, -4, 12, 8);
+      ctx.fillStyle = "#c89442"; ctx.fillRect(-6, -4, 12, 1);
+      ctx.fillStyle = "#d83e3b"; ctx.fillRect(-1, -1, 3, 3);
+      ctx.restore();
+    }
+    for (const h of ls.hearts) {
+      ctx.globalAlpha = Math.max(0, 1 - h.life / 1.15);
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(Math.round(h.x - camX) - 3, Math.round(h.y) - 1, 7, 5);
+      ctx.fillStyle = "#f8bcc8"; ctx.fillRect(Math.round(h.x - camX) - 2, Math.round(h.y), 2, 2);
+      ctx.fillRect(Math.round(h.x - camX) + 1, Math.round(h.y), 2, 2);
+      ctx.fillRect(Math.round(h.x - camX) - 1, Math.round(h.y) + 1, 3, 2);
+      ctx.fillRect(Math.round(h.x - camX), Math.round(h.y) + 3, 1, 1);
+    }
+    ctx.globalAlpha = 1;
+    if (ls.t >= 1.5 && ls.t < 4.9) {
+      activeBubbles.push({
+        name: PERSONAL_CONFIG.yourName || "R.",
+        text: ls.t < 3.6
+          ? "Before you take that last step under the tree... I saved one last letter for you."
+          : "Go ahead - open it whenever you're ready.",
+        screenX: hx,
+        headY: gy - 62,
         dist: 0,
         priority: -2,
       });

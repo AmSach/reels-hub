@@ -141,7 +141,7 @@ export function createSpecialCutscene(kind, runtime) {
     base.banner = "SECRET III - FOUR CANDID STOPS";
     base.rewardLabel = "Unlocked: Starlight Petal Dash Trail";
     base.beats = [
-      { from: 0.4, to: 3.0, title: "Stop 01 -> 02", text: "Sugar cubes vs sugar powder at GAEE's induction, straight into lukewarm canteen momos." },
+      { from: 0.4, to: 3.0, title: "Stop 01 -> 02", text: "Sugar cubes vs sugar powder at GAEE's induction, straight into lukewarm canteen snacks." },
       { from: 3.0, to: 5.8, title: "Stop 03 -> 04", text: "One earphone each outside the metro, crooked bakery signs, and soaked cuffs by Raju's stall." },
       { from: 5.8, to: 8.7, title: "Cosmetic Reward Unlocked", text: "Your Petal Dash [Shift] now leaves a glowing rainbow-gold starlight trail!" },
     ];
@@ -153,7 +153,7 @@ export function createSpecialCutscene(kind, runtime) {
     base.rewardLabel = "Everything found. Replay anytime from Journal [J].";
     base.beats = [
       { from: 0.4, to: 3.1, title: "From a questionable sugar-powder question at GAEE...", text: "You read all 12 notes, lit every lantern, and explored every corner." },
-      { from: 3.1, to: 6.0, title: "...past awful momos, mud banks, and gusty cliffs...", text: "Dadi, Maya, Kabir, Uncle, Jiya, Dev, Raju, and Tara came out to wave." },
+      { from: 3.1, to: 6.0, title: "...past awful snacks, mud banks, and gusty cliffs...", text: "Dadi, Maya, Kabir, Uncle, Jiya, Dev, Raju, and Tara came out to wave." },
       { from: 6.0, to: 8.9, title: "...while Dev still missed his E-string...", text: "Jiya hung the yellow lantern anyway. The whole street knew both stories." },
       { from: 8.9, to: 11.7, title: "Under the Wishing Tree", text: "A saved keepsake frame for your favorite photo together right here." },
       { from: 11.7, to: 14.6, title: "Thanks for walking the whole valley.", text: "Stay on the Forever Pier as long as you like. Sky lanterns stay open." },
@@ -285,6 +285,23 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
   } else if (sc.kind === "rainy-bench") {
     ctx.fillStyle = "rgba(32, 34, 62, 0.44)";
     ctx.fillRect(0, 0, virtualW, virtualH);
+    // Live diagonal monsoon rain streaks + umbrella dome splash plinks!
+    ctx.fillStyle = "rgba(182, 212, 240, 0.56)";
+    for (const rp of sc.particles) {
+      const rx = ((rp.x - sc.t * 44) % virtualW + virtualW) % virtualW;
+      const ry = ((rp.y + sc.t * rp.vy) % virtualH + virtualH) % virtualH;
+      ctx.fillRect(Math.round(rx), Math.round(ry), 1, 7);
+    }
+    for (let pi = 0; pi < 3; pi++) {
+      const pPhase = (sc.t * 2.2 + pi * 0.33) % 1;
+      const px = Math.round(midX - 18 + pi * 18);
+      const py = Math.round(126 + pPhase * -4);
+      ctx.globalAlpha = Math.max(0, 1 - pPhase) * 0.65;
+      ctx.fillStyle = "#c9ebf2";
+      ctx.fillRect(px - 2, py, 2, 1);
+      ctx.fillRect(px + 2, py, 2, 1);
+    }
+    ctx.globalAlpha = 1;
     // Warm golden chai glow pool + glowing lotus blooms!
     const gr = ctx.createRadialGradient(midX, 158, 12, midX, 158, 130);
     gr.addColorStop(0, "rgba(250, 214, 114, 0.28)");

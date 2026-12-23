@@ -180,11 +180,11 @@ export const LETTERS = [
     expression: "blush",
     emote: 1,
     task: { type: "poppies", need: 3, label: "Pick 3 scarlet poppies around the meadow" },
-    title: "02. BAD CANTEEN MOMOS",
+    title: "02. BAD CANTEEN SNACKS",
     salutation: "That Tuesday after lab.",
     paragraphs: [
-      "You swore the tin-roof stall behind the back gate made the best momos in town. You had a whole case prepared, complete with hand gestures and a warning that I owed you an apology after the first bite.",
-      "They were lukewarm, the garlic chutney was genuinely hostile, and my flimsy plastic plate folded clean down the middle before I even reached the third piece. Half a dollop of red sauce landed straight on my thumb.",
+      "You swore the tin-roof stall behind the back gate made the best snacks in town. You had a whole case prepared, complete with hand gestures and a warning that I owed you an apology after the first bite.",
+      "They were lukewarm, the chutney was genuinely hostile, and my flimsy plastic plate folded clean down the middle before I even got halfway through. Half a dollop of red sauce landed straight on my thumb.",
       "You defended them anyway with your whole chest while frantically fanning your tongue with your lab notebook like a malfunctioning ceiling fan. I laughed hard enough that I stopped pretending to act calm around someone I barely knew.",
       "When we finished, neither of us stood up. We stayed on that chipped concrete wall for another forty minutes complaining about awful lab partners and guessing what the stray dogs named themselves, just putting off the walk back to the hostel gate.",
     ],
@@ -401,7 +401,7 @@ export const LETTERS = [
 // 6 optional hidden stars spread across the 14400px 8-biome valley.
 export const MEMORY_STARS = [
   { id: "ms-1", biome: "meadow", x: 1044, y: 142, line: "Star 1: Sugar cubes vs sugar powder at GAEE's induction." },
-  { id: "ms-2", biome: "cliffside", x: 2860, y: 132, line: "Star 2: Lukewarm canteen momos, 4/10, great talk." },
+  { id: "ms-2", biome: "cliffside", x: 2860, y: 132, line: "Star 2: Lukewarm canteen snacks, 4/10, great talk." },
   { id: "ms-3", biome: "orchard", x: 4680, y: 140, line: "Star 3: Wired earphones yanked out by every street dog." },
   { id: "ms-4", biome: "lotus", x: 8140, y: 146, line: "Star 4: That blue chai-shop awning in the rain." },
   { id: "ms-5", biome: "glasshouse", x: 9920, y: 138, line: "Star 5: Still pretending you didn't need your glasses." },
@@ -415,7 +415,7 @@ export const SECRET_LETTER_13 = {
   paragraphs: [
     "You actually checked every ledge, splashed through muddy banks, swam the pond, outran the fireflies or stopped for the lanterns, and opened every single one of all twelve envelopes.",
     "Most people rush straight to the ending. Thanks for slowing down long enough to read all the small parts I almost chickened out of writing.",
-    "Next iced coffee and questionable momo run is completely on me. No arguments.",
+    "Next iced coffee and questionable late-night snack run is completely on me. No arguments.",
   ],
   sign: "deal?",
 };

@@ -5,7 +5,7 @@
 //   3) Glasshouse Evening Market (x=9108..9820): arch, bakery house, chai stall, 6 neighbors!
 //
 // Zero corny Hallmark lines: dry, warm, grounded neighbor humor about BOTH couples:
-//   Couple 1: You Two (GAEE sugar-powder debate + bad canteen momos)
+//   Couple 1: You Two (GAEE sugar-powder debate + bad canteen snacks)
 //   Couple 2: Lantern-Maker Jiya & Street Violinist Dev
 
 export const VILLAGE_HOUSES = [
@@ -111,7 +111,7 @@ export const VILLAGERS = [
     row: 0, col: 3, x: 4966, y: 208, patrol: 0,
     lines: [
       "Someone told me the sugar-powder guy asked a stranger about roommate warfare and never stopped talking since.",
-      "Wait, is that the momos girl? You actually defended that tin-roof stall?",
+      "Wait, is that the canteen-stall girl? You actually defended that tin-roof stand?",
     ],
   },
   {
@@ -156,7 +156,7 @@ export const VILLAGERS = [
     name: "Anita",
     row: 0, col: 2, x: 5276, y: 208, patrol: 0,
     lines: [
-      "Heard someone ate soggy canteen momos and still smiled. Wild dedication.",
+      "Heard someone ate soggy canteen snacks and still smiled. Wild dedication.",
       "I only gossip on Tuesdays. Okay fine, and also right now.",
     ],
   },

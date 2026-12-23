@@ -417,7 +417,7 @@ export function launchSilenceChoiceModal(audio, onFinish) {
           clearInterval(timer);
           timer = 0;
           audio.playLetterOpen?.();
-          status.textContent = 'R.: "...Okay fine. I only stayed brave because you laughed at the momos."';
+          status.textContent = 'R.: "...Okay fine. I only stayed brave because you laughed at the canteen food."';
           bodyEl.textContent = "Silence paid off with the honest answer.";
           onFinish(true);
         }

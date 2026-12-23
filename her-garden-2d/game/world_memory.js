@@ -176,7 +176,7 @@ export const NO_ROAST_LINES = [
   "Still clicking it? Look, that button is shrinking out of pure embarrassment for me.",
   "I'm humble enough to laugh at myself, just not humble enough to let that button stay full-sized.",
   "That poor option is hanging on by two pixels now. At least roast me in person too.",
-  "Alright, I quietly retired the No button myself. I owe you momos and a proper ask anyway.",
+  "Alright, I quietly retired the No button myself. I owe you iced coffee and a proper ask anyway.",
 ];
 
 export function buildCallbackQuestions() {
