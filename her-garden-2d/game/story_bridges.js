@@ -1150,21 +1150,27 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
     const firstShot = definition.shots[0] || {};
     const targetMeetX = firstShot.heroX0 ?? definition.heroX;
 
-    // Inherit ANY nearby live R. on screen so he NEVER teleports or clones when a bridge starts!
+    // Inherit ANY nearby live R. on screen (#1: persistent valley companionEntity!) so he NEVER teleports or dashes from the opposite side!
     let liveHeroX = null;
-    const activeCameo = Array.isArray(runtime.cameos)
-      ? runtime.cameos.find((cm) => cm.active && Math.abs((cm.curX ?? cm.x) - playerX) < 320)
-      : null;
-    if (activeCameo) {
-      liveHeroX = activeCameo.curX ?? activeCameo.x;
-    } else if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - playerX) < 260) {
-      liveHeroX = runtime.coopMoments.handHold.heroX;
-    } else if (runtime.coopMoments?.bridge?.done && !runtime.coopMoments.bridge.exited && Math.abs(runtime.coopMoments.bridge.heroX - playerX) < 260) {
-      liveHeroX = runtime.coopMoments.bridge.heroX;
-    } else if (runtime.coopMoments?.tea?.done && !runtime.coopMoments.tea.exited && Math.abs(runtime.coopMoments.tea.heroX - playerX) < 260) {
-      liveHeroX = runtime.coopMoments.tea.heroX;
-    } else if (runtime.chickenCoop?.won && Math.abs((runtime.chickenCoop.heroX || 0) - playerX) < 260) {
-      liveHeroX = runtime.chickenCoop.heroX;
+    if (runtime.companionEntity?.active && Math.abs(runtime.companionEntity.x - playerX) < 380) {
+      liveHeroX = runtime.companionEntity.x;
+    } else if (runtime.openingHost?.active && Math.abs(runtime.openingHost.x - playerX) < 360) {
+      liveHeroX = runtime.openingHost.x;
+    } else {
+      const activeCameo = Array.isArray(runtime.cameos)
+        ? runtime.cameos.find((cm) => cm.active && Math.abs((cm.curX ?? cm.x) - playerX) < 320)
+        : null;
+      if (activeCameo) {
+        liveHeroX = activeCameo.curX ?? activeCameo.x;
+      } else if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - playerX) < 260) {
+        liveHeroX = runtime.coopMoments.handHold.heroX;
+      } else if (runtime.coopMoments?.bridge?.done && !runtime.coopMoments.bridge.exited && Math.abs(runtime.coopMoments.bridge.heroX - playerX) < 260) {
+        liveHeroX = runtime.coopMoments.bridge.heroX;
+      } else if (runtime.coopMoments?.tea?.done && !runtime.coopMoments.tea.exited && Math.abs(runtime.coopMoments.tea.heroX - playerX) < 260) {
+        liveHeroX = runtime.coopMoments.tea.heroX;
+      } else if (runtime.chickenCoop?.won && Math.abs((runtime.chickenCoop.heroX || 0) - playerX) < 260) {
+        liveHeroX = runtime.chickenCoop.heroX;
+      }
     }
 
     // If R. wasn't already standing beside Poppy, walk him in smoothly ONLY for non-duet shots!

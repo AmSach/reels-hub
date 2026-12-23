@@ -1397,6 +1397,48 @@ function cycleTimeOfDay() {
   audio.playLantern(true);
 }
 
+function getLiveHeroPosition(refX, maxDist = 480) {
+  // Single-source-of-truth live R. lookup: every cutscene, rescue, craft, and chapter inherits his EXACT spot!
+  if (runtime.companionEntity?.active && Math.abs(runtime.companionEntity.x - refX) < maxDist) {
+    return { x: runtime.companionEntity.x, y: runtime.companionEntity.y, owner: "companion" };
+  }
+  if (runtime.openingHost?.active && Math.abs(runtime.openingHost.x - refX) < maxDist) {
+    return { x: runtime.openingHost.x, y: runtime.openingHost.y, owner: "openingHost" };
+  }
+  if (runtime.storyBridge && Math.abs((runtime.storyBridge.heroX ?? 0) - refX) < maxDist) {
+    return { x: runtime.storyBridge.heroX, y: runtime.storyBridge.heroY ?? 192, owner: "bridgeScene" };
+  }
+  if (runtime.dogBoss && (runtime.dogBoss.active || runtime.dogBoss.defeated) && Math.abs(runtime.dogBoss.heroX - refX) < maxDist) {
+    return { x: runtime.dogBoss.heroX, y: DOG_ARENA.groundY + (runtime.dogBoss.heroJumpY || 0), owner: "dog" };
+  }
+  if (runtime.boss?.active && !runtime.boss.defeated && Math.abs((runtime.boss.heroX ?? 12236) - refX) < maxDist) {
+    return { x: runtime.boss.heroX ?? 12236, y: runtime.boss.heroY ?? 192, owner: "boss" };
+  }
+  if (runtime.chickenCoop?.active && Math.abs(runtime.chickenCoop.heroX - refX) < maxDist) {
+    return { x: runtime.chickenCoop.heroX, y: COOP_ARENA.groundY, owner: "coop" };
+  }
+  if (runtime.coopMoments?.bridge?.active && Math.abs(runtime.coopMoments.bridge.heroX - refX) < maxDist) {
+    return { x: runtime.coopMoments.bridge.heroX, y: BRIDGE_RUN.groundY, owner: "bridge" };
+  }
+  if (runtime.coopMoments?.tea?.active && Math.abs(runtime.coopMoments.tea.heroX - refX) < maxDist) {
+    return { x: runtime.coopMoments.tea.heroX, y: TEA_RUN.groundY, owner: "tea" };
+  }
+  if (runtime.coopMoments?.lantern?.active && Math.abs(runtime.coopMoments.lantern.heroX - refX) < maxDist) {
+    return { x: runtime.coopMoments.lantern.heroX, y: LANTERN_TOSS.groundY, owner: "lantern" };
+  }
+  if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - refX) < maxDist) {
+    return { x: runtime.coopMoments.handHold.heroX, y: runtime.coopMoments.handHold.heroY, owner: "handHold" };
+  }
+  if (runtime.craftScene && Math.abs(runtime.craftScene.compX - refX) < maxDist) {
+    return { x: runtime.craftScene.compX, y: runtime.craftScene.compY ?? 192, owner: "craft" };
+  }
+  const activeCameo = runtime.cameos.find((c) => c.active && (c.edgeFade ?? 1) > 0.25 && Math.abs(c.curX - refX) < maxDist);
+  if (activeCameo) {
+    return { x: activeCameo.curX, y: activeCameo.curY ?? activeCameo.y, owner: "cameo" };
+  }
+  return null;
+}
+
 function awardItem(itemKey, amount = 1, toastLabel = null) {
   const prev = Number(runtime.stats.items[itemKey] || 0);
   const next = prev + amount;
@@ -1433,13 +1475,16 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
   // then R. walks in, weaves all 3 flowers through an intricate silk-ribbon braid,
   // places the Scarlet Poppy hairpin permanently behind her ear, and hands Note 02 over!
   if (itemKey === "poppies" && prev < 3 && next >= 3 && !runtime.craftScene && !runtime.opening) {
+    // Inherit R.'s EXACT live spot (never dash from the opposite side of the screen!).
+    const liveHero = getLiveHeroPosition(runtime.player.x, 560);
+    const startX = liveHero ? liveHero.x : (runtime.player.x - 92);
+    const startY = liveHero ? liveHero.y : runtime.player.y;
     const activeCameo = runtime.cameos.find((c) => c.active && Math.abs(c.curX - runtime.player.x) < 320);
-    const startX = activeCameo ? activeCameo.curX : runtime.player.x + 110;
-    const startY = activeCameo ? (activeCameo.curY ?? runtime.player.y) : runtime.player.y;
     if (activeCameo) {
       activeCameo.active = false;
       activeCameo.done = true;
     }
+    if (runtime.openingHost?.active) runtime.openingHost.active = false;
     const side = startX < runtime.player.x ? -1 : 1;
     runtime.craftScene = {
       t: 0,
@@ -1458,7 +1503,10 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
     };
     runtime.player.vx = 0;
     runtime.player.facing = side;
-    if (runtime.microAnim) runtime.microAnim.itemHoldTimer = 0;
+    if (runtime.microAnim) {
+      runtime.microAnim.itemHoldTimer = 0;
+      runtime.microAnim.highFiveTimer = 0;
+    }
     setPoppyMood("happy", 0, 3.0);
   }
 }
@@ -1984,7 +2032,8 @@ function startEndingCutscene() {
   runtime.callbackDone = false;
   runtime.askNoClicks = 0;
   runtime.askRoast = "";
-  const compStart = Math.max(runtime.player.x + 114, 16200);
+  const liveEndHero = getLiveHeroPosition(runtime.player.x, 520);
+  const compStart = liveEndHero ? liveEndHero.x : Math.max(runtime.player.x + 114, 16200);
   runtime.cutscene = { t: 0, companionX: compStart, shownModal: false, letterbox: 0 };
   runtime.whisperTimer = 0;
   runtime.toastTimer = 0;
@@ -2033,20 +2082,22 @@ function isLetter12Gated(letter) {
 
 function startLetter12Handoff(heroStartX, groundY) {
   if (runtime.letter12Scene || runtime.stats.foundIds.has("last-ribbon")) return;
+  const liveL12Hero = getLiveHeroPosition(runtime.player.x, 420);
+  const resolvedStartX = heroStartX ?? liveL12Hero?.x ?? Math.max(15240, runtime.player.x - 42);
   runtime.letter12Scene = {
     t: 0,
     letterbox: 0,
-    compX: heroStartX ?? Math.max(15240, runtime.player.x - 42),
-    groundY: groundY ?? runtime.player.y,
+    compX: resolvedStartX,
+    groundY: groundY ?? liveL12Hero?.y ?? runtime.player.y,
     opened: false,
     sparkDone: false,
     catchBurstDone: false,
     hearts: [],
   };
   runtime.player.vx = 0;
-  runtime.player.facing = (heroStartX ?? runtime.player.x - 42) < runtime.player.x ? -1 : 1;
+  runtime.player.facing = resolvedStartX < runtime.player.x ? -1 : 1;
   audio.playNoteRing?.(2);
-  triggerCameraZoom(0.08, 2.0, (runtime.player.x + (heroStartX ?? runtime.player.x - 42)) * 0.5, (groundY ?? runtime.player.y) - 24);
+  triggerCameraZoom(0.08, 2.0, (runtime.player.x + resolvedStartX) * 0.5, (groundY ?? runtime.player.y) - 24);
 }
 
 function startOpeningConversation() {
@@ -2822,6 +2873,7 @@ function handleInteract(worldX = null, worldY = null) {
       runtime.player.umbrellaOpen = false;
       runtime.player.manualUmbrella = false;
       runtime.player.umbrellaProg = 0;
+      const liveGateHero = getLiveHeroPosition(entry.gate.x, 380);
       runtime.chapterTransition = {
         phase: "enter",
         kind: entry.kind,
@@ -2830,7 +2882,7 @@ function handleInteract(worldX = null, worldY = null) {
         returnY: runtime.player.y,
         gateX: entry.gate.x,
         gateY: entry.gate.y,
-        heroX: entry.gate.x + 18,
+        heroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
         line: CHAPTER_INTRO_LINES[entry.kind] || "Ready? Let's head in together!",
         t: 0,
         duration: 1.28,
@@ -2845,7 +2897,8 @@ function handleInteract(worldX = null, worldY = null) {
   // Start Act V Monsoon Rain Dance Under the Shared Red Umbrella!
   if (allow(RAIN_DANCE_SPOT.prompt) && !runtime.rainDance?.active && Math.abs(rx - RAIN_DANCE_SPOT.x) < 48 && Math.abs(ry - (RAIN_DANCE_SPOT.y - 20)) < 52) {
     const cRain = runtime.cameos.find((cm) => cm.id === "c-rain");
-    const startHeroX = cRain?.active ? cRain.curX : 8068;
+    const liveRainHero = cRain?.active ? { x: cRain.curX } : getLiveHeroPosition(RAIN_DANCE_SPOT.x, 320);
+    const startHeroX = liveRainHero ? liveRainHero.x : 8068;
     runtime.player.umbrellaOpen = false;
     runtime.player.umbrellaProg = 0;
     runtime.player.umbrellaPhase = "closed";
@@ -3348,7 +3401,8 @@ function handleInteract(worldX = null, worldY = null) {
   // - Lotus Sanctuary Rain Seat: transitions cleanly from c-rain's exact spot (ZERO teleport pop!).
   if (allow("E SIT") && !runtime.stats.memory.choseSilenceHonest && !runtime.stats.secretsFound.has("rainy-bench") && Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
     const cRain = runtime.cameos.find((cm) => cm.id === "c-rain");
-    const startRX = cRain?.active ? cRain.curX : (SILENCE_CHOICE_SPOT.x - 16);
+    const liveSitHero = cRain?.active ? { x: cRain.curX } : getLiveHeroPosition(SILENCE_CHOICE_SPOT.x, 320);
+    const startRX = liveSitHero ? liveSitHero.x : (SILENCE_CHOICE_SPOT.x - 16);
     runtime.stats.memory.choseSilenceHonest = true;
     runtime.player.x = SILENCE_CHOICE_SPOT.x + 14;
     runtime.player.vx = 0;
@@ -3511,27 +3565,7 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   const isFall = reason === "fall";
   const chasmSide = -actualSide;
   // Continuous single-entity handoff: if R. is ALREADY on screen anywhere, rescue straight from his exact spot!
-  let liveHero = null;
-  if (runtime.dogBoss && (runtime.dogBoss.active || runtime.dogBoss.defeated) && Math.abs(runtime.dogBoss.heroX - safe.x) < 280) {
-    liveHero = { x: runtime.dogBoss.heroX, y: DOG_ARENA.groundY + (runtime.dogBoss.heroJumpY || 0), owner: "dog" };
-  } else if (runtime.boss?.active && !runtime.boss.defeated && Math.abs((runtime.boss.heroX ?? 12236) - safe.x) < 280) {
-    liveHero = { x: runtime.boss.heroX ?? 12236, y: runtime.boss.heroY ?? 192, owner: "boss" };
-  } else if (runtime.chickenCoop?.active && Math.abs(runtime.chickenCoop.heroX - safe.x) < 280) {
-    liveHero = { x: runtime.chickenCoop.heroX, y: COOP_ARENA.groundY, owner: "coop" };
-  } else if (runtime.coopMoments?.bridge?.active && Math.abs(runtime.coopMoments.bridge.heroX - safe.x) < 280) {
-    liveHero = { x: runtime.coopMoments.bridge.heroX, y: BRIDGE_RUN.groundY, owner: "bridge" };
-  } else if (runtime.coopMoments?.tea?.active && Math.abs(runtime.coopMoments.tea.heroX - safe.x) < 280) {
-    liveHero = { x: runtime.coopMoments.tea.heroX, y: TEA_RUN.groundY, owner: "tea" };
-  } else if (runtime.coopMoments?.lantern?.active && Math.abs(runtime.coopMoments.lantern.heroX - safe.x) < 280) {
-    liveHero = { x: runtime.coopMoments.lantern.heroX, y: LANTERN_TOSS.groundY, owner: "lantern" };
-  } else if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - safe.x) < 280) {
-    liveHero = { x: runtime.coopMoments.handHold.heroX, y: runtime.coopMoments.handHold.heroY, owner: "handHold" };
-  } else if (runtime.craftScene && Math.abs(runtime.craftScene.compX - safe.x) < 280) {
-    liveHero = { x: runtime.craftScene.compX, y: runtime.craftScene.compY ?? safe.y, owner: "craft" };
-  } else {
-    const activeCameo = runtime.cameos.find((c) => c.active && (c.edgeFade ?? 1) > 0.25 && Math.abs(c.curX - safe.x) < 280);
-    if (activeCameo) liveHero = { x: activeCameo.curX, y: activeCameo.curY ?? activeCameo.y, owner: "cameo" };
-  }
+  const liveHero = getLiveHeroPosition(safe.x, 360);
   const heroSideMeetX = liveHero
     ? (liveHero.x >= safe.x ? safe.x + 30 : safe.x - 30)
     : meetX;
@@ -3775,6 +3809,8 @@ function updateDeathSequence(dt) {
       else if (ds.heroOwner === "tea" && runtime.coopMoments?.tea) runtime.coopMoments.tea.heroX = ds.compX;
       else if (ds.heroOwner === "handHold" && runtime.coopMoments?.handHold) runtime.coopMoments.handHold.heroX = ds.compX;
       else if (ds.heroOwner === "craft" && runtime.craftScene) runtime.craftScene.compX = ds.compX;
+      else if (ds.heroOwner === "companion" && runtime.companionEntity) adoptCompanionAt(runtime.companionEntity, ds.compX, ds.safeY, ds.compX < p.x ? 1 : -1);
+      else if (ds.heroOwner === "openingHost" && runtime.openingHost) runtime.openingHost.x = ds.compX;
     }
     if (ds.isFall && ds.safeX >= 3390 && ds.safeX <= 3680) {
       restoreBridgePlanks(runtime.coopMoments);
@@ -4957,10 +4993,8 @@ function physicsStep(rawDt) {
     const meetX = p.x + side * 34;
     if (cs.t < 1.8) {
       cs.compX += (meetX - cs.compX) * Math.min(1, dt * 3.4);
-    } else if (cs.t < 10.0) {
-      cs.compX = meetX;
     } else {
-      cs.compX += 72 * dt;
+      cs.compX = meetX;
     }
     const compSpeed = dt > 0 ? Math.abs(cs.compX - prevCompX) / dt : 0;
     cs.compSpeed = compSpeed;
@@ -5000,6 +5034,8 @@ function physicsStep(rawDt) {
       if (!runtime.stats.style) runtime.stats.style = { ...DEFAULT_STYLE };
       runtime.stats.style.accessory = "poppy";
       saveProgress();
+      // Hand R. straight back into the persistent valley companion entity instead of vanishing!
+      adoptCompanionAt(runtime.companionEntity, cs.compX, cs.compY ?? p.y, p.x >= cs.compX ? 1 : -1);
       runtime.craftScene = null;
       if (!runtime.modalOpen && !runtime.stats.foundIds.has(LETTERS[1].id)) {
         openLetter(LETTERS[1]);
@@ -7403,11 +7439,16 @@ function physicsStep(rawDt) {
     !runtime.noteEscape?.active &&
     !runtime.chase.active &&
     !(runtime.dogBoss?.active && !runtime.dogBoss?.defeated) &&
+    !runtime.craftScene &&
     !runtime.chickenCoop?.active &&
     !isAnyCoopMomentExclusive(runtime.coopMoments)
   ) {
     const nextBridge = checkStoryBridgeTrigger(runtime);
     if (nextBridge) {
+      if (runtime.microAnim) {
+        runtime.microAnim.itemHoldTimer = 0;
+        runtime.microAnim.highFiveTimer = 0;
+      }
       runtime.storyBridge = nextBridge;
       p.vx = 0;
     }
@@ -10486,9 +10527,19 @@ function render() {
   const activeBridgeShot = runtime.storyBridge?.activeShot || runtime.storyBridge?.shots?.[0] || null;
   const bridgeOwnsPoppy = Boolean(activeBridgeShot?.duetOwnsPoppy && imgs.coupleDuet);
   const bridgeHidesPoppyUmbrella = Boolean(runtime.storyBridge?.propKind === "red_umbrella_open");
+  const microOwnsPoppy = Boolean(
+    !runtime.storyBridge
+    && !runtime.craftScene
+    && !runtime.opening
+    && !runtime.cutscene
+    && !runtime.rainDance?.active
+    && imgs.interactExt
+    && ((runtime.microAnim?.itemHoldTimer || 0) > 0 || (runtime.microAnim?.highFiveTimer || 0) > 0)
+  );
   const hidePoppyForDuet = Boolean(
     runtime.rainDance?.active
     || bridgeOwnsPoppy
+    || microOwnsPoppy
     || (runtime.cutscene && runtime.cutscene.companionX <= runtime.player.x + 35 && runtime.cutscene.t >= 2.2 && imgs.coupleDuet)
   );
   if (!runtime.specialCutscene && !hidePoppyForDuet) drawPoppy(ctx, camX, true, !bridgeHidesPoppyUmbrella);

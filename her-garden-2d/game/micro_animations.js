@@ -1237,8 +1237,12 @@ export function drawMicroCoupleOverlay(
     ctx.restore();
   }
 
-  // Step 10k: 0.52s Zelda-Style Overhead Item-Hold Starburst & Icon (Section 9.3 #8).
-  if (micro.itemHoldTimer > 0) {
+  // Step 10k: 0.52s Zelda-Style Overhead Item-Hold Starburst & Icon (NEVER draw over cutscenes/bridges!).
+  const microSceneBlocked = Boolean(
+    runtime?.storyBridge || runtime?.craftScene || runtime?.rainDance?.active
+    || runtime?.opening || runtime?.cutscene || runtime?.activeChapter
+  );
+  if (micro.itemHoldTimer > 0 && !microSceneBlocked) {
     const holdProgress = 1 - micro.itemHoldTimer / Math.max(0.1, micro.itemHoldMaxTimer);
     const liftPop = Math.sin(Math.min(1, holdProgress * 3.2) * Math.PI * 0.5);
     const iconCenterX = playerScreenX;
@@ -1278,8 +1282,8 @@ export function drawMicroCoupleOverlay(
     }
   }
 
-  // Step 10l: 0.32s Mid-Stride Co-Op High-Five 16px 4-Point Star Clap (Section 9.3 #11).
-  if (micro.highFiveTimer > 0) {
+  // Step 10l: 0.32s Mid-Stride Co-Op High-Five 16px 4-Point Star Clap (NEVER duplicate sprites over cutscenes/bridges!).
+  if (micro.highFiveTimer > 0 && !microSceneBlocked) {
     const clapProgress = 1 - micro.highFiveTimer / Math.max(0.1, micro.highFiveMaxTimer);
     const clapScreenX = Math.round(micro.highFiveX - camX);
     const clapScreenY = Math.round(micro.highFiveY - 26);
