@@ -204,13 +204,13 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     }
   }
 
-  // Keepsake Photo & Memory Pin-Board (x=166..226, y=58..130, between left window & oak bookshelf!).
+  // Keepsake Photo & Memory Pin-Board (x=166..226, y=56..124, between left window & oak bookshelf!).
   ctx.fillStyle = "#3a221d";
-  ctx.fillRect(166, 58, 60, 72);
+  ctx.fillRect(166, 56, 60, 68);
   ctx.fillStyle = "#c89442";
-  ctx.fillRect(168, 60, 56, 68);
+  ctx.fillRect(168, 58, 56, 64);
   ctx.fillStyle = "#8a5a42";
-  ctx.fillRect(170, 62, 52, 64);
+  ctx.fillRect(170, 60, 52, 60);
   // Subtle cork grain speckles so the board looks handmade and tactile.
   ctx.fillStyle = "#a06d52";
   for (let gi = 0; gi < 16; gi++) {
@@ -293,7 +293,7 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   }
   // Tiny live badge count pinned below the Polaroids when anything is collected!
   const memCountText = `${foundSet.size}/12  ${polSet.size}/4`;
-  drawPixelText(ctx, 174, 117, memCountText, "#fff4e2", "#3a221d");
+  drawPixelText(ctx, 174, 113, memCountText, "#fff4e2", "#3a221d");
 
   // Front wooden Door back outside.
   ctx.fillStyle = "#3a221d";

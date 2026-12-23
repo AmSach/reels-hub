@@ -1499,7 +1499,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
       ctx.fillRect(ex + 6, ey, 3, 2);
     } else if (dog.tauntTimer > 0 && drawPixelText) {
       const backX = Math.round(dog.dogX - dog.dogDir * 36 - camX);
-      const arrowY = Math.round(DOG_ARENA.groundY - 38 + Math.sin(time * 12) * 3);
+      const arrowY = Math.round(DOG_ARENA.groundY - 62 + Math.sin(time * 12) * 3);
       const lbl = "FLANK 2X!";
       const lw = lbl.length * 4 + 8;
       ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
