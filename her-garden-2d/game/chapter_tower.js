@@ -28,10 +28,10 @@ import {
 
 export const TOWER_GATE = {
   id: "ch-tower",
-  x: 12590,
-  y: 192,
-  exitX: 12612,
-  exitY: 192,
+  x: 12724,
+  y: 208,
+  exitX: 12748,
+  exitY: 208,
   prompt: "E CLOCKTOWER",
   title: "ACT VII CHAPTER: STARLIGHT CLOCKTOWER",
 };

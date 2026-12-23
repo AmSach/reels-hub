@@ -979,7 +979,7 @@ export function drawMicroCoupleOverlay(
       ctx.fillRect(0, 86, virtualW, 108);
     }
 
-    if (runtime.stats?.memory?.barkusBefriended) {
+    if (runtime.stats?.memory?.barkusBefriended && player.x >= 16364) {
       const sleepScreenX = Math.round(16378 - camX);
       if (sleepScreenX > -40 && sleepScreenX < virtualW + 40) {
         if (imgs?.coupleDuet) {

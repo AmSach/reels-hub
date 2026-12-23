@@ -70,6 +70,7 @@ export const WATER_ZONES = [
   { x0: 8320, x1: 8784, surfaceY: 214, mode: "deep", style: "lotus", stones: [], boatX: 8516, koi: true },
   { x0: 9888, x1: 10160, surfaceY: 214, mode: "deep", style: "lotus", stones: [9928, 10104], boatX: 10018, koi: true },
   { x0: 14244, x1: 14692, surfaceY: 214, mode: "deep", style: "moon", stones: [14280, 14628], boatX: 14460, koi: true },
+  { x0: 16340, x1: 16796, surfaceY: 214, mode: "shallow", style: "moon", stones: [], boatX: null, koi: false, underPier: true },
 ];
 
 export const STATIC_PLATFORMS = [

@@ -8,7 +8,7 @@
 
 ## 0. How to Read and Use This Bible
 
-This document serves as the complete narrative blueprint, expanded script, and storyboard reference for **Her Garden: Poppy's Walk**. Everything inside uses a **realistic fictional sample story** (`isSampleStory: true`, placeholder names `Poppy` and `R.`, placeholder date `May 2027`) built around ordinary moments: a dead phone charger in the library, lukewarm canteen momos, tangled wired earphones after missing a shuttle, exam-week vending-machine coffee, getting rained on outside a chai shop, quiet terrace railings, and honest promises.
+This document serves as the complete narrative blueprint, expanded script, and storyboard reference for **Her Garden: Poppy's Walk**. Everything inside uses a **realistic fictional sample story** (`isSampleStory: true`, placeholder names `Poppy` and `R.`, placeholder date `May 2027`) built around ordinary moments: the GAEE induction competition evening (`sugar cubes vs sugar powder` for roommate closet trauma), crispy canteen samosas, tangled wired earphones after missing a shuttle, exam-week vending-machine coffee, getting rained on outside a chai shop, quiet terrace railings, and honest promises.
 
 Every story entry carries a **`[SWAP WITH YOUR REAL MEMORY]`** prompt so Aman can drop in real dates, places, inside jokes, and photos (`photo_01.png` through `photo_04.png`) without rewriting pacing or level logic.
 
@@ -705,8 +705,8 @@ When you are ready to replace the sample story (`isSampleStory: true`) with your
 | `PERSONAL_CONFIG.yourName` | `"R."` | `"Aman"` (or your nickname) | Prefixed automatically with `- ` on the climax signature. |
 | `PERSONAL_CONFIG.chapterDate` | `"May 2027"` | Real event month/year (e.g. `"April 2026"`) | Shown inside the `yes` ticket copy and keepsake chip. |
 | `PERSONAL_CONFIG.promEventLine` | `"Prom Night"` | Event title (e.g. `"Spring Formal"`, `"Prom 2026"`) | Ignored when URL has `?mode=proposal`. |
-| `LETTERS[0]` (`01. THE CHARGER TEXT`) | Library 8% phone, tangled white Type-C cable | How you two actually started talking (exact object/place) | 3-5 paragraphs, ~130-180 words. Keep a quick hint about `G` Guiding Wind or mud/water. |
-| `LETTERS[1]` (`02. BAD CANTEEN MOMOS`) | Tin-roof stall momos, folded plate, garlic chutney | First funny hangout / bad food / confident bad recommendation | Keep `task.type: "poppies"` untouched; swap text only. |
+| `LETTERS[0]` (`01. SUGAR POWDER LOGIC`) | GAEE induction competition evening, sugar powder vs sugar cubes | Your exact real origin story (already customized to GAEE evening!) | 3-5 paragraphs, ~130-180 words. Keep a quick hint about `G` Guiding Wind or mud/water. |
+| `LETTERS[1]` (`02. HALF A SECOND`) | Canteen samosas, folded paper plate, green chutney | First funny hangout / snack / confident recommendation | Keep `task.type: "poppies"` untouched; swap text only. |
 | `LETTERS[2]` (`03. ONE EARPHONE EACH`) | Missed shuttle, wired earphones, street dogs | Favorite commute, playlist, or aimless walk | Keep `task.type: "bunny"`. |
 | `LETTERS[3]` (`04. BEFORE YOU LAUGH`) | Shoulder-lift tell, forgotten glasses | 2 harmless, endearing quirks she does without realizing | Keep it affectionate, never teasing harshly. |
 | `LETTERS[4]` (`05. EXAM WEEK MESS`) | Friday 11 PM quiz crash, vending coffee, soggy biscuits | One real rough week where you sat beside her without lecturing | Keep `task.type: "bells"`. |
@@ -719,7 +719,9 @@ When you are ready to replace the sample story (`isSampleStory: true`) with your
 | `LETTERS[11]` (`12. RIGHT UNDER THE TREE`) | Building a 16-bit valley vs crowded hallway poster | Honest wrap-up why you asked quietly here | Swap `"crowded hallway"` if running `?mode=proposal`. |
 | `MEMORY_STARS[0..5]` | 6 short one-liners referencing Letters 01, 02, 03, 07, 04, 11 | 6 punchy inside-joke one-liners (< 65 chars each) | Must stay readable on one whisper bar line. |
 | `BONUS_CAT_NOTE` | `"bonus iced coffee"` & stubborn streak | Her favorite real drink/snack/window seat | Keep the hint to press `E` near the cat again! |
-| `SECRET_LETTER_13` | `"questionable momo run"` | Callback promise to your Letter 02 food joke | Unlocked only when `foundIds.size === 12`. |
+| `SECRET_LETTER_13` | `"questionable canteen snack run"` | Callback promise to your Letter 02 food joke | Unlocked only when `foundIds.size === 12`. |
+| `SIDEQUEST_PICKUPS[0..8].noteLine` (`game/sidequests.js`) | 9 one-line handwritten `"R.'s Trail Notes"` whispers | 9 quick personal inside jokes or real trail notes (< 85 chars each) | Pops live in `#whisperBar` + overhead Zelda item hold when picked up! |
+| `assets/world/photo_1.png .. photo_4.png` (optional) | Pixel-art couple poses in Night Market Photo Booth | Drop up to 4 real `240x160` photos to blend into the Curtain Photo Booth & Polaroid slots | Falls back automatically to handcrafted 16-bit Poppy & R. couple poses if omitted. |
 | `POLAROID_PICKUPS[0]` (`p1`) | `photo_placeholder.png` | `assets/photos/photo_01.png` (240x160) | Also wire `POLAROID_PICKUPS[i].imgSrc` or load path in `engine.js` `openPolaroid()` line 730 (currently hardcoded to placeholder until real photos are ready). |
 | `POLAROID_PICKUPS[1]` (`p2`) | `photo_placeholder.png` | `assets/photos/photo_02.png` (240x160) | Candid outdoor / breezy walk photo matches Act II ridge. |
 | `POLAROID_PICKUPS[2]` (`p3`) | `photo_placeholder.png` | `assets/photos/photo_03.png` (240x160) | Evening, coffee, or rainy sunset photo matches Act IV pond. |

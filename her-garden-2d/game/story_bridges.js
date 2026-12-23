@@ -772,10 +772,10 @@ export const STORY_BRIDGES = [
     id: "BR-09",
     bridgeGroup: "BR-09",
     title: "THE RUNAWAY BABY LANTERN & CLOCKTOWER INVITE",
-    minX: 12568,
-    maxX: 12652,
-    heroX: 12588,
-    heroY: 192,
+    minX: 12692,
+    maxX: 12764,
+    heroX: 12722,
+    heroY: 208,
     heroFacing: -1,
     propKind: "baby_sky_lantern",
     duration: 10.0,
@@ -784,9 +784,9 @@ export const STORY_BRIDGES = [
       {
         from: 0.0,
         to: 3.3,
-        focusX: 12578,
-        heroX0: 12576,
-        heroX1: 12586,
+        focusX: 12712,
+        heroX0: 12708,
+        heroX1: 12720,
         heroFacing: -1,
         heroFrame: 3,
         sfx: "lantern",
@@ -796,9 +796,9 @@ export const STORY_BRIDGES = [
       {
         from: 3.3,
         to: 6.7,
-        focusX: 12590,
-        heroX0: 12586,
-        heroX1: 12590,
+        focusX: 12724,
+        heroX0: 12720,
+        heroX1: 12724,
         heroFacing: 1,
         heroFrame: 0,
         speaker: "poppy",
@@ -807,9 +807,9 @@ export const STORY_BRIDGES = [
       {
         from: 6.7,
         to: 10.0,
-        focusX: 12590,
-        heroX0: 12590,
-        heroX1: 12592,
+        focusX: 12724,
+        heroX0: 12724,
+        heroX1: 12726,
         heroFacing: -1,
         heroFrame: 3,
         sfx: "bell",
@@ -1784,7 +1784,8 @@ export function drawStoryBridge(
   }
   if (typeof drawPixelText === "function" && barHeight >= 10) {
     if (bridgeState.title) {
-      drawPixelText(ctx, 8, 4, bridgeState.title, BRIDGE_PALETTE.goldGlow, BRIDGE_PALETTE.inkPlum);
+      const titleX = Math.max(8, Math.round((virtualW - bridgeState.title.length * 4) * 0.5));
+      drawPixelText(ctx, titleX, 4, bridgeState.title, BRIDGE_PALETTE.goldGlow, BRIDGE_PALETTE.inkPlum);
     }
     if (bridgeState.t >= (bridgeState.skippableAfter ?? 2.2)) {
       const skipText = "[E / SPACE] SKIP";

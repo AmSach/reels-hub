@@ -155,6 +155,7 @@ import {
 } from "./stone_duel.js";
 import {
   DOG_ARENA,
+  befriendBarkus,
   createDogBoss,
   drawDogBoss,
   resetDogBossRound,
@@ -163,6 +164,88 @@ import {
   stepDogBoss,
   throwPlayerSnowball,
 } from "./dog_boss.js";
+import {
+  evaluateGuidanceLadder,
+  getSavedBeat,
+  recordBeatCleared,
+  recordMissionFail,
+} from "./guidance_director.js";
+import {
+  awardFestivalLight,
+  downloadKeepsakeStrip,
+  drawActorBacklightRim,
+  drawFestivalBackLantern,
+  drawOutlinedEmote15x,
+  drawPinnedTreePolaroids,
+  drawSignatureOverlay,
+  triggerSignatureMoment,
+} from "./photo_reel.js";
+import {
+  createMicroAnimState,
+  drawMicroCoupleOverlay,
+  drawMicroWorldUnderlay,
+  stepMicroAnimations,
+  triggerMidStrideHighFive,
+  triggerOverheadItemHold,
+  triggerParryFlash,
+  triggerSmearArc,
+} from "./micro_animations.js";
+import {
+  checkStoryBridgeTrigger,
+  drawStoryBridge,
+  skipStoryBridge,
+  stepStoryBridge,
+} from "./story_bridges.js";
+import {
+  RAIN_DANCE_SPOT,
+  createRainDance,
+  drawRainDance,
+  onRainDanceKey,
+  startRainDance,
+  stepRainDance,
+} from "./rain_dance.js";
+import {
+  KITE_GATE,
+  createKiteChapter,
+  drawKiteChapter,
+  interactKiteChapter,
+  stepKiteChapter,
+} from "./chapter_kite.js";
+import {
+  CART_GATE,
+  createCartChapter,
+  drawCartChapter,
+  interactCartChapter,
+  stepCartChapter,
+} from "./chapter_cart.js";
+import {
+  NIGHT_MARKET_GATE,
+  createMarketChapter,
+  drawMarketChapter,
+  interactMarketChapter,
+  stepMarketChapter,
+} from "./chapter_market.js";
+import {
+  FOG_GATE,
+  createFogChapter,
+  drawFogChapter,
+  interactFogChapter,
+  stepFogChapter,
+} from "./chapter_fog.js";
+import {
+  TOWER_GATE,
+  createTowerChapter,
+  drawTowerChapter,
+  interactTowerChapter,
+  stepTowerChapter,
+} from "./chapter_tower.js";
+import {
+  ICE_GATE,
+  createIceChapter,
+  drawIceChapter,
+  interactIceChapter,
+  stepIceChapter,
+} from "./chapter_ice.js";
 import {
   NAMEABLE_SPOTS,
   NO_ROAST_LINES,
@@ -457,7 +540,23 @@ const ASSET_MANIFEST = {
   wardrobeMirror: "./assets/world/wardrobe_mirror.png",
   groundStrata: "./assets/world/ground_strata.png",
   groundStrataStone: "./assets/world/ground_strata_stone.png",
+  coupleDuet: "./assets/world/couple_duet_sheet.png",
+  festivalActors: "./assets/world/festival_actors_sheet.png",
+  interactExt: "./assets/world/poppy_interact_ext_sheet.png",
 };
+
+const CHAPTER_GATE_LIST = [
+  { kind: "kite", gate: KITE_GATE, create: createKiteChapter, step: stepKiteChapter, draw: drawKiteChapter, interact: interactKiteChapter },
+  { kind: "cart", gate: CART_GATE, create: createCartChapter, step: stepCartChapter, draw: drawCartChapter, interact: interactCartChapter },
+  { kind: "market", gate: NIGHT_MARKET_GATE, create: createMarketChapter, step: stepMarketChapter, draw: drawMarketChapter, interact: interactMarketChapter },
+  { kind: "fog", gate: FOG_GATE, create: createFogChapter, step: stepFogChapter, draw: drawFogChapter, interact: interactFogChapter },
+  { kind: "tower", gate: TOWER_GATE, create: createTowerChapter, step: stepTowerChapter, draw: drawTowerChapter, interact: interactTowerChapter },
+  { kind: "ice", gate: ICE_GATE, create: createIceChapter, step: stepIceChapter, draw: drawIceChapter, interact: interactIceChapter },
+];
+
+function getChapterSpec(kind) {
+  return CHAPTER_GATE_LIST.find((entry) => entry.kind === kind) || null;
+}
 
 function loadImage(url) {
   return new Promise((resolve, reject) => {
@@ -721,6 +820,16 @@ const runtime = {
   boss: createPassiveBoss(),
   dogBoss: createDogBoss(),
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
+  activeChapter: null, // null | { kind: "kite"|"cart"|"market"|"fog"|"tower"|"ice", state }
+  rainDance: createRainDance(),
+  storyBridge: null,
+  microAnim: createMicroAnimState(),
+  photoReel: [],
+  slowMoTimer: 0,
+  rimLightTimer: 0,
+  signatureBanner: null,
+  heroLanternFlight: null,
+  fireflyHeart: null,
   lockNoticeCd: 0,
   rainCrouchTimer: 0,
   ciderWarmTimer: 0,
@@ -1612,17 +1721,35 @@ function launchCelebration() {
   buzz([25, 30, 35, 40, 50]);
   runtime.player.celebrating = true;
   setPoppyMood("proposal_yes", 0, 8.0);
-  for (let i = 0; i < 24; i++) {
+  // Step 1: Launch her custom-painted Night Market Hero Lantern center-stage FIRST!
+  runtime.heroLanternFlight = {
+    x: SHRINE_FINALE_X - 18,
+    y: 184,
+    t: 0,
+    pattern: runtime.stats.memory?.lanternPattern || "sakura",
+  };
+  triggerSignatureMoment(runtime, canvas, {
+    id: "promposal_yes",
+    caption: "Under the Wishing Tree - Yes!",
+    focusX: SHRINE_FINALE_X,
+    focusY: 176,
+    hardEarned: true,
+    audio,
+    triggerCameraZoom,
+  });
+  for (let i = 0; i < 28; i++) {
     runtime.skyLanterns.push({
-      x: 15380 + Math.random() * 400,
+      x: 16060 + Math.random() * 380,
       y: 196 - Math.random() * 34,
-      vy: 16 + Math.random() * 18,
+      vy: 15 + Math.random() * 19,
       phase: Math.random() * Math.PI * 2,
+      depthScale: i % 3 === 0 ? 1.0 : i % 3 === 1 ? 0.76 : 0.55,
+      delay: 0.85 + (i % 6) * 0.14,
     });
   }
   for (let i = 0; i < 64; i++) {
     runtime.confetti.push({
-      x: 15480 + Math.random() * 260,
+      x: 16110 + Math.random() * 260,
       y: 30 + Math.random() * 80,
       vx: (Math.random() - 0.5) * 32,
       vy: 18 + Math.random() * 26,
@@ -1799,6 +1926,15 @@ function renderClimaxStage(stage) {
       }
       document.getElementById("secretSign").textContent = `- ${SECRET_LETTER_13.sign}`;
     }
+    acts.appendChild(mkBtn("Save Keepsake Photo Strip (.png)", "", () => {
+      downloadKeepsakeStrip(
+        runtime.photoReel,
+        PERSONAL_CONFIG.herNickname || "Poppy",
+        PERSONAL_CONFIG.yourName || "R.",
+        PERSONAL_CONFIG.chapterDate || "Lantern Festival"
+      );
+      showToast("Saved your Lantern Festival Polaroid keepsake strip!", 2.6);
+    }));
     acts.appendChild(mkBtn("Copy keepsake", "", () => {
       const summary = `${payload.eventTag}\n${payload.question} -> YES!\n${buildPathSummary(runtime.stats).join(" | ")}`;
       if (navigator.clipboard?.writeText) {
@@ -1846,7 +1982,7 @@ function startEndingCutscene() {
   // Launch warm celebratory lanterns drifting beneath the crescent moon!
   for (let i = 0; i < 14; i++) {
     runtime.skyLanterns.push({
-      x: 15400 + Math.random() * 340,
+      x: 16080 + Math.random() * 340,
       y: 196 - Math.random() * 24,
       vy: 14 + Math.random() * 14,
       phase: Math.random() * Math.PI * 2,
@@ -2013,19 +2149,19 @@ function computeNextGoalText() {
   const st = runtime.stats;
   const x = runtime.player.x;
   const popCount = Number(st.items.poppies || 0);
-  const cryCount = Number(st.items.dusk_crystals || 0);
-  const comp = computeCompletion(st);
-  if (runtime.noteEscape?.active) return "Goal: Catch Note 01 fluttering right ahead!";
+  if (runtime.noteEscape?.active) return "Goal: Wait for the crow's caw & catch Note 01!";
   if (x < 420 && st.foundIds.size === 0 && !st.foundIds.has(LETTERS[0].id)) return x > 180 ? "Goal: Chase Note 01 east!" : "Goal: Open Note 01 by the mailbox [E]";
-  if (x < 1800 && popCount < 3) return `Goal: Wild Poppies (${popCount}/3) & east meadow`;
-  if (x < 3600 && !st.items.waterfall_mist) return "Goal: Rinse under Waterfall for Note 04";
-  if (x < 5400 && !st.sidequestsDone.has("sq-cider")) return "Goal: Shake apples -> Cider Cart (or Tea Shop [E])";
+  if (x < 1800 && popCount < 3) return `Goal: Pick 3 Wild Poppies for R. (${popCount}/3)`;
+  if (x < 3660 && !runtime.coopMoments?.bridge?.done) return "Goal: Cross Windmill Ridge (or Fly Kites [E])";
+  if (x < 5400 && !st.sidequestsDone.has("sq-cider") && !st.memory?.festivalLights?.includes("cart")) return "Goal: Help Granny Wen's Cider Cart [E] east";
   if (x < 7200 && !st.chaseWon) return "Goal: Ring 3 Bamboo Bells & catch Firefly Swarm";
-  if (x < 9000 && !st.sidequestsDone.has("sq-fish")) return `Goal: Press [E] to skip pebbles at Lotus Pond (${Math.min(3, st.skipsDone)}/3)`;
-  if (x < 11200 && st.pedestalsLit.size < 2) return `Goal: Ring Glasshouse Pedestals (${st.pedestalsLit.size}/2)`;
-  if (x < 13400 && cryCount < 2) return `Goal: Dusk Crystals in Ruins (${cryCount}/2)`;
-  if (!st.finaleShown) return "Goal: Reach the Moonlit Wishing Tree east";
-  return `Valley ${comp.pct}% - Launch lanterns on Forever Pier`;
+  if (x < 9000 && !st.sidequestsDone.has("sq-fish")) return "Goal: Dance in the Rain [E] & Skip-Stone Duel";
+  if (x < 11200 && !runtime.coopMoments?.tea?.done) return "Goal: Visit Night Market [E] & Auntie Mei's Tea Relay";
+  if (x < 13600 && !runtime.chickenCoop?.won) return "Goal: Cross Mist Trail [E], warm Sky-Lantern & Barn Hens";
+  if (x < 15150 && !runtime.dogBoss?.defeated) return "Goal: Cross Frozen Mirror Lake [E] toward the Shrine";
+  if (!runtime.dogBoss?.defeated) return "Goal: Win back R.'s satchel from Barkus!";
+  if (!st.finaleShown) return "Goal: Meet R. under the Moonlit Wishing Tree";
+  return "Goal: Stroll Forever Pier hand-in-hand";
 }
 
 function resetWalk(withOpening = true) {
@@ -2094,6 +2230,16 @@ function resetWalk(withOpening = true) {
   runtime.cutscene = null;
   runtime.opening = null;
   runtime.specialCutscene = null;
+  runtime.activeChapter = null;
+  runtime.rainDance = createRainDance();
+  runtime.storyBridge = null;
+  runtime.microAnim = createMicroAnimState();
+  runtime.photoReel = [];
+  runtime.slowMoTimer = 0;
+  runtime.rimLightTimer = 0;
+  runtime.signatureBanner = null;
+  runtime.heroLanternFlight = null;
+  runtime.fireflyHeart = null;
   runtime.crane = { x: 204, y: 170, idx: 0, wing: 0 };
   runtime.activeGate = null;
   runtime.ringCombo = 0;
@@ -2521,6 +2667,23 @@ function handleInteract(worldX = null, worldY = null) {
   const lockedLabel = worldX === null && runtime.activePrompt?.label?.startsWith("E ") ? runtime.activePrompt.label : null;
   const allow = (label) => !lockedLabel || lockedLabel === label;
 
+  // Polite skip on playable 14 Bridging Story Cutscenes after 2.2s.
+  if (runtime.storyBridge) {
+    skipStoryBridge(runtime.storyBridge);
+    return;
+  }
+  // Active self-contained Festival Chapter owns [E] / click interactions cleanly!
+  if (runtime.activeChapter) {
+    const entry = getChapterSpec(runtime.activeChapter.kind);
+    if (entry) {
+      entry.interact(runtime.activeChapter.state, audio, makeChapterHelpers(runtime.activeChapter.kind));
+    }
+    return;
+  }
+  if (runtime.rainDance?.active) {
+    return;
+  }
+
   // Inside cozy Village Tea & Letter Shop interior!
   if (runtime.indoor) {
     const st = nearestIndoorStation(runtime.indoor);
@@ -2584,9 +2747,30 @@ function handleInteract(worldX = null, worldY = null) {
       triggerMagicCleanse,
       onZoom: triggerCameraZoom,
       onHitstop: triggerHitstop,
-      onMomentWin: () => {
+      onMomentWin: (momentKind) => {
         runtime.player.hearts = maxHeartsFor(runtime.stats);
         runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0);
+        if (momentKind === "bridge" || (runtime.coopMoments?.bridge?.done && !runtime.stats.memory?.festivalLights?.includes("bridge"))) {
+          triggerSignatureMoment(runtime, canvas, {
+            id: "bridge_wrist",
+            caption: "He caught your wrist.",
+            focusX: runtime.player.x,
+            focusY: runtime.player.y - 18,
+            festivalLightId: "bridge",
+            audio,
+            triggerCameraZoom,
+          });
+        } else if (momentKind === "tea" || (runtime.coopMoments?.tea?.done && !runtime.stats.memory?.festivalLights?.includes("tea_elders"))) {
+          triggerSignatureMoment(runtime, canvas, {
+            id: "tea_elders",
+            caption: "Three warm cups before moonrise.",
+            focusX: runtime.player.x,
+            focusY: runtime.player.y - 18,
+            festivalLightId: "tea_elders",
+            audio,
+            triggerCameraZoom,
+          });
+        }
         saveProgress();
       },
     })) {
@@ -2608,6 +2792,35 @@ function handleInteract(worldX = null, worldY = null) {
     runtime.toastTimer = 0;
     document.getElementById("toast")?.classList.remove("on");
     audio.playLantern(true);
+    return;
+  }
+  // Enter any of the 6 self-contained Lantern Festival Chapters!
+  for (const entry of CHAPTER_GATE_LIST) {
+    if (allow(entry.gate.prompt) && Math.abs(rx - entry.gate.x) < 46 && Math.abs(ry - (entry.gate.y - 20)) < 54) {
+      const savedBeat = getSavedBeat(runtime.stats, entry.kind);
+      runtime.activeChapter = {
+        kind: entry.kind,
+        state: entry.create(runtime.player.x, runtime.player.y, savedBeat),
+      };
+      toggleStyleDrawer(false);
+      const sb = document.getElementById("speechBubble");
+      if (sb) sb.hidden = true;
+      runtime.whisperTimer = 0;
+      document.getElementById("whisperBar")?.classList.remove("on");
+      audio.playTaskUnlock?.();
+      return;
+    }
+  }
+  // Start Act V Monsoon Rain Dance Under the Shared Red Umbrella!
+  if (allow(RAIN_DANCE_SPOT.prompt) && !runtime.rainDance?.active && Math.abs(rx - RAIN_DANCE_SPOT.x) < 48 && Math.abs(ry - (RAIN_DANCE_SPOT.y - 20)) < 52) {
+    const cRain = runtime.cameos.find((cm) => cm.id === "c-rain");
+    const startHeroX = cRain?.active ? cRain.curX : 8068;
+    runtime.player.umbrellaOpen = false;
+    runtime.player.umbrellaProg = 0;
+    runtime.player.umbrellaPhase = "closed";
+    runtime.rainMoment = null;
+    startRainDance(runtime.rainDance, runtime.player, startHeroX);
+    audio.playPedestal?.(0);
     return;
   }
   // Polaroid photo shrine pickups (press E/click near or walk straight through - never blocks flow!).
@@ -2997,6 +3210,27 @@ function handleInteract(worldX = null, worldY = null) {
       if (scoopFromDrift(runtime.dogBoss, runtime.player, audio)) return;
     }
     if (throwPlayerSnowball(runtime.dogBoss, runtime.player, audio, 0)) return;
+  }
+  // Post-fight Barkus Mercy: offer a warm festival treat so Barkus wags his tail & trots to the Wishing Tree!
+  if (allow("E OFFER TREAT") && befriendBarkus(runtime.dogBoss, runtime.player, audio, {
+    stats: runtime.stats,
+    buzz,
+    showWhisper,
+    triggerMagicCleanse,
+    onBefriendBarkus: () => {
+      runtime.stats.memory.barkusBefriended = true;
+      triggerSignatureMoment(runtime, canvas, {
+        id: "barkus_friend",
+        caption: "A warm treat for Barkus.",
+        focusX: runtime.dogBoss.mercifulDogX || 15506,
+        focusY: 182,
+        audio,
+        triggerCameraZoom,
+      });
+      saveProgress();
+    },
+  })) {
+    return;
   }
   // Post-fight Role-Reversal: Poppy patches up injured R. with her first-aid kit!
   if (allow("E PATCH UP R.") && startPatchUpR(runtime.dogBoss, runtime.player, audio, {
@@ -3632,10 +3866,44 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
+  if (runtime.storyBridge) {
+    if ((code === "KeyE" || code === "Space" || code === "Enter" || code === "Escape") && !event.repeat) {
+      skipStoryBridge(runtime.storyBridge);
+    }
+    return;
+  }
+  if (runtime.activeChapter) {
+    keys.add(code);
+    if (code === "Escape" && !event.repeat && !runtime.activeChapter.state.exiting) {
+      recordBeatCleared(runtime.stats, runtime.activeChapter.kind, runtime.activeChapter.state.beat || 1);
+      runtime.activeChapter.state.aborted = true;
+      runtime.activeChapter.state.exiting = true;
+      saveProgress();
+    } else if (code === "KeyE" && !event.repeat) {
+      const entry = getChapterSpec(runtime.activeChapter.kind);
+      if (entry) entry.interact(runtime.activeChapter.state, audio, makeChapterHelpers(runtime.activeChapter.kind));
+    } else if (code === "KeyM" && !event.repeat) {
+      toggleMute();
+    } else if (code === "KeyC" && !event.repeat) {
+      toggleCrt();
+    }
+    return;
+  }
+  if (runtime.rainDance?.active) {
+    if (code === "Escape" && !event.repeat) {
+      runtime.rainDance.active = false;
+      return;
+    }
+    if (!event.repeat) {
+      onRainDanceKey(runtime.rainDance, code, audio, makeRainDanceHelpers());
+    }
+    return;
+  }
   const inBlockingScene = Boolean(
     runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.cutscene
     || runtime.specialCutscene || runtime.craftScene || runtime.chaseIntro
     || runtime.letter12Scene || runtime.deathSeq || runtime.spyglassView
+    || runtime.activeChapter || runtime.rainDance?.active || runtime.storyBridge
   );
   keys.add(code);
   if (code === "Space" || code === "KeyW" || code === "ArrowUp" || code === "Enter") {
@@ -4070,8 +4338,134 @@ document.getElementById("bookmarkBtn").addEventListener("click", () => {
   syncHeaderCounters();
 });
 
+function makeChapterHelpers(kind) {
+  return {
+    stats: runtime.stats,
+    onHitstop: triggerHitstop,
+    onZoom: triggerCameraZoom,
+    onDuckMusic: (_duck) => {},
+    onSignature: (sigOpts = {}) => {
+      triggerSignatureMoment(runtime, canvas, {
+        ...sigOpts,
+        audio,
+        triggerCameraZoom,
+      });
+      saveProgress();
+      syncHeaderCounters();
+    },
+    onWinKite: () => {
+      awardFestivalLight(runtime.stats, "kite");
+      saveProgress();
+    },
+    onWinCart: () => {
+      awardFestivalLight(runtime.stats, "cart");
+      awardItem("festival_cider", 1, "Granny Wen's Warm Festival Cider!");
+      if (!runtime.stats.sidequestsDone.has("sq-cider")) {
+        completeSidequest("sq-cider", "Warm Apple Cider");
+      }
+      saveProgress();
+    },
+    onBonusStar: () => {
+      runtime.player.hearts = maxHeartsFor(runtime.stats);
+      runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 35.0);
+      saveProgress();
+    },
+    onPaintLantern: (motif) => {
+      if (motif) runtime.stats.memory.lanternPattern = motif;
+      awardFestivalLight(runtime.stats, "market_lantern");
+      saveProgress();
+    },
+    onHeal: () => {
+      runtime.player.hearts = maxHeartsFor(runtime.stats);
+      runtime.player.wetness = 0;
+      runtime.player.dirt = 0;
+    },
+    onBoothSnap: () => {
+      triggerSignatureMoment(runtime, canvas, {
+        id: "market_booth",
+        caption: "Four flashes in the velvet booth.",
+        focusX: runtime.player.x,
+        focusY: 168,
+        festivalLightId: "market_lantern",
+        audio,
+        triggerCameraZoom,
+      });
+      saveProgress();
+    },
+    onUnlockLetter10: () => {
+      if (Number(runtime.stats.items.dusk_crystals || 0) < 2) {
+        awardItem("dusk_crystals", 2 - Number(runtime.stats.items.dusk_crystals || 0), "Found R.'s Fog-Lantern Seal! (Note 10 ready)");
+      }
+    },
+    onOpenLetter10: () => {
+      const l10 = LETTERS.find((lt) => lt.id === "quiet-panic") || LETTERS[9];
+      if (l10 && !runtime.stats.foundIds.has(l10.id)) {
+        if (Number(runtime.stats.items.dusk_crystals || 0) < 2) {
+          runtime.stats.items.dusk_crystals = 2;
+        }
+        openLetter(l10);
+      }
+    },
+    onWinTower: (wishKey) => {
+      if (wishKey) runtime.stats.memory.clocktowerWish = wishKey;
+      const l9 = LETTERS.find((lt) => lt.id === "no-movie-lines") || LETTERS[8];
+      if (l9) {
+        for (const lan of runtime.lanterns) {
+          if (lan.x < 12650 && !lan.lit) {
+            lan.lit = true;
+            runtime.stats.litLanternIds.add(lan.id);
+          }
+        }
+      }
+      saveProgress();
+      syncHeaderCounters();
+    },
+    onAwardRibbon: () => {
+      awardFestivalLight(runtime.stats, "ice_rescue");
+      if (!runtime.stats.items.wishing_ribbon) {
+        awardItem("wishing_ribbon", 1, "Gift from him: Wishing Ribbon! (Note 11 unlocked)");
+      }
+      saveProgress();
+    },
+    kind,
+  };
+}
+
+function makeRainDanceHelpers() {
+  return {
+    stats: runtime.stats,
+    onHitstop: triggerHitstop,
+    onZoom: triggerCameraZoom,
+    onSignature: (sigOpts = {}) => {
+      triggerSignatureMoment(runtime, canvas, {
+        ...sigOpts,
+        focusX: RAIN_DANCE_SPOT.x,
+        focusY: 174,
+        audio,
+        triggerCameraZoom,
+      });
+      saveProgress();
+    },
+    onWin: () => {
+      awardFestivalLight(runtime.stats, "rain_dance");
+      if (!runtime.stats.items.umbrella_charm) {
+        awardItem("umbrella_charm", 1, "Paper Umbrella Charm! (Note 07 unlocked)");
+      }
+      runtime.player.hearts = maxHeartsFor(runtime.stats);
+      saveProgress();
+    },
+  };
+}
+
 // Step 8: Fixed 120Hz physics step + living world events.
-function physicsStep(dt) {
+function physicsStep(rawDt) {
+  if (runtime.slowMoTimer > 0) runtime.slowMoTimer = Math.max(0, runtime.slowMoTimer - rawDt);
+  if (runtime.rimLightTimer > 0) runtime.rimLightTimer = Math.max(0, runtime.rimLightTimer - rawDt);
+  if (runtime.signatureBanner) {
+    runtime.signatureBanner.timer -= rawDt;
+    if (runtime.signatureBanner.timer <= 0) runtime.signatureBanner = null;
+  }
+  const dt = runtime.slowMoTimer > 0 ? rawDt * 0.48 : rawDt;
   runtime.time += dt;
   runtime.cloudDrift = (runtime.cloudDrift + dt * 5.0) % VIRTUAL_W;
   // Keep meadow petals drifting softly behind the floating title overlay without advancing gameplay!
@@ -4246,6 +4640,85 @@ function physicsStep(dt) {
     }
     if (runtime.styleOpen && Math.abs(runtime.indoor.x - 138) > 54) {
       toggleStyleDrawer(false);
+    }
+    return;
+  }
+
+  // Self-contained Lantern Festival Chapters (Kite Ridge, Cider Cart, Night Market, Fog Forest, Clocktower, Frozen Lake)!
+  if (runtime.activeChapter) {
+    const entry = getChapterSpec(runtime.activeChapter.kind);
+    const chState = runtime.activeChapter.state;
+    const chaseHudEl = document.getElementById("chaseHud");
+    if (chaseHudEl) chaseHudEl.hidden = true;
+    runtime.toastTimer = 0;
+    runtime.whisperTimer = 0;
+    document.getElementById("toast")?.classList.remove("on");
+    document.getElementById("whisperBar")?.classList.remove("on");
+    if (entry && chState) {
+      if (!runtime.modalOpen && !runtime.drawerOpen) {
+        entry.step(chState, dt, keys, audio, makeChapterHelpers(entry.kind));
+      }
+      if (chState.exitDone) {
+        runtime.player.x = chState.won ? entry.gate.exitX : (chState.returnX ?? entry.gate.x);
+        runtime.player.y = chState.won ? entry.gate.exitY : (chState.returnY ?? entry.gate.y);
+        runtime.player.vx = 0;
+        runtime.player.vy = 0;
+        runtime.player.onGround = true;
+        runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
+        runtime.doorFade = 0.54;
+        runtime.activeChapter = null;
+        saveProgress();
+        syncHeaderCounters();
+      }
+    } else {
+      runtime.activeChapter = null;
+    }
+    return;
+  }
+
+  // Playable 14 Bridging Story Cutscenes (BR-01 .. BR-14) framing every act handoff & mission!
+  if (runtime.storyBridge) {
+    runtime.toastTimer = 0;
+    runtime.whisperTimer = 0;
+    document.getElementById("toast")?.classList.remove("on");
+    document.getElementById("whisperBar")?.classList.remove("on");
+    stepStoryBridge(runtime.storyBridge, dt, runtime.player, audio, {
+      stats: runtime.stats,
+      onPanCamera: (focusX) => {
+        const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.45));
+        runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 4.5);
+      },
+    });
+    if (runtime.storyBridge.done) {
+      if (!Array.isArray(runtime.stats.memory.bridgesSeen)) runtime.stats.memory.bridgesSeen = [];
+      const doneBridgeId = runtime.storyBridge.id;
+      if (doneBridgeId && !runtime.stats.memory.bridgesSeen.includes(doneBridgeId)) {
+        runtime.stats.memory.bridgesSeen.push(doneBridgeId);
+      }
+      runtime.storyBridge = null;
+      saveProgress();
+    }
+    return;
+  }
+
+  // Outdoor Act V Monsoon Rain Dance Under the Shared Red Umbrella!
+  if (runtime.rainDance?.active) {
+    runtime.toastTimer = 0;
+    runtime.whisperTimer = 0;
+    document.getElementById("toast")?.classList.remove("on");
+    document.getElementById("whisperBar")?.classList.remove("on");
+    stepRainDance(runtime.rainDance, dt, runtime.player, audio, makeRainDanceHelpers());
+    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, RAIN_DANCE_SPOT.x - VIRTUAL_W * 0.46));
+    runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 4.2);
+    const chaseHudEl = document.getElementById("chaseHud");
+    if (chaseHudEl) {
+      if (runtime.rainDance.active && runtime.rainDance.hudTitle) {
+        chaseHudEl.hidden = false;
+        document.getElementById("chaseHudTitle").textContent = runtime.rainDance.hudTitle;
+        document.getElementById("chaseFill").style.width = `${Math.max(0, Math.min(100, (runtime.rainDance.hudProgress || 0) * 100)).toFixed(1)}%`;
+      } else {
+        chaseHudEl.hidden = true;
+      }
     }
     return;
   }
@@ -4910,9 +5383,30 @@ function physicsStep(dt) {
       triggerMagicCleanse,
       onZoom: triggerCameraZoom,
       onHitstop: triggerHitstop,
-      onMomentWin: () => {
+      onMomentWin: (momentKind) => {
         runtime.player.hearts = maxHeartsFor(runtime.stats);
         runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0);
+        if (momentKind === "bridge" || (runtime.coopMoments?.bridge?.done && !runtime.stats.memory?.festivalLights?.includes("bridge"))) {
+          triggerSignatureMoment(runtime, canvas, {
+            id: "bridge_wrist",
+            caption: "He caught your wrist.",
+            focusX: runtime.player.x,
+            focusY: runtime.player.y - 18,
+            festivalLightId: "bridge",
+            audio,
+            triggerCameraZoom,
+          });
+        } else if (momentKind === "tea" || (runtime.coopMoments?.tea?.done && !runtime.stats.memory?.festivalLights?.includes("tea_elders"))) {
+          triggerSignatureMoment(runtime, canvas, {
+            id: "tea_elders",
+            caption: "Three warm cups before moonrise.",
+            focusX: runtime.player.x,
+            focusY: runtime.player.y - 18,
+            festivalLightId: "tea_elders",
+            audio,
+            triggerCameraZoom,
+          });
+        }
         saveProgress();
       },
     }, runtime.camX, VIRTUAL_W);
@@ -5920,36 +6414,88 @@ function physicsStep(dt) {
     if (stg === 1) {
       if ((progress >= 0.25 && Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 30) || (p.x >= FIREFLY_CHASE.midX - 18 && runtime.chase.timer > 0)) {
         runtime.chase.stage = 2;
-        runtime.chase.timer = FIREFLY_CHASE.stage2Duration || FIREFLY_CHASE.duration;
+        runtime.chase.timer = Math.max(16.0, FIREFLY_CHASE.stage2Duration || FIREFLY_CHASE.duration);
+        runtime.chase.colorStep = 0;
+        runtime.chase.colorBounceCd = 0;
+        runtime.chase.colorNodes = [
+          { idx: 0, label: "GOLD", color: "#fad672", x: 6292, baseY: 152, tagged: false },
+          { idx: 1, label: "ROSE", color: "#f8bcc8", x: 6392, baseY: 138, tagged: false },
+          { idx: 2, label: "MINT", color: "#8ce0d2", x: 6492, baseY: 150, tagged: false },
+        ];
         audio.playNoteRing?.(4);
         buzz([18, 22]);
         spawnRing(runtime.chase.x, runtime.chase.y, PAL.goldGlow, 34);
         spawnDust(runtime.chase.x, runtime.chase.y, 14, PAL.goldGlow, "spark", 1.8);
-        runtime.magicPopups.push({ x: runtime.chase.x, y: runtime.chase.y - 18, text: "STAGE 1/2!", timer: 1.2, maxLife: 1.2, color: PAL.goldGlow });
-        showToast("STAGE 1/2! Follow the golden swarm across the Jade Pool!", 2.8);
+        runtime.magicPopups.push({ x: runtime.chase.x, y: runtime.chase.y - 18, text: "GOLD -> ROSE -> MINT!", timer: 1.5, maxLife: 1.5, color: PAL.goldGlow });
+        showToast("STAGE 2/2! Tag the 3 mini-swarms in bell order: GOLD -> ROSE -> MINT!", 3.6);
       } else if (runtime.chase.timer <= 0) {
+        recordMissionFail(runtime.stats, "fireflies");
         runtime.chase.active = false;
         runtime.chase.returning = true;
         showToast("Swarm drifted back to Bell 3! Ring Bell 3 to race again.", 2.8);
       }
     } else {
-      if ((progress >= 0.25 && Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 32) || (p.x >= FIREFLY_CHASE.targetX - 18 && runtime.chase.timer > 0)) {
+      runtime.chase.colorBounceCd = Math.max(0, (runtime.chase.colorBounceCd || 0) - dt);
+      const nodes = runtime.chase.colorNodes || [];
+      const curOrder = runtime.chase.colorStep || 0;
+      const targetNode = nodes[curOrder] || null;
+      if (targetNode) {
+        runtime.chase.x = targetNode.x;
+        runtime.chase.y = targetNode.baseY + Math.sin(runtime.time * 3.4 + curOrder) * 7;
+      }
+      const ffGuide = evaluateGuidanceLadder(runtime.stats, "fireflies", 16.0 - runtime.chase.timer, runtime.chase.hintTier || 0);
+      runtime.chase.hintTier = ffGuide.tier;
+      if (ffGuide.upgraded && ffGuide.line) showWhisper(ffGuide.line, 4.2);
+
+      for (const node of nodes) {
+        if (node.tagged) continue;
+        const ny = node.baseY + Math.sin(runtime.time * 3.4 + node.idx * 1.4) * 7;
+        if (Math.hypot(p.x - node.x, (p.y - 18) - ny) < 32) {
+          if (node.idx === curOrder || ffGuide.shouldAssist) {
+            node.tagged = true;
+            runtime.chase.colorStep = Math.max(curOrder + 1, nodes.filter((n) => n.tagged).length);
+            audio.playBell?.(node.idx);
+            spawnRing(node.x, ny, node.color, 28);
+            runtime.magicPopups.push({ x: node.x, y: ny - 16, text: `${node.label} CHIME!`, timer: 1.0, maxLife: 1.0, color: node.color });
+          } else if (runtime.chase.colorBounceCd <= 0) {
+            runtime.chase.colorBounceCd = 0.75;
+            recordMissionFail(runtime.stats, "fireflies");
+            audio.playStoneClack?.(0);
+            const needLbl = targetNode ? targetNode.label : "GOLD";
+            runtime.magicPopups.push({ x: node.x, y: ny - 16, text: `TAG ${needLbl} FIRST!`, timer: 1.1, maxLife: 1.1, color: targetNode?.color || PAL.goldGlow });
+          }
+        }
+      }
+
+      const allTagged = nodes.length > 0 ? nodes.every((n) => n.tagged) : ((progress >= 0.25 && Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 32) || (p.x >= FIREFLY_CHASE.targetX - 18 && runtime.chase.timer > 0));
+      if (allTagged || ffGuide.shouldStorySave) {
         runtime.chase.active = false;
         runtime.chase.won = true;
         runtime.stats.chaseWon = true;
+        runtime.fireflyHeart = { t: 0, maxT: 2.1, x: p.x, y: p.y - 24 };
         runtime.cat.awake = true;
         runtime.cat.wakeTimer = 1.4;
         audio.playPurr();
         addShake(0.18, 2.0);
         buzz([20, 20, 40]);
-        setPoppyMood("sparkle", 2, 2.2);
-        spawnBurstPetals(runtime.cat.x - runtime.camX, runtime.cat.y - 20, 14);
+        setPoppyMood("sparkle", 2, 2.4);
+        spawnBurstPetals(runtime.cat.x - runtime.camX, runtime.cat.y - 20, 16);
         awardItem("firefly_jar", 1, "Firefly Lantern Jar earned! (Note 06 unlocked)");
-        showWhisper("Caught them! The sleepy cat stretched aside (press E near cat for note & secret).", 4.5);
+        triggerSignatureMoment(runtime, canvas, {
+          id: "fireflies",
+          caption: "Fireflies knew the tune.",
+          focusX: p.x,
+          focusY: p.y - 20,
+          festivalLightId: "fireflies",
+          audio,
+          triggerCameraZoom,
+        });
+        showWhisper("All three bell colors chimed! The swarm formed a glowing heart and lit your Festival Lantern.", 4.6);
       } else if (runtime.chase.timer <= 0) {
+        recordMissionFail(runtime.stats, "fireflies");
         runtime.chase.active = false;
         runtime.chase.returning = true;
-        showToast("Swarm drifted back to Bell 3! Ring Bell 3 to race again.", 2.8);
+        showToast("Swarm drifted back to Bell 3! Tag GOLD -> ROSE -> MINT across the pool.", 3.2);
       }
     }
   }
@@ -6170,14 +6716,16 @@ function physicsStep(dt) {
       spawnDust(item.x, item.y, 7, item.kind === "poppy" ? PAL.goldGlow : PAL.waterFoam, "spark", 2);
       spawnBurstPetals(item.x - runtime.camX, item.y, 7);
       if (item.kind === "poppy") {
+        triggerOverheadItemHold(runtime.microAnim, "poppy", item.label);
         awardItem("poppies", 1, `Picked ${item.label}`);
       } else {
+        triggerOverheadItemHold(runtime.microAnim, "crystal", item.label);
         awardItem("dusk_crystals", 1, `Found ${item.label}`);
       }
     }
   }
 
-  // Collectible Sidequest Pickups (Postcards, Firefly Mint Leaves, Golden Wish Ribbons!).
+  // Collectible Sidequest Pickups (R.'s Trail Notes, Firefly Mint Leaves, Golden Wish Ribbons!).
   for (const sqp of SIDEQUEST_PICKUPS) {
     if (runtime.stats.pickedSideIds.has(sqp.id)) continue;
     if (Math.hypot(p.x - sqp.x, p.y - 16 - sqp.y) < 22) {
@@ -6185,6 +6733,7 @@ function physicsStep(dt) {
       audio.playItemPickup();
       buzz(12);
       spawnBurstPetals(sqp.x - runtime.camX, sqp.y, 7);
+      triggerOverheadItemHold(runtime.microAnim, sqp.kind, sqp.label);
       if (sqp.kind === "postcard") runtime.stats.postcards += 1;
       else if (sqp.kind === "mint") runtime.stats.mintLeaves += 1;
       else if (sqp.kind === "ribbon") {
@@ -6194,7 +6743,11 @@ function physicsStep(dt) {
         }
       }
       saveProgress();
-      showToast(`Found ${sqp.label}`, 2.4);
+      if (sqp.noteLine) {
+        showWhisper(sqp.noteLine, 4.4);
+      } else {
+        showToast(`Found ${sqp.label}`, 2.4);
+      }
     }
   }
 
@@ -6495,22 +7048,51 @@ function physicsStep(dt) {
         if (glideU < 1) {
           ne.x = (ne.dodgeFromX ?? 340) + (592 - (ne.dodgeFromX ?? 340)) * glideEase;
           ne.y = Math.max(76, Math.min(156, 150 - Math.sin(glideU * Math.PI) * 38));
+          ne.crowState = "glide";
         } else {
-          ne.x = 592 + Math.sin(ne.s2T * 1.4) * 18;
-          ne.y = 152 + Math.sin(ne.s2T * 2.5) * 10;
+          // Beat 3 Cheeky Meadow Crow Tag: circles high at y = 136, caws ("CAW!" + playBirdFlush), then swoops to y = 168!
+          const crowTime = ne.s2T - 2.2;
+          const crowCycle = crowTime % 2.55;
+          const assistLower = crowTime > 9.5 ? 10 : 0;
+          ne.x = 592 + Math.sin(crowTime * 1.5) * 18;
+          if (crowCycle < 0.95) {
+            ne.crowState = "high";
+            ne.y = 136 + assistLower + Math.sin(crowTime * 3.0) * 4;
+            ne.cawedThisCycle = false;
+          } else if (crowCycle < 1.45) {
+            ne.crowState = "caw";
+            ne.y = 138 + assistLower;
+            if (!ne.cawedThisCycle && Math.abs(p.x - ne.x) < 220) {
+              ne.cawedThisCycle = true;
+              audio.playBirdFlush?.();
+              runtime.magicPopups.push({ x: ne.x, y: ne.y - 22, text: "CAW! JUMP!", timer: 0.85, maxLife: 0.85, color: PAL.goldGlow });
+            }
+          } else {
+            ne.crowState = "swoop";
+            const swoopU = Math.sin(((crowCycle - 1.45) / 1.1) * Math.PI);
+            ne.y = (138 + assistLower) + swoopU * (30 + assistLower * 0.4);
+          }
         }
-        ne.y = Math.max(66, Math.min(Math.min(162, (groundYAt(ne.x) ?? 214) - 26), ne.y));
+        ne.y = Math.max(66, Math.min(Math.min(176, (groundYAt(ne.x) ?? 214) - 22), ne.y));
         if (glideU >= 0.4 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 38) {
           ne.active = false;
           ne.caughtOpenTimer = 0.42;
-          runtime.hitstop = 0.05;
+          runtime.hitstop = 0.055;
           runtime.stats.memory.openingNoteCaught = true;
           audio.playLetterOpen();
           setPoppyMood("sparkle", 0, 1.4);
           spawnRing(ne.x, ne.y, PAL.goldGlow, 28);
           spawnBurstPetals(ne.x - runtime.camX, ne.y, 18);
+          triggerSignatureMoment(runtime, canvas, {
+            id: "note01",
+            caption: "First note caught.",
+            focusX: ne.x,
+            focusY: ne.y,
+            audio,
+            triggerCameraZoom,
+          });
           saveProgress();
-          showToast("Snagged Note 01 across the brook! Unfolding...", 1.6);
+          showToast("Snagged Note 01 from the meadow crow! Unfolding...", 1.6);
         }
       }
     } else if (ne.caughtOpenTimer > 0) {
@@ -6710,6 +7292,42 @@ function physicsStep(dt) {
       if (pt.y > VIRTUAL_H) { pt.y = -4; pt.x = Math.random() * VIRTUAL_W; }
     }
   }
+  // Step live couple/world micro-animations, Firefly Couple Heart, Hero Lantern Flight & 14 Story Bridges!
+  stepMicroAnimations(runtime.microAnim, dt, runtime, audio);
+  if (runtime.fireflyHeart) {
+    runtime.fireflyHeart.t += dt;
+    if (runtime.fireflyHeart.t >= runtime.fireflyHeart.maxT) runtime.fireflyHeart = null;
+  }
+  if (runtime.heroLanternFlight) {
+    runtime.heroLanternFlight.t += dt;
+    runtime.heroLanternFlight.y -= 13.5 * dt;
+    runtime.heroLanternFlight.x += Math.sin(runtime.heroLanternFlight.t * 1.4) * 5 * dt;
+    if (runtime.heroLanternFlight.y < -36) runtime.heroLanternFlight = null;
+  }
+  if (
+    p.onGround &&
+    !runtime.storyBridge &&
+    !runtime.modalOpen &&
+    !runtime.drawerOpen &&
+    !runtime.opening &&
+    !runtime.cutscene &&
+    !runtime.specialCutscene &&
+    !runtime.craftScene &&
+    !runtime.letter12Scene &&
+    !runtime.deathSeq &&
+    !runtime.noteEscape?.active &&
+    !runtime.chase.active &&
+    !(runtime.dogBoss?.active && !runtime.dogBoss?.defeated) &&
+    !runtime.chickenCoop?.active &&
+    !isAnyCoopMomentExclusive(runtime.coopMoments)
+  ) {
+    const nextBridge = checkStoryBridgeTrigger(runtime);
+    if (nextBridge) {
+      runtime.storyBridge = nextBridge;
+      p.vx = 0;
+    }
+  }
+
   // Spawn sprint boot wakes + crisp tinted afterimages during top-gear sprint, twirls & updraft soaring!
   runtime.afterimageCd = Math.max(0, runtime.afterimageCd - dt);
   if ((Math.abs(p.vx) > 130 && p.onGround) || p.twirlTimer > 0.08 || p.vy < -175) {
@@ -7111,6 +7729,10 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
     poppyFxCtx.globalCompositeOperation = "source-over";
   }
 
+  if (targetCtx === ctx && (runtime.rimLightTimer > 0 || p.x >= 5400)) {
+    const rimStrength = runtime.rimLightTimer > 0 ? Math.min(1.2, 0.55 + runtime.rimLightTimer * 0.4) : 0.48;
+    drawActorBacklightRim(targetCtx, footX, footY, rimStrength);
+  }
   targetCtx.save();
   targetCtx.translate(footX, footY);
   if (p.deathSpin !== 0) {
@@ -7121,7 +7743,28 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
     targetCtx.rotate(p.facing * skidLean);
   }
   targetCtx.scale(p.facing * p.scaleX, p.scaleY);
-  if (useFx) {
+  const useExtMove =
+    !useFx &&
+    imgs.interactExt &&
+    (runtime.microAnim?.itemHoldTimer > 0 || p.dashTimer > 0 || p.twirlTimer > 0.06 || p.skidTimer > 0.03);
+  if (useExtMove) {
+    let extRow = 0;
+    let extCol = 0;
+    if (runtime.microAnim?.itemHoldTimer > 0) {
+      extRow = 1;
+      extCol = runtime.microAnim.itemHoldTimer > 0.36 ? 0 : 1;
+    } else if (p.dashTimer > 0) {
+      extRow = 0;
+      extCol = 2 + (Math.floor(runtime.time * 14) % 2);
+    } else if (p.twirlTimer > 0.06) {
+      extRow = 0;
+      extCol = 4 + (Math.floor(runtime.time * 12) % 3);
+    } else {
+      extRow = 0;
+      extCol = Math.floor(runtime.time * 10) % 2;
+    }
+    targetCtx.drawImage(imgs.interactExt, extCol * DOLL_SIZE, extRow * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
+  } else if (useFx) {
     targetCtx.drawImage(poppyFxCanvas, -24, -42);
   } else {
     targetCtx.drawImage(poppySheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
@@ -7138,6 +7781,13 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   targetCtx.fillRect(-12 - tailLen, -23 + Math.round(flutter), 4, 2);
   // Live ear flower / daisy crown / star clip / glowing lantern hairpin accessory!
   drawEarAccessory(targetCtx, runtime.stats.style?.accessory, p.crouch || bossScoopDip, runtime.time);
+  // 8-Stage Festival Light glowing on Poppy's back satchel as she clears major setpieces!
+  drawFestivalBackLantern(
+    targetCtx,
+    runtime.stats.memory?.festivalLights?.length || 0,
+    p.crouch || bossScoopDip,
+    runtime.time
+  );
   // Crisp mitten snowball cues handled fluidly inside dog_boss.js (zero boxy rectangle stick!).
   // Helper: map 0..1 umbrella open progress to 6-frame sprite cell (0=furled .. 4=overshoot .. 5=full dome).
   const umbFrameFor = (prog, isOpening) => {
@@ -7188,6 +7838,44 @@ function drawWaterBodies(camX) {
   reflectCtx.clearRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   drawBackdrop(reflectCtx, camX);
   drawPoppy(reflectCtx, camX, false, true);
+  // Reflect R. alongside Poppy in all ponds & beneath Forever Pier so he is never a missing reflection!
+  if (imgs.companion) {
+    let reflHeroX = null;
+    let reflHeroY = 192;
+    let reflFacing = 1;
+    let reflCol = 0;
+    if (runtime.coopMoments?.handHold?.active) {
+      reflHeroX = runtime.coopMoments.handHold.heroX;
+      reflHeroY = runtime.coopMoments.handHold.heroY ?? runtime.player.y;
+      reflFacing = runtime.coopMoments.handHold.heroFacing ?? runtime.player.facing;
+      reflCol = Math.abs(runtime.player.vx) > 10 ? (Math.floor(runtime.time * 6) % 2 === 0 ? 1 : 2) : 0;
+    } else if (runtime.stoneDuel?.active) {
+      reflHeroX = runtime.stoneDuel.heroX;
+      reflHeroY = runtime.stoneDuel.y ?? 208;
+      reflFacing = runtime.stoneDuel.dir ?? 1;
+    } else if (runtime.cutscene) {
+      reflHeroX = runtime.cutscene.companionX;
+      reflHeroY = 192;
+      reflFacing = -1;
+    } else {
+      const nearCameo = runtime.cameos.find((cm) => cm.active && Math.abs(cm.curX - runtime.player.x) < 260);
+      if (nearCameo) {
+        reflHeroX = nearCameo.curX;
+        reflHeroY = nearCameo.curY ?? nearCameo.y;
+        reflFacing = nearCameo.facing ?? 1;
+      }
+    }
+    if (reflHeroX !== null) {
+      const rhx = Math.round(reflHeroX - camX);
+      if (rhx > -48 && rhx < VIRTUAL_W + 48) {
+        reflectCtx.save();
+        reflectCtx.translate(rhx, Math.round(reflHeroY));
+        if (reflFacing < 0) reflectCtx.scale(-1, 1);
+        reflectCtx.drawImage(imgs.companion, reflCol * 48, 0, 48, 48, -24, -42, 48, 48);
+        reflectCtx.restore();
+      }
+    }
+  }
 
   flipCtx.save();
   flipCtx.clearRect(0, 0, VIRTUAL_W, 76);
@@ -7223,9 +7911,11 @@ function drawWaterBodies(camX) {
     ctx.fillRect(vis0, wz.surfaceY, vis1 - vis0, VIRTUAL_H - wz.surfaceY);
 
     for (let dy = 0; dy < VIRTUAL_H - wz.surfaceY; dy += 1) {
-      const srcY = Math.min(75, Math.floor(dy * 1.15));
+      const srcY = wz.underPier
+        ? Math.min(75, 22 + Math.floor(dy * 0.96))
+        : Math.min(75, Math.floor(dy * 1.15));
       const shift = Math.round(Math.sin(dy * 0.34 + runtime.time * 3.6) * 1.6);
-      ctx.globalAlpha = dy < 22 ? 0.38 : 0.22;
+      ctx.globalAlpha = wz.underPier ? (dy < 32 ? 0.48 : 0.32) : (dy < 22 ? 0.38 : 0.22);
       ctx.drawImage(flipCanvas, vis0, srcY, vis1 - vis0, 1, vis0 + shift, wz.surfaceY + 2 + dy, vis1 - vis0, 1);
     }
     ctx.globalAlpha = 1;
@@ -7312,6 +8002,22 @@ function drawTerrain(camX) {
       else if (biome.id === "lotus") { col = isLeft ? 0 : isRight ? 3 : 1 + (Math.abs(hash) % 2); row = 5; }
       else if (biome.id === "ruins") { col = isLeft ? 14 : 15; row = 4; }
       else if (biome.id === "shrine") { col = isLeft ? 4 : isRight ? 7 : 5 + (Math.abs(hash) % 2); row = 5; }
+      // Over Forever Pier (x >= 16340), render open timber boardwalk & pilings so moonlit sea reflects below!
+      if (wx >= FOREVER_PIER_X0) {
+        ctx.fillStyle = "#4f2e2b";
+        ctx.fillRect(sx, span.y + 4, TILE, 8);
+        ctx.fillStyle = "#864f3b";
+        ctx.fillRect(sx, span.y + 2, TILE, 4);
+        ctx.fillStyle = "#d9a86c";
+        ctx.fillRect(sx + 1, span.y + 1, TILE - 2, 2);
+        if ((wx - FOREVER_PIER_X0) % 64 < TILE) {
+          ctx.fillStyle = "#1b1224";
+          ctx.fillRect(sx + 4, span.y + 11, 8, VIRTUAL_H - (span.y + 11));
+          ctx.fillStyle = "#5c3c2e";
+          ctx.fillRect(sx + 5, span.y + 11, 6, VIRTUAL_H - (span.y + 11));
+        }
+        continue;
+      }
       ctx.drawImage(imgs.tiles, col * TILE, row * TILE, TILE, TILE, sx, span.y, TILE, TILE);
 
       // Smooth continuous 256x64 organic earth & mossy slate strata (16-tile wave) + unique column flecks!
@@ -7424,7 +8130,7 @@ function drawLighting(camX) {
     punch(9304 - camX, 152, 86);
     punch(10284 - camX, 138, 86);
     if (runtime.player.x > 16200) {
-      for (const lx of [16368, 16528, 16688]) punch(lx + 16 - camX, 174, 62 + flk);
+      for (const lx of [16368, 16528, 16688]) punch(lx + 16 - camX, 184, 98 + flk);
     }
     for (const c of runtime.cameos) {
       if (c.active && c.id === "c-ruins") punch(c.curX - camX, c.y - 26, 76 + flk);
@@ -7488,6 +8194,53 @@ function render() {
     ctx.restore();
     return;
   }
+  // Render active self-contained Lantern Festival Chapter + sharp DOM #speechBubble & Signature Moment banner!
+  if (runtime.activeChapter) {
+    const entry = getChapterSpec(runtime.activeChapter.kind);
+    const chBubbles = [];
+    document.getElementById("whisperBar")?.classList.remove("on");
+    const chGoal = document.getElementById("goalTracker");
+    if (chGoal) chGoal.hidden = true;
+    if (entry && runtime.activeChapter.state) {
+      entry.draw(
+        ctx,
+        runtime.activeChapter.state,
+        imgs,
+        styledPoppyImg,
+        runtime.time,
+        VIRTUAL_W,
+        VIRTUAL_H,
+        drawPixelText,
+        chBubbles,
+        PERSONAL_CONFIG.herNickname || "Poppy",
+        PERSONAL_CONFIG.yourName || "R."
+      );
+    }
+    const chBubbleEl = document.getElementById("speechBubble");
+    if (chBubbleEl) {
+      if (chBubbles.length > 0 && !runtime.modalOpen) {
+        chBubbles.sort((a, b) => (a.priority - b.priority) || (a.dist - b.dist));
+        const pick = chBubbles[0];
+        document.getElementById("speechName").textContent = pick.name;
+        document.getElementById("speechText").textContent = pick.text;
+        const keyEl = document.getElementById("speechKey");
+        if (keyEl) keyEl.hidden = true;
+        chBubbleEl.hidden = false;
+        const stageW = chBubbleEl.parentElement?.clientWidth || 480;
+        const halfW = Math.min(stageW * 0.42, (chBubbleEl.offsetWidth || 200) * 0.5);
+        const rawX = (pick.screenX / VIRTUAL_W) * stageW;
+        const clampedX = Math.max(halfW + 10, Math.min(stageW - halfW - 10, rawX));
+        const pctY = Math.max(20, Math.min(68, (pick.headY / VIRTUAL_H) * 100));
+        chBubbleEl.style.left = `${clampedX.toFixed(1)}px`;
+        chBubbleEl.style.top = `${pctY.toFixed(1)}%`;
+      } else {
+        chBubbleEl.hidden = true;
+      }
+    }
+    drawSignatureOverlay(ctx, runtime, VIRTUAL_W, VIRTUAL_H, drawPixelText);
+    ctx.restore();
+    return;
+  }
   document.getElementById("toast")?.classList.remove("in-room");
 
   // Single-winner floating [E] prompt queue: prevents two yellow boxes from EVER overlapping anywhere!
@@ -7497,7 +8250,7 @@ function render() {
     promptQueue.push({ worldX, worldY, label, priority, dist });
   };
   const flushWorldPrompt = () => {
-    if (!promptQueue.length) { runtime.activePrompt = null; return; }
+    if (!promptQueue.length || runtime.rainDance?.active || runtime.storyBridge || runtime.cutscene) { runtime.activePrompt = null; return; }
     promptQueue.sort((a, b) => (b.priority - a.priority) || (a.dist - b.dist));
     const win = promptQueue[0];
     runtime.activePrompt = win;
@@ -7516,6 +8269,43 @@ function render() {
   drawBackdrop(ctx, camX);
   drawWaterBodies(camX);
   drawTerrain(camX);
+  drawMicroWorldUnderlay(ctx, runtime.microAnim, runtime, camX, runtime.time, VIRTUAL_W);
+
+  // Glowing Cedar & Paper-Lantern Chapter Gate Posts along the Valley!
+  for (const entry of CHAPTER_GATE_LIST) {
+    const gx = Math.round(entry.gate.x - camX);
+    if (gx < -32 || gx > VIRTUAL_W + 32) continue;
+    const gy = entry.gate.y;
+    const cleared = Boolean(
+      (runtime.stats.memory?.beatsCleared?.[entry.kind] || 0) >= 3
+      || runtime.stats.memory?.festivalLights?.includes(entry.kind)
+      || (entry.kind === "market" && runtime.stats.memory?.festivalLights?.includes("market_lantern"))
+      || (entry.kind === "fog" && runtime.stats.memory?.festivalLights?.includes("fog_reunion"))
+      || (entry.kind === "ice" && runtime.stats.memory?.festivalLights?.includes("ice_rescue"))
+    );
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(gx - 13, gy - 38, 4, 38);
+    ctx.fillRect(gx + 9, gy - 38, 4, 38);
+    ctx.fillRect(gx - 16, gy - 42, 32, 5);
+    ctx.fillStyle = "#864f3b";
+    ctx.fillRect(gx - 12, gy - 37, 2, 36);
+    ctx.fillRect(gx + 10, gy - 37, 2, 36);
+    ctx.fillStyle = cleared ? PAL.goldGlow : "#d83e3b";
+    ctx.fillRect(gx - 15, gy - 41, 30, 3);
+    const sway = Math.round(Math.sin(runtime.time * 3.6 + entry.gate.x) * 1.5);
+    ctx.fillStyle = "rgba(250, 214, 114, 0.26)";
+    ctx.beginPath(); ctx.arc(gx + sway, gy - 29, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(gx - 3 + sway, gy - 33, 6, 8);
+    ctx.fillStyle = cleared ? "#f8bcc8" : PAL.goldGlow;
+    ctx.fillRect(gx - 2 + sway, gy - 32, 4, 6);
+    if (Math.abs(runtime.player.x - entry.gate.x) < 46) {
+      drawWorldPrompt(entry.gate.x, gy - 48, entry.gate.prompt, 4);
+    }
+  }
+  if (!runtime.rainDance?.active && Math.abs(runtime.player.x - RAIN_DANCE_SPOT.x) < 48) {
+    drawWorldPrompt(RAIN_DANCE_SPOT.x, RAIN_DANCE_SPOT.y - 52, RAIN_DANCE_SPOT.prompt, 4);
+  }
 
   // Muddy bank patches (wet dark clay crust + sheen lip!).
   for (const mz of MUD_ZONES) {
@@ -8468,7 +9258,8 @@ function render() {
       ctx.fillRect(sapX + 14, ny - 4, 1, 4);
     }
   }
-  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq));
+  const bridgeOrDanceOwnsHero = Boolean(runtime.storyBridge || runtime.rainDance?.active);
+  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq || bridgeOrDanceOwnsHero));
   drawDogBoss(
     ctx,
     runtime.dogBoss,
@@ -8481,9 +9272,9 @@ function render() {
     PERSONAL_CONFIG.yourName || "R.",
     runtime.player,
     drawPixelText,
-    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 16192))
+    Boolean(runtime.deathSeq || bridgeOrDanceOwnsHero || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 16192))
   );
-  drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
+  drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq || bridgeOrDanceOwnsHero));
   drawCoopMoments(
     ctx,
     runtime.coopMoments,
@@ -8496,7 +9287,7 @@ function render() {
     PERSONAL_CONFIG.yourName || "R.",
     runtime.player,
     drawPixelText,
-    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || (runtime.dogBoss?.active && !runtime.dogBoss?.defeated)),
+    Boolean(runtime.deathSeq || bridgeOrDanceOwnsHero || runtime.cutscene || runtime.letter12Scene || (runtime.dogBoss?.active && !runtime.dogBoss?.defeated)),
     Boolean(runtime.stats.memory?.rBandaid),
     Boolean(runtime.chickenCoop?.active && runtime.chickenCoop.phase !== "idle" && !runtime.chickenCoop?.heroExited && runtime.player.x <= 14055 && !runtime.coopMoments?.lantern?.active)
   );
@@ -8543,6 +9334,11 @@ function render() {
     const ny = Math.round(ne.y);
     ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
     ctx.beginPath(); ctx.arc(nx, ny, 13, 0, Math.PI * 2); ctx.fill();
+    // Beat 3 Cheeky Meadow Ridge Crow clutching Note 01 in its talons (festivalActors Row 1 col 4..7)!
+    if ((ne.stage || 1) === 2 && ne.crowState && ne.crowState !== "glide" && imgs.festivalActors) {
+      const crowCol = ne.crowState === "caw" ? 6 : ne.crowState === "swoop" ? 7 : 4 + (Math.floor(runtime.time * 9) % 2);
+      ctx.drawImage(imgs.festivalActors, crowCol * 48, 1 * 48, 48, 48, nx - 24, ny - 34, 48, 48);
+    }
     // Crisp 3D-feel paper flip between cream front & red wax-seal back!
     ctx.save();
     ctx.translate(nx, ny);
@@ -8551,7 +9347,7 @@ function render() {
     ctx.scale(flip, 1 + (1 - flip) * 0.14);
     ctx.drawImage(imgs.envelope, -10, -8);
     ctx.restore();
-    drawWorldPrompt(ne.x, ne.y - 18, ne.teasesLeft > 0 ? "JUMP / SHIFT!" : "CATCH!", 5);
+    drawWorldPrompt(ne.x, ne.y - 20, ne.crowState === "caw" || ne.crowState === "swoop" ? "CAW! JUMP!" : (ne.teasesLeft > 0 ? "JUMP / SHIFT!" : "WAIT FOR CAW!"), 5);
   }
   const pxNow = runtime.player.x;
   if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK", 2);
@@ -8599,8 +9395,27 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(ox - 1, oy - 1, 2, 2);
   }
-  // Golden shimmering tether ribbon & crisp outlined directional arrow during Firefly Chase!
+  // Golden shimmering tether ribbon, Stage-2 Colored Bell Swarms (Gold -> Rose -> Mint) & 2s Beating Couple Heart!
   if (runtime.chase.active) {
+    if ((runtime.chase.stage || 1) >= 2 && Array.isArray(runtime.chase.colorNodes)) {
+      for (const node of runtime.chase.colorNodes) {
+        if (node.tagged) continue;
+        const sx = Math.round(node.x - camX);
+        const sy = Math.round(node.baseY + Math.sin(runtime.time * 3.4 + node.idx * 1.4) * 7);
+        if (sx < -24 || sx > VIRTUAL_W + 24) continue;
+        ctx.fillStyle = "rgba(27, 18, 36, 0.55)";
+        ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = node.color;
+        ctx.lineWidth = node.idx === (runtime.chase.colorStep || 0) ? 2 : 1;
+        ctx.beginPath(); ctx.arc(sx, sy, 9 + Math.sin(runtime.time * 8 + node.idx) * 2, 0, Math.PI * 2); ctx.stroke();
+        for (let fi = 0; fi < 5; fi++) {
+          const ang = runtime.time * 5 + fi * 1.25 + node.idx;
+          ctx.fillStyle = node.color;
+          ctx.fillRect(Math.round(sx + Math.cos(ang) * 6), Math.round(sy + Math.sin(ang) * 5), 2, 2);
+        }
+        drawPixelText(ctx, sx - node.label.length * 2, sy - 16, `${node.idx + 1}:${node.label}`, node.color, PAL.inkDeep);
+      }
+    }
     const pxS = Math.round(runtime.player.x - camX);
     const pyS = Math.round(runtime.player.y - 20);
     const txS = Math.round(runtime.chase.x - camX);
@@ -8768,10 +9583,10 @@ function render() {
     }
   }
 
-  // Rare brief Companion NPC cameos (NEVER duplicate R. when any rescue, craft, cutscene, or boss R. is on screen!).
+  // Rare brief Companion NPC cameos (NEVER duplicate R. when any rescue, craft, cutscene, chapter, bridge, dance, or boss R. is on screen!).
   const exclusiveHeroScene = Boolean(
     runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment || runtime.letter12Scene
-    || runtime.chaseIntro || runtime.specialCutscene
+    || runtime.chaseIntro || runtime.specialCutscene || runtime.activeChapter || runtime.rainDance?.active || runtime.storyBridge
     || runtime.cutscene || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14500)
     || runtime.chickenCoop?.active
     || runtime.stoneDuel?.active
@@ -9265,30 +10080,85 @@ function render() {
       });
     }
   }
-  // Cutscene companion walking forward -> shy neck-rub -> bouquet offer!
+  // Choreographed Wishing Tree Gathered Valley Cast & Pinned Playthrough Polaroids (x = 16056..16240)!
+  if (runtime.player.x >= 15880 || camX + VIRTUAL_W >= 16020) {
+    const finaleCast = [
+      { x: 16056, row: 0, col: 0 }, // Granny Wen
+      { x: 16084, row: 0, col: 2 }, // Auntie Mei
+      { x: 16112, row: 1, col: 3 }, // Elder Hsu
+    ];
+    for (let ci = 0; ci < finaleCast.length; ci++) {
+      const fc = finaleCast[ci];
+      const fcx = Math.round(fc.x - camX);
+      if (fcx > -36 && fcx < VIRTUAL_W + 36 && imgs.villagers) {
+        const animF = runtime.player.celebrating ? (Math.floor(runtime.time * 5 + ci) % 2) : 0;
+        ctx.drawImage(imgs.villagers, (fc.col * 2 + animF) * 48, fc.row * 48, 48, 48, fcx - 24, 192 - 44, 48, 48);
+      }
+    }
+    // Friendly befriended Barkus wagging happily by the Wishing Tree (micro_animations draws him curled asleep on Forever Pier)!
+    if (runtime.stats.memory?.barkusBefriended && imgs.coupleDuet && runtime.player.x < FOREVER_PIER_X0 + 24) {
+      const barkusX = Math.round(16142 - camX);
+      if (barkusX > -40 && barkusX < VIRTUAL_W + 40) {
+        const bounceY = runtime.player.celebrating ? -Math.round(Math.abs(Math.sin(runtime.time * 7)) * 4) : 0;
+        ctx.drawImage(imgs.coupleDuet, 8 * 64, 5 * 56, 64, 56, barkusX - 32, 192 - 50 + bounceY, 64, 56);
+      }
+    }
+    // Warm comforted Shy Sky-Lantern floating peacefully beside the Wishing Tree canopy!
+    if (runtime.boss?.defeated) {
+      const slx = Math.round(16224 - camX);
+      const sly = Math.round(138 + Math.sin(runtime.time * 2.1) * 4);
+      if (slx > -32 && slx < VIRTUAL_W + 32) {
+        ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
+        ctx.beginPath(); ctx.arc(slx, sly, 16, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = PAL.inkDeep;
+        ctx.fillRect(slx - 5, sly - 6, 10, 12);
+        ctx.fillStyle = "#f8bcc8";
+        ctx.fillRect(slx - 4, sly - 5, 8, 10);
+        ctx.fillStyle = PAL.goldGlow;
+        ctx.fillRect(slx - 2, sly - 2, 4, 4);
+      }
+    }
+    drawPinnedTreePolaroids(ctx, runtime.photoReel, 16188, 192, camX, runtime.time);
+  }
+
+  // Cutscene companion walking forward -> hand over heart -> 4-frame ONE-KNEE PROMPOSAL (coupleDuet Row 4 col 4..9)!
   if (runtime.cutscene) {
     const cs = runtime.cutscene;
     const cx = Math.round(cs.companionX - camX);
     const walking = cs.companionX > runtime.player.x + 35;
-    const csBreathY = !walking && Math.sin(cs.t * Math.PI * 2 * 1.3 + 1.1) > 0.55 ? -1 : 0;
-    const csBlink = !walking && ((cs.t + 0.6) % 3.8) > 3.64;
-    const fi = walking
-      ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2)
-      : csBlink
-        ? 0
-        : (cs.t < 2.9 ? COMPANION_FRAMES.nervous_rub : COMPANION_FRAMES.bouquet);
-    ctx.save();
-    ctx.translate(cx, 192 + csBreathY);
-    ctx.scale(-1, 1);
-    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
-    // Persistent heart band-aid souvenir stays on R.'s cheek at the Wishing Tree!
-    if (runtime.stats.memory?.rBandaid) {
-      ctx.fillStyle = "#f2c6a0";
-      ctx.fillRect(3, -25, 5, 3);
-      ctx.fillStyle = "#d83e3b";
-      ctx.fillRect(5, -24, 1, 1);
+    drawActorBacklightRim(ctx, cx, 192, 1.15);
+    if (!walking && cs.t >= 2.2 && imgs.coupleDuet) {
+      let kneelCol = 4;
+      if (runtime.stats.answer === "yes") {
+        kneelCol = (runtime.time % 1.6) < 0.8 ? 8 : 9;
+      } else if (cs.t < 2.9) {
+        kneelCol = 4; // Deep breath, hand over heart
+      } else if (cs.t < 3.6) {
+        kneelCol = 5; // Smooth drop onto one knee
+      } else if (cs.t < 4.5) {
+        kneelCol = 6; // One-knee Promposal Offer lifting glowing Festival Ticket & wildflower bouquet!
+      } else {
+        kneelCol = 7; // Hopeful upward gaze hold
+      }
+      ctx.save();
+      ctx.translate(cx - 12, 192);
+      ctx.drawImage(imgs.coupleDuet, kneelCol * 64, 4 * 56, 64, 56, -32, -50, 64, 56);
+      ctx.restore();
+    } else {
+      const csBreathY = !walking && Math.sin(cs.t * Math.PI * 2 * 1.3 + 1.1) > 0.55 ? -1 : 0;
+      const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.nervous_rub;
+      ctx.save();
+      ctx.translate(cx, 192 + csBreathY);
+      ctx.scale(-1, 1);
+      ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+      if (runtime.stats.memory?.rBandaid) {
+        ctx.fillStyle = "#f2c6a0";
+        ctx.fillRect(3, -25, 5, 3);
+        ctx.fillStyle = "#d83e3b";
+        ctx.fillRect(5, -24, 1, 1);
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Subtle tinted silhouette afterimage trail during sprints, petal dashes, twirls, and thermal soaring!
@@ -9304,7 +10174,85 @@ function render() {
     ctx.restore();
   }
 
-  if (!runtime.specialCutscene) drawPoppy(ctx, camX, true);
+  const hidePoppyForDuet = Boolean(
+    runtime.rainDance?.active
+    || (runtime.cutscene && runtime.cutscene.companionX <= runtime.player.x + 35 && runtime.cutscene.t >= 2.2 && imgs.coupleDuet)
+  );
+  if (!runtime.specialCutscene && !hidePoppyForDuet) drawPoppy(ctx, camX, true);
+
+  if (runtime.rainDance?.active) {
+    drawRainDance(
+      ctx,
+      runtime.rainDance,
+      imgs,
+      styledPoppyImg,
+      camX,
+      runtime.time,
+      VIRTUAL_W,
+      drawPixelText,
+      activeBubbles,
+      PERSONAL_CONFIG.yourName || "R."
+    );
+  }
+
+  // 2.0-second Beating Firefly Couple Heart right after clearing Bamboo Swarm Stage 2!
+  if (runtime.fireflyHeart) {
+    const fh = runtime.fireflyHeart;
+    const pulse = 1 + Math.sin(fh.t * Math.PI * 4) * 0.12;
+    const cxH = Math.round(runtime.player.x - camX);
+    const cyH = Math.round(runtime.player.y - 26);
+    for (let i = 0; i < 28; i++) {
+      const th = (i / 28) * Math.PI * 2;
+      const hx = 16 * Math.pow(Math.sin(th), 3) * 1.15 * pulse;
+      const hy = (13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th)) * 0.95 * pulse;
+      ctx.fillStyle = i % 3 === 0 ? "#fad672" : i % 3 === 1 ? "#f8bcc8" : "#8ce0d2";
+      ctx.fillRect(Math.round(cxH + hx), Math.round(cyH - hy), 2, 2);
+    }
+  }
+
+  // Custom-Painted Night Market Hero Lantern First Ascent on "Yes!" (festivalActors Row 2 col 4..7)!
+  if (runtime.heroLanternFlight) {
+    const hlf = runtime.heroLanternFlight;
+    const lx = Math.round(hlf.x - camX);
+    const ly = Math.round(hlf.y);
+    if (lx > -40 && lx < VIRTUAL_W + 40) {
+      ctx.fillStyle = "rgba(250, 214, 114, 0.32)";
+      ctx.beginPath(); ctx.arc(lx, ly, 22, 0, Math.PI * 2); ctx.fill();
+      if (imgs.festivalActors) {
+        const motifMap = { sakura: 4, crescent: 5, firefly: 6, constellation: 7 };
+        const mCol = motifMap[hlf.pattern] ?? 4;
+        ctx.drawImage(imgs.festivalActors, mCol * 48, 2 * 48, 48, 48, lx - 28, ly - 28, 56, 56);
+      }
+    }
+  }
+
+  drawMicroCoupleOverlay(
+    ctx,
+    runtime.microAnim,
+    runtime,
+    imgs,
+    camX,
+    runtime.time,
+    VIRTUAL_W,
+    VIRTUAL_H,
+    drawPixelText
+  );
+
+  if (runtime.storyBridge) {
+    drawStoryBridge(
+      ctx,
+      runtime.storyBridge,
+      imgs,
+      camX,
+      runtime.time,
+      VIRTUAL_W,
+      VIRTUAL_H,
+      drawPixelText,
+      activeBubbles,
+      PERSONAL_CONFIG.herNickname || "Poppy",
+      PERSONAL_CONFIG.yourName || "R."
+    );
+  }
 
   // Expanding luminous pixel shock-rings (landings, umbrella pop, mushroom/lantern bounce, pickups)!
   for (const rg of runtime.rings) {
@@ -9791,6 +10739,7 @@ function render() {
   }
   // Flush ONLY the single highest-priority closest [E] prompt on top of world actors!
   flushWorldPrompt();
+  drawSignatureOverlay(ctx, runtime, VIRTUAL_W, VIRTUAL_H, drawPixelText);
   // Hide virtual touch controls during blocking cutscenes/modals so they never overlap buttons.
   const tcEl = document.getElementById("touchControls");
   if (tcEl) {
@@ -9958,7 +10907,11 @@ function loop(ts) {
     runtime.accumulator -= FIXED_DT;
   }
   render();
-  requestAnimationFrame(loop);
+    if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+      window.__hgRuntime = runtime;
+      window.__hgStartFinale = startEndingCutscene;
+    }
+    requestAnimationFrame(loop);
 }
 
 Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((img) => { imgs[k] = img; })))
@@ -10017,7 +10970,11 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
       });
     }
   }
-  requestAnimationFrame(loop);
+    if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+      window.__hgRuntime = runtime;
+      window.__hgStartFinale = startEndingCutscene;
+    }
+    requestAnimationFrame(loop);
   })
   .catch((err) => {
     document.getElementById("loading").textContent = "LOAD ERROR: " + err.message;

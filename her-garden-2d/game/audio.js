@@ -265,7 +265,7 @@ export class GardenAudio {
   _runWhenRunning(cb) {
     if (!this.ctx) return;
     if (this.ctx.state === "running") {
-      cb();
+      cb(this.ctx);
       return;
     }
     this._pendingUnlockCbs = [cb];
@@ -273,7 +273,7 @@ export class GardenAudio {
       this.ctx.resume().then(() => {
         if (this.ctx?.state !== "running") return;
         const queued = this._pendingUnlockCbs.splice(0, this._pendingUnlockCbs.length);
-        for (const fn of queued) fn();
+        for (const fn of queued) fn(this.ctx);
       }).catch(() => {});
     }
   }
@@ -1008,7 +1008,10 @@ export class GardenAudio {
 
   // Stereo-panned warm two-note whistle for R.'s directional call through the Fog Forest!
   playWhistle(pan = 0, clarity = 1.0) {
-    this._runWhenRunning((ctx) => {
+    this._runWhenRunning((passedCtx) => {
+      const ctx = passedCtx || this.ctx;
+      if (this.muted || !ctx) return;
+      const outBus = this.musicBus || this.masterGain || ctx.destination;
       const now = ctx.currentTime;
       const clampedPan = Math.max(-0.88, Math.min(0.88, Number(pan) || 0));
       const clean = Math.max(0.35, Math.min(1.0, Number(clarity) || 1.0));
@@ -1031,11 +1034,10 @@ export class GardenAudio {
           panner.pan.setValueAtTime(clampedPan, now + n.delay);
           osc.connect(gain);
           gain.connect(panner);
-          panner.connect(this.masterBus || ctx.destination);
-          if (this.reverbSend) panner.connect(this.reverbSend);
+          panner.connect(outBus);
         } else {
           osc.connect(gain);
-          gain.connect(this.masterBus || ctx.destination);
+          gain.connect(outBus);
         }
         osc.start(now + n.delay);
         osc.stop(now + n.delay + n.dur + 0.04);
