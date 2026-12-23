@@ -613,7 +613,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         spawnSnowBurst(dog, 15542, DOG_ARENA.groundY - 26, 14, true, "snow");
         addPopup(dog, 15534, DOG_ARENA.groundY - 52, "RUSTLE!", "#fad672");
         helpers.addShake(0.18, 2.0);
-        helpers.onZoom?.(0.06, 1.4, 15520, DOG_ARENA.groundY - 26);
+        helpers.onZoom?.(0.06, 1.4, 15480, DOG_ARENA.groundY - 26);
         audio.playHowlWarning?.();
       }
       dog.heroMove = "ready";
@@ -845,16 +845,33 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       const hitFromFront = (sb.vx > 0 && dog.dogDir < 0) || (sb.vx < 0 && dog.dogDir > 0);
       const isFlank = !hitFromFront;
 
-      // Thick winter coat blocks blind calm front-on shots unless exposed, flanking, airborne, interrupting, or MEGA!
-      if (hitFromFront && !sb.mega && !wasMidAir && !wasExposed && !wasWindup && dog.dogState !== "stunned") {
-        addPopup(dog, dog.dogX, dog.dogY - 62, "BLOCKED!", "#a8c7ff");
-        spawnSnowBurst(dog, sb.x, sb.y, 6, false, "snow");
+      // Thick winter coat blocks blind front-on shots; in Phase II/III, even windup uncharged hits bounce off!
+      const armoredBlock = hitFromFront && !sb.mega && !wasMidAir && !wasExposed && dog.dogState !== "stunned"
+        && (!wasWindup || (dog.phase >= 2 && !sb.charged));
+      if (armoredBlock) {
+        addPopup(dog, dog.dogX, dog.dogY - 62, dog.phase >= 2 ? "ARMOR! FLANK!" : "BLOCKED!", "#a8c7ff");
+        spawnSnowBurst(dog, sb.x, sb.y, 7, false, "snow");
         audio.playLocked?.();
+        dog.heroLine = "He braced right through the front - wait for my bait or jump BEHIND him!";
         continue;
       }
 
-      const isCrit = sb.mega || wasMidAir || wasExposed || (isFlank && sb.charged);
-      const dmg = sb.mega ? 3 : (wasMidAir || wasExposed || isFlank) ? 2 : 1;
+      // Heroic Save Payoff: hitting Barkus while R. is winded triggers an instant R. Rally Slash + Mega Ball!
+      let savedHeroBonus = 0;
+      if (dog.heroWindedTimer > 0) {
+        savedHeroBonus = 2;
+        dog.heroWindedTimer = 0;
+        dog.heroGuard = DOG_ARENA.maxGuard;
+        dog.megaReady = true;
+        triggerHeroMove(dog, "spin", 0.56);
+        addSlashArc(dog, dog.heroX, DOG_ARENA.groundY - 24, dog.dogX >= dog.heroX ? 1 : -1, "spin", "#fad672");
+        addPopup(dog, dog.heroX, DOG_ARENA.groundY - 60, "SAVED R.! +2!", "#f8bcc8");
+        dog.heroLine = "YOU SAVED ME! Catch this golden snow - let's finish him together!";
+        helpers.onZoom?.(0.07, 0.52, dog.heroX, DOG_ARENA.groundY - 24);
+      }
+
+      const isCrit = sb.mega || wasMidAir || wasExposed || (isFlank && sb.charged) || savedHeroBonus > 0;
+      const dmg = (sb.mega ? 3 : (wasMidAir || wasExposed || isFlank) ? 2 : 1) + savedHeroBonus;
 
       dog.bravery = Math.max(0, dog.bravery - dmg);
       dog.exposedWindow = 0;
@@ -944,18 +961,24 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     if (sb.y > DOG_ARENA.groundY + 12 || sb.x < DOG_ARENA.x0 - 40 || sb.x > DOG_ARENA.x1 + 40) dog.snowballs.splice(i, 1);
   }
 
-  // Anti-camp tracker: sitting still on one drift triggers a direct slam-pounce forcing movement!
-  if (Math.abs(player.x - (dog.lastPoppyX || player.x)) > 36) {
+  // Anti-camp tracker: standing on one drift triggers a targeted slam that BURIES the drift so E-spam fails!
+  if (Math.abs(player.x - (dog.lastPoppyX || player.x)) > 30) {
     dog.lastPoppyX = player.x;
     dog.campTimer = 0;
   } else {
     dog.campTimer = (dog.campTimer || 0) + dt;
-    if (dog.campTimer >= 2.2 && (dog.dogState === "windup" || dog.dogState === "stunned")) {
+    if (dog.campTimer >= 1.55 && dog.dogState !== "leap" && dog.dogState !== "flee" && dog.dogState !== "roar" && dog.dogState !== "ambush") {
       dog.campTimer = 0;
+      const campDrift = findNearestDrift(dog, player.x, 48);
+      if (campDrift) {
+        campDrift.buriedTimer = 4.8;
+        campDrift.stock = 0;
+        spawnSnowBurst(dog, campDrift.x, DOG_ARENA.groundY - 6, 12, true, "snow");
+      }
       dog.dogState = "leap_windup";
-      dog.stateTimer = 0.58;
-      addPopup(dog, player.x, player.y - 46, "MOVE! SLAM!", "#f26b4a");
-      dog.heroLine = "He's locking onto your spot - DASH away!";
+      dog.stateTimer = 0.50;
+      addPopup(dog, player.x, player.y - 46, "DRIFT BURIED! MOVE!", "#f26b4a");
+      dog.heroLine = "He's locking onto your snow spot - MOVE and flank from the other drift!";
       audio.playHowlWarning?.();
     }
   }

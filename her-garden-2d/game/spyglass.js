@@ -15,7 +15,7 @@ const SCOPE_LANDMARKS = [
   { x: 8140, label: "LOTUS SANCTUARY", color: "#a8c7ff" },
   { x: 9522, label: "GLASS CONSERVATORY", color: "#c9ebf2" },
   { x: 11824, label: "STONE RIDGE", color: "#f5c47a" },
-  { x: 15560, label: "WISHING TREE", color: "#fad672" },
+  { x: 16240, label: "WISHING TREE", color: "#fad672" },
   { x: 16712, label: "FOREVER PIER", color: "#fff2cc" },
 ];
 

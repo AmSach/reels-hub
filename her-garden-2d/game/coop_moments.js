@@ -73,6 +73,22 @@ export function keepHeroClearOfPoppy(heroX, playerX, minGap = 32, minX = -Infini
   return Math.max(minX, Math.min(maxX, target));
 }
 
+export function restoreBridgePlanks(cm) {
+  if (!cm?.bridge) return;
+  cm.bridge.planks = makeBridgePlanks();
+  cm.bridge.ropeSnapped = false;
+  cm.bridge.catching = false;
+  cm.bridge.catchTriggered = false;
+  cm.bridge.heroMoving = false;
+}
+
+export const TEA_MACARONS = [
+  { id: "m1", x: 10499, y: 158 },
+  { id: "m2", x: 10599, y: 158 },
+  { id: "m3", x: 10796, y: 156 },
+  { id: "m4", x: 10924, y: 156 },
+];
+
 export function createCoopMoments() {
   return {
     handHold: {
@@ -131,6 +147,8 @@ export function createCoopMoments() {
       passDone: false,
       puddleCooldown: 0,
       popCup: null, // null | { kind: "spill"|"pass", startX, startY, x, y, xOff, yOff, vy, rot, life, trail: [] }
+      macaronGot: [],
+      macaronCombo: 0,
       heroX: TEA_RUN.waitHeroX,
       heroDir: 1,
       heroTrail: [],
@@ -285,6 +303,8 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     tea.checkpointDone = false;
     tea.cupsLeft = 3;
     tea.cupsCaught = 0;
+    tea.macaronGot = [];
+    tea.macaronCombo = 0;
     tea.tilt = 0;
     tea.tiltVel = 0;
     tea.gustDir = 0;
@@ -390,6 +410,24 @@ function triggerLanternReleaseTogether(lt, player, audio, helpers) {
   lt.heroLineTimer = 3.2;
 }
 
+function isBridgeSafeAt(br, x) {
+  if (x <= 3424 || x >= 3644) return true;
+  return br.planks.some((pl) => !pl.fallen && x >= pl.x - 4 && x <= pl.x + pl.w + 4);
+}
+
+function nearestSafeBridgeX(br, x) {
+  if (isBridgeSafeAt(br, x)) return x;
+  let bestX = Math.abs(x - 3418) <= Math.abs(x - 3648) ? 3418 : 3648;
+  let bestDist = Math.abs(x - bestX);
+  for (const pl of br.planks) {
+    if (pl.fallen) continue;
+    const cx = pl.x + pl.w * 0.5;
+    const d = Math.abs(x - cx);
+    if (d < bestDist) { bestDist = d; bestX = cx; }
+  }
+  return bestX;
+}
+
 export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, virtualW = 640) {
   if (!cm) return;
 
@@ -469,6 +507,21 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
           hh.lineTimer = 3.2;
           addHeart(hh.hearts, hh.heroX + hh.heroDir * 6, hh.heroY - 30, "#f8bcc8");
         }
+      } else if (hh.zone === "shore" && player.x >= 14692 && player.x < 15208) {
+        // Walk smoothly with Poppy across the East bank into Barkus's ambush (zero abandonment across Mirror Lake!).
+        hh.callingBack = false;
+        const desiredX = Math.max(14698, Math.min(15202, player.x - 32));
+        const dxBank = desiredX - hh.heroX;
+        if (Math.abs(dxBank) > 120) hh.heroX = Math.max(14696, desiredX - 72);
+        const step = Math.sign(dxBank) * Math.min(Math.abs(dxBank), 94 * dt);
+        hh.heroX += step;
+        hh.heroY = 192;
+        hh.heroMoving = Math.abs(step) > 0.25;
+        hh.heroDir = player.x >= hh.heroX ? 1 : -1;
+        if (hh.lineTimer <= 0 && Math.abs(player.x - hh.heroX) < 90) {
+          hh.line = "Made it across! Stay close - the Wishing Tree sits right beyond this arch.";
+          hh.lineTimer = 4.2;
+        }
       } else {
         hh.heroMoving = false;
         void pierNearEdge;
@@ -492,28 +545,28 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         const prev = hh.heroX;
         if (walking) {
           const side = player.facing >= 0 ? -1 : 1;
-          const targetX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + side * 30));
-          hh.heroX += (targetX - hh.heroX) * Math.min(1, dt * 10.0);
+          const targetX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + side * 19));
+          hh.heroX += (targetX - hh.heroX) * Math.min(1, dt * 16.0);
           hh.heroDir = player.facing >= 0 ? 1 : -1;
         } else {
           const gap = player.x - hh.heroX;
-          if (Math.abs(gap) < 28) {
-            const desiredX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + (gap >= 0 ? -30 : 30)));
-            hh.heroX += (desiredX - hh.heroX) * Math.min(1, dt * 8.0);
+          if (Math.abs(gap) > 21 || Math.abs(gap) < 16) {
+            const desiredX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + (gap >= 0 ? -19 : 19)));
+            hh.heroX += (desiredX - hh.heroX) * Math.min(1, dt * 12.0);
           }
           hh.heroDir = player.x >= hh.heroX ? 1 : -1;
           player.facing = hh.heroX >= player.x ? 1 : -1;
         }
         hh.heroY = z.y;
-        hh.heroMoving = Math.abs(hh.heroX - prev) > 0.25 || walking;
-        if (Math.abs(player.vx) > 122) player.vx *= 0.86;
+        hh.heroMoving = Math.abs(hh.heroX - prev) > 0.25 && walking;
+        if (Math.abs(player.vx) > 108) player.vx *= 0.86;
         hh.heartCd -= dt;
         if (hh.heroMoving && hh.heartCd <= 0) {
           hh.heartCd = 1.1;
           addHeart(hh.hearts, (player.x + hh.heroX) * 0.5, hh.heroY - 24, Math.random() > 0.5 ? "#f8bcc8" : "#fad672");
           if (hh.lineTimer <= 0) {
             const lines = [
-              "Not letting go till this whole walk runs out.",
+              "Not letting go till we reach the water's edge.",
               "Way better than walking solo, right?",
               "Look how quiet the water gets when we slow down.",
               "Best part of the whole valley is right here.",
@@ -648,22 +701,23 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
     }
   } else if (br.done && !br.exited) {
-    // R. lingers briefly to wave & tell Poppy where he's headed, then sprints east off-screen!
+    // R. lingers warmly beside Poppy until she actually decides to walk east (never stopwatch-bolting!).
     br.exitTimer = (br.exitTimer || 0) + dt;
-    if (br.exitTimer >= 1.6) {
-      const prevHX = br.heroX;
+    const poppyMovingOn = player.x > Math.max(BRIDGE_RUN.x1 + 96, br.heroX + 112);
+    if (poppyMovingOn || br.exitTimer >= 16.0) {
       br.heroDir = 1;
-      br.heroX += 168 * dt;
+      br.heroX += 86 * dt;
       br.heroMoving = true;
-      br.heroY = BRIDGE_RUN.groundY - Math.abs(Math.sin(br.exitTimer * 13)) * 2.0;
-      if (Math.abs(br.heroX - prevHX) > 0.8 && Math.random() < 0.45) {
-        br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: Math.floor(br.exitTimer * 12) % 2, dir: 1, life: 0, maxLife: 0.22 });
-      }
+      br.heroY = BRIDGE_RUN.groundY;
       const offRight = camX !== null ? (br.heroX - camX > virtualW + 48) : (br.heroX > player.x + 420);
-      if (offRight || br.exitTimer >= 5.6) br.exited = true;
+      if (offRight || br.exitTimer >= 22.0) br.exited = true;
     } else {
       br.heroMoving = false;
       br.heroDir = player.x < br.heroX ? -1 : 1;
+      if (br.exitTimer > 2.8 && br.heroLineTimer <= 0) {
+        br.heroLine = "Still catching my breath too... walk east whenever you're ready.";
+        br.heroLineTimer = 3.2;
+      }
     }
   } else if (br.done && Math.abs(player.x - 3534) > 260) {
     // Repair bridge timber softly once Poppy leaves the valley so backtracking east/west never softlocks!
@@ -745,6 +799,29 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       tea.tiltVel = (tea.tiltVel || 0) * Math.exp(-dt * 3.8) + (moveTorque + gustTorque + restoring) * dt * 1.45;
       tea.tilt = Math.max(-1.05, Math.min(1.05, tea.tilt + tea.tiltVel * dt));
       tea.heroTilt = Math.sin(performance.now() * 0.008) * 0.28 + (tea.heroTripT > 0 ? 0.45 : 0);
+
+      // Floating Golden Chai Macaron jump bonuses right over each steaming puddle!
+      if (!tea.macaronGot) tea.macaronGot = [];
+      for (const mc of TEA_MACARONS) {
+        if (tea.macaronGot.includes(mc.id)) continue;
+        if (Math.hypot(player.x - mc.x, (player.y - 16) - mc.y) < 22) {
+          tea.macaronGot.push(mc.id);
+          tea.macaronCombo = (tea.macaronCombo || 0) + 1;
+          tea.tilt *= 0.5;
+          tea.tiltVel = 0;
+          addParticles(tea.bursts, mc.x, mc.y, 12, "#fad672", "confetti");
+          addRing(tea.rings, mc.x, mc.y, 24, "#fad672");
+          tea.popups.push({
+            x: mc.x,
+            y: mc.y - 16,
+            text: tea.macaronCombo > 1 ? `CHAI x${tea.macaronCombo}!` : "BONUS!",
+            color: "#fad672",
+            life: 0,
+          });
+          audio?.playNoteRing?.(Math.min(6, 2 + tea.macaronCombo));
+          helpers?.onZoom?.(0.032, 0.25, mc.x, mc.y);
+        }
+      }
 
       // Hot steaming chai puddles: jump over them with [Space] or splash & jolt tray tilt!
       if (tea.puddleCooldown <= 0 && player.onGround) {
@@ -861,15 +938,20 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
     }
   } else if (tea.done && !tea.exited) {
-    // R. waves warmly with his destination line, then jogs east off-screen (zero sudden vanish!).
+    // R. lingers warmly beside the Tea Table until Poppy walks east (no sudden stopwatch run-off!).
     tea.exitTimer = (tea.exitTimer || 0) + dt;
-    if (tea.exitTimer >= 2.2) {
+    const poppyMovingOn = player.x > TEA_RUN.x1 + 110;
+    if (poppyMovingOn || tea.exitTimer >= 16.0) {
       tea.heroDir = 1;
-      tea.heroX += 118 * dt;
+      tea.heroX += 84 * dt;
       const offRight = camX !== null ? (tea.heroX - camX > virtualW + 48) : (tea.heroX > player.x + 420);
-      if (offRight || tea.exitTimer >= 6.0) tea.exited = true;
+      if (offRight || tea.exitTimer >= 22.0) tea.exited = true;
     } else {
       tea.heroDir = player.x < tea.heroX ? -1 : 1;
+      if (tea.exitTimer > 3.2 && tea.heroLineTimer <= 0) {
+        tea.heroLine = "Still warm right here! Head east whenever you're ready for the Ruins lantern.";
+        tea.heroLineTimer = 3.2;
+      }
     }
   } else if (!tea.active && !tea.done && Math.abs(player.x - tea.heroX) < 120) {
     const desired = keepHeroClearOfPoppy(TEA_RUN.waitHeroX, player.x, 34, 10396, 10540);
@@ -907,27 +989,27 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     lt.heroX += ((LANTERN_TOSS.spotX - 24) - lt.heroX) * Math.min(1, dt * 6.0);
     player.x += ((lt.poppyTargetX ?? LANTERN_TOSS.spotX + 20) - player.x) * Math.min(1, dt * 6.0);
     lt.seqT = (lt.seqT || 0) + dt;
-    // Stage 0 -> 1: ignite lantern wick -> wish stamp silk ribbons!
-    if (lt.stage === 0 && lt.seqT >= 2.2) {
+    // Stage 0 -> 1: unhurried lantern wick ignition & wish ribbons (plenty of time to savor!).
+    if (lt.stage === 0 && lt.seqT >= 3.0) {
       lt.stage = 1;
       lt.heroLine = "Make a quiet wish... I already know what mine is.";
-      lt.heroLineTimer = 2.4;
+      lt.heroLineTimer = 3.0;
       audio?.playNoteRing?.(3);
       addRing(lt.rings, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 28, 28, "#f8bcc8", 0.55);
       addParticles(lt.bursts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 28, 12, "#f8bcc8", "spark");
     } else if (lt.stage === 1) {
-      if (!lt.wishStamped && lt.seqT >= 3.2) {
+      if (!lt.wishStamped && lt.seqT >= 4.4) {
         lt.wishStamped = true;
         audio?.playNoteRing?.(5);
         addHeart(lt.hearts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 36, "#e85c6e");
         addParticles(lt.bursts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 30, 14, "#fad672", "spark");
       }
-      if (lt.seqT >= 4.4) {
+      if (lt.seqT >= 6.0) {
         lt.stage = 2;
         lt.heroLine = "One, two... let's send it up together!";
-        lt.heroLineTimer = 2.6;
+        lt.heroLineTimer = 3.0;
       }
-    } else if (lt.stage === 2 && !lt.released && lt.seqT >= 6.8) {
+    } else if (lt.stage === 2 && !lt.released && lt.seqT >= 9.0) {
       // Gentle auto-release if she simply watches the cutscene unfold!
       triggerLanternReleaseTogether(lt, player, audio, helpers);
     } else if (lt.stage === 3) {
@@ -1126,29 +1208,32 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     const pz = HANDHOLD_ZONES.pier;
     const inShore = cm.lantern.done && player.x >= sz.minX && player.x <= sz.maxX && Math.abs(player.y - sz.y) < 32;
     const inPier = player.x >= pz.minX && player.x <= pz.maxX && Math.abs(player.y - pz.y) < 32;
-    const showAtEdge = (hh.zone === "shore" && cm.lantern.done && player.x >= sz.minX - 190 && player.x < 14680)
+    const showAtEdge = (hh.zone === "shore" && cm.lantern.done && player.x >= sz.minX - 190 && player.x < 15208)
       || (hh.zone === "pier" && player.x >= pz.minX - 240 && player.x < sz.maxX + 1000);
-    if (hh.active || inShore || inPier || (hh.callingBack && showAtEdge)) {
+    if (hh.active || inShore || inPier || showAtEdge) {
       const hx = Math.round(hh.heroX - camX);
       const hy = Math.round(hh.heroY);
       const px = Math.round(player.x - camX);
       const py = Math.round(player.y);
-      if (hh.active) {
+      if (hh.active && Math.abs(px - hx) <= 26) {
         const mx = Math.round((hx + px) * 0.5);
-        const my = Math.round(Math.min(hy, py) - 18 + Math.sin(time * (hh.heroMoving ? 10 : 3)) * 1.5);
-        const glow = ctx.createRadialGradient(mx, my, 2, mx, my, 15);
-        glow.addColorStop(0, "rgba(250, 214, 114, 0.52)");
-        glow.addColorStop(0.55, "rgba(248, 188, 200, 0.28)");
+        const my = Math.round(Math.min(hy, py) - 16 + Math.sin(time * (hh.heroMoving ? 8 : 2.6)) * 1.1);
+        const glow = ctx.createRadialGradient(mx, my, 2, mx, my, 12);
+        glow.addColorStop(0, "rgba(250, 214, 114, 0.48)");
+        glow.addColorStop(0.55, "rgba(248, 188, 200, 0.24)");
         glow.addColorStop(1, "rgba(250, 214, 114, 0)");
         ctx.fillStyle = glow;
-        ctx.fillRect(mx - 18, my - 18, 36, 36);
+        ctx.fillRect(mx - 14, my - 14, 28, 28);
+        // Short curved downward wrist tuck ONLY when standing close (NEVER a stretched straight bar!).
+        const hxHand = hx + (px >= hx ? 5 : -5);
+        const pxHand = px + (hx >= px ? 4 : -4);
         ctx.strokeStyle = "#1b1224";
         ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(hx + (px >= hx ? 6 : -6), hy - 18); ctx.lineTo(mx, my); ctx.lineTo(px + (hx >= px ? 4 : -4), py - 18); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(hxHand, hy - 18); ctx.quadraticCurveTo(mx, my + 2, pxHand, py - 18); ctx.stroke();
         ctx.strokeStyle = "#f2c6a0";
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(hx + (px >= hx ? 6 : -6), hy - 18); ctx.lineTo(mx, my); ctx.lineTo(px + (hx >= px ? 4 : -4), py - 18); ctx.stroke();
-        ctx.fillStyle = "#fad672"; ctx.fillRect(mx - 1, my - 1, 2, 2);
+        ctx.beginPath(); ctx.moveTo(hxHand, hy - 18); ctx.quadraticCurveTo(mx, my + 2, pxHand, py - 18); ctx.stroke();
+        ctx.fillStyle = "#fad672"; ctx.fillRect(mx - 1, my + 1, 2, 2);
       }
       // Use calm companion_sheet.png frames (0=idle, 1/2=gentle walk, 3=wave call-back) - NEVER sprint frame 0!
       if (imgs.companion) {
@@ -1280,9 +1365,18 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
           ctx.restore();
         }
       }
-      const hx = Math.round(br.heroX - camX);
+      // Keep R. grounded even visually over the chasm bridge when idle/waiting (zero mid-air float!).
+      const renderBridgeHeroX = !br.catching && !isBridgeSafeAt(br, br.heroX) ? nearestSafeBridgeX(br, br.heroX) : br.heroX;
+      const hx = Math.round(renderBridgeHeroX - camX);
       const hy = Math.round(br.heroY);
-      if (br.catching) {
+      if (br.active && !br.catching) {
+        // Keep R. grounded on real cliff/plank whenever a plank snaps beneath him (NEVER float over the chasm!).
+        if (!isBridgeSafeAt(br, br.heroX)) {
+          br.heroX = nearestSafeBridgeX(br, br.heroX);
+          br.heroMoving = false;
+        }
+      }
+      if (br.active && br.catching) {
         // Golden silk catch arc linking R.'s outstretched hand straight to Poppy!
         const px = Math.round(player.x - camX);
         const py = Math.round(player.y - 18);
@@ -1293,8 +1387,8 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.quadraticCurveTo((hx + px) * 0.5, Math.min(hy, py) - 24, px, py);
         ctx.stroke();
       }
-      if (br.heroMoving && actSheet) {
-        const fi = br.catching ? (br.catchT < 0.35 ? 8 : 6) : (Math.floor(time * 12) % 2);
+      if (br.heroMoving && br.active && actSheet) {
+        const fi = br.catching ? (br.catchT < 0.45 ? 8 : 6) : (Math.floor(time * 12) % 2);
         ctx.save();
         ctx.translate(hx, hy);
         ctx.scale(br.heroDir || 1, 1);
@@ -1302,7 +1396,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         drawRBandaidIfEarned(ctx, hasRBandaid, fi);
         ctx.restore();
       } else if (imgs.companion) {
-        const fi = br.catching ? 3 : (Math.sin(time * 3.0) > 0.15 ? 3 : 0);
+        const fi = br.heroMoving ? (Math.floor(time * 9) % 2 === 0 ? 1 : 2) : (br.catching ? 3 : (Math.sin(time * 3.0) > 0.15 ? 3 : 0));
         ctx.save();
         ctx.translate(hx, hy);
         ctx.scale(br.heroDir || 1, 1);
@@ -1341,6 +1435,19 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
       if (drawPixelText && tea.active) {
         drawPixelText(ctx, mx - 12, TEA_RUN.groundY - 43, tea.checkpointDone ? "OK" : "1/2", tea.checkpointDone ? "#8ce0d2" : "#fad672", "#1b1224");
       }
+    }
+    // Floating golden Chai Macarons over each hot puddle (jump bonuses!)
+    for (const mc of TEA_MACARONS) {
+      if (tea.macaronGot?.includes(mc.id)) continue;
+      const mcx = Math.round(mc.x - camX);
+      if (mcx < -20 || mcx > virtualW + 20) continue;
+      const mcy = Math.round(mc.y + Math.sin(time * 4.5 + mc.x * 0.1) * 2.5);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
+      ctx.beginPath(); ctx.arc(mcx, mcy, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(mcx - 5, mcy - 3, 10, 7);
+      ctx.fillStyle = "#f8bcc8"; ctx.fillRect(mcx - 4, mcy - 2, 8, 2);
+      ctx.fillStyle = "#fff4e2"; ctx.fillRect(mcx - 4, mcy, 8, 1);
+      ctx.fillStyle = "#fad672"; ctx.fillRect(mcx - 4, mcy + 1, 8, 2);
     }
     // Steaming hot chai puddles along the lane to [Space] jump over!
     for (const pd of TEA_PUDDLES) {
@@ -1421,7 +1528,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         }
       }
       const hx = Math.round(tea.heroX - camX);
-      const isJoggingOut = tea.done && tea.exitTimer >= 2.2;
+      const isJoggingOut = tea.done && (player.x > TEA_RUN.x1 + 110 || tea.exitTimer >= 16.0);
       const bob = tea.active ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
       if (tea.active && actSheet) {
         const fi = Math.floor(time * 12) % 2;
@@ -1465,7 +1572,8 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
       ctx.fillStyle = "#1b1224"; ctx.fillRect(pDir > 0 ? px + 4 : px - 14, py - 18, 10, 5);
       ctx.fillStyle = "#f7ecd8"; ctx.fillRect(pDir > 0 ? px + 5 : px - 13, py - 17, 8, 3);
       ctx.fillStyle = "#f2c6a0"; ctx.fillRect(pDir > 0 ? px + 12 : px - 15, py - 17, 3, 3);
-      drawBrassTrayAndCups(ctx, px + pDir * 17, py - 15, tea.tilt * 0.48, shown, time);
+      const trayJitter = Math.abs(tea.tilt) > 0.68 ? Math.round(Math.sin(time * 42) * 1.4) : 0;
+      drawBrassTrayAndCups(ctx, px + pDir * 17 + trayJitter, py - 15, tea.tilt * 0.48, shown, time);
 
       // Crisp horizontal TRAY BALANCE GAUGE right above Poppy so player sees physics live!
       const gw = 44;

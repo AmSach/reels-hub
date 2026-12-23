@@ -9,11 +9,11 @@
 //     cleanly off-screen before retiring from that stop.
 
 export const COMPANION_STAY_ZONES = {
-  "c-meadow": { minX: 980, maxX: 1760, follow: true, minGap: 36, maxOffsetFromAnchor: 520, sendOff: "Go on ahead to the Windmill Ridge - I'll catch up!" },
-  "c-gust":   { minX: 2710, maxX: 3014, follow: false, minGap: 34, maxOffsetFromAnchor: 140, sendOff: "Mind the waterfall gorge ahead - see you at the canyon bridge!" },
-  "c-bamboo": { minX: 5430, maxX: 6060, follow: true, minGap: 36, maxOffsetFromAnchor: 460, sendOff: "Ring all 3 bells! I'll check the trail further east." },
+  "c-meadow": { minX: 980, maxX: 1840, follow: true, minGap: 36, maxOffsetFromAnchor: 580, sendOff: "Go on ahead to the Windmill Ridge - I'll catch up!" },
+  "c-gust":   { minX: 2710, maxX: 3060, follow: false, minGap: 34, maxOffsetFromAnchor: 160, sendOff: "Mind the waterfall gorge ahead - see you at the canyon bridge!" },
+  "c-bamboo": { minX: 5430, maxX: 6120, follow: true, minGap: 36, maxOffsetFromAnchor: 520, sendOff: "Ring all 3 bells! I'll check the trail further east." },
   "c-rain":   { minX: 7968, maxX: 8320, follow: false, minGap: 32, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
-  "c-ruins":  { minX: 12720, maxX: 13060, follow: true, minGap: 36, maxOffsetFromAnchor: 160, sendOff: "Govind's hens broke loose at the barn right ahead - coming with you!" },
+  "c-ruins":  { minX: 12720, maxX: 13260, follow: true, minGap: 34, maxOffsetFromAnchor: 340, sendOff: "Govind's hens broke loose right ahead - coming right with you!" },
 };
 
 export function createCompanionState() {
@@ -133,17 +133,20 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
       return;
     }
 
-    // Poppy genuinely walked past his stay zone! Give a warm send-off line ONLY once she clears the edge.
+    // Poppy genuinely walked past his stay zone! Record adaptive memory & give a warm send-off line.
     const walkedFarPast = p.x > z.maxX + 42 || p.x < z.minX - 96;
     if (walkedFarPast) {
-      // Never retire a gift cameo before she actually collected the required charm!
+      // Never lock out a gift cameo if Poppy runs ahead: adapt gracefully & still let her return for the charm.
       if (c.giftItem && !helpers?.hasItem?.(c.giftItem)) {
+        helpers?.onMomentSkipped?.(c.id);
         c.facing = p.x < c.curX ? -1 : 1;
+        c.whisper = "Hey, wait up! Still holding something for you right here!";
         return;
       }
+      helpers?.onMomentShared?.(c.id);
       c.phase = "exit";
       c.exitDir = p.x >= c.curX ? 1 : -1;
-      c.exitSayTimer = 2.0;
+      c.exitSayTimer = 2.6;
       if (z.sendOff && !c.exitingLineShown) {
         c.exitingLineShown = true;
         c.whisper = z.sendOff;

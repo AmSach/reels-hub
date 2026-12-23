@@ -143,8 +143,16 @@ import {
   drawCoopMoments,
   interactCoopMoments,
   isAnyCoopMomentExclusive,
+  restoreBridgePlanks,
   stepCoopMoments,
 } from "./coop_moments.js";
+import {
+  createStoneDuel,
+  cycleStoneDuelType,
+  drawStoneDuel,
+  stepStoneDuel,
+  triggerStoneDuelThrow,
+} from "./stone_duel.js";
 import {
   DOG_ARENA,
   createDogBoss,
@@ -483,6 +491,7 @@ lightCanvas.height = VIRTUAL_H;
 const lightCtx = lightCanvas.getContext("2d");
 lightCtx.imageSmoothingEnabled = false;
 
+let ambientReady = false;
 function syncViewportSize() {
   const shellPadX = window.innerWidth <= 640 ? 12 : 32;
   const shellPadY = window.innerWidth <= 640 ? 84 : 114;
@@ -507,7 +516,7 @@ function syncViewportSize() {
     flipCtx.imageSmoothingEnabled = false;
     lightCtx.imageSmoothingEnabled = false;
     // Scale ambient sky rain/petals/swallows proportionally whenever monitor widens so right side stays lush!
-    if (nextW > prevW && typeof runtime !== "undefined") {
+    if (nextW > prevW && ambientReady) {
       const targetRain = Math.round(62 * (nextW / 480));
       while (runtime.rainDrops.length < targetRain) {
         runtime.rainDrops.push({ x: Math.random() * nextW, y: Math.random() * VIRTUAL_H, speed: 240 + Math.random() * 80 });
@@ -722,6 +731,7 @@ const runtime = {
   skippingPebbles: [],
   skipRipples: [],
   skipGame: null, // null | { spot, stoneIdx, charging, power, powerDir, angleDeg, angleDir, manualAngle, t }
+  stoneDuel: null,
   skipStoneCursor: 0,
   bounceLanterns: BOUNCE_LANTERNS.map((bl) => ({ ...bl, squash: 0 })),
   lanternCombo: 0,
@@ -918,6 +928,8 @@ for (let i = 0; i < 42; i++) {
     speed: 0.9 + Math.random() * 1.4,
   });
 }
+ambientReady = true;
+syncViewportSize();
 
 function setPoppyMood(expr, emoteIdx = -1, duration = 1.5) {
   const p = runtime.player;
@@ -2102,6 +2114,7 @@ function resetWalk(withOpening = true) {
   runtime.skipRipples = [];
   runtime.bellDelayTimer = 0;
   runtime.skipGame = null;
+  runtime.stoneDuel = null;
   runtime.skipStoneCursor = 0;
   runtime.guideBird = null;
   runtime.idleGuideTimer = 0;
@@ -2891,26 +2904,18 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 11) Interactive Stone-Skipping Minigame at pond edges (Angle + Hold SPACE Power Gauge -> sq-fish!).
+  // 11) Interactive Two-Person Skipping Stones Duel with R. (First to 3 farther wins!).
   for (const sk of SKIP_SPOTS) {
-    if (allow("E SKIP STONE") && Math.abs(rx - sk.x) < 44 && Math.abs(ry - (sk.y - 14)) < 40) {
-      if (runtime.skipGame && runtime.skipGame.spot.id === sk.id) {
-        runtime.skipGame = null;
+    const promptLbl = runtime.coopMoments?.handHold?.active ? "Q SKIP STONE" : "E SKIP STONE";
+    if (allow(promptLbl) && Math.abs(rx - sk.x) < 44 && Math.abs(ry - (sk.y - 14)) < 44) {
+      if (runtime.stoneDuel?.active) {
+        cycleStoneDuelType(runtime.stoneDuel, audio);
         return;
       }
       runtime.player.vx = 0;
       runtime.player.facing = sk.dir;
-      runtime.skipGame = {
-        spot: sk,
-        stoneIdx: runtime.skipStoneCursor % 3,
-        charging: false,
-        power: 0.16,
-        powerDir: 1,
-        angleDeg: 14,
-        angleDir: 1,
-        manualAngle: false,
-        t: 0,
-      };
+      runtime.coopMoments.handHold.active = false;
+      runtime.stoneDuel = createStoneDuel(sk);
       audio.playPet?.();
       return;
     }
@@ -2966,6 +2971,14 @@ function handleInteract(worldX = null, worldY = null) {
     return;
   }
   // 2-Person Team Dog Boss: [E] scoops snow at drifts (when highlighted), otherwise throws!
+  if (runtime.indoor) {
+    // Clicking the cozy MEMORIES corkboard inside the Tea & Letter Shop opens the Journal drawer!
+    const roomX = vx - Math.floor((VIRTUAL_W - 280) * 0.5);
+    if (roomX >= 164 && roomX <= 230 && vy >= 50 && vy <= 128) {
+      toggleDrawer(true);
+      return;
+    }
+  }
   if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush") {
     if (allow("E GOLDEN!") || allow("E SCOOP")) {
       if (scoopFromDrift(runtime.dogBoss, runtime.player, audio)) return;
@@ -3160,7 +3173,7 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  if (Math.abs(rx - 15560) < 88) openFinale();
+  if (Math.abs(rx - SHRINE_FINALE_X) < 88) openFinale();
 }
 
 const HERO_RESCUE_LINES = [
@@ -3220,13 +3233,26 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     liveHero = { x: runtime.boss.heroX ?? 12236, y: runtime.boss.heroY ?? 192, owner: "boss" };
   } else if (runtime.chickenCoop?.active && Math.abs(runtime.chickenCoop.heroX - safe.x) < 280) {
     liveHero = { x: runtime.chickenCoop.heroX, y: COOP_ARENA.groundY, owner: "coop" };
+  } else if (runtime.coopMoments?.bridge?.active && Math.abs(runtime.coopMoments.bridge.heroX - safe.x) < 280) {
+    liveHero = { x: runtime.coopMoments.bridge.heroX, y: BRIDGE_RUN.groundY, owner: "bridge" };
+  } else if (runtime.coopMoments?.tea?.active && Math.abs(runtime.coopMoments.tea.heroX - safe.x) < 280) {
+    liveHero = { x: runtime.coopMoments.tea.heroX, y: TEA_RUN.groundY, owner: "tea" };
+  } else if (runtime.coopMoments?.lantern?.active && Math.abs(runtime.coopMoments.lantern.heroX - safe.x) < 280) {
+    liveHero = { x: runtime.coopMoments.lantern.heroX, y: LANTERN_TOSS.groundY, owner: "lantern" };
+  } else if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - safe.x) < 280) {
+    liveHero = { x: runtime.coopMoments.handHold.heroX, y: runtime.coopMoments.handHold.heroY, owner: "handHold" };
   } else if (runtime.craftScene && Math.abs(runtime.craftScene.compX - safe.x) < 280) {
     liveHero = { x: runtime.craftScene.compX, y: runtime.craftScene.compY ?? safe.y, owner: "craft" };
   } else {
     const activeCameo = runtime.cameos.find((c) => c.active && (c.edgeFade ?? 1) > 0.25 && Math.abs(c.curX - safe.x) < 280);
     if (activeCameo) liveHero = { x: activeCameo.curX, y: activeCameo.curY ?? activeCameo.y, owner: "cameo" };
   }
-  const startCompX = liveHero ? liveHero.x : (meetX + actualSide * 116);
+  const heroSideMeetX = liveHero
+    ? (liveHero.x >= safe.x ? safe.x + 30 : safe.x - 30)
+    : meetX;
+  const heroSideGroundOk = groundYAt(heroSideMeetX);
+  const finalMeetX = (heroSideGroundOk !== null && Math.abs(heroSideGroundOk - safe.y) <= 22) ? heroSideMeetX : meetX;
+  const startCompX = liveHero ? liveHero.x : (finalMeetX + actualSide * 108);
   const startCompY = liveHero ? liveHero.y : safe.y;
   const continuous = Boolean(liveHero);
   // Defer resetting Barkus until the rescue animation finishes so he stays put behind R. mid-cutscene!
@@ -3257,10 +3283,10 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     safeY: safe.y,
     startX: p.x,
     startY: Math.min(p.y, 240),
-    meetX,
+    meetX: finalMeetX,
     compX: startCompX,
     compY: startCompY,
-    compSide: actualSide,
+    compSide: finalMeetX >= safe.x ? 1 : -1,
     healedCount: 0,
     skidded: false,
     landedRope: false,
@@ -3287,8 +3313,8 @@ function updateDeathSequence(dt) {
   const ds = runtime.deathSeq;
   const p = runtime.player;
   ds.t += dt;
-  const exitAt = ds.isFall ? 4.55 : 3.95;
-  const endAt = ds.isFall ? 5.40 : 4.75;
+  const exitAt = ds.isFall ? 5.25 : 4.45;
+  const endAt = ds.isFall ? 6.20 : 5.30;
   ds.letterbox = Math.min(1, ds.t < exitAt ? ds.letterbox + dt * 3.0 : ds.letterbox - dt * 2.8);
 
   const meetX = ds.meetX ?? (ds.safeX + ds.compSide * 28);
@@ -3460,7 +3486,13 @@ function updateDeathSequence(dt) {
       if (ds.heroOwner === "dog" && runtime.dogBoss) runtime.dogBoss.heroX = ds.compX;
       else if (ds.heroOwner === "boss" && runtime.boss) { runtime.boss.heroX = ds.compX; runtime.boss.heroY = ds.safeY; }
       else if (ds.heroOwner === "coop" && runtime.chickenCoop) runtime.chickenCoop.heroX = ds.compX;
+      else if (ds.heroOwner === "bridge" && runtime.coopMoments?.bridge) runtime.coopMoments.bridge.heroX = ds.compX;
+      else if (ds.heroOwner === "tea" && runtime.coopMoments?.tea) runtime.coopMoments.tea.heroX = ds.compX;
+      else if (ds.heroOwner === "handHold" && runtime.coopMoments?.handHold) runtime.coopMoments.handHold.heroX = ds.compX;
       else if (ds.heroOwner === "craft" && runtime.craftScene) runtime.craftScene.compX = ds.compX;
+    }
+    if (ds.isFall && ds.safeX >= 3390 && ds.safeX <= 3680) {
+      restoreBridgePlanks(runtime.coopMoments);
     }
     if (ds.lostToDog && runtime.dogBoss && !runtime.dogBoss.defeated) {
       resetDogBossRound(runtime.dogBoss);
@@ -3589,6 +3621,11 @@ window.addEventListener("keydown", (event) => {
   );
   keys.add(code);
   if (code === "Space" || code === "KeyW" || code === "ArrowUp" || code === "Enter") {
+    if (runtime.stoneDuel?.active) {
+      event.preventDefault();
+      if (code === "Space" || code === "Enter") triggerStoneDuelThrow(runtime.stoneDuel, audio);
+      return;
+    }
     if (runtime.skipGame) {
       event.preventDefault();
       if (code === "Space" && !runtime.skipGame.charging) {
@@ -3718,6 +3755,19 @@ window.addEventListener("keydown", (event) => {
     if (inBlockingScene || runtime.indoor) return;
     triggerGuidingWind();
   } else if (code === "KeyQ") {
+    if (runtime.stoneDuel?.active) {
+      cycleStoneDuelType(runtime.stoneDuel, audio);
+      return;
+    }
+    const nearSkip = SKIP_SPOTS.find((sk) => Math.abs(runtime.player.x - sk.x) < 46);
+    if (!inBlockingScene && !runtime.indoor && nearSkip && runtime.coopMoments?.handHold?.active) {
+      runtime.player.vx = 0;
+      runtime.player.facing = nearSkip.dir;
+      runtime.coopMoments.handHold.active = false;
+      runtime.stoneDuel = createStoneDuel(nearSkip);
+      audio.playPet?.();
+      return;
+    }
     if (inBlockingScene || runtime.indoor || !runtime.player.umbrellaOpen) return;
     runtime.umbrellaTilt = Math.max(-0.65, (runtime.umbrellaTilt || 0) - 0.25);
     showToast("Umbrella tilted left", 0.9);
@@ -3743,6 +3793,10 @@ window.addEventListener("keydown", (event) => {
   } else if (code === "Escape") {
     if (runtime.craftScene && runtime.craftScene.t > 2.0) {
       runtime.craftScene.t = 19.0;
+      return;
+    }
+    if (runtime.stoneDuel?.active && !event.repeat) {
+      runtime.stoneDuel = null;
       return;
     }
     if (runtime.skipGame && !event.repeat) {
@@ -3821,6 +3875,14 @@ canvas.addEventListener("click", (event) => {
   const rect = canvas.getBoundingClientRect();
   const vx = ((event.clientX - rect.left) / rect.width) * VIRTUAL_W;
   const vy = ((event.clientY - rect.top) / rect.height) * VIRTUAL_H;
+  if (runtime.indoor) {
+    // Clicking the cozy MEMORIES corkboard inside the Tea & Letter Shop opens the Journal drawer!
+    const roomX = vx - Math.floor((VIRTUAL_W - 280) * 0.5);
+    if (roomX >= 164 && roomX <= 230 && vy >= 50 && vy <= 128) {
+      toggleDrawer(true);
+      return;
+    }
+  }
   if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush") {
     return; // Handled smoothly by pointerdown/pointerup snowball charge & throw!
   }
@@ -4387,7 +4449,7 @@ function physicsStep(dt) {
     if (cs.t > 2.2 && (!p.expr || p.expr === "surprised")) {
       setPoppyMood("blush", 0, 4.0);
     }
-    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, 15520 - VIRTUAL_W * 0.45));
+    const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, SHRINE_FINALE_X - VIRTUAL_W * 0.45));
     runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * 3.0));
     if (cs.t >= 6.8 && !cs.shownModal) {
       cs.shownModal = true;
@@ -4409,7 +4471,9 @@ function physicsStep(dt) {
   // Rain intensity & 6-frame smooth opening/closing red lacquer umbrella animation across Act V Lotus Pond!
   const inRain = runtime.player.x >= RAIN_ZONE.x0 && runtime.player.x <= RAIN_ZONE.x1;
   runtime.rainAlpha += ((inRain ? 1 : 0) - runtime.rainAlpha) * Math.min(1, dt * 1.8);
-  const wantUmbrella = (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene;
+  const cRainCheck = runtime.cameos.find((cm) => cm.id === "c-rain");
+  const underHeroUmbrella = Boolean(cRainCheck?.active && cRainCheck.umbrellaProg > 0.2 && Math.abs(runtime.player.x - cRainCheck.curX) < 52);
+  const wantUmbrella = (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella;
   const rp = runtime.player;
   if (wantUmbrella && !rp.umbrellaOpen) {
     rp.umbrellaOpen = true;
@@ -4671,6 +4735,12 @@ function physicsStep(dt) {
         ? `${stgTag} WHOA! CATCH R.'S CUP [E]! | ${tea.cupsLeft}/3 CUPS`
         : `TEA RELAY ${stgTag} ${tea.cupsLeft}/3${gustTag} | [A/D] BAL | [SPC] JUMP | [E] CATCH`;
       document.getElementById("chaseFill").style.width = `${pct.toFixed(1)}%`;
+    } else if (runtime.stoneDuel?.active) {
+      chaseHud.hidden = false;
+      document.getElementById("whisperBar")?.classList.remove("on");
+      const sd = runtime.stoneDuel;
+      document.getElementById("chaseHudTitle").textContent = `SKIP DUEL | YOU ${sd.poppyWins} - ${sd.heroWins} R. | [SPC] THROW [Q] STONE [ESC] EXIT`;
+      document.getElementById("chaseFill").style.width = `${Math.max(0, Math.min(100, sd.power * 100)).toFixed(1)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
@@ -4747,7 +4817,7 @@ function physicsStep(dt) {
         ls.hearts.push({ x: (ls.compX + p.x) * 0.5 + (i - 1.5) * 9, y: ls.groundY - 30, vy: -22 - i * 4, life: 0 });
       }
     }
-    if (ls.t >= 5.6 && !ls.opened) {
+    if (ls.t >= 7.4 && !ls.opened) {
       ls.opened = true;
       runtime.letter12Scene = null;
       if (LETTERS[11] && !runtime.stats.foundIds.has(LETTERS[11].id)) {
@@ -4858,6 +4928,19 @@ function physicsStep(dt) {
     } else if (ap.y > VIRTUAL_H + 10) {
       runtime.fallingApples.splice(i, 1);
     }
+  }
+  // Live Skipping Stones Duel with R. (First to 3 farther wins!).
+  if (runtime.stoneDuel?.active) {
+    stepStoneDuel(runtime.stoneDuel, dt, audio, {
+      onWin: () => {
+        runtime.stats.sidequestsDone.add("sq-fish");
+        awardItem("pond_charm", 1, "Won the Skipping Stones Duel! R. owes you iced coffee.");
+        saveProgress();
+      },
+      onClose: () => {
+        runtime.stoneDuel = null;
+      },
+    });
   }
   // Live Stone-Skipping Aim & Hold-SPACE Power Gauge update!
   if (runtime.skipGame) {
@@ -5825,6 +5908,14 @@ function physicsStep(dt) {
     if (!c.active) continue;
     stepUnifiedCameo(c, dt, p, runtime.camX, VIRTUAL_W, groundYAt, {
       hasItem: (key) => Boolean(runtime.stats.items[key]),
+      onMomentShared: (id) => {
+        if (!runtime.stats.memory.sharedMoments) runtime.stats.memory.sharedMoments = [];
+        if (!runtime.stats.memory.sharedMoments.includes(id)) runtime.stats.memory.sharedMoments.push(id);
+      },
+      onMomentSkipped: (id) => {
+        if (!runtime.stats.memory.skippedMoments) runtime.stats.memory.skippedMoments = [];
+        if (!runtime.stats.memory.skippedMoments.includes(id)) runtime.stats.memory.skippedMoments.push(id);
+      },
       onGiftItem: (cameo) => {
         if (!runtime.stats.items[cameo.giftItem]) {
           const niceName = cameo.giftItem === "umbrella_charm"
@@ -6829,10 +6920,10 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
     col = p.vy < -65 ? Math.floor(p.animTime * 8) % 2 : Math.abs(p.vy) <= 65 ? 2 : 3 + (Math.floor(p.animTime * 8) % 2);
   } else if (p.landTimer > 0) { row = 3; col = p.landTimer > 0.07 ? 5 : 6; }
   else if (p.skidTimer > 0) { row = 3; col = 5; }
-  else if (Math.abs(p.vx) > 98) { row = 2; col = Math.floor(p.animTime * (10 + p.runCharge * 4)) % 8; }
+  else if (Math.abs(p.vx) > 118 && p.runCharge > 0.35) { row = 2; col = Math.floor(p.animTime * (10 + p.runCharge * 4)) % 8; }
   else if (Math.abs(p.vx) > 8) { row = 1; col = Math.floor(p.animTime * (6 + Math.abs(p.vx) / 28)) % 6; }
   else if (p.expr && POPPY_EXPRS[p.expr]) [col, row] = POPPY_EXPRS[p.expr];
-  else { row = 0; const cyc = Math.floor(p.animTime * 2.1) % 10; col = cyc === 9 ? 3 : cyc % 3; }
+  else { row = 0; const cyc = Math.floor(p.animTime * 1.2) % 10; col = cyc === 9 ? 3 : cyc % 3; }
 
   // Cold/rain shiver idle detail (wet in heavy rain without umbrella OR chilly high-altitude night!).
   const coldWet = p.onGround && Math.abs(p.vx) < 4 && (
@@ -7865,30 +7956,27 @@ function render() {
     }
   }
 
-  // 3 Bamboo Grove iron wind-bells with golden glow beacons, spirit thread & clear 1/2/3 badges!
+  // Quiet Ghibli bamboo wind-bells: thin hanging cord, gentle breeze sway & fluttering tanzaku paper tag!
   for (let bi = 0; bi < runtime.bells.length; bi++) {
     const bell = runtime.bells[bi];
     const bx = Math.round(bell.x - camX);
     if (bx < -40 || bx > VIRTUAL_W + 40) continue;
-    // Dotted golden spirit thread pointing straight east toward the next un-rung bell!
-    if (bi < runtime.bells.length - 1 && !bell.rung) {
-      const nb = runtime.bells[bi + 1];
-      const nbx = Math.round(nb.x - camX);
-      for (let di = 1; di <= 5; di++) {
-        const u = di / 6;
-        ctx.fillStyle = "rgba(250, 214, 114, 0.36)";
-        ctx.fillRect(Math.round(bx + 8 + (nbx - bx) * u), Math.round(bell.y + 10 + (nb.y - bell.y) * u), 2, 2);
-      }
-    }
-    if (!bell.rung) {
-      const glowR = 14 + Math.sin(runtime.time * 5 + bi) * 3;
-      ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
-      ctx.beginPath(); ctx.arc(bx + 8, bell.y + 12, glowR, 0, Math.PI * 2); ctx.fill();
-    }
+    const sway = Math.sin(runtime.time * 1.9 + bi * 1.4) * (bell.swing > 0.2 ? 3.5 : 1.1);
+    ctx.strokeStyle = PAL.inkDeep;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx + 8, Math.max(0, bell.y - 26));
+    ctx.lineTo(bx + 8 + sway * 0.4, bell.y + 2);
+    ctx.stroke();
     const frame = bell.swing > 0.35 ? 1 : bell.rung ? 2 : 0;
-    ctx.drawImage(imgs.windBell, frame * 16, 0, 16, 24, bx, bell.y, 16, 24);
-    const numTag = bell.rung ? "OK" : `${bi + 1}/3`;
-    drawPixelText(ctx, bx + 2, bell.y - 8, numTag, bell.rung ? "#8ce0d2" : PAL.goldGlow, PAL.inkDeep);
+    ctx.drawImage(imgs.windBell, frame * 16, 0, 16, 24, Math.round(bx + sway * 0.5), bell.y, 16, 24);
+    // Soft fluttering cream/pink tanzaku wind strip below the chime!
+    const tagX = Math.round(bx + 7 + sway);
+    const tagY = bell.y + 22;
+    ctx.fillStyle = PAL.inkDeep;
+    ctx.fillRect(tagX - 1, tagY, 4, 9);
+    ctx.fillStyle = bell.rung ? "#f8bcc8" : PAL.creamPaper;
+    ctx.fillRect(tagX, tagY + 1, 2, 7);
   }
   // Unmistakable glowing Golden Firefly Swarm beacon (shown during BOTH intro & active chase!).
   if (runtime.chase.active || runtime.chaseIntro) {
@@ -8345,7 +8433,13 @@ function render() {
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
   for (const l of runtime.lanterns) if (!l.lit && !isAnyCoopMomentExclusive(runtime.coopMoments) && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT", 2);
   for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW", 3);
-  for (const sk of SKIP_SPOTS) if (!runtime.skipGame && Math.abs(pxNow - sk.x) < 42) drawWorldPrompt(sk.x, sk.y - 44, "E SKIP STONE", 1);
+  if (runtime.stoneDuel?.active) {
+    drawStoneDuel(ctx, runtime.stoneDuel, imgs, camX, runtime.time, drawPixelText, activeBubbles, PERSONAL_CONFIG.yourName || "R.");
+  }
+  for (const sk of SKIP_SPOTS) if (!runtime.skipGame && !runtime.stoneDuel?.active && Math.abs(pxNow - sk.x) < 42) {
+    const lbl = runtime.coopMoments?.handHold?.active ? "Q SKIP STONE" : "E SKIP STONE";
+    drawWorldPrompt(sk.x, sk.y - 68, lbl, 1);
+  }
   if (pxNow >= FOREVER_PIER_X0 && pxNow <= FOREVER_PIER_X1) drawWorldPrompt(pxNow, runtime.player.y - 54, "E LANTERN", 1);
   // Secret I orbiting golden Cat-Lantern follower!
   if (runtime.stats.secretsFound.has("firefly-parade")) {
@@ -8533,6 +8627,7 @@ function render() {
     || runtime.chaseIntro || runtime.specialCutscene
     || runtime.cutscene || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14500)
     || runtime.chickenCoop?.active
+    || runtime.stoneDuel?.active
     || isAnyCoopMomentExclusive(runtime.coopMoments)
     || (runtime.boss?.active && !runtime.boss?.defeated)
   );

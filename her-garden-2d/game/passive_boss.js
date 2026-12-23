@@ -144,31 +144,36 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
       addLanternSparks(boss, (BOSS_ARENA.heroSpotX + BOSS_ARENA.poppySpotX) * 0.5 + 10, boss.y + 12, 1, boss.step >= 2 ? "#f8bcc8" : "#fad672");
     }
   } else if (boss.phase === 4) {
-    // Glowing lantern lifts skyward while R. waves calmly and tells Poppy where to meet him next!
+    // Glowing lantern lifts skyward while R. LINGERS warmly beside Poppy until she chooses to walk on!
     boss.calmedT += dt;
-    boss.y -= 30 * dt;
-    boss.x += Math.sin(boss.calmedT * 2.2) * 8 * dt;
-    if (Math.random() < 0.35) addLanternSparks(boss, boss.x, boss.y + 12, 1, "#fad672");
-    if (boss.calmedT >= 1.8) {
+    if (boss.calmedT < 4.5) {
+      boss.y -= 28 * dt;
+      boss.x += Math.sin(boss.calmedT * 2.2) * 8 * dt;
+    }
+    if (boss.calmedT < 3.4 && Math.random() < 0.35) addLanternSparks(boss, boss.x, boss.y + 12, 1, "#fad672");
+    boss.heroDir = player.x >= boss.heroX ? 1 : -1;
+    // Stay calmly with her instead of bolting on a 1.8s stopwatch! Walk ahead only once she moves east.
+    const poppyWalkingOn = player.x > BOSS_ARENA.x1 - 12 || player.x > boss.heroX + 125;
+    if (boss.calmedT >= 3.2 && poppyWalkingOn) {
       boss.phase = 5;
       boss.exitT = 0;
       boss.heroDir = 1;
-      helpers.spawnDust?.(boss.heroX, BOSS_ARENA.groundY, 5, "#fad672");
+      helpers.spawnDust?.(boss.heroX, BOSS_ARENA.groundY, 4, "#fad672");
     }
   } else if (boss.phase === 5) {
-    // R. jogs calmly east using clean walking frames off-screen toward Govind's red barn!
+    // R. walks calmly east (matching pace, never dashing away silently!) toward Govind's red barn.
     boss.calmedT += dt;
     boss.exitT = (boss.exitT || 0) + dt;
-    if (boss.calmedT < 3.2) {
-      boss.y -= 30 * dt;
-      boss.x += Math.sin(boss.calmedT * 2.2) * 8 * dt;
+    if (boss.calmedT < 4.8) {
+      boss.y -= 26 * dt;
+      boss.x += Math.sin(boss.calmedT * 2.2) * 7 * dt;
     }
     boss.heroDir = 1;
-    boss.heroX += 118 * dt;
+    boss.heroX += 84 * dt;
     boss.heroY = BOSS_ARENA.groundY;
-    if (Math.random() < 0.14) helpers.spawnDust?.(boss.heroX - 6, BOSS_ARENA.groundY, 1, "#fad672");
+    if (Math.random() < 0.10) helpers.spawnDust?.(boss.heroX - 6, BOSS_ARENA.groundY, 1, "#fad672");
     const offRight = camX !== null ? (boss.heroX - camX > virtualW + 48) : (boss.heroX > Math.max(player.x + 360, BOSS_ARENA.x1 + 120));
-    if (offRight || boss.exitT >= 4.2) {
+    if (offRight || boss.exitT >= 6.4) {
       boss.active = false;
       boss.defeated = true;
     }
@@ -252,7 +257,7 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
     const rWarmed = boss.step >= 1 || boss.phase >= 4;
     const entering = !boss.heroArrived;
     const exiting = boss.phase === 5;
-    const rShiver = (!entering && !exiting && boss.step === 0) ? (Math.floor(time * 16) % 2 === 0 ? -0.5 : 0.5) : 0;
+    const rShiver = (!entering && !exiting && boss.step === 0) ? Math.sin(time * 3.0) * 0.45 : 0;
 
     if (rx > -48 && rx < virtualW + 48) {
       const rGlow = ctx.createRadialGradient(rx + 12, ry - 22, 4, rx + 12, ry - 22, rWarmed ? 46 : 26);
@@ -304,7 +309,9 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
       if (activeBubbles && !entering && (boss.phase === 1 || boss.phase === 4)) {
         const meta = LANTERN_STEPS[Math.min(boss.step, LANTERN_STEPS.length - 1)];
         const msg = boss.phase === 4
-          ? "Govind needs help with runaway hens at the red barn east - race you there!"
+          ? (boss.calmedT < 3.4
+            ? "Look at it climb... warm right back up. No rush at all, I'm staying right here."
+            : "Whenever you're ready, Govind's red barn sits east. I'll walk right behind you.")
           : meta.line;
         activeBubbles.push({
           name: heroName || "R.",

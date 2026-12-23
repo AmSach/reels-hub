@@ -601,15 +601,20 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
       coop.heroMoving = false;
       return;
     }
-    if (coop.wonT < 1.8) {
+    // Linger warmly beside Poppy until she actually decides to head east toward Mirror Lake!
+    const poppyLeaving = player.x > Math.max(13540, coop.heroX + 96);
+    if (!poppyLeaving && coop.wonT < 14.0) {
       coop.heroMoving = false;
       coop.heroDir = player.x >= coop.heroX ? 1 : -1;
+      if (coop.wonT > 2.2) {
+        coop.heroLine = "Best barn team ever. Take a breather - walk east when you want Mirror Lake!";
+      }
       return;
     }
-    // Same single R. jogs east past the crate straight to Mirror Lake (14000), handing off cleanly!
+    // Same single R. walks calmly east past the crate straight to Mirror Lake (14000), handing off cleanly!
     coop.heroDir = 1;
     coop.heroMoving = true;
-    coop.heroX += 116 * dt;
+    coop.heroX += 84 * dt;
     if (coop.heroX >= 13998) {
       coop.heroX = 14000;
       coop.heroMoving = false;
@@ -849,25 +854,25 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
   const useAct = Boolean(imgs.companionAction);
   if (actSheet && coop.active && !hideHero && !coop.heroExited) {
     const hx = Math.round(coop.heroX - camX);
+    // Use calm companion_sheet walking/idle frames when not actively lunging/stumbling/diving (no sprint-at-turtle-speed!).
+    const isActionFrame = useAct && (
+      coop.heroState === "stumble" || coop.heroState === "windup" || coop.heroState === "dive"
+      || (coop.phase === "mishap" && coop.mishapBurstDone)
+    );
+    const useSprite = isActionFrame ? actSheet : imgs.companion;
     let frame = 0;
-    if (useAct) {
-      if (coop.phase === "won") frame = coop.heroMoving ? (Math.floor(time * 11) % 2) : 10;
-      else if (coop.phase === "mishap") {
-        if (coop.mishapBurstDone && coop.heroMoving) frame = Math.floor(time * 12) % 2;
-        else if (coop.mishapBurstDone) frame = coop.mishapKind === "trip_tumble" ? 12 : 11;
-        else frame = coop.mishapKind === "sneeze_scatter" ? 7 : 10;
-      } else if (coop.heroState === "stumble") frame = 12;
+    if (isActionFrame) {
+      if (coop.phase === "mishap" && coop.mishapBurstDone) frame = coop.mishapKind === "trip_tumble" ? 12 : 11;
+      else if (coop.heroState === "stumble") frame = 12;
       else if (coop.heroState === "windup") frame = 6;
-      else if (coop.heroState === "dive") frame = 3;
-      else if (coop.heroMoving) frame = Math.floor(time * 11) % 2;
-      else frame = 6;
-    } else {
-      frame = coop.heroMoving ? (Math.floor(time * 8) % 2 === 0 ? 1 : 2) : 0;
+      else frame = 3;
+    } else if (imgs.companion) {
+      frame = coop.heroMoving ? (Math.floor(time * 9) % 2 === 0 ? 1 : 2) : (coop.phase === "won" ? 3 : 0);
     }
     ctx.save();
     ctx.translate(hx, COOP_ARENA.groundY);
     ctx.scale(coop.heroDir, 1);
-    ctx.drawImage(actSheet, frame * 48, 0, 48, 48, -24, -42, 48, 48);
+    ctx.drawImage(useSprite, frame * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
     if (activeBubbles && coop.heroLine && coop.phase !== "idle" && coop.heroLineTimer > 0) {
       activeBubbles.push({
