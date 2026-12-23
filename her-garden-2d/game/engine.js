@@ -166,6 +166,11 @@ import {
   saveMetaState,
 } from "./world_memory.js";
 import {
+  computeCameoSpawnX,
+  createCompanionState,
+  stepUnifiedCameo,
+} from "./companion_director.js";
+import {
   LANTERN_CARRY_START,
   createLanternCarry,
   createPacingDirector,
@@ -668,6 +673,7 @@ const runtime = {
   craftScene: null,
   chaseIntro: null,
   rainMoment: null,
+  companion: createCompanionState(),
   boss: createPassiveBoss(),
   dogBoss: createDogBoss(),
   specialCutscene: null, // 3 secret cutscenes + 14s Grand 100% Dawn finale!
@@ -2003,6 +2009,7 @@ function resetWalk(withOpening = true) {
   runtime.craftScene = null;
   runtime.chaseIntro = null;
   runtime.rainMoment = null;
+  runtime.companion = createCompanionState();
   runtime.boss = createPassiveBoss();
   runtime.dogBoss = createDogBoss();
   runtime.hasJumpedOnce = false;
@@ -2956,6 +2963,7 @@ function handleInteract(worldX = null, worldY = null) {
     triggerMagicCleanse,
     showToast,
     showWhisper,
+    onZoom: triggerCameraZoom,
   })) {
     saveProgress();
     return;
@@ -3010,8 +3018,10 @@ function handleInteract(worldX = null, worldY = null) {
     saveProgress();
     return;
   }
-  // - Lotus Sanctuary Rain Seat: strictly ONCE so R. never magically pops back on a 2nd sit!
+  // - Lotus Sanctuary Rain Seat: transitions cleanly from c-rain's exact spot (ZERO teleport pop!).
   if (allow("E SIT") && !runtime.stats.memory.choseSilenceHonest && !runtime.stats.secretsFound.has("rainy-bench") && Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
+    const cRain = runtime.cameos.find((cm) => cm.id === "c-rain");
+    const startRX = cRain?.active ? cRain.curX : (SILENCE_CHOICE_SPOT.x - 16);
     runtime.stats.memory.choseSilenceHonest = true;
     runtime.player.x = SILENCE_CHOICE_SPOT.x + 14;
     runtime.player.vx = 0;
@@ -3020,7 +3030,8 @@ function handleInteract(worldX = null, worldY = null) {
     runtime.player.umbrellaOpen = false;
     runtime.player.umbrellaProg = 0;
     runtime.player.umbrellaPhase = "closed";
-    runtime.rainMoment = { t: 0, x: SILENCE_CHOICE_SPOT.x, y: SILENCE_CHOICE_SPOT.y };
+    runtime.rainMoment = { t: 0, x: SILENCE_CHOICE_SPOT.x, y: SILENCE_CHOICE_SPOT.y, curX: startRX };
+    if (cRain) { cRain.active = false; cRain.curX = startRX; cRain.umbrellaProg = 1; cRain.edgeFade = 1; }
     audio.playPurr?.();
     triggerMagicCleanse(runtime.player.x, runtime.player.y, "WARM & DRY", true);
     saveProgress();
@@ -3587,7 +3598,7 @@ window.addEventListener("keydown", (event) => {
     if (!runtime.modalOpen && !runtime.indoor && (code === "Space" || code === "KeyW" || code === "ArrowUp")) {
       runtime.hasJumpedOnce = true;
     }
-    if (runtime.coopMoments?.tea?.active && runtime.coopMoments.tea.popCup) {
+    if (runtime.coopMoments?.tea?.active && runtime.coopMoments.tea.popCup?.kind === "pass") {
       interactCoopMoments(runtime.coopMoments, runtime.player, audio, {
         buzz, addShake, showWhisper, triggerMagicCleanse, onZoom: triggerCameraZoom, onHitstop: triggerHitstop,
         onMomentWin: () => { runtime.player.hearts = maxHeartsFor(runtime.stats); runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0); saveProgress(); },
@@ -3996,13 +4007,17 @@ function physicsStep(dt) {
     if (!nearAnyMirror) toggleStyleDrawer(false);
   }
   if (runtime.rainMoment) {
-    runtime.rainMoment.t += dt;
+    const rm = runtime.rainMoment;
+    rm.t += dt;
+    // Smoothly step R. from c-rain's spot straight under the shared red umbrella (zero pop!).
+    const targetRX = rm.x - 16;
+    rm.curX = (rm.curX ?? targetRX) + (targetRX - (rm.curX ?? targetRX)) * Math.min(1, dt * 6.0);
     // Keep Poppy's own umbrella neatly folded so they share ONE umbrella together!
     runtime.player.umbrellaOpen = false;
     runtime.player.umbrellaProg = 0;
     runtime.player.umbrellaPhase = "closed";
     // Unlock Secret II simply by choosing to stay quiet under the umbrella with him!
-    if (runtime.rainMoment.t >= 5.2 && !runtime.stats.secretsFound.has("rainy-bench")) {
+    if (rm.t >= 5.2 && !runtime.stats.secretsFound.has("rainy-bench")) {
       runtime.stats.secretsFound.add("rainy-bench");
       runtime.player.manualUmbrella = true;
       saveProgress();
@@ -4010,7 +4025,20 @@ function physicsStep(dt) {
       audio.playSecretChime?.();
       showToast("Kept a rainy moment together (U toggles umbrella anytime!)", 3.2);
     }
-    if (Math.abs(runtime.player.x - runtime.rainMoment.x) > 42 || runtime.rainMoment.t > 24) {
+    // Hand R. straight back to c-rain staying warmly on the Lotus island instead of vanishing!
+    if (Math.abs(runtime.player.x - rm.x) > 56 || rm.t > 24) {
+      const cRain = runtime.cameos.find((cm) => cm.id === "c-rain");
+      if (cRain) {
+        cRain.active = true;
+        cRain.done = false;
+        cRain.phase = "stay";
+        cRain.curX = rm.curX ?? targetRX;
+        cRain.curY = rm.y;
+        cRain.umbrellaProg = 1;
+        cRain.edgeFade = 1;
+        cRain.facing = runtime.player.x < cRain.curX ? -1 : 1;
+        cRain.whisper = "Right here under the umbrella whenever you want a breather.";
+      }
       runtime.rainMoment = null;
     }
   }
@@ -4598,6 +4626,16 @@ function physicsStep(dt) {
         ? "UH-OH! R.'S CRATE BURST OPEN!"
         : `COOP ${Math.ceil(cc.timer)}s | YOU ${cc.poppyScore} - ${cc.heroScore} R.${carryTag}`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, (cc.timer / COOP_ARENA.roundDuration) * 100)}%`;
+    } else if (runtime.coopMoments?.tea?.active && !runtime.deathSeq) {
+      chaseHud.hidden = false;
+      document.getElementById("whisperBar")?.classList.remove("on");
+      const tea = runtime.coopMoments.tea;
+      const pct = Math.max(0, Math.min(100, ((runtime.player.x - TEA_RUN.x0) / (TEA_RUN.x1 - TEA_RUN.x0)) * 100));
+      const gustTag = tea.gustDir > 0 ? " | GUST > [A]" : tea.gustDir < 0 ? " | < GUST [D]" : "";
+      document.getElementById("chaseHudTitle").textContent = tea.popCup?.kind === "pass"
+        ? `WHOA! CATCH R.'S CUP [E]! | ${tea.cupsLeft}/3 CUPS`
+        : `TEA RELAY ${tea.cupsLeft}/3${gustTag} | [A/D] BALANCE | [SPC] JUMP | [E] CATCH`;
+      document.getElementById("chaseFill").style.width = `${pct.toFixed(1)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
@@ -4683,8 +4721,10 @@ function physicsStep(dt) {
     }
     return;
   }
-  // Barn Chicken Coop Race with R. (catch -> carry -> lock-in + creative loss mishaps!)
+  // Barn Chicken Coop Race with R. (smoothly inherit c-ruins position when starting!).
   if (!runtime.deathSeq) {
+    const cRuinsPre = runtime.cameos.find((cm) => cm.id === "c-ruins");
+    const wasCoopActive = Boolean(runtime.chickenCoop?.active);
     stepChickenCoop(runtime.chickenCoop, dt, runtime.player, audio, {
       addShake,
       buzz,
@@ -4697,6 +4737,11 @@ function physicsStep(dt) {
         saveProgress();
       },
     });
+    if (!wasCoopActive && runtime.chickenCoop?.active && cRuinsPre?.active) {
+      runtime.chickenCoop.heroX = cRuinsPre.curX;
+      cRuinsPre.active = false;
+      cRuinsPre.done = true;
+    }
   }
   // Three Co-op Two-Person Action Moments with R. (Bridge Run, Tea-Tray Run, Lantern Toss)!
   if (!runtime.deathSeq) {
@@ -5693,84 +5738,35 @@ function physicsStep(dt) {
     runtime.cat.wakeTimer = Math.max(0, runtime.cat.wakeTimer - dt);
   }
 
-  // Real Companion NPC choreography: walk IN -> dynamically face Poppy -> solid-ground safe walk-OUT (NEVER floats over chasms!).
+  // Unified Companion Director: R. stays warmly in purposeful stay zones, never pops/dissolves mid-screen!
   for (const c of runtime.cameos) {
     if (!c.done && !c.active && p.x >= c.triggerX) {
+      // Never re-enter c-rain while the bench umbrella duet owns him.
+      if (c.id === "c-rain" && runtime.rainMoment) continue;
+      // Never re-enter c-ruins once the barn coop race has taken over R.
+      if (c.id === "c-ruins" && (runtime.chickenCoop?.active || runtime.chickenCoop?.won)) continue;
       c.active = true;
       c.phase = "enter";
       c.timer = c.duration;
-      const startCand = c.x + 88;
-      c.curX = groundYAt(startCand) !== null ? startCand : c.x;
+      c.curX = computeCameoSpawnX(c, p.x, runtime.camX, VIRTUAL_W, groundYAt);
       c.curY = groundYAt(c.curX) ?? c.y;
-      c.facing = -1;
+      c.facing = c.x >= c.curX ? 1 : -1;
+      c.isWalking = true;
       c.umbrellaProg = 0;
       c.edgeFade = 1;
-      // Companion now speaks via razor-sharp overhead #speechBubble (no looking down at bottom bar!).
     }
     if (!c.active) continue;
-    if (c.pose === "rain_umbrella" && c.phase === "meet") {
-      c.umbrellaProg = Math.min(1, c.umbrellaProg + dt / 0.44);
-    } else if (c.phase === "exit") {
-      c.umbrellaProg = Math.max(0, c.umbrellaProg - dt / 0.3);
-    }
-    if (c.phase === "enter") {
-      c.facing = -1;
-      const nextCand = Math.max(c.x, c.curX - 42 * dt);
-      const gy = groundYAt(nextCand);
-      if (gy !== null && Math.abs(gy - (c.curY ?? c.y)) <= 20) {
-        c.curX = nextCand;
-        c.curY = (c.curY ?? gy) + (gy - (c.curY ?? gy)) * Math.min(1, dt * 10);
-      } else {
-        c.phase = "meet";
-        c.timer = c.duration;
-      }
-      if (c.curX <= c.x + 0.5) {
-        c.phase = "meet";
-        c.timer = c.duration;
-      }
-    } else if (c.phase === "meet") {
-      // ALWAYS face Poppy dynamically (never turn his back while greeting her!).
-      c.facing = p.x < c.curX ? -1 : 1;
-      c.timer -= dt;
-      if (c.giftItem && !c.gifted && Math.abs(p.x - c.curX) < 64) {
-        c.gifted = true;
-        if (!runtime.stats.items[c.giftItem]) {
-          const niceName = c.giftItem === "umbrella_charm"
+    stepUnifiedCameo(c, dt, p, runtime.camX, VIRTUAL_W, groundYAt, {
+      hasItem: (key) => Boolean(runtime.stats.items[key]),
+      onGiftItem: (cameo) => {
+        if (!runtime.stats.items[cameo.giftItem]) {
+          const niceName = cameo.giftItem === "umbrella_charm"
             ? "Gift from him: Paper Umbrella Charm! (Note 07 unlocked)"
             : "Gift from him: Wishing Ribbon! (Note 11 unlocked)";
-          awardItem(c.giftItem, 1, niceName);
+          awardItem(cameo.giftItem, 1, niceName);
         }
-      }
-      if (c.timer <= 0) {
-        c.phase = "exit";
-        c.facing = c.exitDir || 1;
-      }
-    } else if (c.phase === "exit") {
-      const dir = c.exitDir || 1;
-      const nextCand = c.curX + dir * 44 * dt;
-      const gy = groundYAt(nextCand);
-      const edgeAhead = groundYAt(nextCand + dir * 10);
-      if (gy !== null && edgeAhead !== null && Math.abs(gy - (c.curY ?? c.y)) <= 20 && Math.abs(edgeAhead - gy) <= 20) {
-        c.facing = dir;
-        c.curX = nextCand;
-        c.curY = (c.curY ?? gy) + (gy - (c.curY ?? gy)) * Math.min(1, dt * 10);
-      } else {
-        // Stop solidly on cliff/waterfall lip and gently fade out behind edge (zero mid-air hovering!).
-        c.facing = p.x < c.curX ? -1 : 1;
-        c.edgeFade -= dt / 0.8;
-        if (c.edgeFade <= 0) {
-          c.active = false;
-          c.done = true;
-        }
-      }
-      if (c.curX - runtime.camX > VIRTUAL_W + 72 || c.curX - runtime.camX < -72) {
-        c.active = false;
-        // Keep gift cameos eligible until Poppy actually receives their required charm!
-        if (!c.giftItem || runtime.stats.items[c.giftItem]) {
-          c.done = true;
-        }
-      }
-    }
+      },
+    });
   }
 
   // Bustling Village Townsfolk: strolling patrols + crisp auto overhead gossip (single closest #speechBubble!).
@@ -8150,7 +8146,7 @@ function render() {
     PERSONAL_CONFIG.yourName || "R.",
     runtime.player,
     drawPixelText,
-    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14020))
+    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 13792))
   );
   drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   drawCoopMoments(
@@ -8165,7 +8161,7 @@ function render() {
     PERSONAL_CONFIG.yourName || "R.",
     runtime.player,
     drawPixelText,
-    Boolean(runtime.deathSeq || runtime.cutscene),
+    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || (runtime.dogBoss?.active && !runtime.dogBoss?.defeated)),
     Boolean(runtime.stats.memory?.rBandaid),
     Boolean(runtime.chickenCoop?.active && runtime.chickenCoop.phase !== "idle" && !runtime.chickenCoop?.heroExited && runtime.player.x <= 12755 && !runtime.coopMoments?.lantern?.active)
   );
@@ -8442,11 +8438,9 @@ function render() {
   );
   for (const c of runtime.cameos) {
     if (!c.active || exclusiveHeroScene) continue;
-    // Never hide c-rain until Poppy actually owns the umbrella_charm needed for Note 07!
-    if (c.id === "c-rain" && runtime.stats.items?.umbrella_charm && (runtime.stats.memory.choseSilenceHonest || runtime.stats.secretsFound.has("rainy-bench"))) continue;
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
-    const walking = c.phase === "enter" || (c.phase === "exit" && (c.edgeFade ?? 1) >= 0.99);
+    const walking = Boolean(c.isWalking);
     const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : (COMPANION_FRAMES[c.pose] ?? 0);
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, c.edgeFade ?? 1));
@@ -8511,10 +8505,10 @@ function render() {
       priority: -1,
     });
   }
-  // Expanded 3-beat Act V Lotus Sanctuary Rain Umbrella midpoint (zero popup box, zero rush!).
+  // Expanded 3-beat Act V Lotus Sanctuary Rain Umbrella midpoint (hands back to c-rain cleanly when done!).
   if (runtime.rainMoment) {
     const rm = runtime.rainMoment;
-    const rx = Math.round(rm.x - 16 - camX);
+    const rx = Math.round((rm.curX ?? (rm.x - 16)) - camX);
     const ry = Math.round(rm.y);
     const glow = ctx.createRadialGradient(rx + 14, ry - 20, 4, rx + 14, ry - 20, 56);
     glow.addColorStop(0, "rgba(250, 214, 114, 0.38)");

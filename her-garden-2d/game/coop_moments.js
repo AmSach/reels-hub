@@ -22,7 +22,18 @@ export const TEA_RUN = {
   x0: 10396,
   x1: 10676,
   groundY: 192,
-  waitHeroX: 10412,
+  waitHeroX: 10418,
+};
+
+export const TEA_PUDDLES = [
+  { x: 10474, w: 22 },
+  { x: 10548, w: 22 },
+  { x: 10616, w: 20 },
+];
+
+export const HANDHOLD_ZONES = {
+  shore: { minX: 12580, maxX: 12940, anchorMin: 12594, anchorMax: 12922, y: 208 },
+  pier:  { minX: 13792, maxX: 14368, anchorMin: 13804, anchorMax: 14348, y: 192 },
 };
 
 export const LANTERN_TOSS = {
@@ -69,6 +80,8 @@ export function createCoopMoments() {
       heroY: 208,
       heroDir: 1,
       heroMoving: false,
+      callingBack: false,
+      callIdx: 0,
       heartCd: 0.9,
       line: "",
       lineTimer: 0,
@@ -106,9 +119,14 @@ export function createCoopMoments() {
       cupsLeft: 3,
       cupsCaught: 0,
       tilt: 0,
+      tiltVel: 0,
       heroTilt: 0,
-      popCup: null, // null | { xOff, yOff, vy, rot, life, trail: [] }
-      popCd: 1.75,
+      heroTripT: 0,
+      gustTimer: 1.8,
+      gustDir: 0, // -1 left | 0 calm | 1 right
+      passDone: false,
+      puddleCooldown: 0,
+      popCup: null, // null | { kind: "spill"|"pass", startX, startY, x, y, xOff, yOff, vy, rot, life, trail: [] }
       heroX: TEA_RUN.waitHeroX,
       heroDir: 1,
       heroTrail: [],
@@ -122,6 +140,7 @@ export function createCoopMoments() {
       rings: [],
       popups: [],
       droplets: [],
+      hearts: [],
     },
     lantern: {
       active: false,
@@ -222,25 +241,31 @@ export function isAnyCoopMomentExclusive(cm) {
 export function interactCoopMoments(cm, player, audio, helpers) {
   if (!cm) return false;
 
-  // 0) Toggle synced Hand-Holding Stroll with R. at Mirror Lake shore or Wishing Tree / Forever Pier!
+  // 0) Toggle synced Hand-Holding Stroll with R. on the long Mirror Lake shore or Wishing Tree / Forever Pier!
   const hh = cm.handHold;
   if (hh && !cm.bridge.active && !cm.tea.active && !cm.lantern.active) {
-    const inShore = cm.lantern.done && player.x >= 12752 && player.x <= 12934 && Math.abs(player.y - 208) < 24;
-    const inPier = player.x >= 14020 && player.x <= 14350 && Math.abs(player.y - 192) < 24;
-    if (hh.active && Math.abs(player.x - hh.heroX) < 62) {
+    const sz = HANDHOLD_ZONES.shore;
+    const pz = HANDHOLD_ZONES.pier;
+    const inShore = cm.lantern.done && player.x >= sz.minX && player.x <= sz.maxX && Math.abs(player.y - sz.y) < 28;
+    const inPier = player.x >= pz.minX && player.x <= pz.maxX && Math.abs(player.y - pz.y) < 28;
+    if (hh.active && Math.abs(player.x - hh.heroX) < 68) {
       hh.active = false;
       hh.line = "Okay, right here whenever you want to hold hands again.";
       hh.lineTimer = 2.6;
       audio?.playStyleSwap?.();
       return true;
     }
-    if (!hh.active && (inShore || inPier) && Math.abs(player.x - hh.heroX) < 64) {
+    if (!hh.active && (inShore || inPier) && Math.abs(player.x - hh.heroX) < 72) {
       hh.active = true;
+      hh.callingBack = false;
       hh.zone = inPier ? "pier" : "shore";
-      hh.heroY = inPier ? 192 : 208;
-      hh.heroX = keepHeroClearOfPoppy(hh.heroX, player.x, 30, inPier ? 13960 : 12756, inPier ? 14340 : 12930);
-      hh.line = inPier ? "Walk the pier with me? Zero rushing tonight." : "Come on, walk to the Shrine together.";
-      hh.lineTimer = 3.2;
+      const z = inPier ? pz : sz;
+      hh.heroY = z.y;
+      hh.heroX = keepHeroClearOfPoppy(hh.heroX, player.x, 30, z.anchorMin, z.anchorMax);
+      hh.line = inPier
+        ? "Walk the whole pier with me? Zero rushing tonight."
+        : "Take my hand - let's walk all the way to the lake edge together.";
+      hh.lineTimer = 3.4;
       addHeart(hh.hearts, (player.x + hh.heroX) * 0.5, hh.heroY - 26, "#f8bcc8");
       audio?.playCatchSnap?.();
       helpers?.onZoom?.(0.055, 0.55, (player.x + hh.heroX) * 0.5, hh.heroY - 20);
@@ -248,40 +273,50 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     }
   }
 
-  // 1) Chaotic Tea-Tray Run start or mid-air porcelain cup catch!
+  // 1) Tactile Tea-Tray Delivery Relay start or mid-air porcelain cup catch!
   const tea = cm.tea;
-  if (!tea.done && !tea.active && Math.abs(player.x - TEA_RUN.waitHeroX) < 54 && Math.abs(player.y - TEA_RUN.groundY) < 28) {
+  if (!tea.done && !tea.active && Math.abs(player.x - TEA_RUN.waitHeroX) < 58 && Math.abs(player.y - TEA_RUN.groundY) < 28) {
     tea.active = true;
     tea.cupsLeft = 3;
     tea.cupsCaught = 0;
     tea.tilt = 0;
+    tea.tiltVel = 0;
+    tea.gustDir = 0;
+    tea.gustTimer = 2.0;
+    tea.passDone = false;
+    tea.puddleCooldown = 0;
+    tea.heroTripT = 0;
     tea.popCup = null;
-    tea.popCd = 1.4;
-    tea.heroLine = "Hold [A/D] steady & tap [E/Space] if a cup jumps!";
-    tea.heroLineTimer = 3.0;
+    tea.heroX = Math.max(TEA_RUN.x0 + 18, player.x + 36);
+    tea.heroLine = "Keep needle green [A/D], JUMP puddles [Space], race to the tea table!";
+    tea.heroLineTimer = 3.2;
     addRing(tea.rings, player.x, player.y - 20, 28, "#fad672");
     audio?.playBell?.(1);
-    helpers?.showWhisper?.("Tea-Tray Run! Keep moving east and catch flying cups [E/Space]!", 3.6);
+    helpers?.showWhisper?.("Tea-Tray Relay! Balance [A/D], jump hot chai puddles [Space], catch passes [E]!", 3.8);
     return true;
   }
   if (tea.active && tea.popCup) {
-    const cx = player.x + tea.popCup.xOff;
-    const cy = player.y + tea.popCup.yOff;
+    const isPass = tea.popCup.kind === "pass";
+    const cx = isPass ? tea.popCup.x : player.x + tea.popCup.xOff;
+    const cy = isPass ? tea.popCup.y : player.y + tea.popCup.yOff;
     tea.popCup = null;
     tea.cupsCaught += 1;
+    if (isPass) tea.cupsLeft = Math.min(3, tea.cupsLeft + 1);
     tea.tilt *= 0.2;
-    addParticles(tea.bursts, cx, cy, 14, "#fad672", "spark");
-    addRing(tea.rings, cx, cy, 26, "#fad672");
+    tea.tiltVel = 0;
+    addParticles(tea.bursts, cx, cy, 16, "#fad672", "spark");
+    addRing(tea.rings, cx, cy, 28, "#fad672");
     addRing(tea.rings, cx, cy, 16, "#fff4e2");
-    tea.popups.push({ x: cx, y: cy - 12, text: "NICE CATCH!", color: "#fad672", life: 0 });
+    if (isPass) addHeart(tea.hearts, cx, cy - 8, "#f8bcc8");
+    tea.popups.push({ x: cx, y: cy - 12, text: isPass ? "TEAM SAVE!" : "NICE CATCH!", color: "#fad672", life: 0 });
     audio?.playCatchSnap?.();
     helpers?.onHitstop?.(0.055);
     helpers?.onZoom?.(0.068, 0.5, cx, cy);
     helpers?.buzz?.([18, 22]);
-    tea.heroLine = tea.cupsCaught >= 2
-      ? "WHOA nice reflex! My saucer almost went to orbit!"
+    tea.heroLine = isPass
+      ? "WHOA YOU ACTUALLY CAUGHT IT! Team of the century!"
       : "Clean catch! Don't look at MY wobbling tray!";
-    tea.heroLineTimer = 2.2;
+    tea.heroLineTimer = 2.4;
     return true;
   }
 
@@ -352,74 +387,136 @@ function triggerLanternReleaseTogether(lt, player, audio, helpers) {
 export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, virtualW = 640) {
   if (!cm) return;
 
-  // === 0. SYNCED HAND-HOLDING STROLLS (Mirror Lake shore & Wishing Tree / Forever Pier) ===
+  // === 0. SYNCED HAND-HOLDING STROLLS (Long Mirror Lake shore & Forever Pier - NEVER vanishes; lovingly calls her back!) ===
   const hh = cm.handHold;
   if (hh) {
     if (hh.lineTimer > 0) hh.lineTimer = Math.max(0, hh.lineTimer - dt);
     stepEffects(hh, dt, 24);
-    const inShore = cm.lantern.done && player.x >= 12748 && player.x <= 12940 && Math.abs(player.y - 208) < 26;
-    const inPier = player.x >= 14020 && player.x <= 14360 && Math.abs(player.y - 192) < 26;
+    const sz = HANDHOLD_ZONES.shore;
+    const pz = HANDHOLD_ZONES.pier;
+    const inShore = cm.lantern.done && player.x >= sz.minX && player.x <= sz.maxX && Math.abs(player.y - sz.y) < 32;
+    const inPier = player.x >= pz.minX && player.x <= pz.maxX && Math.abs(player.y - pz.y) < 32;
+    // Stay visibly on the shore waving & calling her back until she actually finishes crossing Mirror Lake (x >= 13380)!
+    const shoreNearEdge = cm.lantern.done && !inPier && player.x >= sz.minX - 190 && player.x < 13380;
+    const pierNearEdge = player.x >= pz.minX - 240 && player.x < sz.maxX + 1000;
+    hh.callingBack = false;
+
     if (!hh.active) {
       if (inPier) {
         if (hh.zone !== "pier") {
           hh.zone = "pier";
-          hh.heroY = 192;
-          hh.heroX = keepHeroClearOfPoppy(14212, player.x, 36, 14030, 14330);
+          hh.heroY = pz.y;
+          hh.heroX = keepHeroClearOfPoppy(14140, player.x, 36, pz.anchorMin, pz.anchorMax);
         } else {
-          const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, 14030, 14330);
+          const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, pz.anchorMin, pz.anchorMax);
           hh.heroX += (desired - hh.heroX) * Math.min(1, dt * 6.0);
         }
+        hh.heroMoving = false;
+        hh.heroDir = player.x >= hh.heroX ? 1 : -1;
       } else if (inShore) {
         if (hh.zone !== "shore") {
           hh.zone = "shore";
-          hh.heroY = 208;
-          hh.heroX = keepHeroClearOfPoppy(12800, player.x, 36, 12756, 12926);
+          hh.heroY = sz.y;
+          hh.heroX = keepHeroClearOfPoppy(12800, player.x, 36, sz.anchorMin, sz.anchorMax);
         } else {
-          const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, 12756, 12926);
+          const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, sz.anchorMin, sz.anchorMax);
           hh.heroX += (desired - hh.heroX) * Math.min(1, dt * 6.0);
         }
+        hh.heroMoving = false;
+        hh.heroDir = player.x >= hh.heroX ? 1 : -1;
+      } else if (hh.zone === "shore" && shoreNearEdge) {
+        // Lovingly wait right at the edge waving and calling Poppy back (ZERO disappearing!).
+        const edgeX = player.x > sz.maxX ? sz.anchorMax : sz.anchorMin;
+        hh.heroX += (edgeX - hh.heroX) * Math.min(1, dt * 5.0);
+        hh.heroY = sz.y;
+        hh.heroMoving = false;
+        hh.callingBack = true;
+        hh.heroDir = player.x >= hh.heroX ? 1 : -1;
+        if (hh.lineTimer <= 0) {
+          const callLines = player.x > sz.maxX
+            ? [
+                "Careful near the water, love - slip back over and hold my hand!",
+                "Don't leave me on the bank! Come back a second?",
+              ]
+            : [
+                "Hey, wait up - don't wander off alone! Come back to me.",
+                "My hand's still waiting right here whenever you turn around.",
+              ];
+          hh.line = callLines[hh.callIdx % callLines.length];
+          hh.callIdx += 1;
+          hh.lineTimer = 3.2;
+          addHeart(hh.hearts, hh.heroX + hh.heroDir * 6, hh.heroY - 30, "#f8bcc8");
+        }
+      } else if (hh.zone === "pier" && player.x < pz.minX && player.x >= pz.minX - 240) {
+        hh.heroX += (pz.anchorMin - hh.heroX) * Math.min(1, dt * 5.0);
+        hh.heroY = pz.y;
+        hh.heroMoving = false;
+        hh.callingBack = true;
+        hh.heroDir = player.x >= hh.heroX ? 1 : -1;
+        if (hh.lineTimer <= 0) {
+          const callLines = [
+            "Hey - where are you sneaking off to? Come back, hold my hand!",
+            "The stars are way prettier right here beside me. Come back?",
+          ];
+          hh.line = callLines[hh.callIdx % callLines.length];
+          hh.callIdx += 1;
+          hh.lineTimer = 3.2;
+          addHeart(hh.hearts, hh.heroX + hh.heroDir * 6, hh.heroY - 30, "#f8bcc8");
+        }
+      } else {
+        hh.heroMoving = false;
+        void pierNearEdge;
       }
     } else {
-      const bounds = hh.zone === "pier" ? [13960, 14348, 192] : [12756, 12936, 208];
-      if (player.x < bounds[0] - 20 || player.x > bounds[1] + 20 || Math.abs(player.y - bounds[2]) > 34) {
+      const z = hh.zone === "pier" ? pz : sz;
+      const beyond = player.x < z.minX - 24 || player.x > z.maxX + 24 || Math.abs(player.y - z.y) > 36;
+      if (beyond) {
+        // Release hands gently while STAYING right at the edge to lovingly call her back!
         hh.active = false;
+        hh.callingBack = true;
+        hh.heroMoving = false;
+        hh.heroDir = player.x >= hh.heroX ? 1 : -1;
+        hh.line = player.x > z.maxX
+          ? "Whoa, easy near the water edge! Come back and take my hand!"
+          : "Hey, don't wander off alone - come back, I wasn't done walking with you.";
+        hh.lineTimer = 3.8;
+        addHeart(hh.hearts, hh.heroX + hh.heroDir * 6, hh.heroY - 30, "#f8bcc8");
       } else {
         const walking = Math.abs(player.vx) > 8;
         const prev = hh.heroX;
         if (walking) {
-          // While strolling, walk side-by-side in lockstep holding hands!
           const side = player.facing >= 0 ? -1 : 1;
-          const targetX = Math.max(bounds[0], Math.min(bounds[1], player.x + side * 30));
+          const targetX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + side * 30));
           hh.heroX += (targetX - hh.heroX) * Math.min(1, dt * 10.0);
           hh.heroDir = player.facing >= 0 ? 1 : -1;
         } else {
-          // When paused holding hands, stay put and turn BOTH characters to face each other!
           const gap = player.x - hh.heroX;
           if (Math.abs(gap) < 28) {
-            const desiredX = Math.max(bounds[0], Math.min(bounds[1], player.x + (gap >= 0 ? -30 : 30)));
+            const desiredX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + (gap >= 0 ? -30 : 30)));
             hh.heroX += (desiredX - hh.heroX) * Math.min(1, dt * 8.0);
           }
           hh.heroDir = player.x >= hh.heroX ? 1 : -1;
           player.facing = hh.heroX >= player.x ? 1 : -1;
         }
-        hh.heroY = bounds[2];
+        hh.heroY = z.y;
         hh.heroMoving = Math.abs(hh.heroX - prev) > 0.25 || walking;
-        // Softly pace Poppy so they truly stroll together hand-in-hand!
-        if (Math.abs(player.vx) > 128) player.vx *= 0.86;
+        if (Math.abs(player.vx) > 122) player.vx *= 0.86;
         hh.heartCd -= dt;
         if (hh.heroMoving && hh.heartCd <= 0) {
-          hh.heartCd = 1.25;
+          hh.heartCd = 1.1;
           addHeart(hh.hearts, (player.x + hh.heroX) * 0.5, hh.heroY - 24, Math.random() > 0.5 ? "#f8bcc8" : "#fad672");
           if (hh.lineTimer <= 0) {
             const lines = [
-              "Not letting go till this pier runs out.",
+              "Not letting go till this whole walk runs out.",
               "Way better than walking solo, right?",
               "Look how quiet the water gets when we slow down.",
               "Best part of the whole valley is right here.",
+              "Still can't believe sugar powder turned into this.",
+              "Cold night, warm hands - fair trade.",
             ];
             hh.line = lines[hh.lineIdx % lines.length];
             hh.lineIdx += 1;
-            hh.lineTimer = 3.6;
+            hh.lineTimer = 3.8;
           }
         }
       }
@@ -570,9 +667,11 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     }
   }
 
-  // === 2. CHAOTIC TEA-TRAY BALANCE RUN ===
+  // === 2. TACTILE TEA-TRAY DELIVERY RELAY (Balance Gauge + Wind Gusts + Chai Puddles + R. Cup Pass + Tea Table!) ===
   const tea = cm.tea;
   if (tea.heroLineTimer > 0) tea.heroLineTimer = Math.max(0, tea.heroLineTimer - dt);
+  tea.puddleCooldown = Math.max(0, (tea.puddleCooldown || 0) - dt);
+  tea.heroTripT = Math.max(0, (tea.heroTripT || 0) - dt);
   stepEffects(tea, dt, 150);
   for (let i = tea.droplets.length - 1; i >= 0; i--) {
     const dr = tea.droplets[i];
@@ -589,87 +688,170 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       tea.cupsLeft = 3;
       tea.cupsCaught = 0;
       tea.tilt = 0;
+      tea.tiltVel = 0;
+      tea.gustDir = 0;
+      tea.passDone = false;
     } else {
-    const prevHX = tea.heroX;
-    const targetHeroX = Math.min(TEA_RUN.x1 + 16, player.x + 38);
-    tea.heroDir = targetHeroX >= tea.heroX ? 1 : -1;
-    tea.heroX += (targetHeroX - tea.heroX) * Math.min(1, dt * 6.0);
-    if (Math.abs(tea.heroX - prevHX) > 1.0 && Math.random() < 0.28) {
-      tea.heroTrail.push({ x: tea.heroX, y: TEA_RUN.groundY, frame: Math.floor(performance.now() * 0.011) % 2, dir: tea.heroDir, life: 0, maxLife: 0.16 });
-    }
-    tea.tilt += (Math.sin(performance.now() * 0.0046) * 0.52 - player.vx * 0.0022 - tea.tilt) * Math.min(1, dt * 4.2);
-    tea.heroTilt = Math.sin(performance.now() * 0.0085) * 0.36;
-    if (Math.random() < 0.24) {
-      tea.droplets.push({ x: tea.heroX + tea.heroDir * 12, y: TEA_RUN.groundY - 18, vx: -tea.heroDir * (14 + Math.random() * 18), vy: -18 - Math.random() * 18, life: 0 });
-    }
-    tea.heroBanterCd -= dt;
-    if (tea.heroBanterCd <= 0 && !tea.popCup) {
-      tea.heroBanterCd = 3.0;
-      const lines = [
-        "My saucer literally just tried to orbit Saturn!",
-        "Steady steps... okay maybe slightly faster!",
-        "Don't spill! We promised extra masala chai!",
-      ];
-      tea.heroLine = lines[tea.heroBanterIdx % lines.length];
-      tea.heroBanterIdx += 1;
-      tea.heroLineTimer = 2.4;
-    }
-    tea.popCd -= dt;
-    if (!tea.popCup && tea.popCd <= 0 && tea.cupsLeft > 0) {
-      tea.popCd = 2.5;
-      tea.popCup = { xOff: (Math.random() > 0.5 ? 1 : -1) * 12, yOff: -34, vy: -102, rot: 0, life: 0, trail: [] };
-      audio?.playNoteRing?.(2);
-    }
-    if (tea.popCup) {
-      tea.popCup.life += dt;
-      tea.popCup.vy += 155 * dt;
-      tea.popCup.yOff += tea.popCup.vy * dt;
-      tea.popCup.rot += dt * 11;
-      tea.popCup.trail.push({ x: player.x + tea.popCup.xOff, y: player.y + tea.popCup.yOff });
-      if (tea.popCup.trail.length > 8) tea.popCup.trail.shift();
-      if (Math.random() < 0.45) {
-        tea.droplets.push({ x: player.x + tea.popCup.xOff, y: player.y + tea.popCup.yOff, vx: (Math.random() - 0.5) * 32, vy: -16, life: 0 });
+      const prevHX = tea.heroX;
+      const targetHeroX = Math.min(TEA_RUN.x1 + 20, player.x + 38);
+      tea.heroDir = targetHeroX >= tea.heroX ? 1 : -1;
+      tea.heroX += (targetHeroX - tea.heroX) * Math.min(1, dt * 6.0);
+      if (Math.abs(tea.heroX - prevHX) > 1.0 && Math.random() < 0.28) {
+        tea.heroTrail.push({ x: tea.heroX, y: TEA_RUN.groundY, frame: Math.floor(performance.now() * 0.011) % 2, dir: tea.heroDir, life: 0, maxLife: 0.16 });
       }
-      if (tea.popCup.yOff >= -6 || tea.popCup.life >= 1.28) {
-        addParticles(tea.bursts, player.x + tea.popCup.xOff, player.y - 6, 10, "#c9ebf2", "spark");
-        tea.cupsLeft = Math.max(1, tea.cupsLeft - 1);
+
+      // Real interactive breeze gusts pushing the tray needle left/right (visualized with streaks!).
+      tea.gustTimer = (tea.gustTimer ?? 1.8) - dt;
+      if (tea.gustTimer <= 0) {
+        if (tea.gustDir === 0) {
+          tea.gustDir = Math.random() > 0.5 ? 1 : -1;
+          tea.gustTimer = 2.0;
+          audio?.playWind?.();
+          tea.heroLine = tea.gustDir > 0 ? "East gust! Lean slightly left [A]!" : "Headwind! Keep it level [D]!";
+          tea.heroLineTimer = 1.8;
+        } else {
+          tea.gustDir = 0;
+          tea.gustTimer = 2.2;
+        }
+      }
+
+      // Real player-driven tray balance inertia: moving tilts tray, counter-tapping [A/D] or pausing steadies it!
+      const moveTorque = Math.max(-1, Math.min(1, player.vx / 118)) * 0.92;
+      const gustTorque = tea.gustDir * 0.72;
+      const restoring = -tea.tilt * 2.1;
+      tea.tiltVel = (tea.tiltVel || 0) * Math.exp(-dt * 3.8) + (moveTorque + gustTorque + restoring) * dt * 1.45;
+      tea.tilt = Math.max(-1.05, Math.min(1.05, tea.tilt + tea.tiltVel * dt));
+      tea.heroTilt = Math.sin(performance.now() * 0.008) * 0.28 + (tea.heroTripT > 0 ? 0.45 : 0);
+
+      // Hot steaming chai puddles: jump over them with [Space] or splash & jolt tray tilt!
+      if (tea.puddleCooldown <= 0 && player.onGround) {
+        const hitPd = TEA_PUDDLES.find((pd) => player.x >= pd.x + 2 && player.x <= pd.x + pd.w - 2);
+        if (hitPd) {
+          tea.puddleCooldown = 0.85;
+          tea.tiltVel += (player.vx >= 0 ? 1 : -1) * 2.2;
+          tea.tilt = Math.max(-1.02, Math.min(1.02, tea.tilt + (player.vx >= 0 ? 0.36 : -0.36)));
+          audio?.playSplash?.();
+          helpers?.addShake?.(0.14, 1.8);
+          for (let di = 0; di < 8; di++) {
+            tea.droplets.push({ x: player.x, y: TEA_RUN.groundY - 4, vx: (Math.random() - 0.5) * 62, vy: -42 - Math.random() * 34, life: 0 });
+          }
+          tea.popups.push({ x: player.x, y: player.y - 34, text: "SPLASH!", color: "#c9ebf2", life: 0 });
+        }
+      }
+
+      if (Math.random() < (Math.abs(tea.tilt) > 0.5 ? 0.36 : 0.14)) {
+        tea.droplets.push({ x: tea.heroX + tea.heroDir * 14, y: TEA_RUN.groundY - 18, vx: -tea.heroDir * (14 + Math.random() * 18), vy: -18 - Math.random() * 18, life: 0 });
+      }
+
+      // Guaranteed joyful R. Mid-Run Cooperative Cup Pass right around x = 10520!
+      if (!tea.passDone && !tea.popCup && player.x >= 10520) {
+        tea.passDone = true;
+        tea.heroTripT = 0.7;
+        tea.heroLine = "WHOA - tripped! CATCH MINE [E]!";
+        tea.heroLineTimer = 2.6;
+        tea.popCup = {
+          kind: "pass",
+          startX: tea.heroX + 12,
+          startY: TEA_RUN.groundY - 22,
+          x: tea.heroX + 12,
+          y: TEA_RUN.groundY - 22,
+          xOff: 0,
+          yOff: -34,
+          vy: 0,
+          rot: 0,
+          life: 0,
+          maxLife: 1.55,
+          trail: [],
+        };
+        audio?.playNoteRing?.(4);
+        helpers?.onZoom?.(0.055, 0.55, (tea.heroX + player.x) * 0.5, TEA_RUN.groundY - 28);
+      }
+
+      // Tipping past red edge pops a porcelain saucer spinning upward!
+      if (!tea.popCup && Math.abs(tea.tilt) >= 0.96 && tea.cupsLeft > 1) {
+        tea.tilt *= 0.45;
+        tea.tiltVel = 0;
+        tea.popCup = {
+          kind: "spill",
+          xOff: (tea.tilt >= 0 ? 1 : -1) * 12,
+          yOff: -30,
+          vy: -108,
+          rot: 0,
+          life: 0,
+          maxLife: 1.32,
+          trail: [],
+        };
+        audio?.playNoteRing?.(2);
+      }
+
+      if (tea.popCup) {
+        const pc = tea.popCup;
+        pc.life += dt;
+        pc.rot += dt * 11;
+        if (pc.kind === "pass") {
+          const u = Math.min(1, pc.life / pc.maxLife);
+          const tx = player.x + (player.facing >= 0 ? 12 : -12);
+          const ty = player.y - 16;
+          pc.x = pc.startX + (tx - pc.startX) * u;
+          pc.y = pc.startY + (ty - pc.startY) * u - Math.sin(u * Math.PI) * 56;
+          pc.trail.push({ x: pc.x, y: pc.y });
+          if (pc.trail.length > 10) pc.trail.shift();
+          if (u >= 1) {
+            addParticles(tea.bursts, pc.x, pc.y, 10, "#c9ebf2", "spark");
+            tea.popCup = null;
+            tea.heroLine = "Oops, butterfingers! Keep going to the table!";
+            tea.heroLineTimer = 2.0;
+          }
+        } else {
+          pc.vy += 155 * dt;
+          pc.yOff += pc.vy * dt;
+          pc.trail.push({ x: player.x + pc.xOff, y: player.y + pc.yOff });
+          if (pc.trail.length > 8) pc.trail.shift();
+          if (pc.yOff >= -6 || pc.life >= pc.maxLife) {
+            addParticles(tea.bursts, player.x + pc.xOff, player.y - 6, 10, "#c9ebf2", "spark");
+            tea.cupsLeft = Math.max(1, tea.cupsLeft - 1);
+            tea.popCup = null;
+            tea.heroLine = "Whoops, spilled one! Still carrying the rest!";
+            tea.heroLineTimer = 2.0;
+          }
+        }
+      }
+
+      if (player.x >= TEA_RUN.x1 - 6) {
+        tea.active = false;
+        tea.done = true;
+        tea.exitTimer = 0;
         tea.popCup = null;
-        tea.heroLine = "Whoops, spilled one! Still carrying the rest!";
-        tea.heroLineTimer = 2.0;
-        helpers?.onZoom?.(0.05, 0.36, player.x, player.y - 16);
+        tea.gustDir = 0;
+        tea.tilt = 0;
+        tea.heroDir = -1;
+        tea.heroLine = `Perfect pour! ${tea.cupsLeft}/3 intact! Heading east to warm the Ruins lantern - meet me there!`;
+        tea.heroLineTimer = 3.0;
+        addParticles(tea.bursts, TEA_RUN.x1, TEA_RUN.groundY - 26, 28, "#fad672", "confetti");
+        addHeart(tea.hearts, TEA_RUN.x1 - 8, TEA_RUN.groundY - 34, "#f8bcc8");
+        addHeart(tea.hearts, TEA_RUN.x1 + 8, TEA_RUN.groundY - 30, "#fad672");
+        addRing(tea.rings, TEA_RUN.x1, TEA_RUN.groundY - 18, 46, "#fad672");
+        audio?.playVictorySwell?.();
+        helpers?.onZoom?.(0.08, 0.78, TEA_RUN.x1, TEA_RUN.groundY - 24);
+        helpers?.triggerMagicCleanse?.(player.x, player.y, "TEA SERVED!", true);
+        helpers?.onMomentWin?.("tea");
       }
-    }
-    if (player.x >= TEA_RUN.x1 - 4) {
-      tea.active = false;
-      tea.done = true;
-      tea.exitTimer = 0;
-      tea.popCup = null;
-      tea.heroLine = `Made it! ${tea.cupsLeft}/3 intact! Heading east to warm the Ruins lantern - meet me there!`;
-      tea.heroLineTimer = 2.8;
-      addParticles(tea.bursts, player.x, TEA_RUN.groundY - 26, 26, "#fad672", "confetti");
-      addRing(tea.rings, player.x, TEA_RUN.groundY - 18, 44, "#fad672");
-      audio?.playVictorySwell?.();
-      helpers?.onZoom?.(0.08, 0.78, player.x, TEA_RUN.groundY - 24);
-      helpers?.triggerMagicCleanse?.(player.x, player.y, "TEA SERVED!", true);
-      helpers?.onMomentWin?.("tea");
-    }
     }
   } else if (tea.done && !tea.exited) {
-    // R. waves goodbye with a clear destination cue, then dashes east off-screen (zero vanish!).
+    // R. waves warmly with his destination line, then jogs east off-screen (zero sudden vanish!).
     tea.exitTimer = (tea.exitTimer || 0) + dt;
-    if (tea.exitTimer >= 1.8) {
-      const prevHX = tea.heroX;
+    if (tea.exitTimer >= 2.2) {
       tea.heroDir = 1;
-      tea.heroX += 168 * dt;
-      if (Math.abs(tea.heroX - prevHX) > 0.8 && Math.random() < 0.45) {
-        tea.heroTrail.push({ x: tea.heroX, y: TEA_RUN.groundY, frame: Math.floor(tea.exitTimer * 12) % 2, dir: 1, life: 0, maxLife: 0.22 });
-      }
-      const offRight = camX !== null ? (tea.heroX - camX > virtualW + 48) : (tea.heroX > player.x + 440);
-      if (offRight || tea.exitTimer >= 5.8) tea.exited = true;
+      tea.heroX += 118 * dt;
+      const offRight = camX !== null ? (tea.heroX - camX > virtualW + 48) : (tea.heroX > player.x + 420);
+      if (offRight || tea.exitTimer >= 6.0) tea.exited = true;
+    } else {
+      tea.heroDir = player.x < tea.heroX ? -1 : 1;
     }
   } else if (!tea.active && !tea.done && Math.abs(player.x - tea.heroX) < 120) {
     const desired = keepHeroClearOfPoppy(TEA_RUN.waitHeroX, player.x, 34, 10396, 10520);
     tea.heroX += (desired - tea.heroX) * Math.min(1, dt * 8.0);
+    tea.heroDir = player.x >= tea.heroX ? 1 : -1;
   }
 
   // === 3. RHYTHM LANTERN TOSS ===
@@ -914,18 +1096,21 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
   const actSheet = imgs.companionAction || imgs.companion;
   const useAct = Boolean(imgs.companionAction);
 
-  // 0) Synced Hand-Holding Stroll (glowing clasped hands + lockstep walk + floating hearts!)
+  // 0) Synced Hand-Holding Stroll (clean calm idle/walk frames, waving call-back when she steps beyond edge!).
   const hh = cm.handHold;
   if (hh && !hideHero && !cm.lantern.active) {
-    const inShore = cm.lantern.done && player.x >= 12748 && player.x <= 12940 && Math.abs(player.y - 208) < 26;
-    const inPier = player.x >= 14020 && player.x <= 14360 && Math.abs(player.y - 192) < 26;
-    if (hh.active || inShore || inPier) {
+    const sz = HANDHOLD_ZONES.shore;
+    const pz = HANDHOLD_ZONES.pier;
+    const inShore = cm.lantern.done && player.x >= sz.minX && player.x <= sz.maxX && Math.abs(player.y - sz.y) < 32;
+    const inPier = player.x >= pz.minX && player.x <= pz.maxX && Math.abs(player.y - pz.y) < 32;
+    const showAtEdge = (hh.zone === "shore" && cm.lantern.done && player.x >= sz.minX - 190 && player.x < 13380)
+      || (hh.zone === "pier" && player.x >= pz.minX - 240 && player.x < sz.maxX + 1000);
+    if (hh.active || inShore || inPier || (hh.callingBack && showAtEdge)) {
       const hx = Math.round(hh.heroX - camX);
       const hy = Math.round(hh.heroY);
       const px = Math.round(player.x - camX);
       const py = Math.round(player.y);
       if (hh.active) {
-        // Warm glowing linked-hands bridge & golden clasp between R. and Poppy!
         const mx = Math.round((hx + px) * 0.5);
         const my = Math.round(Math.min(hy, py) - 18 + Math.sin(time * (hh.heroMoving ? 10 : 3)) * 1.5);
         const glow = ctx.createRadialGradient(mx, my, 2, mx, my, 15);
@@ -942,16 +1127,21 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.beginPath(); ctx.moveTo(hx + (px >= hx ? 6 : -6), hy - 18); ctx.lineTo(mx, my); ctx.lineTo(px + (hx >= px ? 4 : -4), py - 18); ctx.stroke();
         ctx.fillStyle = "#fad672"; ctx.fillRect(mx - 1, my - 1, 2, 2);
       }
-      if (actSheet && (hh.active || inPier || inShore)) {
-        const fi = hh.heroMoving ? (Math.floor(time * 8) % 2) : (hh.active ? 10 : 0);
+      // Use calm companion_sheet.png frames (0=idle, 1/2=gentle walk, 3=wave call-back) - NEVER sprint frame 0!
+      if (imgs.companion) {
+        const fi = hh.heroMoving
+          ? (Math.floor(time * 7) % 2 === 0 ? 1 : 2)
+          : hh.callingBack
+            ? 3
+            : 0;
         ctx.save();
         ctx.translate(hx, hy);
         ctx.scale(hh.active ? hh.heroDir : (player.x >= hh.heroX ? 1 : -1), 1);
-        ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
-        drawRBandaidIfEarned(ctx, hasRBandaid, fi);
+        ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+        drawRBandaidIfEarned(ctx, hasRBandaid, 0);
         ctx.restore();
       }
-      if (!hh.active && Math.abs(player.x - hh.heroX) < 62) {
+      if (!hh.active && Math.abs(player.x - hh.heroX) < 68) {
         drawWorldPrompt(hh.heroX, hh.heroY - 52, "E HOLD HANDS", 4);
       }
       if (hh.active && Math.abs(player.x - hh.heroX) < 52 && drawPixelText) {
@@ -1079,17 +1269,21 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.quadraticCurveTo((hx + px) * 0.5, Math.min(hy, py) - 24, px, py);
         ctx.stroke();
       }
-      const fi = br.catching
-        ? (br.catchT < 0.35 ? 8 : 6)
-        : br.heroMoving
-          ? (Math.floor(time * 12) % 2)
-          : (Math.sin(time * 2.5) > 0.2 ? 10 : 0);
-      if (actSheet) {
+      if (br.heroMoving && actSheet) {
+        const fi = br.catching ? (br.catchT < 0.35 ? 8 : 6) : (Math.floor(time * 12) % 2);
         ctx.save();
         ctx.translate(hx, hy);
         ctx.scale(br.heroDir || 1, 1);
         ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
         drawRBandaidIfEarned(ctx, hasRBandaid, fi);
+        ctx.restore();
+      } else if (imgs.companion) {
+        const fi = br.catching ? 3 : (Math.sin(time * 3.0) > 0.15 ? 3 : 0);
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.scale(br.heroDir || 1, 1);
+        ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+        drawRBandaidIfEarned(ctx, hasRBandaid, 0);
         ctx.restore();
       }
       if (!br.active && !br.done && Math.abs(player.x - br.heroX) < 76) {
@@ -1102,24 +1296,82 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     drawSharedEffects(ctx, br, camX, drawPixelText);
   }
 
-  // 2) Chaotic Tea-Tray Balance Run w/ ornate brass trays, steaming porcelain cups & frantic R.!
+  // 2) Tactile Tea-Tray Delivery Relay (Tea Table finish, steaming chai puddles, gust streaks, live balance gauge!)
   const tea = cm.tea;
   const teaLeft = Math.round(TEA_RUN.x0 - camX);
-  if (teaLeft < virtualW + 120 && teaLeft > -360) {
-    // Fluttering finish pennant flag
+  if (teaLeft < virtualW + 140 && teaLeft > -360) {
+    // Steaming hot chai puddles along the lane to [Space] jump over!
+    for (const pd of TEA_PUDDLES) {
+      const pdx = Math.round(pd.x - camX);
+      if (pdx < -40 || pdx > virtualW + 40) continue;
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(pdx - 1, TEA_RUN.groundY - 2, pd.w + 2, 5);
+      ctx.fillStyle = "#8a5a3c";
+      ctx.fillRect(pdx, TEA_RUN.groundY - 1, pd.w, 3);
+      ctx.fillStyle = "#c89442";
+      ctx.fillRect(pdx + 2, TEA_RUN.groundY - 1, pd.w - 4, 1);
+      // Curling amber steam puffs clearly signaling hot puddle obstacle!
+      for (let si = 0; si < 3; si++) {
+        const sp = (time * 1.9 + si * 0.33) % 1;
+        const sx = Math.round(pdx + 4 + si * 7 + Math.sin(time * 5 + si) * 2);
+        ctx.globalAlpha = Math.max(0, (1 - sp) * 0.65);
+        ctx.fillStyle = "#fff4e2";
+        ctx.fillRect(sx, Math.round(TEA_RUN.groundY - 5 - sp * 10), 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Swirling breeze gust wind ribbons when gust pushes the balance gauge!
+    if (tea.active && tea.gustDir !== 0) {
+      ctx.strokeStyle = "rgba(201, 235, 242, 0.72)";
+      ctx.lineWidth = 1;
+      for (let gi = 0; gi < 4; gi++) {
+        const gy = TEA_RUN.groundY - 24 - gi * 18;
+        const gx = ((time * 140 * tea.gustDir + gi * 96) % virtualW + virtualW) % virtualW;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx + tea.gustDir * 22, gy + Math.sin(time * 8 + gi) * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Cozy Red-Checked Tea Table + Steaming Clay Teapot finish landmark!
     const fx = Math.round(TEA_RUN.x1 - camX);
+    const ty = TEA_RUN.groundY;
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(fx - 18, ty - 22, 36, 22);
+    ctx.fillStyle = "#6e4622";
+    ctx.fillRect(fx - 15, ty - 14, 4, 14);
+    ctx.fillRect(fx + 11, ty - 14, 4, 14);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(fx - 17, ty - 21, 34, 8);
+    ctx.fillStyle = "#d83e3b";
+    for (let cx = -16; cx < 16; cx += 6) ctx.fillRect(fx + cx, ty - 21, 3, 4);
+    for (let cx = -13; cx < 16; cx += 6) ctx.fillRect(fx + cx, ty - 17, 3, 4);
+    // Cute steaming clay teapot on the table!
+    ctx.fillStyle = "#1b1224"; ctx.fillRect(fx - 5, ty - 31, 10, 10);
+    ctx.fillStyle = "#c89442"; ctx.fillRect(fx - 4, ty - 30, 8, 8);
+    ctx.fillStyle = "#fad672"; ctx.fillRect(fx - 3, ty - 29, 4, 2);
+    const tSp = (time * 1.6) % 1;
+    ctx.globalAlpha = Math.max(0, (1 - tSp) * 0.78);
+    ctx.fillStyle = "#fff9ee";
+    ctx.fillRect(fx - 1 + Math.round(Math.sin(time * 4) * 2), Math.round(ty - 34 - tSp * 9), 2, 2);
+    ctx.globalAlpha = 1;
+    // Little finish pennant beside the table
     const wave = Math.round(Math.sin(time * 6) * 2);
-    ctx.fillStyle = "#1b1224"; ctx.fillRect(fx - 1, TEA_RUN.groundY - 42, 4, 42);
-    ctx.fillStyle = "#6e4622"; ctx.fillRect(fx, TEA_RUN.groundY - 41, 2, 40);
-    ctx.fillStyle = "#1b1224"; ctx.fillRect(fx + 1, TEA_RUN.groundY - 40, 14, 10);
-    ctx.fillStyle = "#fad672"; ctx.fillRect(fx + 2, TEA_RUN.groundY - 39, 12, 8);
-    ctx.fillStyle = "#d83e3b"; ctx.fillRect(fx + 10, TEA_RUN.groundY - 39 + (wave > 0 ? 1 : 0), 4, 4);
+    ctx.fillStyle = "#1b1224"; ctx.fillRect(fx + 18, ty - 42, 4, 42);
+    ctx.fillStyle = "#fad672"; ctx.fillRect(fx + 21, ty - 40, 12, 8);
+    ctx.fillStyle = "#d83e3b"; ctx.fillRect(fx + 29, ty - 40 + (wave > 0 ? 1 : 0), 4, 4);
+    // Delivered trays resting on the table once won!
+    if (tea.done) {
+      drawBrassTrayAndCups(ctx, fx - 8, ty - 23, 0, Math.max(1, tea.cupsLeft), time);
+    }
 
     if (!hideHero && (tea.active || !tea.exited)) {
-      if (actSheet) {
+      if (tea.active && actSheet) {
         for (const tr of tea.heroTrail) {
           ctx.save();
-          ctx.globalAlpha = Math.max(0, 1 - tr.life / tr.maxLife) * 0.30;
+          ctx.globalAlpha = Math.max(0, 1 - tr.life / tr.maxLife) * 0.28;
           ctx.translate(Math.round(tr.x - camX), Math.round(tr.y));
           ctx.scale(tr.dir, 1);
           ctx.drawImage(actSheet, (useAct ? tr.frame : 1) * 48, 0, 48, 48, -24, -42, 48, 48);
@@ -1127,44 +1379,66 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         }
       }
       const hx = Math.round(tea.heroX - camX);
-      const bob = (tea.active || (tea.done && tea.exitTimer >= 1.8)) ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
-      const fi = (tea.active || (tea.done && tea.exitTimer >= 1.8)) ? (Math.floor(time * 12) % 2) : (tea.done ? 10 : 0);
-      if (actSheet) {
+      const isJoggingOut = tea.done && tea.exitTimer >= 2.2;
+      const bob = tea.active ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
+      if (tea.active && actSheet) {
+        const fi = Math.floor(time * 12) % 2;
         ctx.save();
         ctx.translate(hx, TEA_RUN.groundY + bob);
         ctx.scale(tea.heroDir, 1);
         ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
         drawRBandaidIfEarned(ctx, hasRBandaid, fi);
-        // Outstretched coat arm reaching forward so the brass tray rests clearly in front of R.'s chest (zero face overlap!).
         ctx.fillStyle = "#1b1224"; ctx.fillRect(4, -18, 12, 5);
         ctx.fillStyle = "#3f7a85"; ctx.fillRect(5, -17, 10, 3);
         ctx.fillStyle = "#f2c6a0"; ctx.fillRect(14, -17, 3, 3);
-        drawBrassTrayAndCups(ctx, 18, -15, tea.active ? tea.heroTilt : 0, 2, time);
-        // Comic sky-blue sweat-drop flying off frantic R.'s forehead (clear of eyes/tray!).
-        if (tea.active) {
-          const swY = Math.round(-36 + Math.sin(time * 14) * 2.5);
-          ctx.fillStyle = "#1b1224"; ctx.fillRect(9, swY - 1, 4, 6);
-          ctx.fillStyle = "#c9ebf2"; ctx.fillRect(10, swY, 2, 4);
+        drawBrassTrayAndCups(ctx, 18, -15, tea.heroTilt, tea.heroTripT > 0 ? 1 : 2, time);
+        const swY = Math.round(-36 + Math.sin(time * 14) * 2.5);
+        ctx.fillStyle = "#1b1224"; ctx.fillRect(9, swY - 1, 4, 6);
+        ctx.fillStyle = "#c9ebf2"; ctx.fillRect(10, swY, 2, 4);
+        ctx.restore();
+      } else if (imgs.companion) {
+        const fi = isJoggingOut ? (Math.floor(time * 9) % 2 === 0 ? 1 : 2) : (tea.done ? 3 : 0);
+        ctx.save();
+        ctx.translate(hx, TEA_RUN.groundY);
+        ctx.scale(tea.heroDir || 1, 1);
+        ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+        if (!tea.done) {
+          drawBrassTrayAndCups(ctx, 16, -15, 0, 2, time);
         }
+        drawRBandaidIfEarned(ctx, hasRBandaid, 0);
         ctx.restore();
       }
-      if (!tea.active && !tea.done && Math.abs(player.x - TEA_RUN.waitHeroX) < 58) {
-        drawWorldPrompt(TEA_RUN.waitHeroX, TEA_RUN.groundY - 52, "E TEA RUN", 4);
+      if (!tea.active && !tea.done && Math.abs(player.x - TEA_RUN.waitHeroX) < 62) {
+        drawWorldPrompt(TEA_RUN.waitHeroX, TEA_RUN.groundY - 52, "E TEA RELAY", 4);
       }
       if (activeBubbles && tea.heroLine && tea.heroLineTimer > 0) {
         activeBubbles.push({ name: heroName || "R.", text: tea.heroLine, screenX: hx, headY: TEA_RUN.groundY - 62, dist: 0, priority: -2 });
       }
     }
     if (tea.active) {
-      const shown = tea.popCup ? Math.max(0, tea.cupsLeft - 1) : tea.cupsLeft;
+      const shown = tea.popCup && tea.popCup.kind === "spill" ? Math.max(1, tea.cupsLeft - 1) : tea.cupsLeft;
       const pDir = player.facing >= 0 ? 1 : -1;
       const px = Math.round(player.x - camX);
       const py = Math.round(player.y);
-      // Outstretched sleeve holding brass tray cleanly in front of Poppy's hands (never slicing across her head!).
       ctx.fillStyle = "#1b1224"; ctx.fillRect(pDir > 0 ? px + 4 : px - 14, py - 18, 10, 5);
       ctx.fillStyle = "#f7ecd8"; ctx.fillRect(pDir > 0 ? px + 5 : px - 13, py - 17, 8, 3);
       ctx.fillStyle = "#f2c6a0"; ctx.fillRect(pDir > 0 ? px + 12 : px - 15, py - 17, 3, 3);
-      drawBrassTrayAndCups(ctx, px + pDir * 17, py - 15, tea.tilt, shown, time);
+      drawBrassTrayAndCups(ctx, px + pDir * 17, py - 15, tea.tilt * 0.48, shown, time);
+
+      // Crisp horizontal TRAY BALANCE GAUGE right above Poppy so player sees physics live!
+      const gw = 44;
+      const gx = Math.round(px - gw * 0.5);
+      const gy = Math.round(py - 46);
+      ctx.fillStyle = "rgba(27, 18, 36, 0.90)";
+      ctx.fillRect(gx - 1, gy - 1, gw + 2, 7);
+      ctx.fillStyle = "#b84444"; ctx.fillRect(gx, gy, 7, 5); ctx.fillRect(gx + gw - 7, gy, 7, 5);
+      ctx.fillStyle = "#d99b38"; ctx.fillRect(gx + 7, gy, 6, 5); ctx.fillRect(gx + gw - 13, gy, 6, 5);
+      ctx.fillStyle = "#4fa36b"; ctx.fillRect(gx + 13, gy, gw - 26, 5);
+      const needleX = Math.round(px + Math.max(-1, Math.min(1, tea.tilt)) * (gw * 0.5 - 2));
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(needleX - 2, gy - 2, 5, 9);
+      ctx.fillStyle = Math.abs(tea.tilt) > 0.72 ? "#fad672" : "#fff9ee";
+      ctx.fillRect(needleX - 1, gy - 1, 3, 7);
+
       // Flying tea droplets
       for (const dr of tea.droplets) {
         ctx.globalAlpha = Math.max(0, 1 - dr.life / 0.55);
@@ -1172,19 +1446,31 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.fillRect(Math.round(dr.x - camX), Math.round(dr.y), 2, 2);
       }
       ctx.globalAlpha = 1;
-      // Spinning airborne porcelain teacup w/ curved motion trail!
+
+      // Dashed target arc & crisp [E] catch ring for spinning teacup or R.'s cooperative cup pass!
       if (tea.popCup) {
+        const isPass = tea.popCup.kind === "pass";
+        if (isPass) {
+          ctx.save();
+          ctx.setLineDash([2, 2]);
+          ctx.strokeStyle = "rgba(250, 214, 114, 0.65)";
+          ctx.beginPath();
+          ctx.moveTo(Math.round(tea.popCup.startX - camX), Math.round(tea.popCup.startY));
+          ctx.quadraticCurveTo(Math.round(((tea.popCup.startX + player.x) * 0.5) - camX), Math.round(TEA_RUN.groundY - 78), px, py - 16);
+          ctx.stroke();
+          ctx.restore();
+        }
         for (let ti = 0; ti < tea.popCup.trail.length; ti++) {
           const tp = tea.popCup.trail[ti];
-          ctx.globalAlpha = ((ti + 1) / tea.popCup.trail.length) * 0.42;
-          ctx.fillStyle = "#fad672";
+          ctx.globalAlpha = ((ti + 1) / tea.popCup.trail.length) * 0.48;
+          ctx.fillStyle = isPass ? "#f8bcc8" : "#fad672";
           ctx.fillRect(Math.round(tp.x - camX) - 1, Math.round(tp.y) - 1, 2, 2);
         }
         ctx.globalAlpha = 1;
-        const cx = Math.round(player.x + tea.popCup.xOff - camX);
-        const cy = Math.round(player.y + tea.popCup.yOff);
-        ctx.fillStyle = `rgba(250, 214, 114, ${(0.34 + Math.sin(time * 18) * 0.14).toFixed(2)})`;
-        ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill();
+        const cx = Math.round((isPass ? tea.popCup.x : player.x + tea.popCup.xOff) - camX);
+        const cy = Math.round(isPass ? tea.popCup.y : player.y + tea.popCup.yOff);
+        ctx.fillStyle = `rgba(250, 214, 114, ${(0.38 + Math.sin(time * 18) * 0.16).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(tea.popCup.rot);
@@ -1193,16 +1479,16 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.fillStyle = "#c89442"; ctx.fillRect(-3, -3, 6, 1);
         ctx.restore();
         if (drawPixelText) {
-          const lbl = "[E/SPC] CUP!";
+          const lbl = isPass ? "[E] CATCH R.'S!" : "[E] CATCH!";
           const lw = lbl.length * 4 + 8;
           const lx = Math.round(cx - lw * 0.5);
           const ly = Math.round(cy - 22);
-          ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
+          ctx.fillStyle = "rgba(27, 18, 36, 0.94)";
           ctx.fillRect(lx, ly, lw, 9);
-          ctx.strokeStyle = "#fad672";
+          ctx.strokeStyle = isPass ? "#f8bcc8" : "#fad672";
           ctx.lineWidth = 1;
           ctx.strokeRect(lx + 0.5, ly + 0.5, lw - 1, 8);
-          drawPixelText(ctx, lx + 4, ly + 2, lbl, "#fad672", "#1b1224");
+          drawPixelText(ctx, lx + 4, ly + 2, lbl, isPass ? "#f8bcc8" : "#fad672", "#1b1224");
         }
       }
     }
@@ -1215,13 +1501,19 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
   if (ltCenter > -280 && ltCenter < virtualW + 520) {
     if (!lt.done && !hideHero && !hideLanternWaitHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
       const hx = Math.round(lt.heroX - camX);
-      const fi = lt.tossAnimT > 0.25 ? 3 : lt.tossAnimT > 0 ? 10 : lt.active ? 7 : lt.done ? 10 : 0;
       const heaveY = lt.tossAnimT > 0.15 ? -3 : 0;
-      if (actSheet) {
+      if (lt.tossAnimT > 0.25 && actSheet) {
         ctx.save();
         ctx.translate(hx, LANTERN_TOSS.groundY + heaveY);
-        ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
-        drawRBandaidIfEarned(ctx, hasRBandaid, fi);
+        ctx.drawImage(actSheet, (useAct ? 3 : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
+        drawRBandaidIfEarned(ctx, hasRBandaid, 3);
+        ctx.restore();
+      } else if (imgs.companion) {
+        const fi = lt.tossAnimT > 0 ? 3 : lt.active ? 7 : 0;
+        ctx.save();
+        ctx.translate(hx, LANTERN_TOSS.groundY + heaveY);
+        ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+        drawRBandaidIfEarned(ctx, hasRBandaid, 0);
         ctx.restore();
       }
       if (!lt.active && !lt.done && Math.abs(player.x - LANTERN_TOSS.spotX) < 64) {
