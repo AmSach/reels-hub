@@ -1,0 +1,1391 @@
+// Act VI Self-Contained Chapter: Lantern Night Market (1920px Festival Street, 5 Stops + Firework Finale).
+// R. strolls warmly beside Poppy at (px - 28) beneath swaying overhead lantern garlands across 5 stops:
+//   1. Stall 1 (x = 360, "E GOLDFISH"): 156x84 Goldfish Paper-Scoop (wait for 2.3s amber lantern dim!)
+//   2. Stall 2 (x = 720, "E RING TOSS"): Bottle Ring Toss (R. throws wide so she wins - tap [A] to catch him!)
+//   3. Stall 3 (x = 1080, "E PAINT LANTERN"): Kneel side-by-side painting 4 motifs + stamping gold wax seal!
+//   4. Stop 4 (x = 1380, "E CANDY APPLE"): Shared caramel candy-apple bench -> forehead clack -> full heal!
+//   5. Stop 5 (x = 1640, "E PHOTO BOOTH"): Velvet-curtain 4-flash photo booth rendering a 4-frame strip!
+// Finale at East Arch (x >= 1780 after >= 2 stalls done): Early rose-gold test firework + hand brush!
+
+import {
+  evaluateGuidanceLadder,
+  recordMissionFail,
+  recordBeatCleared,
+  getEffortCelebrationLine,
+  createIdleCompass,
+  stepIdleCompass,
+  guardActorBounds,
+} from "./guidance_director.js";
+import {
+  drawActorBacklightRim,
+  drawOutlinedEmote15x,
+  drawFestivalBackLantern,
+  awardFestivalLight,
+} from "./photo_reel.js";
+
+export const NIGHT_MARKET_GATE = {
+  id: "ch-market",
+  x: 9848,
+  y: 208,
+  exitX: 9868,
+  exitY: 208,
+  prompt: "E NIGHT MARKET",
+  title: "ACT VI CHAPTER: LANTERN NIGHT MARKET",
+};
+
+const MARKET_WIDTH = 1920;
+const MARKET_FLOOR_Y = 204;
+
+export const LANTERN_MOTIFS = ["sakura", "crescent", "firefly", "constellation"];
+
+const MARKET_STOPS = [
+  { id: "goldfish", x: 360, prompt: "E GOLDFISH", title: "GOLDFISH SCOOP", stallIdx: 2, isStall: true },
+  { id: "ring_toss", x: 720, prompt: "E RING TOSS", title: "BOTTLE RING TOSS", stallIdx: 0, isStall: true },
+  { id: "paint_lantern", x: 1080, prompt: "E PAINT LANTERN", title: "LANTERN PAINTER", stallIdx: 1, isStall: true },
+  { id: "candy_apple", x: 1380, prompt: "E CANDY APPLE", title: "CANDY APPLE BENCH", stallIdx: -1, isStall: false },
+  { id: "photo_booth", x: 1640, prompt: "E PHOTO BOOTH", title: "VELVET PHOTO BOOTH", stallIdx: -1, isStall: false },
+];
+
+function createGoldfishSubgame() {
+  return {
+    scoopX: 78,
+    scoopY: 42,
+    dipTimer: 0,
+    paperWear: 0,
+    tearResetTimer: 0,
+    fishCaught: 0,
+    lanternCycleTimer: 0,
+    lanternDimmed: false,
+    actionLatch: false,
+    fishList: [
+      { x: 34, y: 26, vx: 26, vy: 12, phase: 0.2, caught: false },
+      { x: 76, y: 54, vx: -24, vy: 14, phase: 1.4, caught: false },
+      { x: 118, y: 32, vx: -28, vy: -11, phase: 2.7, caught: false },
+      { x: 56, y: 64, vx: 22, vy: -13, phase: 3.9, caught: false },
+      { x: 128, y: 58, vx: -20, vy: 10, phase: 5.1, caught: false },
+    ],
+    ripples: [],
+  };
+}
+
+function createRingTossSubgame() {
+  return {
+    aimBottleIdx: 0,
+    powerGauge: 0.25,
+    powerDir: 1,
+    bottlesRinged: [false, false, false],
+    ringsLanded: 0,
+    misses: 0,
+    flyingRing: null,
+    heroFlyingRing: null,
+    heroThrowWindow: 0,
+    caughtBlushing: false,
+    actionLatch: false,
+    aimLatch: false,
+  };
+}
+
+export function createMarketChapter(returnX = NIGHT_MARKET_GATE.x, returnY = NIGHT_MARKET_GATE.y, savedBeat = 1) {
+  const initialBeat = Math.max(1, Math.min(4, Number(savedBeat) || 1));
+  return {
+    active: true,
+    fade: 1.0,
+    exiting: false,
+    exitDone: false,
+    aborted: false,
+    won: false,
+    returnX,
+    returnY,
+    beat: initialBeat,
+    beatCheckpointX: 96,
+    beatTimer: 0,
+    watchdogTimer: 0,
+    animTime: 0,
+    fails: 0,
+    hintTier: 0,
+    camX: 0,
+    px: 108,
+    py: MARKET_FLOOR_Y,
+    pvx: 0,
+    pvy: 0,
+    pFacing: 1,
+    pOnGround: true,
+    pCrouch: false,
+    walkPhase: 0,
+    hx: 80,
+    hy: MARKET_FLOOR_Y,
+    hvx: 0,
+    hFacing: 1,
+    heroLine: "Pick any stall down the lane - tonight is completely on me.",
+    heroLineTimer: 4.0,
+    poppyLine: "",
+    poppyLineTimer: 0,
+    hudTitle: "LANTERN NIGHT MARKET: 0/2 STALLS LIT",
+    hudProgress: 0.08,
+    signatureTriggered: false,
+
+    activeStop: null,
+    stallsDone: {
+      goldfish: initialBeat >= 2,
+      ring_toss: initialBeat >= 3,
+      paint_lantern: false,
+    },
+    stopsDone: {
+      candy_apple: false,
+      photo_booth: false,
+    },
+    goldfishGame: createGoldfishSubgame(),
+    ringGame: createRingTossSubgame(),
+    motifIndex: 0,
+    chosenPattern: "sakura",
+    sealStampTimer: 0,
+    motifLatch: false,
+    candyTimer: 0,
+    candyBiteTaken: false,
+    boothTimer: 0,
+    boothFlashes: 0,
+    flashAlpha: 0,
+    finaleStarted: false,
+    finaleTimer: 0,
+    fireworkSparks: [],
+    floatingHearts: [],
+    hitstopTimer: 0,
+    popupBanner: "",
+    popupTimer: 0,
+    compass: createIdleCompass(),
+    compassPulse: 0,
+  };
+}
+
+function countCompletedStalls(state) {
+  return (
+    (state.stallsDone.goldfish ? 1 : 0) +
+    (state.stallsDone.ring_toss ? 1 : 0) +
+    (state.stallsDone.paint_lantern ? 1 : 0)
+  );
+}
+
+function findNearestMarketStop(playerX) {
+  let nearest = null;
+  let bestDist = 42;
+  for (const stop of MARKET_STOPS) {
+    const dist = Math.abs(playerX - stop.x);
+    if (dist < bestDist) {
+      bestDist = dist;
+      nearest = stop;
+    }
+  }
+  return nearest;
+}
+
+function showMarketPopup(state, text, duration = 1.6) {
+  state.popupBanner = text;
+  state.popupTimer = duration;
+}
+
+function spawnHeartBurst(state, worldX, worldY, count = 6) {
+  for (let idx = 0; idx < count; idx++) {
+    state.floatingHearts.push({
+      x: worldX + (idx - count * 0.5) * 7,
+      y: worldY - (idx % 3) * 5,
+      vy: -18 - (idx % 3) * 6,
+      life: 0,
+      maxLife: 1.25,
+    });
+  }
+}
+
+function spawnFireworkBurst(state, worldX, skyY, palette) {
+  for (let spoke = 0; spoke < 32; spoke++) {
+    const angle = (spoke / 32) * Math.PI * 2;
+    const speed = spoke % 2 === 0 ? 52 : 34;
+    state.fireworkSparks.push({
+      x: worldX,
+      y: skyY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0,
+      maxLife: 1.45,
+      color: palette[spoke % palette.length],
+      size: spoke % 3 === 0 ? 3 : 2,
+    });
+  }
+}
+
+function recordStallProgress(state, helpers) {
+  const doneCount = countCompletedStalls(state);
+  const nextBeat = Math.min(3, 1 + doneCount);
+  state.beat = Math.max(state.beat, nextBeat);
+  recordBeatCleared(helpers?.stats || {}, "market", state.beat);
+  if (doneCount === 3) {
+    helpers?.onBonusStar?.();
+    showMarketPopup(state, "ALL 3 FESTIVAL STALLS MASTERED!", 2.0);
+  } else if (doneCount === 2) {
+    showMarketPopup(state, "EAST ARCH LIT - STROLL EAST!", 2.0);
+  }
+}
+
+export function interactMarketChapter(state, audio, helpers) {
+  // Step 1: When no stop sub-game is open, enter whichever of the 5 festival stops Poppy stands beside.
+  if (!state || !state.active || state.exiting || state.finaleStarted) return false;
+
+  if (!state.activeStop) {
+    const stop = findNearestMarketStop(state.px);
+    if (!stop) return false;
+    state.activeStop = stop.id;
+    state.beatTimer = 0;
+    state.pvx = 0;
+    audio?.playTaskUnlock?.();
+
+    if (stop.id === "goldfish") {
+      state.goldfishGame = createGoldfishSubgame();
+      state.heroLine = "Watch the hanging stall lantern above the tub before you dip!";
+      state.heroLineTimer = 3.4;
+    } else if (stop.id === "ring_toss") {
+      state.ringGame = createRingTossSubgame();
+      state.heroLine = "Three rings for the plush bunny - let us throw side by side!";
+      state.heroLineTimer = 3.4;
+    } else if (stop.id === "paint_lantern") {
+      state.sealStampTimer = 0;
+      state.heroLine = "Pick our motif with A and D, then press E to stamp the gold seal together.";
+      state.heroLineTimer = 3.8;
+    } else if (stop.id === "candy_apple") {
+      state.candyTimer = 0;
+      state.candyBiteTaken = false;
+      state.heroLine = "One caramel candy apple left - ready on three?";
+      state.heroLineTimer = 3.0;
+    } else if (stop.id === "photo_booth") {
+      state.boothTimer = 0;
+      state.boothFlashes = 0;
+      state.heroLine = "Four quick flashes behind the velvet curtain - strike a pose!";
+      state.heroLineTimer = 3.2;
+    }
+    return true;
+  }
+
+  // Step 2: Inside an active stop, route [E] / click to that stop's primary action!
+  if (state.activeStop === "goldfish") {
+    return triggerGoldfishDip(state, audio, helpers);
+  }
+  if (state.activeStop === "ring_toss") {
+    return triggerRingTossThrow(state, audio, helpers);
+  }
+  if (state.activeStop === "paint_lantern" && state.sealStampTimer <= 0) {
+    state.chosenPattern = LANTERN_MOTIFS[state.motifIndex % LANTERN_MOTIFS.length];
+    state.sealStampTimer = 1.05;
+    state.hitstopTimer = 0.055;
+    if (helpers?.stats) {
+      if (!helpers.stats.memory) helpers.stats.memory = {};
+      helpers.stats.memory.lanternPattern = state.chosenPattern;
+    }
+    helpers?.onPaintLantern?.(state.chosenPattern);
+    showMarketPopup(state, `SEALED ${state.chosenPattern.toUpperCase()} LANTERN!`, 1.7);
+    audio?.playCorkPop?.();
+    audio?.playLantern?.(true);
+    return true;
+  }
+  if (state.activeStop === "candy_apple" && !state.candyBiteTaken) {
+    state.candyBiteTaken = true;
+    state.candyTimer = Math.max(state.candyTimer, 1.15);
+    return true;
+  }
+  if (state.activeStop === "photo_booth" && state.boothFlashes >= 4 && state.boothTimer >= 4.2) {
+    state.activeStop = null;
+    return true;
+  }
+  return false;
+}
+
+function triggerGoldfishDip(state, audio, helpers) {
+  const game = state.goldfishGame;
+  if (game.dipTimer > 0 || game.tearResetTimer > 0) return false;
+  game.dipTimer = 0.34;
+  game.ripples.push({ x: game.scoopX, y: game.scoopY, r: 3, life: 0 });
+
+  // Step 1: Dipping while the lantern is dimmed warm amber costs almost zero paper tear!
+  const wearMultiplier = state.hintTier >= 2 ? 0.45 : 1.0;
+  if (game.lanternDimmed) {
+    game.paperWear += 0.06 * wearMultiplier;
+    let caughtOne = false;
+    for (const fish of game.fishList) {
+      if (!fish.caught && Math.hypot(fish.x - game.scoopX, fish.y - game.scoopY) <= 21) {
+        fish.caught = true;
+        caughtOne = true;
+        game.fishCaught += 1;
+        break;
+      }
+    }
+    if (caughtOne) {
+      audio?.playWellPlop?.();
+      audio?.playNoteRing?.((game.fishCaught + 1) % 6);
+      showMarketPopup(state, `GOLDFISH CAUGHT ${game.fishCaught}/3!`, 1.2);
+      if (game.fishCaught >= 3) {
+        state.stallsDone.goldfish = true;
+        state.activeStop = null;
+        state.heroLine = "Three prize koi in a dry scoop! Look at the gold one admiring you.";
+        state.heroLineTimer = 3.8;
+        spawnHeartBurst(state, state.px, state.py - 42, 6);
+        recordStallProgress(state, helpers);
+        audio?.playSidequestDone?.();
+      }
+    } else {
+      audio?.playPebbleSkip?.();
+    }
+    return true;
+  }
+
+  // Step 2: Dipping while the stall lantern is bright makes deep-swimming fish splash and tear the paper!
+  game.paperWear += 0.52 * wearMultiplier;
+  audio?.playSplash?.();
+  showMarketPopup(state, "BRIGHT LANTERN - DEEP SPLASH WET PAPER!", 1.25);
+  if (game.paperWear >= 1.0) {
+    state.fails = recordMissionFail(helpers?.stats || {}, "market");
+    game.tearResetTimer = 0.95;
+    state.heroLine = "Paper tore from the deep splash - watch when the amber lamp dims!";
+    state.heroLineTimer = 3.4;
+  }
+  return true;
+}
+
+function stepGoldfishSubgame(state, deltaSec, keys, audio, helpers) {
+  const game = state.goldfishGame;
+  if (keys.has("KeyQ")) {
+    state.activeStop = null;
+    return;
+  }
+
+  // Step 1: Evaluate L1-L5 guidance ladder for the Goldfish Paper-Scoop puzzle.
+  const guidance = evaluateGuidanceLadder(helpers?.stats || {}, "market", state.beatTimer, state.hintTier);
+  state.hintTier = guidance.tier;
+  if (guidance.shouldHint || guidance.assistJustStarted) {
+    state.heroLine = guidance.message;
+    state.heroLineTimer = 4.2;
+  }
+  if (guidance.shouldStorySave) {
+    state.heroLine = guidance.message;
+    state.heroLineTimer = 4.4;
+    state.stallsDone.goldfish = true;
+    state.activeStop = null;
+    recordStallProgress(state, helpers);
+    audio?.playSidequestDone?.();
+    return;
+  }
+
+  if (game.tearResetTimer > 0) {
+    game.tearResetTimer = Math.max(0, game.tearResetTimer - deltaSec);
+    if (game.tearResetTimer <= 0) {
+      game.paperWear = 0;
+    }
+    return;
+  }
+
+  // Step 2: Every 2.3s of bright glare, the hanging stall lantern dims warm amber so fish rise to surface!
+  const brightSpan = 2.3;
+  const dimSpan = state.hintTier >= 2 ? 1.95 : 1.45;
+  game.lanternCycleTimer = (game.lanternCycleTimer + deltaSec) % (brightSpan + dimSpan);
+  game.lanternDimmed = game.lanternCycleTimer >= brightSpan;
+  game.dipTimer = Math.max(0, game.dipTimer - deltaSec);
+
+  const moveX = ((keys.has("KeyD") || keys.has("ArrowRight")) ? 1 : 0)
+    - ((keys.has("KeyA") || keys.has("ArrowLeft")) ? 1 : 0);
+  const moveY = ((keys.has("KeyS") || keys.has("ArrowDown")) ? 1 : 0)
+    - ((keys.has("KeyW") || keys.has("ArrowUp")) ? 1 : 0);
+  game.scoopX = Math.max(16, Math.min(140, game.scoopX + moveX * 82 * deltaSec));
+  game.scoopY = Math.max(14, Math.min(70, game.scoopY + moveY * 68 * deltaSec));
+
+  for (const fish of game.fishList) {
+    if (fish.caught) continue;
+    const speedScale = game.lanternDimmed ? 0.55 : 1.15;
+    fish.x += fish.vx * speedScale * deltaSec;
+    fish.y += fish.vy * speedScale * deltaSec;
+    if (fish.x < 16 || fish.x > 140) fish.vx = -fish.vx;
+    if (fish.y < 14 || fish.y > 70) fish.vy = -fish.vy;
+    if (state.hintTier >= 2 && game.lanternDimmed) {
+      fish.x += (game.scoopX - fish.x) * deltaSec * 0.85;
+      fish.y += (game.scoopY - fish.y) * deltaSec * 0.85;
+    }
+  }
+
+  for (let idx = game.ripples.length - 1; idx >= 0; idx--) {
+    game.ripples[idx].life += deltaSec;
+    game.ripples[idx].r += 24 * deltaSec;
+    if (game.ripples[idx].life >= 0.65) game.ripples.splice(idx, 1);
+  }
+
+  const dipKey = keys.has("Space") || keys.has("KeyE");
+  if (dipKey && !game.actionLatch) {
+    game.actionLatch = true;
+    triggerGoldfishDip(state, audio, helpers);
+  } else if (!dipKey) {
+    game.actionLatch = false;
+  }
+}
+
+function triggerRingTossThrow(state, audio, _helpers) {
+  const ringGame = state.ringGame;
+  if (ringGame.flyingRing) return false;
+
+  // Step 1: Launch Poppy's ring toward the targeted glass bottle AND launch R.'s deliberately wide throw!
+  let targetIdx = ringGame.aimBottleIdx;
+  if (ringGame.bottlesRinged[targetIdx]) {
+    const openIdx = ringGame.bottlesRinged.findIndex((ringed) => !ringed);
+    if (openIdx >= 0) targetIdx = openIdx;
+  }
+  ringGame.aimBottleIdx = targetIdx;
+
+  const sweetMin = state.hintTier >= 2 ? 0.30 : 0.40;
+  const sweetMax = state.hintTier >= 2 ? 0.88 : 0.78;
+  const willLand = (ringGame.powerGauge >= sweetMin && ringGame.powerGauge <= sweetMax) || ringGame.misses >= 4;
+
+  ringGame.flyingRing = {
+    bottleIdx: targetIdx,
+    progress: 0,
+    willLand,
+  };
+  ringGame.heroFlyingRing = {
+    progress: 0,
+    wideOffset: 26,
+  };
+  ringGame.heroThrowWindow = 0.85;
+  audio?.playSnowThrow?.(0);
+  return true;
+}
+
+function stepRingTossSubgame(state, deltaSec, keys, audio, helpers) {
+  const ringGame = state.ringGame;
+  if (keys.has("KeyQ")) {
+    state.activeStop = null;
+    return;
+  }
+
+  // Step 1: If Poppy taps [A/ArrowLeft] while R. deliberately misses wide, he blushes furiously!
+  const lookLeft = keys.has("KeyA") || keys.has("ArrowLeft");
+  const lookRight = keys.has("KeyD") || keys.has("ArrowRight");
+
+  if (ringGame.heroThrowWindow > 0) {
+    ringGame.heroThrowWindow = Math.max(0, ringGame.heroThrowWindow - deltaSec);
+    if (lookLeft && !ringGame.caughtBlushing) {
+      ringGame.caughtBlushing = true;
+      state.pFacing = -1;
+      state.hitstopTimer = 0.05;
+      state.heroLine = "Okay fine, I wanted you to win the plush bunny!";
+      state.heroLineTimer = 4.2;
+      state.poppyLine = "Caught you throwing three feet over the shelf!";
+      state.poppyLineTimer = 3.2;
+      showMarketPopup(state, "CAUGHT R. MISSING ON PURPOSE!", 1.8);
+      spawnHeartBurst(state, state.hx, state.hy - 46, 5);
+      audio?.playBell?.(3);
+    }
+  } else if ((lookLeft || lookRight) && !ringGame.aimLatch && !ringGame.flyingRing) {
+    ringGame.aimLatch = true;
+    const stepDir = lookRight ? 1 : -1;
+    ringGame.aimBottleIdx = (ringGame.aimBottleIdx + stepDir + 3) % 3;
+    audio?.playStyleSwap?.();
+  } else if (!lookLeft && !lookRight) {
+    ringGame.aimLatch = false;
+  }
+
+  // Step 2: Oscillate the ring toss angle/power gauge smoothly.
+  if (!ringGame.flyingRing) {
+    ringGame.powerGauge += ringGame.powerDir * deltaSec * 0.96;
+    if (ringGame.powerGauge >= 1) {
+      ringGame.powerGauge = 1;
+      ringGame.powerDir = -1;
+    } else if (ringGame.powerGauge <= 0.08) {
+      ringGame.powerGauge = 0.08;
+      ringGame.powerDir = 1;
+    }
+  } else {
+    ringGame.flyingRing.progress += deltaSec * 1.65;
+    if (ringGame.heroFlyingRing) {
+      ringGame.heroFlyingRing.progress += deltaSec * 1.55;
+    }
+    if (ringGame.flyingRing.progress >= 1) {
+      const landed = ringGame.flyingRing.willLand;
+      const bIdx = ringGame.flyingRing.bottleIdx;
+      ringGame.flyingRing = null;
+      ringGame.heroFlyingRing = null;
+      if (landed) {
+        if (!ringGame.bottlesRinged[bIdx]) {
+          ringGame.bottlesRinged[bIdx] = true;
+          ringGame.ringsLanded += 1;
+        } else {
+          const fallbackIdx = ringGame.bottlesRinged.findIndex((flag) => !flag);
+          if (fallbackIdx >= 0) {
+            ringGame.bottlesRinged[fallbackIdx] = true;
+            ringGame.ringsLanded += 1;
+          }
+        }
+        const nextOpen = ringGame.bottlesRinged.findIndex((flag) => !flag);
+        if (nextOpen >= 0) ringGame.aimBottleIdx = nextOpen;
+        audio?.playNoteRing?.(ringGame.ringsLanded + 2);
+        showMarketPopup(state, `RING LANDED ${ringGame.ringsLanded}/3!`, 1.2);
+        if (ringGame.ringsLanded >= 3) {
+          state.stallsDone.ring_toss = true;
+          state.activeStop = null;
+          state.heroLine = "Plush festival bunny secured! Looks right at home on your satchel.";
+          state.heroLineTimer = 3.8;
+          spawnHeartBurst(state, state.px, state.py - 44, 6);
+          recordStallProgress(state, helpers);
+          audio?.playSidequestDone?.();
+          return;
+        }
+      } else {
+        ringGame.misses += 1;
+        audio?.playStoneClack?.(0);
+        showMarketPopup(state, "CLINK! RELEASE IN THE GOLD BAND!", 1.1);
+      }
+    }
+  }
+
+  const tossKey = keys.has("Space") || keys.has("KeyE");
+  if (tossKey && !ringGame.actionLatch) {
+    ringGame.actionLatch = true;
+    triggerRingTossThrow(state, audio, helpers);
+  } else if (!tossKey) {
+    ringGame.actionLatch = false;
+  }
+}
+
+function stepLanternPainterSubgame(state, deltaSec, keys, audio, helpers) {
+  if (keys.has("KeyQ") && state.sealStampTimer <= 0) {
+    state.activeStop = null;
+    return;
+  }
+  if (state.sealStampTimer > 0) {
+    state.sealStampTimer = Math.max(0, state.sealStampTimer - deltaSec);
+    if (state.sealStampTimer <= 0) {
+      state.stallsDone.paint_lantern = true;
+      state.activeStop = null;
+      state.heroLine = "Gold wax seal set! Watch for our exact lantern under the Wishing Tree.";
+      state.heroLineTimer = 4.0;
+      spawnHeartBurst(state, (state.px + state.hx) * 0.5, state.py - 42, 7);
+      recordStallProgress(state, helpers);
+      audio?.playSidequestDone?.();
+    }
+    return;
+  }
+
+  const prevKey = keys.has("KeyA") || keys.has("ArrowLeft");
+  const nextKey = keys.has("KeyD") || keys.has("ArrowRight");
+  if ((prevKey || nextKey) && !state.motifLatch) {
+    state.motifLatch = true;
+    const stepDir = nextKey ? 1 : -1;
+    state.motifIndex = (state.motifIndex + stepDir + LANTERN_MOTIFS.length) % LANTERN_MOTIFS.length;
+    state.chosenPattern = LANTERN_MOTIFS[state.motifIndex];
+    audio?.playStyleSwap?.();
+  } else if (!prevKey && !nextKey) {
+    state.motifLatch = false;
+  }
+
+  if (keys.has("Space")) {
+    interactMarketChapter(state, audio, helpers);
+  }
+}
+
+function stepCandyAppleBench(state, deltaSec, keys, audio, helpers) {
+  // Step 1: Both lean in to bite one glossy red candy apple -> forehead clack -> laugh + full heart heal!
+  const prevT = state.candyTimer;
+  state.candyTimer += deltaSec;
+  if ((keys.has("Space") || keys.has("KeyE")) && !state.candyBiteTaken) {
+    state.candyBiteTaken = true;
+  }
+
+  if (prevT < 1.35 && state.candyTimer >= 1.35) {
+    state.hitstopTimer = 0.055;
+    state.heroLine = "Ow - gentle forehead clack! Here, take the caramel side first.";
+    state.heroLineTimer = 3.2;
+    showMarketPopup(state, "BONK! FULL HEARTS RESTORED!", 1.7);
+    spawnHeartBurst(state, 1380, MARKET_FLOOR_Y - 40, 8);
+    if (helpers?.stats) {
+      helpers.stats.hearts = helpers.stats.maxHearts || 3;
+    }
+    helpers?.onHeal?.();
+    audio?.playStoneClack?.(0);
+    audio?.playSip?.();
+  }
+
+  if (state.candyTimer >= 3.8) {
+    state.stopsDone.candy_apple = true;
+    state.activeStop = null;
+    state.poppyLine = "Best festival candy apple all evening.";
+    state.poppyLineTimer = 2.8;
+  }
+}
+
+function stepPhotoBooth(state, deltaSec, _keys, audio, helpers) {
+  // Step 1: Fire 4 timed camera flashbulbs and display the 4-frame vertical keepsake booth strip!
+  state.boothTimer += deltaSec;
+  const expectedFlashes = Math.min(4, Math.floor(state.boothTimer / 0.92));
+  if (expectedFlashes > state.boothFlashes) {
+    state.boothFlashes = expectedFlashes;
+    state.flashAlpha = 0.88;
+    audio?.playShutter?.();
+    if (state.boothFlashes === 4) {
+      state.stopsDone.photo_booth = true;
+      helpers?.onBoothSnap?.();
+      state.heroLine = "Four frames! Keeping the extra strip right inside my coat pocket.";
+      state.heroLineTimer = 3.8;
+      spawnHeartBurst(state, 1640, MARKET_FLOOR_Y - 44, 6);
+    }
+  }
+  if (state.boothTimer >= 5.6) {
+    state.activeStop = null;
+  }
+}
+
+function stepEastArchFireworkFinale(state, deltaSec, audio, helpers) {
+  // Step 1: Blossom early rose-gold test firework overhead while R.'s hand brushes Poppy's hand!
+  const prevT = state.finaleTimer;
+  state.finaleTimer += deltaSec;
+  state.px = 1806;
+  state.hx = 1784;
+  state.pFacing = 1;
+  state.hFacing = 1;
+
+  if (prevT < 0.25 && state.finaleTimer >= 0.25) {
+    spawnFireworkBurst(state, 1812, 58, ["#f8bcc8", "#fad672", "#fff4e2", "#f26b4a"]);
+    audio?.playFirework?.();
+  }
+  if (prevT < 1.45 && state.finaleTimer >= 1.45) {
+    spawnFireworkBurst(state, 1764, 72, ["#fad672", "#8ce0d2", "#f8bcc8", "#fff4e2"]);
+    audio?.playFirework?.();
+  }
+
+  if (!state.signatureTriggered && state.finaleTimer >= 0.95) {
+    state.signatureTriggered = true;
+    const effort = getEffortCelebrationLine(helpers?.stats || {}, "market");
+    awardFestivalLight(helpers?.stats, "market_lantern");
+    helpers?.onSignature?.({
+      id: "market_lantern",
+      caption: "Under the first firework.",
+      focusX: 1800,
+      focusY: 176,
+      festivalLightId: "market_lantern",
+      hardEarned: effort.hardEarned,
+    });
+    state.heroLine = "Just an early test shell... wait until you see the Wishing Tree sky.";
+    state.heroLineTimer = 3.6;
+    spawnHeartBurst(state, 1795, MARKET_FLOOR_Y - 42, 6);
+  }
+
+  if (state.finaleTimer >= 4.6 && !state.exiting) {
+    state.won = true;
+    state.exiting = true;
+  }
+}
+
+export function stepMarketChapter(state, dt, keys, audio, helpers) {
+  if (!state || !state.active) return;
+
+  // Step 1: Smooth doorway fade-in/out and Escape breather exit preserving saved stall progress.
+  if (keys?.has("Escape") && !state.exiting) {
+    state.exiting = true;
+    state.aborted = !state.won;
+  }
+  if (state.exiting) {
+    state.fade = Math.min(1, state.fade + dt / 0.45);
+    if (state.fade >= 1) state.exitDone = true;
+    return;
+  }
+  state.fade = Math.max(0, state.fade - dt / 0.45);
+
+  if (state.hitstopTimer > 0) {
+    state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
+    return;
+  }
+
+  // Step 2: Advance timers, floating hearts, firework sparks, and 9s anti-softlock watchdog.
+  state.animTime += dt;
+  state.beatTimer += dt;
+  state.flashAlpha = Math.max(0, state.flashAlpha - dt * 2.4);
+  state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
+  state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  state.popupTimer = Math.max(0, state.popupTimer - dt);
+
+  for (let idx = state.floatingHearts.length - 1; idx >= 0; idx--) {
+    const heart = state.floatingHearts[idx];
+    heart.life += dt;
+    heart.y += heart.vy * dt;
+    if (heart.life >= heart.maxLife) state.floatingHearts.splice(idx, 1);
+  }
+  for (let idx = state.fireworkSparks.length - 1; idx >= 0; idx--) {
+    const spark = state.fireworkSparks[idx];
+    spark.life += dt;
+    spark.x += spark.vx * dt;
+    spark.y += spark.vy * dt;
+    spark.vy += 32 * dt;
+    if (spark.life >= spark.maxLife) state.fireworkSparks.splice(idx, 1);
+  }
+
+  const actorProxy = { x: state.px, y: state.py, vx: state.pvx, vy: state.pvy, onGround: true };
+  if (guardActorBounds(actorProxy, 108, MARKET_FLOOR_Y, 16, MARKET_WIDTH - 24, 266)) {
+    state.px = actorProxy.x;
+    state.py = MARKET_FLOOR_Y;
+    state.pvx = 0;
+  }
+
+  // Step 3: Route physics either to the active festival stop, the East Arch firework finale, or street walk!
+  if (state.finaleStarted) {
+    stepEastArchFireworkFinale(state, dt, audio, helpers);
+  } else if (state.activeStop === "goldfish") {
+    stepGoldfishSubgame(state, dt, keys, audio, helpers);
+  } else if (state.activeStop === "ring_toss") {
+    stepRingTossSubgame(state, dt, keys, audio, helpers);
+  } else if (state.activeStop === "paint_lantern") {
+    stepLanternPainterSubgame(state, dt, keys, audio, helpers);
+  } else if (state.activeStop === "candy_apple") {
+    stepCandyAppleBench(state, dt, keys, audio, helpers);
+  } else if (state.activeStop === "photo_booth") {
+    stepPhotoBooth(state, dt, keys, audio, helpers);
+  } else {
+    const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
+    const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
+    const dir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+    state.pvx = dir * 106;
+    if (dir !== 0) {
+      state.pFacing = dir;
+      state.walkPhase += dt * 7.2;
+    }
+    state.px = Math.max(24, Math.min(1860, state.px + state.pvx * dt));
+
+    // Breather exit through West Market Arch
+    if (state.px <= 36 && moveLeft) {
+      state.exiting = true;
+      state.aborted = !state.won;
+      return;
+    }
+
+    // R. strolls warmly side-by-side at (px - 28) throughout the 1920px market lane!
+    const targetHeroX = state.px - 28;
+    state.hvx = (targetHeroX - state.hx) * 8.5;
+    state.hx += (targetHeroX - state.hx) * Math.min(1, dt * 10);
+    state.hy = MARKET_FLOOR_Y;
+    state.hFacing = Math.abs(state.pvx) > 4 ? state.pFacing : 1;
+
+    const compassState = stepIdleCompass(state.compass, dt, state.px, false, false);
+    state.compassPulse = compassState.pulseAlpha;
+    if (compassState.shouldNudge) {
+      const stallsLit = countCompletedStalls(state);
+      state.heroLine = stallsLit < 2
+        ? "Try the Goldfish Scoop, Bottle Ring Toss, or Lantern Painter stall with E!"
+        : "The East Arch is glowing - walk right to head back toward Glasshouse Road!";
+      state.heroLineTimer = 3.8;
+    }
+
+    // East Arch gate check at x >= 1780
+    const stallsLit = countCompletedStalls(state);
+    if (state.px >= 1780) {
+      if (stallsLit >= 2) {
+        state.finaleStarted = true;
+        state.finaleTimer = 0;
+        state.pvx = 0;
+      } else {
+        state.px = 1774;
+        state.heroLine = "Pick at least two festival stalls before we leave - tonight is my treat!";
+        state.heroLineTimer = 3.2;
+        showMarketPopup(state, `PLAY ${2 - stallsLit} MORE STALL TO LIGHT EAST ARCH!`, 1.5);
+      }
+    }
+  }
+
+  const stallsLit = countCompletedStalls(state);
+  state.hudTitle = state.finaleStarted
+    ? "LANTERN NIGHT MARKET: FIRST FIREWORK"
+    : `LANTERN NIGHT MARKET: ${Math.min(2, stallsLit)}/2 STALLS LIT`;
+  state.hudProgress = state.finaleStarted ? 1.0 : Math.min(0.92, 0.1 + stallsLit * 0.28 + (state.px / MARKET_WIDTH) * 0.12);
+
+  const desiredCamX = Math.max(0, Math.min(MARKET_WIDTH - 480, state.px - 220));
+  state.camX += (desiredCamX - state.camX) * Math.min(1, dt * 7.2);
+}
+
+function drawLanternMotifPreview(ctx, leftX, topY, motif, time) {
+  // Step 1: Draw a big glowing 44x52 preview paper lantern with live 16-bit artwork for all 4 motifs!
+  const glow = ctx.createRadialGradient(leftX + 22, topY + 26, 4, leftX + 22, topY + 26, 40);
+  glow.addColorStop(0, "rgba(250, 214, 114, 0.48)");
+  glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(leftX - 18, topY - 12, 80, 78);
+
+  // Cedar caps + glowing cream-gold paper body (exact 44x52 frame)
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(leftX - 1, topY - 1, 46, 54);
+  ctx.fillStyle = "#3a221d";
+  ctx.fillRect(leftX + 8, topY, 28, 5);
+  ctx.fillRect(leftX + 8, topY + 47, 28, 5);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(leftX, topY + 5, 44, 42);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(leftX + 3, topY + 8, 38, 36);
+
+  // Swaying crimson silk tassel
+  const sway = Math.round(Math.sin(time * 3.2) * 2);
+  ctx.fillStyle = "#d83e3b";
+  ctx.fillRect(leftX + 21 + sway, topY + 52, 2, 10);
+
+  if (motif === "sakura") {
+    for (const [bx, by] of [[14, 18], [28, 25], [18, 34]]) {
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(leftX + bx, topY + by, 4, 4);
+      ctx.fillStyle = "#f8bcc8";
+      ctx.fillRect(leftX + bx - 2, topY + by + 1, 2, 2);
+      ctx.fillRect(leftX + bx + 4, topY + by + 1, 2, 2);
+      ctx.fillRect(leftX + bx + 1, topY + by - 2, 2, 2);
+      ctx.fillRect(leftX + bx + 1, topY + by + 4, 2, 2);
+    }
+  } else if (motif === "crescent") {
+    ctx.fillStyle = "#2c2b4a";
+    ctx.fillRect(leftX + 6, topY + 11, 32, 30);
+    ctx.fillStyle = "#fff4e2";
+    ctx.beginPath();
+    ctx.arc(leftX + 22, topY + 25, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2c2b4a";
+    ctx.beginPath();
+    ctx.arc(leftX + 26, topY + 23, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#8ca3d1";
+    ctx.fillRect(leftX + 10, topY + 33, 24, 3);
+  } else if (motif === "firefly") {
+    ctx.fillStyle = "#28362c";
+    ctx.fillRect(leftX + 6, topY + 11, 32, 30);
+    for (let idx = 0; idx < 7; idx++) {
+      const ang = idx * 0.92 + time * 1.6;
+      const rad = 3 + idx * 1.8;
+      const fx = Math.round(leftX + 22 + Math.cos(ang) * rad);
+      const fy = Math.round(topY + 26 + Math.sin(ang) * rad * 0.8);
+      ctx.fillStyle = idx % 2 === 0 ? "#fad672" : "#b6d86c";
+      ctx.fillRect(fx, fy, 3, 3);
+    }
+  } else {
+    ctx.fillStyle = "#1d2747";
+    ctx.fillRect(leftX + 6, topY + 11, 32, 30);
+    const stars = [[11, 33], [17, 21], [25, 27], [32, 16], [29, 35]];
+    ctx.strokeStyle = "rgba(255, 244, 226, 0.75)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    stars.forEach(([sx, sy], idx) => {
+      if (idx === 0) ctx.moveTo(leftX + sx, topY + sy);
+      else ctx.lineTo(leftX + sx, topY + sy);
+    });
+    ctx.stroke();
+    ctx.fillStyle = "#fad672";
+    for (const [sx, sy] of stars) {
+      ctx.fillRect(leftX + sx - 1, topY + sy - 1, 3, 3);
+    }
+  }
+}
+
+function drawGoldfishOverlay(ctx, state, virtualW, time, drawPixelText) {
+  // Step 1: Render the interactive 156x84 cedar water-tub sub-game + hanging dimming amber lantern!
+  const game = state.goldfishGame;
+  const tubW = 156;
+  const tubH = 84;
+  const tubX = Math.round((virtualW - tubW) * 0.5);
+  const tubY = 48;
+
+  // Hanging stall lantern right above the tub (dims warm amber every 2.3s!)
+  const lampX = tubX + Math.round(tubW * 0.5);
+  const lampY = 30;
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(lampX - 7, lampY - 5, 14, 12);
+  ctx.fillStyle = game.lanternDimmed ? "#c87428" : "#fff9ee";
+  ctx.fillRect(lampX - 5, lampY - 3, 10, 8);
+  if (!game.lanternDimmed) {
+    ctx.fillStyle = "rgba(255, 249, 238, 0.25)";
+    ctx.beginPath();
+    ctx.arc(lampX, lampY + 2, 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 156x84 cedar-framed water tub
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(tubX - 4, tubY - 4, tubW + 8, tubH + 8);
+  ctx.fillStyle = "#6e4236";
+  ctx.fillRect(tubX - 3, tubY - 3, tubW + 6, tubH + 6);
+  ctx.fillStyle = game.lanternDimmed ? "#1e4d5c" : "#2f7c8a";
+  ctx.fillRect(tubX, tubY, tubW, tubH);
+
+  if (!game.lanternDimmed) {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.fillRect(tubX + 18, tubY + 10, tubW - 36, 6);
+    ctx.fillRect(tubX + 34, tubY + 24, tubW - 68, 3);
+  }
+
+  // Goldfish (deep shadow when bright, surfaced bright orange-gold with ripple when lantern dims!)
+  for (const fish of game.fishList) {
+    if (fish.caught) continue;
+    const fx = Math.round(tubX + fish.x);
+    const fy = Math.round(tubY + fish.y);
+    if (game.lanternDimmed) {
+      ctx.strokeStyle = "rgba(250, 214, 114, 0.65)";
+      ctx.beginPath();
+      ctx.arc(fx, fy, 7 + Math.sin(time * 6 + fish.phase) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#f26b4a";
+      ctx.fillRect(fx - 4, fy - 2, 8, 5);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(fx - 2, fy - 1, 4, 2);
+    } else {
+      ctx.fillStyle = "rgba(20, 42, 54, 0.72)";
+      ctx.fillRect(fx - 3, fy - 1, 6, 3);
+    }
+  }
+
+  for (const rp of game.ripples) {
+    ctx.strokeStyle = "#fff4e2";
+    ctx.beginPath();
+    ctx.arc(tubX + rp.x, tubY + rp.y, rp.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Paper poi scoop cursor
+  const sx = Math.round(tubX + game.scoopX);
+  const sy = Math.round(tubY + game.scoopY);
+  ctx.strokeStyle = game.tearResetTimer > 0 ? "#d83e3b" : "#fff4e2";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(sx, sy, game.dipTimer > 0 ? 10 : 12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = `rgba(255, 244, 226, ${Math.max(0.12, 0.52 * (1 - game.paperWear)).toFixed(2)})`;
+  ctx.fill();
+
+  // Paper integrity & fish counter HUD
+  ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+  ctx.fillRect(tubX, tubY + tubH + 6, tubW, 13);
+  ctx.fillStyle = "#483a4d";
+  ctx.fillRect(tubX + 44, tubY + tubH + 10, 56, 5);
+  ctx.fillStyle = game.paperWear > 0.65 ? "#d83e3b" : "#8ce0d2";
+  ctx.fillRect(tubX + 44, tubY + tubH + 10, Math.round(56 * Math.max(0, 1 - game.paperWear)), 5);
+
+  if (drawPixelText) {
+    const stateLabel = game.lanternDimmed ? "LAMP DIM - FISH UP! SPACE" : "LAMP BRIGHT - WAIT...";
+    drawPixelText(ctx, tubX + 18, tubY - 12, stateLabel, game.lanternDimmed ? "#fad672" : "#fff4e2", "#1b1224");
+    drawPixelText(ctx, tubX + 4, tubY + tubH + 10, "PAPER", "#fff4e2", "#1b1224");
+    drawPixelText(ctx, tubX + 108, tubY + tubH + 10, `KOI ${game.fishCaught}/3`, "#fad672", "#1b1224");
+  }
+}
+
+function drawRingTossOverlay(ctx, state, virtualW, drawPixelText) {
+  // Step 1: Render 3 sparkling glass bottles, oscillating power gauge, and R.'s wide ring arc!
+  const rg = state.ringGame;
+  const panelW = 152;
+  const panelH = 74;
+  const px = Math.round((virtualW - panelW) * 0.5);
+  const py = 50;
+
+  ctx.fillStyle = "rgba(27, 18, 36, 0.94)";
+  ctx.fillRect(px, py, panelW, panelH);
+  ctx.strokeStyle = "#fad672";
+  ctx.strokeRect(px + 0.5, py + 0.5, panelW - 1, panelH - 1);
+
+  // Cute plush white bunny sitting on the top prize shelf
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(px + 72, py + 8, 8, 7);
+  ctx.fillRect(px + 73, py + 3, 2, 5);
+  ctx.fillRect(px + 77, py + 3, 2, 5);
+  ctx.fillStyle = "#f8bcc8";
+  ctx.fillRect(px + 75, py + 10, 2, 2);
+
+  const bottleColors = ["#8ce0d2", "#8ca3d1", "#f8bcc8"];
+  for (let bIdx = 0; bIdx < 3; bIdx++) {
+    const bx = px + 34 + bIdx * 42;
+    const by = py + 44;
+    ctx.fillStyle = bottleColors[bIdx];
+    ctx.fillRect(bx - 5, by - 14, 10, 16);
+    ctx.fillRect(bx - 2, by - 22, 4, 8);
+    ctx.fillStyle = "#fff9ee";
+    ctx.fillRect(bx - 3, by - 12, 2, 8);
+
+    if (rg.bottlesRinged[bIdx]) {
+      ctx.strokeStyle = "#fad672";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(bx, by - 15, 7, 3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (rg.aimBottleIdx === bIdx) {
+      ctx.strokeStyle = "#fad672";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx - 8.5, by - 25.5, 17, 29);
+    }
+  }
+
+  if (rg.flyingRing) {
+    const targetX = px + 34 + rg.flyingRing.bottleIdx * 42;
+    const ringY = py + 66 - rg.flyingRing.progress * 38;
+    ctx.strokeStyle = "#fad672";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(targetX, ringY, 7, 3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (rg.heroFlyingRing) {
+    const heroRingX = px + 14 - rg.heroFlyingRing.progress * 12;
+    const heroRingY = py + 66 - rg.heroFlyingRing.progress * 54;
+    ctx.strokeStyle = "#8ca3d1";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(heroRingX, heroRingY, 6, 3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Oscillating angle/power gauge
+  const gx = px + 14;
+  const gy = py + 58;
+  const gw = 124;
+  ctx.fillStyle = "#483a4d";
+  ctx.fillRect(gx, gy, gw, 6);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(gx + Math.round(gw * 0.40), gy, Math.round(gw * 0.38), 6);
+  ctx.fillStyle = "#fff9ee";
+  ctx.fillRect(gx + Math.round((gw - 2) * rg.powerGauge), gy - 2, 2, 10);
+
+  if (drawPixelText) {
+    drawPixelText(ctx, px + 10, py - 10, "A/D AIM - SPACE TOSS - A PEEK AT R.", "#fad672", "#1b1224");
+  }
+}
+
+function drawPhotoBoothStripOverlay(ctx, state, virtualW) {
+  // Step 1: Render a charming 4-frame vertical cream-vellum Photo Booth strip of Poppy & R.!
+  const stripW = 46;
+  const stripH = 124;
+  const sx = Math.round((virtualW - stripW) * 0.5);
+  const sy = 30;
+
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(sx - 2, sy - 2, stripW + 4, stripH + 4);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(sx, sy, stripW, stripH);
+
+  for (let frameIdx = 0; frameIdx < 4; frameIdx++) {
+    const fy = sy + 5 + frameIdx * 29;
+    ctx.fillStyle = frameIdx < state.boothFlashes ? "#2c2342" : "#cbb89d";
+    ctx.fillRect(sx + 5, fy, 36, 24);
+    if (frameIdx >= state.boothFlashes) continue;
+
+    // Mini R. (left teal coat) & Poppy (right coral-cream dress) inside each booth frame!
+    ctx.fillStyle = "#3d8ea8";
+    ctx.fillRect(sx + 11, fy + 13, 8, 11);
+    ctx.fillStyle = "#fce4bc";
+    ctx.fillRect(sx + 12, fy + 7, 6, 6);
+
+    ctx.fillStyle = "#d83e3b";
+    ctx.fillRect(sx + 25, fy + 13, 8, 11);
+    ctx.fillStyle = "#fce4bc";
+    ctx.fillRect(sx + 26, fy + 8, 6, 6);
+
+    if (frameIdx === 0) {
+      // Frame 1: Peace signs
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(sx + 9, fy + 8, 2, 4);
+      ctx.fillRect(sx + 34, fy + 8, 2, 4);
+    } else if (frameIdx === 1) {
+      // Frame 2: Playful bunny ears
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(sx + 27, fy + 3, 2, 5);
+      ctx.fillRect(sx + 30, fy + 3, 2, 5);
+    } else if (frameIdx === 2) {
+      // Frame 3: R. turning sideways peeking fondly at Poppy
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(sx + 16, fy + 9, 2, 1);
+    } else if (frameIdx === 3) {
+      // Frame 4: Poppy blushing bright rose + tiny gold heart between them!
+      ctx.fillStyle = "#f8bcc8";
+      ctx.fillRect(sx + 26, fy + 11, 2, 2);
+      ctx.fillRect(sx + 30, fy + 11, 2, 2);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(sx + 21, fy + 7, 3, 3);
+    }
+  }
+}
+
+export function drawMarketChapter(
+  ctx,
+  state,
+  imgs,
+  styledPoppyImg,
+  time,
+  virtualW,
+  virtualH,
+  drawPixelText,
+  activeBubbles,
+  herName = "Poppy",
+  yourName = "R."
+) {
+  if (!state) return;
+  const camX = Math.round(state.camX);
+  const poppyScreenX = Math.round(state.px - camX);
+  const heroScreenX = Math.round(state.hx - camX);
+  const poppySheet = styledPoppyImg || imgs?.poppy;
+
+  // Step 1: Paint warm twilight bazaar sky, distant Glasshouse ridge silhouettes, and festival firework sparks.
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, MARKET_FLOOR_Y);
+  skyGrad.addColorStop(0, "#17132b");
+  skyGrad.addColorStop(0.55, "#2d2246");
+  skyGrad.addColorStop(1, "#543456");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, virtualW, MARKET_FLOOR_Y);
+
+  for (let sIdx = 0; sIdx < 28; sIdx++) {
+    const sx = ((sIdx * 83 + Math.round(camX * 0.14)) % virtualW + virtualW) % virtualW;
+    const sy = 10 + ((sIdx * 29) % 86);
+    ctx.fillStyle = sIdx % 3 === 0 ? "#fad672" : "#fff4e2";
+    ctx.fillRect(sx, sy, 1, 1);
+  }
+
+  // Bustling twilight mountains behind the bazaar rooftops
+  ctx.fillStyle = "#221938";
+  ctx.beginPath();
+  ctx.moveTo(0, MARKET_FLOOR_Y);
+  for (let mx = 0; mx <= virtualW + 48; mx += 44) {
+    const hillY = 132 - Math.sin((mx + camX * 0.25) * 0.02) * 20;
+    ctx.lineTo(mx, hillY);
+  }
+  ctx.lineTo(virtualW, MARKET_FLOOR_Y);
+  ctx.closePath();
+  ctx.fill();
+
+  for (const spark of state.fireworkSparks) {
+    ctx.globalAlpha = Math.max(0, 1 - spark.life / spark.maxLife);
+    ctx.fillStyle = spark.color;
+    ctx.fillRect(Math.round(spark.x - camX), Math.round(spark.y), spark.size, spark.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // Step 2: Draw overhead swaying festival lantern strings spanning the full 1920px street!
+  for (let spanX = 0; spanX < MARKET_WIDTH; spanX += 160) {
+    const x0 = Math.round(spanX - camX);
+    const x1 = Math.round(spanX + 160 - camX);
+    if (x1 < -30 || x0 > virtualW + 30) continue;
+    ctx.strokeStyle = "#2b1c28";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x0, 38);
+    ctx.quadraticCurveTo((x0 + x1) * 0.5, 54, x1, 38);
+    ctx.stroke();
+
+    for (let li = 1; li <= 4; li++) {
+      const frac = li / 5;
+      const lx = Math.round(x0 + (x1 - x0) * frac);
+      const sag = Math.sin(frac * Math.PI) * 9;
+      const sway = Math.round(Math.sin(time * 2.6 + spanX * 0.02 + li) * 1.6);
+      const ly = Math.round(40 + sag);
+      ctx.fillStyle = li % 2 === 0 ? "#f26b4a" : "#fad672";
+      ctx.fillRect(lx - 3 + sway, ly, 6, 8);
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(lx - 1 + sway, ly + 2, 2, 4);
+    }
+  }
+
+  // Stone-paved festival street + warm golden lantern reflections
+  ctx.fillStyle = "#2b2033";
+  ctx.fillRect(0, MARKET_FLOOR_Y, virtualW, virtualH - MARKET_FLOOR_Y);
+  ctx.fillStyle = "#3e2e47";
+  for (let tileX = -(camX % 28); tileX < virtualW; tileX += 28) {
+    ctx.fillRect(tileX, MARKET_FLOOR_Y + 1, 24, 5);
+  }
+
+  // West Entrance Arch (x = 48) and East Finale Arch (x = 1812)
+  const stallsLitCount = countCompletedStalls(state);
+  for (const [archWorldX, isEast] of [[48, false], [1812, true]]) {
+    const ax = Math.round(archWorldX - camX);
+    if (ax < -50 || ax > virtualW + 50) continue;
+    ctx.fillStyle = "#5c2828";
+    ctx.fillRect(ax - 18, MARKET_FLOOR_Y - 68, 5, 68);
+    ctx.fillRect(ax + 13, MARKET_FLOOR_Y - 68, 5, 68);
+    ctx.fillRect(ax - 22, MARKET_FLOOR_Y - 74, 44, 8);
+    ctx.fillStyle = (!isEast || stallsLitCount >= 2) ? "#fad672" : "#5e4c66";
+    ctx.fillRect(ax - 4, MARKET_FLOOR_Y - 64, 8, 10);
+  }
+
+  // Step 3: Render all 5 interactive market stops (3 stalls, candy-apple bench, velvet photo booth).
+  for (const stop of MARKET_STOPS) {
+    const sx = Math.round(stop.x - camX);
+    if (sx < -80 || sx > virtualW + 80) continue;
+
+    if (stop.isStall) {
+      if (imgs?.marketStalls) {
+        ctx.drawImage(imgs.marketStalls, stop.stallIdx * 96, 0, 96, 80, sx - 48, MARKET_FLOOR_Y - 78, 96, 80);
+      } else {
+        ctx.fillStyle = "#6e4236";
+        ctx.fillRect(sx - 40, MARKET_FLOOR_Y - 58, 80, 58);
+        ctx.fillStyle = "#b83a3f";
+        ctx.fillRect(sx - 44, MARKET_FLOOR_Y - 68, 88, 12);
+      }
+      if (state.stallsDone[stop.id]) {
+        ctx.fillStyle = "#fad672";
+        ctx.fillRect(sx - 4, MARKET_FLOOR_Y - 76, 8, 8);
+      }
+    } else if (stop.id === "candy_apple") {
+      const benchDip = state.activeStop === "candy_apple" ? 2 : 0;
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(sx - 20, MARKET_FLOOR_Y - 8 + benchDip, 4, 8 - benchDip);
+      ctx.fillRect(sx + 16, MARKET_FLOOR_Y - 8 + benchDip, 4, 8 - benchDip);
+      ctx.fillStyle = "#864f3b";
+      ctx.fillRect(sx - 24, MARKET_FLOOR_Y - 12 + benchDip, 48, 5);
+      // Lantern post + glossy red candy apple stand beside bench
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(sx + 30, MARKET_FLOOR_Y - 46, 3, 46);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(sx + 27, MARKET_FLOOR_Y - 52, 9, 8);
+    } else if (stop.id === "photo_booth") {
+      // Vintage cedar & crimson-velvet curtain Photo Booth
+      ctx.fillStyle = "#3a221d";
+      ctx.fillRect(sx - 26, MARKET_FLOOR_Y - 64, 52, 64);
+      ctx.fillStyle = "#8c2638";
+      ctx.fillRect(sx - 20, MARKET_FLOOR_Y - 52, 18, 50);
+      ctx.fillRect(sx + 2, MARKET_FLOOR_Y - 52, 18, 50);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(sx - 22, MARKET_FLOOR_Y - 60, 44, 5);
+    }
+  }
+
+  // Step 4: Draw Poppy and R. (coupleDuet Row 5 poses during Lantern Paint / Candy-Apple Bench, or side-by-side).
+  drawActorBacklightRim(ctx, poppyScreenX, state.py, 0.95);
+  drawActorBacklightRim(ctx, heroScreenX, state.hy, 0.9);
+
+  if (state.activeStop === "paint_lantern" && imgs?.coupleDuet) {
+    const paintCol = state.sealStampTimer > 0 ? 2 : (Math.floor(time * 3) % 2);
+    ctx.drawImage(imgs.coupleDuet, paintCol * 64, 5 * 56, 64, 56, Math.round(1080 - camX - 32), MARKET_FLOOR_Y - 50, 64, 56);
+  } else if (state.activeStop === "candy_apple" && imgs?.coupleDuet) {
+    const candyCol = state.candyTimer < 1.35 ? 3 : (state.candyTimer < 2.0 ? 4 : 5);
+    ctx.drawImage(imgs.coupleDuet, candyCol * 64, 5 * 56, 64, 56, Math.round(1380 - camX - 32), MARKET_FLOOR_Y - 48, 64, 56);
+  } else if (state.activeStop !== "photo_booth") {
+    // Draw R. walking warmly at px - 28 (or blushing neck-rub when caught throwing wide!)
+    ctx.save();
+    ctx.translate(heroScreenX, Math.round(state.hy));
+    ctx.scale(state.hFacing, 1);
+    if (state.activeStop === "ring_toss" && state.ringGame.caughtBlushing && imgs?.coupleDuet) {
+      ctx.drawImage(imgs.coupleDuet, 1 * 64, 4 * 56, 64, 56, -32, -50, 64, 56);
+    } else if (imgs?.companion) {
+      const heroMoving = Math.abs(state.pvx) > 8 && !state.activeStop;
+      const compCol = state.activeStop === "ring_toss" && state.ringGame.caughtBlushing
+        ? 6
+        : (heroMoving ? 1 + (Math.floor(state.walkPhase) % 2) : 0);
+      ctx.drawImage(imgs.companion, compCol * 48, 0, 48, 48, -24, -42, 48, 48);
+    }
+    ctx.restore();
+
+    // Draw Poppy
+    ctx.save();
+    ctx.translate(poppyScreenX, Math.round(state.py));
+    ctx.scale(state.pFacing, 1);
+    if (poppySheet) {
+      const moving = Math.abs(state.pvx) > 8 && !state.activeStop;
+      const row = state.activeStop === "candy_apple" ? 6 : (moving ? 1 : 0);
+      const col = state.activeStop === "candy_apple"
+        ? 4
+        : (moving ? Math.floor(state.walkPhase) % 6 : Math.floor(time * 1.4) % 3);
+      ctx.drawImage(poppySheet, col * 48, row * 48, 48, 48, -24, -42, 48, 48);
+    }
+    const earnedLights = (state.signatureTriggered ? 6 : 5);
+    drawFestivalBackLantern(ctx, earnedLights, false, time);
+    ctx.restore();
+
+    if (state.finaleStarted && state.finaleTimer >= 0.65) {
+      // Gentle clasped hand link as R.'s hand brushes hers under the rose-gold firework!
+      ctx.fillStyle = "#fce4bc";
+      ctx.fillRect(Math.round((heroScreenX + poppyScreenX) * 0.5 - 2), MARKET_FLOOR_Y - 19, 5, 3);
+      drawOutlinedEmote15x(ctx, imgs?.emotes, 0, Math.round((heroScreenX + poppyScreenX) * 0.5), MARKET_FLOOR_Y - 68);
+    }
+  }
+
+  if (state.activeStop === "ring_toss" && state.ringGame.caughtBlushing) {
+    drawOutlinedEmote15x(ctx, imgs?.emotes, 5, heroScreenX, MARKET_FLOOR_Y - 66);
+  } else if (state.activeStop === "candy_apple" && state.candyTimer >= 1.35) {
+    drawOutlinedEmote15x(ctx, imgs?.emotes, 1, Math.round(1380 - camX), MARKET_FLOOR_Y - 68);
+  }
+
+  // Floating sugar/festival hearts
+  for (const heart of state.floatingHearts) {
+    const hx2 = Math.round(heart.x - camX);
+    const hy2 = Math.round(heart.y);
+    ctx.globalAlpha = Math.max(0, 1 - heart.life / heart.maxLife);
+    ctx.fillStyle = "#f8bcc8";
+    ctx.fillRect(hx2 - 2, hy2, 2, 2);
+    ctx.fillRect(hx2 + 1, hy2, 2, 2);
+    ctx.fillRect(hx2 - 1, hy2 + 1, 3, 2);
+  }
+  ctx.globalAlpha = 1;
+
+  // Step 5: Render active sub-game overlays (Goldfish Tub, Bottle Ring Toss, 44x52 Lantern Painter, Photo Strip).
+  if (state.activeStop === "goldfish") {
+    drawGoldfishOverlay(ctx, state, virtualW, time, drawPixelText);
+  } else if (state.activeStop === "ring_toss") {
+    drawRingTossOverlay(ctx, state, virtualW, drawPixelText);
+  } else if (state.activeStop === "paint_lantern") {
+    const motif = LANTERN_MOTIFS[state.motifIndex % LANTERN_MOTIFS.length];
+    const previewX = Math.round((virtualW - 44) * 0.5);
+    drawLanternMotifPreview(ctx, previewX, 52, motif, time);
+    if (drawPixelText) {
+      const label = `A/D MOTIF: ${motif.toUpperCase()} - E STAMP SEAL`;
+      drawPixelText(ctx, Math.round((virtualW - label.length * 4) * 0.5), 118, label, "#fad672", "#1b1224");
+    }
+  } else if (state.activeStop === "photo_booth") {
+    drawPhotoBoothStripOverlay(ctx, state, virtualW);
+  }
+
+  // Top banner, proximity prompt keycap, and speech bubbles
+  if (drawPixelText) {
+    const topLabel = state.hudTitle || NIGHT_MARKET_GATE.title;
+    const bw = topLabel.length * 4 + 12;
+    const bx = Math.round((virtualW - bw) * 0.5);
+    ctx.fillStyle = "rgba(24, 16, 34, 0.9)";
+    ctx.fillRect(bx, 7, bw, 13);
+    ctx.strokeStyle = "#fad672";
+    ctx.strokeRect(bx + 0.5, 7.5, bw - 1, 12);
+    drawPixelText(ctx, bx + 6, 11, topLabel, "#fff4e2", "#1b1224");
+
+    if (!state.activeStop && !state.finaleStarted) {
+      const nearStop = findNearestMarketStop(state.px);
+      if (nearStop) {
+        const pw = nearStop.prompt.length * 4 + 10;
+        const pxBox = Math.round(nearStop.x - camX - pw * 0.5);
+        const pyBox = MARKET_FLOOR_Y - 88 + Math.round(Math.sin(time * 5) * 1.5);
+        ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+        ctx.fillRect(pxBox, pyBox, pw, 11);
+        ctx.strokeStyle = "#fad672";
+        ctx.strokeRect(pxBox + 0.5, pyBox + 0.5, pw - 1, 10);
+        drawPixelText(ctx, pxBox + 5, pyBox + 3, nearStop.prompt, "#fad672", "#1b1224");
+      }
+    }
+
+    if (state.popupTimer > 0 && state.popupBanner) {
+      const popX = Math.round((virtualW - state.popupBanner.length * 4) * 0.5);
+      drawPixelText(ctx, popX, 24, state.popupBanner, "#fad672", "#1b1224");
+    }
+  }
+
+  if (Array.isArray(activeBubbles)) {
+    if (state.heroLine && state.heroLineTimer > 0) {
+      activeBubbles.push({
+        name: yourName || "R.",
+        text: state.heroLine,
+        screenX: heroScreenX,
+        headY: MARKET_FLOOR_Y - 56,
+        dist: 0,
+        priority: -3,
+      });
+    } else if (state.poppyLine && state.poppyLineTimer > 0) {
+      activeBubbles.push({
+        name: herName || "Poppy",
+        text: state.poppyLine,
+        screenX: poppyScreenX,
+        headY: MARKET_FLOOR_Y - 56,
+        dist: 0,
+        priority: -3,
+      });
+    }
+  }
+
+  if (state.flashAlpha > 0.01) {
+    ctx.fillStyle = `rgba(255, 249, 238, ${state.flashAlpha.toFixed(3)})`;
+    ctx.fillRect(0, 0, virtualW, virtualH);
+  }
+
+  if (state.fade > 0.01) {
+    const f = Math.max(0, Math.min(1, state.fade));
+    ctx.fillStyle = `rgba(18, 12, 26, ${(f * f * (3 - 2 * f)).toFixed(3)})`;
+    ctx.fillRect(0, 0, virtualW, virtualH);
+  }
+}

@@ -119,6 +119,18 @@ export function makeDefaultMemory() {
     // Track visited biomes for outfit poster & callbacks
     seenBiomes: [],
     lastChoiceAt: {},
+    // Lantern Festival expansion, 5-layer Earn-It Never-Stuck guidance & bridging cutscenes
+    fails: {},
+    hintsUsed: {},
+    beatsCleared: {},
+    festivalLights: [],
+    lanternPattern: "sakura",
+    barkusBefriended: false,
+    clocktowerWish: "laugh",
+    duelTruthsHeard: 0,
+    bridgesSeen: [],
+    sharedMoments: [],
+    skippedMoments: [],
   };
 }
 
@@ -133,6 +145,13 @@ export function hydrateMemory(raw) {
     outfitBiomeLocks: Array.isArray(raw.outfitBiomeLocks) ? [...raw.outfitBiomeLocks] : [],
     seenBiomes: Array.isArray(raw.seenBiomes) ? [...raw.seenBiomes] : [],
     lastChoiceAt: raw.lastChoiceAt && typeof raw.lastChoiceAt === "object" ? { ...raw.lastChoiceAt } : {},
+    fails: raw.fails && typeof raw.fails === "object" ? { ...raw.fails } : {},
+    hintsUsed: raw.hintsUsed && typeof raw.hintsUsed === "object" ? { ...raw.hintsUsed } : {},
+    beatsCleared: raw.beatsCleared && typeof raw.beatsCleared === "object" ? { ...raw.beatsCleared } : {},
+    festivalLights: Array.isArray(raw.festivalLights) ? [...raw.festivalLights] : [],
+    bridgesSeen: Array.isArray(raw.bridgesSeen) ? [...raw.bridgesSeen] : [],
+    sharedMoments: Array.isArray(raw.sharedMoments) ? [...raw.sharedMoments] : [],
+    skippedMoments: Array.isArray(raw.skippedMoments) ? [...raw.skippedMoments] : [],
   };
 }
 

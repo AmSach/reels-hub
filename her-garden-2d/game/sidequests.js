@@ -6,8 +6,8 @@
 export const SIDEQUEST_CATALOG = [
   {
     id: "sq-mail",
-    title: "Lost Postcards",
-    goal: "Find 3 postcards across Meadow & Cliffside and drop them in the Mailbox.",
+    title: "R.'s Trail Notes",
+    goal: "Find 3 handwritten trail notes R. tucked along Meadow & Cliffside and drop them at the Mailbox.",
     rewardLabel: "Golden Wax Stamp (+1 Max Heart)",
   },
   {
@@ -69,18 +69,18 @@ export const WORLD_GATES = [
 
 // Sidequest pickup nodes (all verified grounded by test_huge_world.mjs!).
 export const SIDEQUEST_PICKUPS = [
-  // Lost Postcards (Act I + Act II)
-  { id: "pc-1", kind: "postcard", x: 892, y: 192, label: "Postcard 1/3 (Meadow Bench)" },
-  { id: "pc-2", kind: "postcard", x: 1712, y: 176, label: "Postcard 2/3 (East Gate)" },
-  { id: "pc-3", kind: "postcard", x: 2920, y: 176, label: "Postcard 3/3 (Gust Ridge)" },
+  // R.'s Trail Notes (Act I + Act II)
+  { id: "pc-1", kind: "postcard", x: 892, y: 192, label: "R.'s Trail Note 1/3", noteLine: "Trail Note 1: Left two kites up on Windmill Ridge if the breeze holds." },
+  { id: "pc-2", kind: "postcard", x: 1712, y: 176, label: "R.'s Trail Note 2/3", noteLine: "Trail Note 2: Wearing the poppy hairpin yet? Don't rush the canyon bridge." },
+  { id: "pc-3", kind: "postcard", x: 2920, y: 176, label: "R.'s Trail Note 3/3", noteLine: "Trail Note 3: Granny Wen promised us hot cider past the gorge." },
   // Mint leaves for Cat's Midnight Tea (Act IV Bamboo)
-  { id: "mt-1", kind: "mint", x: 5528, y: 194, label: "Firefly Mint 1/3" },
-  { id: "mt-2", kind: "mint", x: 5868, y: 194, label: "Firefly Mint 2/3" },
-  { id: "mt-3", kind: "mint", x: 7106, y: 178, label: "Firefly Mint 3/3" },
+  { id: "mt-1", kind: "mint", x: 5528, y: 194, label: "Firefly Mint 1/3", noteLine: "Margin doodle: Jiya says the three grove bells wake the festival fireflies." },
+  { id: "mt-2", kind: "mint", x: 5868, y: 194, label: "Firefly Mint 2/3", noteLine: "Margin doodle: Watch the bell colors in order - Gold, Rose, Mint." },
+  { id: "mt-3", kind: "mint", x: 7106, y: 178, label: "Firefly Mint 3/3", noteLine: "Margin doodle: Brought one red umbrella just in case it pours at Lotus Pond." },
   // Golden Wish Ribbons (Act VI + VII + VIII)
-  { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Wish Ribbon 1/3" },
-  { id: "wr-2", kind: "ribbon", x: 12344, y: 114, label: "Wish Ribbon 2/3" },
-  { id: "wr-3", kind: "ribbon", x: 16436, y: 184, label: "Wish Ribbon 3/3" },
+  { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Festival Ribbon 1/3", noteLine: "Ribbon tag: Saved a lantern for us to paint together at the Night Market." },
+  { id: "wr-2", kind: "ribbon", x: 12344, y: 114, label: "Festival Ribbon 2/3", noteLine: "Ribbon tag: Ask me about my clocktower wish once we reach the tree." },
+  { id: "wr-3", kind: "ribbon", x: 16436, y: 184, label: "Festival Ribbon 3/3", noteLine: "Ribbon tag: Made it all the way to Forever Pier. Proud of you." },
 ];
 
 // Shakeable golden orchard apple trees (press E or jump-bump near trunk to drop ripe apples!).

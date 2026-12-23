@@ -358,6 +358,19 @@ export function resetDogBossRound(dog) {
   dog.heroLine = "Close call! He caught his nerve back - let's take him from the top!";
 }
 
+export function befriendBarkus(dog, audio, helpers) {
+  if (!dog || !dog.defeated || dog.befriended) return false;
+  dog.befriended = true;
+  dog.treatAnimT = 2.6;
+  dog.heroLine = "Look at that tail wag... he only stole my satchel because he smelled the macarons!";
+  audio?.playPet?.();
+  audio?.playTaskUnlock?.();
+  helpers?.buzz?.([14, 20, 26]);
+  helpers?.onBefriendBarkus?.();
+  helpers?.triggerMagicCleanse?.(dog.mercifulDogX || 15506, DOG_ARENA.groundY, "BARKUS BEFRIENDED!", true);
+  return true;
+}
+
 export function startPatchUpR(dog, player, audio, helpers) {
   if (!dog || !dog.defeated || dog.injuryState !== "waiting") return false;
   dog.injuryState = "healing";
@@ -535,12 +548,17 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       if (dog.injuryTimer >= 4.4) {
         dog.injuryState = "resting";
         dog.celebrateTimer = 3.0;
-        dog.heroLine = "Take your time with it. I'll be right here beside you.";
+        dog.mercifulDogX = 15506;
+        dog.heroLine = "Look - poor guy's sitting by the snowbank looking guilty. Toss him a macaron [E]?";
         if (!dog.letter12Handed && helpers.onHandFinalLetter12?.(dog.heroX, DOG_ARENA.groundY)) {
           dog.letter12Handed = true;
         }
       }
     } else if (dog.injuryState === "resting") {
+      if ((dog.treatAnimT || 0) > 0) dog.treatAnimT = Math.max(0, dog.treatAnimT - dt);
+      if (dog.befriended && (dog.mercifulDogX || 15506) < 16142) {
+        dog.mercifulDogX = Math.min(16142, (dog.mercifulDogX || 15506) + 74 * dt);
+      }
       if (!dog.letter12Handed && helpers.onHandFinalLetter12?.(dog.heroX, DOG_ARENA.groundY)) {
         dog.letter12Handed = true;
       }
@@ -564,6 +582,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   }
 
   dog.throwCd = Math.max(0, dog.throwCd - dt);
+  dog.parryFlashTimer = Math.max(0, (dog.parryFlashTimer || 0) - dt);
   dog.heroSwing = Math.max(0, dog.heroSwing - dt * 2.6);
   dog.heroStumble = Math.max(0, dog.heroStumble - dt * 2.8);
   dog.exposedWindow = Math.max(0, dog.exposedWindow - dt);
@@ -897,6 +916,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       spawnSnowBurst(dog, dog.dogX, dog.dogY - 26, isCrit ? 16 : 10, isCrit, sb.mega ? "gold" : "snow");
 
       if (sb.mega) {
+        dog.parryFlashTimer = 0.11;
         addPopup(dog, dog.dogX, dog.dogY - 64, "-3 MEGA!", "#fad672");
         helpers.onZoom?.(0.075, 0.56, dog.dogX, dog.dogY - 26);
         helpers.hitstop?.(0.065);
@@ -1603,6 +1623,19 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
       ctx.translate(dx + shakeX, Math.round(dog.dogY));
       if (dog.dogDir > 0) ctx.scale(-1, 1);
       if (imgs.dogBoss) ctx.drawImage(imgs.dogBoss, frameIdx * 80, 0, 80, 64, -40, -59, 80, 64);
+      // Stolen leather satchel & gold-cornered Festival Ticket clenched in Barkus's jaws!
+      if (!dog.defeated) {
+        ctx.fillStyle = "#1b1224"; ctx.fillRect(-35, -28, 10, 8);
+        ctx.fillStyle = "#864f3b"; ctx.fillRect(-34, -27, 8, 6);
+        ctx.fillStyle = "#f7ecd8"; ctx.fillRect(-36, -30, 5, 3);
+        ctx.fillStyle = "#fad672"; ctx.fillRect(-33, -30, 2, 2);
+      }
+      // Golden snow-shake vulnerable window cue ("SHAKE! 2X!")
+      if (!dog.defeated && dog.exposedWindow > 0) {
+        ctx.strokeStyle = "#fad672";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-32, -52, 64, 48);
+      }
       if (!dog.defeated && dog.dogState === "charge") {
         const step = Math.floor(time * 30) % 6;
         ctx.fillStyle = "#fff4e2";
@@ -1874,6 +1907,28 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
         dist: 0,
         priority: -2,
       });
+    }
+  }
+
+  // Split-second anime/SNES deep-indigo impact flash on Golden Mega hit!
+  if ((dog.parryFlashTimer || 0) > 0) {
+    ctx.save();
+    ctx.fillStyle = "rgba(25, 33, 60, 0.42)";
+    ctx.fillRect(0, 0, virtualW, 270);
+    ctx.restore();
+  }
+  // Friendly Mercy Barkus waiting sheepishly by the snowbank for a macaron treat (and trotting to the Wishing Tree!)
+  if (dog.defeated && dog.injuryState === "resting" && imgs.coupleDuet) {
+    const bWorldX = dog.mercifulDogX || 15506;
+    const bx = Math.round(bWorldX - camX);
+    if (bx > -48 && bx < virtualW + 48) {
+      const bCol = !dog.befriended
+        ? (player && Math.abs(player.x - bWorldX) < 52 ? 7 : 6)
+        : 8;
+      ctx.drawImage(imgs.coupleDuet, bCol * 64, 5 * 56, 64, 56, bx - 32, DOG_ARENA.groundY - 50, 64, 56);
+      if (!dog.befriended && player && Math.abs(player.x - bWorldX) < 56) {
+        drawWorldPrompt(bWorldX, DOG_ARENA.groundY - 46, "E OFFER TREAT", 5);
+      }
     }
   }
 

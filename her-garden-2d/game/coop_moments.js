@@ -151,6 +151,11 @@ export function createCoopMoments() {
       popCup: null, // null | { kind: "spill"|"pass", startX, startY, x, y, xOff, yOff, vy, rot, life, trail: [] }
       macaronGot: [],
       macaronCombo: 0,
+      gooseX: 10744,
+      gooseDir: -1,
+      gooseState: "waddle", // waddle | bow | honk
+      gooseCd: 0,
+      starFlashT: 0,
       heroX: TEA_RUN.waitHeroX,
       heroVx: 0,
       heroWalkPhase: 0,
@@ -309,6 +314,11 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     tea.cupsCaught = 0;
     tea.macaronGot = [];
     tea.macaronCombo = 0;
+    tea.gooseX = 10744;
+    tea.gooseDir = -1;
+    tea.gooseState = "waddle";
+    tea.gooseCd = 0;
+    tea.starFlashT = 0;
     tea.tilt = 0;
     tea.tiltVel = 0;
     tea.gustDir = 0;
@@ -332,6 +342,8 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     tea.popCup = null;
     tea.cupsCaught += 1;
     if (isPass) tea.cupsLeft = Math.min(3, tea.cupsLeft + 1);
+    tea.starFlashT = 0.36;
+    addHeart(tea.hearts, cx, cy - 8, "#f8bcc8");
     tea.tilt *= 0.2;
     tea.tiltVel = 0;
     addParticles(tea.bursts, cx, cy, 16, "#fad672", "spark");
@@ -611,7 +623,13 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       br.heroLineTimer = 0;
     } else if (br.catching) {
       br.catchT += dt;
-      const u = Math.min(1, br.catchT / 0.92);
+      // Hold a dramatic 0.44s mid-air wrist-catch freeze-frame so her eye savors the rescue!
+      const rawT = br.catchT;
+      const u = rawT < 0.24
+        ? (rawT / 0.24) * 0.28
+        : rawT < 0.68
+          ? 0.28 + ((rawT - 0.24) / 0.44) * 0.06
+          : Math.min(1, 0.34 + ((rawT - 0.68) / 0.66) * 0.66);
       const ease = u * u * (3 - 2 * u);
       const prevHX = br.heroX;
       player.x = (br.catchFromX ?? 3528) + (3576 - (br.catchFromX ?? 3528)) * ease;
@@ -656,7 +674,10 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       if (br.heroVx > 80 && Math.random() < 0.28) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: 0, dir: 1, life: 0, maxLife: 0.16 });
       }
-      for (const pl of br.planks) {
+      for (let pi = 0; pi < br.planks.length; pi++) {
+        const pl = br.planks[pi];
+        // Pre-glow weak planks (3, 6, 9) warm amber 42px ahead so observing the bridge pays off!
+        pl.warnGlow = !pl.fallen && (pi % 3 === 2) && player.x >= pl.x - 42 && player.x <= pl.x + pl.w;
         if (!pl.fallen && player.x > pl.x + pl.w * 0.45) {
           pl.crackT += dt;
           if (pl.crackT >= 0.32) {
@@ -703,6 +724,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         addParticles(br.bursts, player.x, BRIDGE_RUN.groundY - 18, 20, "#fad672", "spark");
         addRing(br.rings, player.x, BRIDGE_RUN.groundY - 14, 42, "#fad672");
         audio?.playVictorySwell?.();
+        audio?.playMugClink?.();
         helpers?.onZoom?.(0.072, 0.72, player.x, BRIDGE_RUN.groundY - 24);
         helpers?.triggerMagicCleanse?.(player.x, player.y, "CANYON CROSSED!", true);
         helpers?.onMomentWin?.("bridge");
@@ -835,6 +857,37 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         }
       }
 
+      // Pompous White Festival Goose patrolling Stage 2 (10716..10772):
+      // Figure-it-out trick: walk calmly (|vx| <= 74) and he bows politely; sprint and he HONKS!
+      tea.gooseCd = Math.max(0, (tea.gooseCd || 0) - dt);
+      tea.starFlashT = Math.max(0, (tea.starFlashT || 0) - dt);
+      const distGoose = Math.abs(player.x - (tea.gooseX ?? 10744));
+      if (distGoose < 38) {
+        tea.gooseDir = player.x < tea.gooseX ? -1 : 1;
+        if (Math.abs(player.vx) > 76 && player.onGround) {
+          tea.gooseState = "honk";
+          if (tea.gooseCd <= 0 && distGoose < 24) {
+            tea.gooseCd = 1.25;
+            tea.tiltVel += (player.vx >= 0 ? -1 : 1) * 2.1;
+            tea.tilt = Math.max(-1.0, Math.min(1.0, tea.tilt + (player.vx >= 0 ? -0.32 : 0.32)));
+            audio?.playBirdFlush?.();
+            tea.popups.push({ x: tea.gooseX, y: TEA_RUN.groundY - 34, text: "HONK! WALK CALMLY!", color: "#f26b4a", life: 0 });
+            tea.heroLine = "Auntie Mei's goose hates sprinters - walk slowly past and he bows!";
+            tea.heroLineTimer = 2.6;
+          }
+        } else {
+          if (tea.gooseState !== "bow") {
+            tea.gooseState = "bow";
+            tea.popups.push({ x: tea.gooseX, y: TEA_RUN.groundY - 30, text: "POLITE BOW~", color: "#fad672", life: 0 });
+          }
+        }
+      } else {
+        tea.gooseState = "waddle";
+        tea.gooseX = (tea.gooseX ?? 10744) + (tea.gooseDir || -1) * 22 * dt;
+        if (tea.gooseX < 10716) { tea.gooseX = 10716; tea.gooseDir = 1; }
+        if (tea.gooseX > 10772) { tea.gooseX = 10772; tea.gooseDir = -1; }
+      }
+
       // Hot steaming chai puddles: jump over them with [Space] or splash & jolt tray tilt!
       if (tea.puddleCooldown <= 0 && player.onGround) {
         const hitPd = TEA_PUDDLES.find((pd) => player.x >= pd.x + 2 && player.x <= pd.x + pd.w - 2);
@@ -944,6 +997,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         addHeart(tea.hearts, TEA_RUN.x1 + 8, TEA_RUN.groundY - 30, "#fad672");
         addRing(tea.rings, TEA_RUN.x1, TEA_RUN.groundY - 18, 46, "#fad672");
         audio?.playVictorySwell?.();
+        audio?.playMugClink?.();
         helpers?.onZoom?.(0.08, 0.78, TEA_RUN.x1, TEA_RUN.groundY - 24);
         helpers?.triggerMagicCleanse?.(player.x, player.y, "TEA SERVED!", true);
         helpers?.onMomentWin?.("tea");
@@ -1359,7 +1413,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
       if (pl.fallen) ctx.rotate(pl.rot);
       ctx.fillStyle = "#1b1224";
       ctx.fillRect(-pl.w * 0.5 - 1, -4, pl.w + 2, 8);
-      ctx.fillStyle = pl.crackT > 0 ? "#c89442" : "#864f3b";
+      ctx.fillStyle = pl.crackT > 0 ? "#fad672" : pl.warnGlow ? "#e59638" : "#864f3b";
       ctx.fillRect(-pl.w * 0.5, -3, pl.w, 6);
       ctx.fillStyle = "#c89442";
       ctx.fillRect(-pl.w * 0.5, -3, pl.w, 2);
@@ -1528,9 +1582,43 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     ctx.fillStyle = "#1b1224"; ctx.fillRect(fx + 18, ty - 42, 4, 42);
     ctx.fillStyle = "#fad672"; ctx.fillRect(fx + 21, ty - 40, 12, 8);
     ctx.fillStyle = "#d83e3b"; ctx.fillRect(fx + 29, ty - 40 + (wave > 0 ? 1 : 0), 4, 4);
-    // Delivered trays resting on the table once won!
+    // Pompous White Festival Goose on Stage 2 path (bows to calm walkers, honks at sprinters!)
+    const gxGoose = Math.round((tea.gooseX ?? 10744) - camX);
+    if (gxGoose > -36 && gxGoose < virtualW + 36) {
+      if (imgs.festivalActors) {
+        const gCol = tea.gooseState === "bow"
+          ? 4 + (Math.floor(time * 3) % 2)
+          : tea.gooseState === "honk"
+            ? 6 + (Math.floor(time * 10) % 2)
+            : (Math.floor(time * 5) % 4);
+        ctx.save();
+        ctx.translate(gxGoose, TEA_RUN.groundY);
+        ctx.scale(tea.gooseDir || 1, 1);
+        ctx.drawImage(imgs.festivalActors, gCol * 48, 0, 48, 48, -24, -44, 48, 48);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "#fff4e2";
+        ctx.fillRect(gxGoose - 6, TEA_RUN.groundY - 14, 12, 10);
+      }
+    }
+    // Delivered trays & braided heart-steam plume resting on the table once won!
     if (tea.done) {
       drawBrassTrayAndCups(ctx, fx - 8, ty - 23, 0, Math.max(1, tea.cupsLeft), time);
+      const heartSteamY = Math.round(ty - 38 - ((time * 9) % 14));
+      ctx.fillStyle = "#f8bcc8";
+      ctx.fillRect(fx - 3, heartSteamY, 2, 2);
+      ctx.fillRect(fx, heartSteamY, 2, 2);
+      ctx.fillRect(fx - 2, heartSteamY + 2, 3, 2);
+    }
+    // Crisp 4-point white-gold star flash on mid-air porcelain cup catch!
+    if ((tea.starFlashT || 0) > 0) {
+      const sfx = Math.round(player.x - camX);
+      const sfy = Math.round(player.y - 26);
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(sfx - 9, sfy - 1, 18, 2);
+      ctx.fillRect(sfx - 1, sfy - 9, 2, 18);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(sfx - 4, sfy - 4, 8, 8);
     }
 
     if (!hideHero && (tea.active || !tea.exited)) {

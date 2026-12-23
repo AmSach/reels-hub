@@ -37,7 +37,7 @@ export const BIOMES = [
     id: "meadow",
     act: "ACT I",
     name: "SUNLIT POPPY MEADOW",
-    whisper: "Morning. Twelve sealed notes, six sidequests, and a whole valley built to wander.",
+    whisper: "Festival day. Twelve sealed notes, a boy whose plan keeps going off-script, and a whole valley waking for moonrise.",
     x0: 0,
     x1: 1800,
     music: "meadow",
@@ -48,7 +48,7 @@ export const BIOMES = [
     id: "cliffside",
     act: "ACT II",
     name: "WINDMILL AQUEDUCT",
-    whisper: "Gusty ridges and a roaring waterfall ahead. Try the lookout spyglass on the ridge.",
+    whisper: "Festival kites flutter on Windmill Ridge ahead, and the old canyon suspension bridge creaks beyond the gorge.",
     x0: 1800,
     x1: 3600,
     music: "cliffside",
@@ -59,7 +59,7 @@ export const BIOMES = [
     id: "orchard",
     act: "ACT III",
     name: "AMBER ORCHARD & CIDER MILL",
-    whisper: "Golden trees full of ripe apples. Run or jump near trunks to shake them down.",
+    whisper: "Granny Wen is pressing spiced festival cider on the hill. Watch for runaway barrels along the orchard slope.",
     x0: 3600,
     x1: 5400,
     music: "orchard",
@@ -70,7 +70,7 @@ export const BIOMES = [
     id: "bamboo",
     act: "ACT IV",
     name: "BAMBOO LANTERN GROVE",
-    whisper: "Three iron wind-bells hang in the bamboo. Ring all three and race the fireflies.",
+    whisper: "Three iron bells wake the golden fireflies that light every lantern in tonight's festival.",
     x0: 5400,
     x1: 7200,
     music: "bamboo",
@@ -81,7 +81,7 @@ export const BIOMES = [
     id: "lotus",
     act: "ACT V",
     name: "WISTERIA LOTUS POND",
-    whisper: "Warm rain over the lilypads. Feed koi, skip pebbles, or crouch softly beside frogs.",
+    whisper: "Sudden monsoon shower over the lilypads. One shared red umbrella, a puddle waltz, and a stone-skipping dare.",
     x0: 7200,
     x1: 9000,
     music: "lotus",
@@ -92,7 +92,7 @@ export const BIOMES = [
     id: "glasshouse",
     act: "ACT VI",
     name: "FIREFLY GLASSHOUSE",
-    whisper: "Warm conservatory lights ahead. Pop open firefly jars or change the gramophone tune.",
+    whisper: "Lantern Night Market stalls glow ahead, and Auntie Mei needs hot tea rushed to the Three Elders before moonrise.",
     x0: 9000,
     x1: 11200,
     music: "lotus",
@@ -103,7 +103,7 @@ export const BIOMES = [
     id: "ruins",
     act: "ACT VII",
     name: "TWILIGHT RUIN TERRACE",
-    whisper: "Evening chill settling in. Echo pedestals hum in harmony when you wake all four.",
+    whisper: "Silver mountain fog is rolling over the cedar trail. Stay close to his lantern and climb the Starlight Clocktower.",
     x0: 11200,
     x1: 13700,
     music: "ruins",
@@ -114,7 +114,7 @@ export const BIOMES = [
     id: "shrine",
     act: "ACT VIII",
     name: "MOONLIT SHRINE & FOREVER PIER",
-    whisper: "The Wishing Tree waits ahead, and past it the lantern pier stays open forever.",
+    whisper: "Across Frozen Mirror Lake sits the Moonlit Wishing Tree, where the whole valley gathers for the lantern release.",
     x0: 13700,
     x1: WORLD_WIDTH + 1,
     music: "shrine",
@@ -135,6 +135,8 @@ export const ITEM_CATALOG = {
   pond_calm: { label: "Lotus Ripple Seal", target: 3, hint: "Ripple the pond 3x or sit by a frog" },
   dusk_crystals: { label: "Dusk Dew Crystals", target: 2, hint: "High crumbling ruin ledges" },
   wishing_ribbon: { label: "Wishing Ribbon", target: 1, hint: "Gift from him before the shrine" },
+  festival_cider: { label: "Granny Wen's Festival Cider", target: 1, hint: "Save the runaway cider cart" },
+  pond_charm: { label: "Lotus Pearl Pebble", target: 1, hint: "Win the Skip-Stone Truth Duel" },
 };
 
 export const SECRET_CATALOG = [
@@ -506,29 +508,69 @@ export function getClimaxPayload(mode, stats) {
         ? "You lingered down by the water and lilypads instead of rushing past."
         : "I genuinely just like having you around.";
 
+  const lights = Array.isArray(stats.memory?.festivalLights) ? stats.memory.festivalLights : [];
+  const wishEcho = lights.length > 0 || stats.memory?.clocktowerWish
+    ? "Remember the secret wish I wouldn't tell you up on the clocktower? You're standing in it."
+    : "";
+  const festivalReveal =
+    "I planned every step of tonight for the Lantern Festival, and every single part that went wrong turned into my favorite part.";
+
+  let gritEcho = "";
+  const failMap = stats.memory?.fails || {};
+  const failLabels = {
+    bridge: "that collapsing canyon bridge",
+    kite: "those tangling ridge kites",
+    cart: "Granny Wen's runaway cider cart",
+    fireflies: "the bamboo firefly swarm",
+    rain_dance: "our puddle waltz in the rain",
+    tea: "Auntie Mei's festival tea run",
+    fog: "finding me through the silver fog",
+    tower: "the starlight clocktower gears",
+    coop: "Govind's stubborn gold rooster",
+    ice: "hauling me out of the frozen lake",
+    barkus: "winning my satchel back from Barkus",
+  };
+  let maxFailId = null;
+  let maxFails = 0;
+  for (const [k, v] of Object.entries(failMap)) {
+    if (Number(v) > maxFails && failLabels[k]) {
+      maxFails = Number(v);
+      maxFailId = k;
+    }
+  }
+  if (maxFailId && maxFails >= 2) {
+    gritEcho = `Even when ${failLabels[maxFailId]} pushed back, you figured it out and didn't quit.`;
+  } else if (lights.includes("ice_rescue")) {
+    gritEcho = "You literally pulled me out of a frozen lake tonight.";
+  } else if (lights.includes("fog_reunion")) {
+    gritEcho = "You followed my whistle all the way through the fog.";
+  } else {
+    gritEcho = routeEcho;
+  }
+
   if (isProposal) {
     return {
-      eyebrow: "UNDER THE WISHING TREE",
+      eyebrow: "UNDER THE WISHING TREE - LANTERN FESTIVAL",
       question: "Will you marry me?",
-      lead: `${routeEcho} ${promiseEcho}`.trim(),
+      lead: `${wishEcho} ${festivalReveal} ${gritEcho} ${promiseEcho}`.replace(/\s+/g, " ").trim(),
       oneMoreThing:
-        "Didn't want a crowd or a camera shoved in your face. Just wanted to ask somewhere quiet that's actually yours.",
+        "Didn't want a crowd shoving cameras in your face. Just wanted a whole world built for you, somewhere quiet that's actually ours.",
       yesTitle: "Okay wow, yes.",
-      yesBody: `Saved this for us (${found}/${LETTERS.length} notes, ${stats.memoryIds.size}/${MEMORY_STARS.length} stars). Screenshot it if you want.`,
+      yesBody: `Saved this for us (${found}/${LETTERS.length} notes, ${lights.length}/8 festival lights, ${stats.memoryIds.size}/${MEMORY_STARS.length} stars). Download your keepsake photo strip below!`,
       talkReply: "Totally fair. Let's talk in person whenever you're ready, zero pressure.",
       sign,
-      eventTag: `${name.toUpperCase()} - FOREVER NOTE`,
+      eventTag: `${name.toUpperCase()} - LANTERN FESTIVAL FOREVER NOTE`,
     };
   }
 
   return {
     eyebrow: `WISHING TREE - ${PERSONAL_CONFIG.promEventLine.toUpperCase()}`,
     question: "Will you go to prom with me?",
-    lead: `Okay, cheesy part over: ${routeEcho} I really want to go with you.`.trim(),
+    lead: `${wishEcho} ${festivalReveal} ${gritEcho} I really want to go with you.`.replace(/\s+/g, " ").trim(),
     oneMoreThing:
-      "Didn't want to put you on the spot with a loud poster in front of the hallway. Just wanted to ask properly with zero pressure.",
+      "Didn't want to put you on the spot with a loud poster in a crowded hallway. Just wanted to build you a whole festival night and ask properly with zero pressure.",
     yesTitle: "Yes. A hundred times yes.",
-    yesBody: `Locked in. Screenshot this ticket for ${PERSONAL_CONFIG.promEventLine}${PERSONAL_CONFIG.chapterDate ? " (" + PERSONAL_CONFIG.chapterDate + ")" : ""}. You grabbed ${found}/${LETTERS.length} notes and ${stats.memoryIds.size}/${MEMORY_STARS.length} stars.`,
+    yesBody: `Locked in for ${PERSONAL_CONFIG.promEventLine}${PERSONAL_CONFIG.chapterDate ? " (" + PERSONAL_CONFIG.chapterDate + ")" : ""}. You lit ${lights.length}/8 Festival Lights, grabbed ${found}/${LETTERS.length} notes, and ${stats.memoryIds.size}/${MEMORY_STARS.length} stars.`,
     talkReply: "Totally fair, no pressure from a pixel game. Talk to me whenever you feel like it.",
     sign,
     eventTag: `${name.toUpperCase()} x ${PERSONAL_CONFIG.promEventLine.toUpperCase()}`,
@@ -537,7 +579,10 @@ export function getClimaxPayload(mode, stats) {
 
 export function buildPathSummary(stats) {
   const lCount = stats.litLanternIds.size;
+  const fLights = Array.isArray(stats.memory?.festivalLights) ? stats.memory.festivalLights.length : 0;
   const tags = [`${stats.foundIds.size}/${LETTERS.length} letters`];
+  if (fLights > 0) tags.push(`${fLights}/8 festival lights`);
+  if (stats.memory?.barkusBefriended) tags.push("Befriended Barkus");
   if (stats.memoryIds.size > 0) tags.push(`${stats.memoryIds.size}/${MEMORY_STARS.length} stars`);
   if (stats.polaroidIds?.size > 0) tags.push(`${stats.polaroidIds.size}/4 photos`);
   if (stats.secretsFound?.size > 0) tags.push(`${stats.secretsFound.size}/3 secrets`);

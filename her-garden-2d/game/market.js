@@ -283,8 +283,48 @@ export const VILLAGERS = [
     name: "Nisha",
     row: 0, col: 0, x: 9788, y: 208, patrol: 0,
     lines: [
-      "Two echo pedestals ahead wake up the arch when you brush past them.",
+      "Night Market curtain arch is right east! Your guy already paid the stall keepers.",
       "Keep walking east. The snow clears up right before the Wishing Tree.",
+    ],
+  },
+
+  // === 4. LANTERN FESTIVAL STORY NPCS (100% Verified Prop-Free Grounded Pockets!) ===
+  {
+    id: "v-granny-wen",
+    name: "Granny Wen",
+    row: 0, col: 0, x: 4310, y: 192, patrol: 0,
+    lines: [
+      "My festival cider cart slipped its wooden chock up on Orchard Hill! Thank goodness you two steered it down.",
+      "Every Lantern Festival starts with one warm spiced mug shared between two cold hands.",
+      "See you both under the Wishing Tree at moonrise, child.",
+    ],
+  },
+  {
+    id: "v-auntie-mei",
+    name: "Auntie Mei",
+    row: 0, col: 2, x: 10374, y: 192, patrol: 0,
+    lines: [
+      "My delivery boy twisted his ankle and your boy volunteered BOTH of you! He never volunteers for MY deliveries!",
+      "If the Three Lantern Elders don't get hot tea before moonrise, nobody blesses tonight's lanterns!",
+      "Mind my white goose down the terrace - walk calmly and he bows, run and he honks!",
+    ],
+  },
+  {
+    id: "v-elder-hsu",
+    name: "Elder Hsu",
+    row: 1, col: 3, x: 11062, y: 192, patrol: 0,
+    lines: [
+      "Still piping hot! We bless your satchel lantern for tonight's Wishing Tree release.",
+      "Careful ahead on the Ruin Trail - thick silver mountain fog just rolled across the cedars.",
+    ],
+  },
+  {
+    id: "v-elder-priya",
+    name: "Elder Priya",
+    row: 0, col: 3, x: 11088, y: 192, patrol: 0,
+    lines: [
+      "Your young man came by at dawn asking us to hold the first moonrise blessing for you.",
+      "Hold onto his whistle if the mist thickens. We will meet you both beneath the Wishing Tree.",
     ],
   },
 ];

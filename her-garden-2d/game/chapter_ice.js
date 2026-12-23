@@ -1,0 +1,1311 @@
+// Act VIII Self-Contained Chapter: Frozen Mirror Lake (2400px Two-Act Setpiece).
+// Act A (Beats 1 & 2, x = 90..1520): Moonlit hand-in-hand figure-skating duet with aurora mirror
+// reflections, 4 golden aurora chime spin rings, 5 thin-ice spiderweb leaps, and 2 snow-drift ramps.
+// Mid-Chapter Fracture (x >= 1530, 3.2s): Ice shatters at hx = 1610 as R. shoves Poppy safely east!
+// Act B (Beat 3, x = 1580..1920): Role-reversal rescue - Poppy holds [S] to belly-crawl flat across
+// thin ice, throws the crimson-gold Fog-Forest scarf, hauls R. out in 3 rhythmic pulls (with Pull 2/3
+// ice-lip chip near-fail!), and wraps her warm scarf snugly around R.'s neck on the east snowbank.
+
+import {
+  evaluateGuidanceLadder,
+  recordMissionFail,
+  recordBeatCleared,
+  getEffortCelebrationLine,
+  createIdleCompass,
+  stepIdleCompass,
+  guardActorBounds,
+} from "./guidance_director.js";
+import {
+  drawActorBacklightRim,
+  drawOutlinedEmote15x,
+  drawFestivalBackLantern,
+  awardFestivalLight,
+} from "./photo_reel.js";
+
+export const ICE_GATE = {
+  id: "ch-ice",
+  x: 14174,
+  y: 208,
+  exitX: 14756,
+  exitY: 192,
+  prompt: "E FROZEN LAKE",
+  title: "ACT VIII CHAPTER: FROZEN MIRROR LAKE",
+};
+
+const CHAPTER_WIDTH = 2400;
+const ICE_SURFACE_Y = 202;
+const ICE_SHEET_START_X = 88;
+const ICE_SHEET_END_X = 1835;
+const FRACTURE_TRIGGER_X = 1530;
+const HERO_HOLE_X = 1610;
+const SAFE_EAST_BANK_X = 1860;
+const AFTERGLOW_BANK_X = 1940;
+
+const AURORA_CHIME_RINGS = [
+  { index: 0, x: 230, line: "Whoa, ten out of ten from the skating judge!" },
+  { index: 1, x: 385, line: "Eyes closed, trusting your lead completely!" },
+  { index: 2, x: 540, line: "Look down - the whole aurora is glowing under our blades." },
+  { index: 3, x: 695, line: "Dark spiderweb veins ahead - jump right across them with me!" },
+];
+
+const THIN_ICE_CRACKS = [
+  { x: 890, width: 46 },
+  { x: 1046, width: 46 },
+  { x: 1175, width: 46 },
+  { x: 1336, width: 46 },
+  { x: 1455, width: 46 },
+];
+
+const SNOW_DRIFT_RAMPS = [
+  { x: 1005, width: 34 },
+  { x: 1295, width: 34 },
+];
+
+export function createIceChapter(returnX = ICE_GATE.x, returnY = ICE_GATE.y, savedBeat = 1) {
+  // Step 1: Hydrate starting positions from saved beat so breather exits never erase earned progress.
+  const initialBeat = Math.max(1, Math.min(3, Number(savedBeat) || 1));
+  const startAtRescue = initialBeat >= 3;
+  const startX = startAtRescue ? SAFE_EAST_BANK_X : (initialBeat === 2 ? 780 : 96);
+  const heroStartX = startAtRescue ? HERO_HOLE_X : startX - 24;
+  const heroStartY = startAtRescue ? 218 : ICE_SURFACE_Y;
+
+  return {
+    active: true,
+    fade: 1.0,
+    exiting: false,
+    exitDone: false,
+    aborted: false,
+    won: false,
+    returnX,
+    returnY,
+    beat: initialBeat,
+    beatCheckpointX: startX,
+    beatTimer: 0,
+    watchdogTimer: 0,
+    animTime: 0,
+    fails: 0,
+    hintTier: 0,
+    camX: Math.max(0, startX - 180),
+    px: startX,
+    py: ICE_SURFACE_Y,
+    pvx: startAtRescue ? 0 : 64,
+    pvy: 0,
+    pFacing: startAtRescue ? -1 : 1,
+    pOnGround: true,
+    pCrouch: false,
+    hx: heroStartX,
+    hy: heroStartY,
+    hvx: 0,
+    hFacing: 1,
+    heroLine: startAtRescue
+      ? "Stay back! The middle sheet will not hold standing weight!"
+      : "Hold my hand - mirror ice shortcut straight to the Shrine bank!",
+    heroLineTimer: 3.8,
+    poppyLine: "",
+    poppyLineTimer: 0,
+    hudTitle: startAtRescue ? "STAGE 3/4: THIN-ICE RESCUE" : "STAGE 1/4: AURORA CHIME SKATE",
+    hudProgress: startAtRescue ? 0.62 : 0.08,
+    signatureTriggered: false,
+
+    // Act A duet skating & FX state
+    subPhase: startAtRescue ? "crawl_rescue" : "skating",
+    ringsCleared: [false, false, false, false],
+    ringsCount: 0,
+    spinTimer: 0,
+    jumpWindupTimer: 0,
+    highFiveTimer: 0,
+    slipResetTimer: 0,
+    hitstopTimer: 0,
+    shakeTimer: 0,
+    skatePhase: 0,
+    skateTrails: [],
+    sprayParticles: [],
+    crystalParticles: [],
+
+    // Mid-chapter fracture & Act B rescue state
+    fractureDone: startAtRescue,
+    cutsceneTimer: 0,
+    knockbackTimer: 0,
+    crackBurstX: 0,
+    crackBurstTimer: 0,
+    crawlPhase: 0,
+    broomExtended: false,
+    branchHookReady: false,
+    scarfTossTimer: 0,
+    scarfConnected: false,
+    pullCount: 0,
+    pullAnimTimer: 0,
+    pullCooldown: 0,
+    slipGaspTimer: 0,
+    afterglowTimer: 0,
+    hardEarnedWin: false,
+    popupBanner: "",
+    popupTimer: 0,
+    compass: createIdleCompass(),
+    compassPulse: 0,
+  };
+}
+
+function setChapterPopup(state, labelText, durationSec = 1.6) {
+  state.popupBanner = labelText;
+  state.popupTimer = durationSec;
+}
+
+function spawnIceSprayFan(state, originX, originY, dirSign, count = 8) {
+  // Step 1: Emit a 10px fan of crisp white and periwinkle ice shavings on skate turns, brakes, or heaves.
+  const palette = ["#fff4e2", "#dde8ff", "#8ca3d1", "#fad672"];
+  for (let idx = 0; idx < count; idx++) {
+    const spreadAngle = -Math.PI * 0.42 + (idx / Math.max(1, count - 1)) * 0.55;
+    const speed = 34 + (idx % 3) * 18;
+    state.sprayParticles.push({
+      x: originX,
+      y: originY - 2,
+      vx: Math.cos(spreadAngle) * speed * dirSign,
+      vy: Math.sin(spreadAngle) * speed - 18,
+      life: 0,
+      maxLife: 0.42 + (idx % 3) * 0.1,
+      color: palette[idx % palette.length],
+      size: idx % 2 === 0 ? 2 : 1,
+    });
+  }
+}
+
+function spawnSpinCrystals(state, centerX, centerY, count = 14) {
+  // Step 1: Burst rising aurora ice crystals during synchronized arabesque spins and celebration beats.
+  const colors = ["#fad672", "#8ce0d2", "#f8bcc8", "#fff4e2"];
+  for (let idx = 0; idx < count; idx++) {
+    const angle = (idx / count) * Math.PI * 2;
+    state.crystalParticles.push({
+      x: centerX + Math.cos(angle) * 12,
+      y: centerY - 16 + Math.sin(angle) * 6,
+      vx: Math.cos(angle) * 20,
+      vy: -28 - (idx % 4) * 9,
+      life: 0,
+      maxLife: 0.85 + (idx % 3) * 0.18,
+      color: colors[idx % colors.length],
+      size: idx % 3 === 0 ? 3 : 2,
+    });
+  }
+}
+
+function findActiveChimeRing(state) {
+  for (const ring of AURORA_CHIME_RINGS) {
+    if (!state.ringsCleared[ring.index] && Math.abs(state.px - ring.x) <= 36) {
+      return ring;
+    }
+  }
+  return null;
+}
+
+function getScarfReachThreshold(state) {
+  if (state.branchHookReady) return 1882;
+  if (state.broomExtended) return 1762;
+  return 1678;
+}
+
+function triggerArabesqueSpin(state, ring, audio) {
+  // Step 1: Lock in a 0.68s synchronized couple arabesque spin with rising crystals and chime note.
+  state.ringsCleared[ring.index] = true;
+  state.ringsCount += 1;
+  state.spinTimer = 0.68;
+  state.hitstopTimer = 0.055;
+  state.heroLine = ring.line;
+  state.heroLineTimer = 3.1;
+  setChapterPopup(state, `AURORA SPIN ${state.ringsCount}/4!`, 1.45);
+  spawnSpinCrystals(state, (state.px + state.hx) * 0.5, state.py, 14);
+  spawnIceSprayFan(state, state.px, state.py, 1, 9);
+  audio?.playNoteRing?.(state.ringsCount % 6);
+}
+
+function triggerHeavePull(state, audio, helpers) {
+  // Step 1: Advance the 3-beat rhythmic scarf pull with Pull 2/3 ice-lip chip near-fail drama!
+  if (state.pullCooldown > 0 || state.slipGaspTimer > 0) return false;
+  state.pullCount += 1;
+  state.pullAnimTimer = 0.58;
+  state.pullCooldown = 0.44;
+  state.hitstopTimer = 0.06;
+  spawnIceSprayFan(state, state.px + 8, state.py, 1, 8);
+
+  if (state.pullCount === 1) {
+    state.hy = 212;
+    state.px = Math.min(1845, state.px + 9);
+    state.heroLine = "Got tension on the scarf - haul again with me!";
+    state.heroLineTimer = 2.4;
+    setChapterPopup(state, "HEAVE 1/3 - KEEP PULLING!", 1.3);
+    audio?.playSnowScoop?.(false);
+    return true;
+  }
+
+  if (state.pullCount === 2) {
+    // Step 2: Pull 2/3 chips the jagged ice shelf so R. slips 5px back for a 0.55s heart-stopping gasp!
+    state.hy = 206;
+    state.px = Math.min(1855, state.px + 8);
+    state.slipGaspTimer = 0.55;
+    state.shakeTimer = 0.28;
+    state.hy = 211;
+    state.poppyLine = "Hold tight - do not let go of the scarf!";
+    state.poppyLineTimer = 2.4;
+    setChapterPopup(state, "ICE LIP CHIPPED! ONE BIG PULL 2/3!", 1.4);
+    spawnIceSprayFan(state, HERO_HOLE_X + 14, ICE_SURFACE_Y, 1, 10);
+    audio?.playBridgeCrack?.();
+    return true;
+  }
+
+  // Step 3: Pull 3/3 hauls R. completely onto the solid snowy east bank!
+  beginSnowbankAfterglow(state, audio, helpers);
+  return true;
+}
+
+function beginSnowbankAfterglow(state, audio, helpers) {
+  // Step 1: Transition both characters onto the safe east snowbank for the 8.5s hearth afterglow.
+  const effort = getEffortCelebrationLine(helpers?.stats || {}, "ice");
+  state.hardEarnedWin = Boolean(effort.hardEarned);
+  state.subPhase = "afterglow";
+  state.beat = 4;
+  state.afterglowTimer = 0;
+  state.won = true;
+  state.pCrouch = false;
+  state.pvx = 0;
+  state.pvy = 0;
+  state.px = AFTERGLOW_BANK_X + 12;
+  state.py = ICE_SURFACE_Y;
+  state.pFacing = -1;
+  state.hx = AFTERGLOW_BANK_X - 12;
+  state.hy = ICE_SURFACE_Y;
+  state.hFacing = 1;
+  state.hitstopTimer = 0.075;
+  state.shakeTimer = 0.2;
+  state.hudTitle = "STAGE 4/4: SAFE ON THE SNOWBANK";
+  state.hudProgress = 1.0;
+  state.heroLine = "You saved me. Hey... that is supposed to be my job.";
+  state.heroLineTimer = 3.6;
+  state.poppyLine = "";
+  setChapterPopup(state, "PULLED SAFE ONTO THE BANK!", 1.9);
+  spawnSpinCrystals(state, AFTERGLOW_BANK_X, ICE_SURFACE_Y, state.hardEarnedWin ? 26 : 16);
+  recordBeatCleared(helpers?.stats || {}, "ice", 4);
+  audio?.playCatchSnap?.();
+  audio?.playVictorySwell?.();
+}
+
+export function interactIceChapter(state, audio, helpers) {
+  // Step 1: Route KeyE / click cleanly across chime spins, scarf toss, rhythmic pulls, or early exit.
+  if (!state || !state.active || state.exiting) return false;
+
+  if (state.subPhase === "skating" && state.beat === 1 && state.spinTimer <= 0) {
+    const activeRing = findActiveChimeRing(state);
+    if (activeRing) {
+      triggerArabesqueSpin(state, activeRing, audio);
+      return true;
+    }
+  }
+
+  if (state.subPhase === "crawl_rescue" && state.knockbackTimer <= 0 && state.scarfTossTimer <= 0) {
+    const reachLimitX = getScarfReachThreshold(state);
+    if (state.px <= reachLimitX) {
+      state.scarfTossTimer = 0.55;
+      state.hitstopTimer = 0.055;
+      state.pFacing = -1;
+      state.poppyLine = state.broomExtended && !state.branchHookReady
+        ? "Grab the scarf looped on your broom handle!"
+        : "Catch the scarf - both hands!";
+      state.poppyLineTimer = 2.4;
+      setChapterPopup(state, "SCARF CAUGHT!", 1.2);
+      audio?.playCatchSnap?.();
+      return true;
+    }
+  }
+
+  if (state.subPhase === "heave_pull") {
+    if (state.branchHookReady) {
+      beginSnowbankAfterglow(state, audio, helpers);
+      return true;
+    }
+    return triggerHeavePull(state, audio, helpers);
+  }
+
+  if (state.subPhase === "afterglow" && state.afterglowTimer >= 5.2) {
+    state.exiting = true;
+    return true;
+  }
+
+  return false;
+}
+
+function stepIceParticles(state, deltaSec) {
+  // Step 1: Advance ice shavings, spin crystals, and skate blade etchings with smooth fade decay.
+  for (let idx = state.sprayParticles.length - 1; idx >= 0; idx--) {
+    const pt = state.sprayParticles[idx];
+    pt.life += deltaSec;
+    pt.x += pt.vx * deltaSec;
+    pt.y += pt.vy * deltaSec;
+    pt.vy += 120 * deltaSec;
+    if (pt.life >= pt.maxLife) state.sprayParticles.splice(idx, 1);
+  }
+  for (let idx = state.crystalParticles.length - 1; idx >= 0; idx--) {
+    const crystal = state.crystalParticles[idx];
+    crystal.life += deltaSec;
+    crystal.x += crystal.vx * deltaSec;
+    crystal.y += crystal.vy * deltaSec;
+    if (crystal.life >= crystal.maxLife) state.crystalParticles.splice(idx, 1);
+  }
+  for (let idx = state.skateTrails.length - 1; idx >= 0; idx--) {
+    state.skateTrails[idx].life += deltaSec;
+    if (state.skateTrails[idx].life >= 1.7) state.skateTrails.splice(idx, 1);
+  }
+}
+
+function stepActASkating(state, deltaSec, keys, audio, helpers) {
+  // Step 1: Handle Beat 2 slip reset recovery under 1.1s without ever restarting Beat 1.
+  if (state.slipResetTimer > 0) {
+    state.slipResetTimer = Math.max(0, state.slipResetTimer - deltaSec);
+    if (state.slipResetTimer <= 0) {
+      state.px = 780;
+      state.py = ICE_SURFACE_Y;
+      state.pvx = 58;
+      state.pvy = 0;
+      state.pOnGround = true;
+      state.hx = 754;
+      state.hy = ICE_SURFACE_Y;
+      state.heroLine = "Steady blades - jump right before the dark spiderweb ice!";
+      state.heroLineTimer = 2.8;
+    }
+    return;
+  }
+
+  // Step 2: Compute responsive ice-skate inertia, braking spray fans, and West Arch breather exit.
+  const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
+  const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
+  const jumpPressed = keys.has("Space") || keys.has("KeyW") || keys.has("ArrowUp");
+
+  const targetSpeed = moveRight ? 124 : (moveLeft ? (state.px < 220 ? -84 : 26) : 78);
+  const previousVx = state.pvx;
+  state.pvx += (targetSpeed - state.pvx) * Math.min(1, deltaSec * 5.2);
+
+  if (moveLeft && previousVx > 56 && Math.random() < 0.35) {
+    spawnIceSprayFan(state, state.px + 4, state.py, 1, 5);
+    audio?.playSkid?.("snow");
+  }
+
+  state.pFacing = state.pvx < -8 ? -1 : 1;
+  state.px = Math.max(24, Math.min(1550, state.px + state.pvx * deltaSec));
+  state.skatePhase += deltaSec * (Math.abs(state.pvx) / 82) * 5.4;
+
+  if (state.px <= 36 && moveLeft) {
+    state.exiting = true;
+    state.aborted = true;
+    return;
+  }
+
+  // Step 3: Trigger synchronized couple arabesque spin in Beat 1 rings or crisp skate leap in Beat 2.
+  if (jumpPressed && state.pOnGround) {
+    const activeRing = state.beat === 1 ? findActiveChimeRing(state) : null;
+    if (activeRing && state.spinTimer <= 0) {
+      triggerArabesqueSpin(state, activeRing, audio);
+    } else if (state.jumpWindupTimer <= 0) {
+      const onSnowRamp = SNOW_DRIFT_RAMPS.some((ramp) => Math.abs(state.px - ramp.x) <= ramp.width * 0.65);
+      state.pvy = onSnowRamp ? -224 : -194;
+      state.pOnGround = false;
+      state.jumpWindupTimer = 0.16;
+      spawnIceSprayFan(state, state.px, state.py, -1, onSnowRamp ? 10 : 6);
+      if (onSnowRamp) setChapterPopup(state, "RAMP BOOST LEAP!", 1.0);
+      audio?.playJump?.();
+    }
+  }
+
+  // Step 4: Integrate vertical leap arc and keep R. gliding hand-in-hand right beside Poppy.
+  if (!state.pOnGround) {
+    state.py += state.pvy * deltaSec;
+    state.pvy += 510 * deltaSec;
+    if (state.py >= ICE_SURFACE_Y) {
+      state.py = ICE_SURFACE_Y;
+      state.pvy = 0;
+      state.pOnGround = true;
+      spawnIceSprayFan(state, state.px, state.py, 1, 6);
+      audio?.playLand?.("snow", 0.5);
+    }
+  }
+
+  const desiredHeroX = state.px - 24;
+  state.hx += (desiredHeroX - state.hx) * Math.min(1, deltaSec * 12);
+  state.hy = state.py;
+  state.hFacing = state.pFacing;
+
+  if (state.pOnGround && Math.abs(state.pvx) > 20 && state.skateTrails.length < 64) {
+    state.skateTrails.push({ x: state.px - 4, hX: state.hx - 4, sway: Math.sin(state.skatePhase) * 2.5, life: 0 });
+  }
+
+  // Step 5: Advance Beat 1 -> Beat 2 with a mid-mission co-op high-five, and check Beat 2 thin-ice cracks.
+  if (state.beat === 1 && state.px >= 780) {
+    state.beat = 2;
+    state.beatCheckpointX = 780;
+    state.beatTimer = 0;
+    state.highFiveTimer = 0.52;
+    state.hitstopTimer = 0.055;
+    state.heroLine = "Nice glide! Leap [SPACE] over the dark spiderweb cracks ahead!";
+    state.heroLineTimer = 3.2;
+    setChapterPopup(state, "STAGE 2/4 - THIN ICE AHEAD!", 1.6);
+    recordBeatCleared(helpers?.stats || {}, "ice", 2);
+    audio?.playBell?.(2);
+  }
+
+  if (state.beat === 2) {
+    const guidance = evaluateGuidanceLadder(helpers?.stats || {}, "ice", state.beatTimer, state.hintTier);
+    state.hintTier = guidance.tier;
+    if (guidance.shouldAssist) {
+      const upcomingCrack = THIN_ICE_CRACKS.find((patch) => patch.x - state.px > 18 && patch.x - state.px < 56);
+      if (upcomingCrack && state.pOnGround) {
+        setChapterPopup(state, "JUMP NOW - SPACE!", 0.5);
+      }
+    }
+
+    for (const crackPatch of THIN_ICE_CRACKS) {
+      const insideCrack = Math.abs(state.px - crackPatch.x) < 18;
+      if (insideCrack && state.pOnGround && state.py >= ICE_SURFACE_Y - 2) {
+        if (state.hintTier >= 3) {
+          state.pvy = -188;
+          state.pOnGround = false;
+          state.heroLine = "Got your waist - hopping right over that crack!";
+          state.heroLineTimer = 2.2;
+          audio?.playJump?.();
+          break;
+        }
+        state.fails = recordMissionFail(helpers?.stats || {}, "ice");
+        state.slipResetTimer = 1.1;
+        state.shakeTimer = 0.35;
+        state.crackBurstX = crackPatch.x;
+        state.crackBurstTimer = 1.0;
+        setChapterPopup(state, "THIN ICE CRACKED - JUMP OVER!", 1.2);
+        audio?.playBridgeCrack?.();
+        return;
+      }
+    }
+  }
+
+  // Step 6: Trigger the 3.2s Mid-Chapter Fracture Cutscene once the skating pair reaches x >= 1530.
+  if (state.px >= FRACTURE_TRIGGER_X && !state.fractureDone) {
+    state.subPhase = "fracture_cutscene";
+    state.cutsceneTimer = 0;
+    state.pOnGround = true;
+    state.py = ICE_SURFACE_Y;
+    state.pvy = 0;
+    state.shakeTimer = 0.58;
+    state.hudTitle = "MID-LAKE FRACTURE!";
+    setChapterPopup(state, "THE MIDDLE SHEET IS BREAKING!", 2.0);
+    audio?.playBridgeCrack?.();
+  }
+}
+
+function stepFractureCutscene(state, deltaSec, audio, helpers) {
+  // Step 1: R. shoves Poppy east onto solid snow (px = 1860) right as hx = 1610 collapses waist-deep!
+  const previousTimer = state.cutsceneTimer;
+  state.cutsceneTimer += deltaSec;
+  const elapsed = state.cutsceneTimer;
+
+  if (elapsed < 1.15) {
+    const pushFrac = Math.min(1, elapsed / 1.15);
+    const easedPush = 1 - Math.pow(1 - pushFrac, 3);
+    state.px = FRACTURE_TRIGGER_X + (SAFE_EAST_BANK_X - FRACTURE_TRIGGER_X) * easedPush;
+    state.py = ICE_SURFACE_Y;
+    state.pFacing = -1;
+    state.hx = FRACTURE_TRIGGER_X + (HERO_HOLE_X - FRACTURE_TRIGGER_X) * Math.min(1, pushFrac * 1.2);
+    state.hy = ICE_SURFACE_Y;
+    state.hFacing = 1;
+  } else {
+    if (previousTimer < 1.15) {
+      state.hx = HERO_HOLE_X;
+      state.hy = 218;
+      state.shakeTimer = 0.45;
+      state.heroLine = "Stay back! The middle sheet won't hold standing weight!";
+      state.heroLineTimer = 3.6;
+      state.poppyLine = "Hold onto the shelf - I am coming to pull you out!";
+      state.poppyLineTimer = 2.8;
+      spawnIceSprayFan(state, HERO_HOLE_X, ICE_SURFACE_Y, 1, 14);
+      spawnIceSprayFan(state, HERO_HOLE_X, ICE_SURFACE_Y, -1, 14);
+      audio?.playSplash?.();
+      audio?.playBridgeCrack?.();
+    }
+    state.px = SAFE_EAST_BANK_X;
+    state.pFacing = -1;
+  }
+
+  if (elapsed >= 3.2) {
+    state.fractureDone = true;
+    state.subPhase = "crawl_rescue";
+    state.beat = 3;
+    state.beatCheckpointX = SAFE_EAST_BANK_X;
+    state.beatTimer = 0;
+    state.pvx = 0;
+    state.hudTitle = "STAGE 3/4: THIN-ICE RESCUE";
+    recordBeatCleared(helpers?.stats || {}, "ice", 3);
+  }
+}
+
+function stepActBRescue(state, deltaSec, keys, audio, helpers) {
+  // Step 1: Evaluate the 5-layer guidance ladder so Poppy discovers [S] crawl without ever getting stuck.
+  const guidance = evaluateGuidanceLadder(helpers?.stats || {}, "ice", state.beatTimer, state.hintTier);
+  state.hintTier = guidance.tier;
+  if (guidance.shouldHint) {
+    state.heroLine = guidance.message;
+    state.heroLineTimer = 4.4;
+  }
+  if (guidance.assistJustStarted) {
+    state.broomExtended = true;
+    state.heroLine = guidance.message;
+    state.heroLineTimer = 4.4;
+    setChapterPopup(state, "R. SLID HIS BROOM TO X 1755!", 1.8);
+    audio?.playSlide?.();
+  }
+  if (guidance.shouldStorySave) {
+    state.broomExtended = true;
+    state.branchHookReady = true;
+    state.heroLine = guidance.message;
+    state.heroLineTimer = 4.6;
+    setChapterPopup(state, "SCARF HOOKED ON PINE - PRESS E!", 2.2);
+    audio?.playTaskUnlock?.();
+  }
+
+  const compassState = stepIdleCompass(state.compass, deltaSec, state.px, state.knockbackTimer > 0, false);
+  state.compassPulse = compassState.pulseAlpha;
+  if (compassState.shouldNudge && state.hintTier === 0) {
+    state.heroLine = "The ice cracks under boots - spread your weight flat along the surface!";
+    state.heroLineTimer = 3.6;
+  }
+
+  // Step 2: Animate scarf toss arc when Poppy presses [E] within reach of R.
+  if (state.scarfTossTimer > 0) {
+    state.scarfTossTimer = Math.max(0, state.scarfTossTimer - deltaSec);
+    if (state.scarfTossTimer <= 0) {
+      state.scarfConnected = true;
+      if (state.branchHookReady) {
+        beginSnowbankAfterglow(state, audio, helpers);
+      } else {
+        state.subPhase = "heave_pull";
+        state.pullCount = 0;
+        state.hudTitle = "STAGE 4/4: PULL HIM OUT!";
+        setChapterPopup(state, "SPACE OR E TO PULL 1/3!", 1.6);
+      }
+    }
+    return;
+  }
+
+  // Step 3: Handle gentle 1.0s knockback onto solid 1860 snow bank if she walked upright on thin ice.
+  if (state.knockbackTimer > 0) {
+    state.knockbackTimer = Math.max(0, state.knockbackTimer - deltaSec);
+    state.px += (SAFE_EAST_BANK_X - state.px) * Math.min(1, deltaSec * 8.5);
+    state.pvx = 0;
+    return;
+  }
+
+  // Step 4: Flat prone belly-crawl [S/ArrowDown] spreads weight safely (48 px/s); upright walking cracks!
+  state.pCrouch = keys.has("KeyS") || keys.has("ArrowDown");
+  const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
+  const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
+  const inputDir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+  const moveSpeed = state.pCrouch ? 48 : 88;
+  state.pvx = inputDir * moveSpeed;
+
+  if (inputDir !== 0) {
+    state.pFacing = inputDir;
+    if (state.pCrouch) {
+      state.crawlPhase += deltaSec * 6.5;
+    }
+  }
+
+  state.px = Math.max(1660, Math.min(1980, state.px + state.pvx * deltaSec));
+
+  if (!state.pCrouch && Math.abs(state.pvx) > 10 && state.px >= 1650 && state.px <= 1815) {
+    state.fails = recordMissionFail(helpers?.stats || {}, "ice");
+    state.knockbackTimer = 1.0;
+    state.shakeTimer = 0.34;
+    state.crackBurstX = state.px;
+    state.crackBurstTimer = 1.1;
+    state.heroLine = "Careful! Standing upright puts too much weight on one spot!";
+    state.heroLineTimer = 3.2;
+    setChapterPopup(state, "TOO HEAVY STANDING! CRACK!", 1.35);
+    spawnIceSprayFan(state, state.px, state.py, 1, 9);
+    audio?.playBridgeCrack?.();
+    return;
+  }
+
+  if (keys.has("KeyE") && state.px <= getScarfReachThreshold(state)) {
+    interactIceChapter(state, audio, helpers);
+  }
+}
+
+function stepHeavePull(state, deltaSec, keys, audio, helpers) {
+  // Step 1: Tick pull cooldowns and accept rhythmic [Space] or [E] two-handed scarf heaves.
+  state.pullCooldown = Math.max(0, state.pullCooldown - deltaSec);
+  state.pullAnimTimer = Math.max(0, state.pullAnimTimer - deltaSec);
+  state.slipGaspTimer = Math.max(0, state.slipGaspTimer - deltaSec);
+  state.pFacing = -1;
+  state.pCrouch = false;
+
+  if ((keys.has("Space") || keys.has("KeyE")) && state.pullCooldown <= 0 && state.slipGaspTimer <= 0) {
+    triggerHeavePull(state, audio, helpers);
+  }
+}
+
+function stepSnowbankAfterglow(state, deltaSec, audio, helpers) {
+  // Step 1: Play the 8.5s snowbank laugh, frost-breath heart, and warm scarf-wrap signature moment!
+  const prevTimer = state.afterglowTimer;
+  state.afterglowTimer += deltaSec;
+  const elapsed = state.afterglowTimer;
+
+  if (prevTimer < 3.3 && elapsed >= 3.3) {
+    state.poppyLine = "Hold still - wrapping my scarf back around your neck.";
+    state.poppyLineTimer = 2.8;
+    audio?.playPet?.();
+  }
+
+  if (!state.signatureTriggered && elapsed >= 3.55) {
+    state.signatureTriggered = true;
+    const effort = getEffortCelebrationLine(helpers?.stats || {}, "ice");
+    awardFestivalLight(helpers?.stats, "ice_rescue");
+    helpers?.onSignature?.({
+      id: "ice_rescue",
+      caption: "You pulled him out.",
+      focusX: AFTERGLOW_BANK_X,
+      focusY: 184,
+      festivalLightId: "ice_rescue",
+      hardEarned: effort.hardEarned,
+    });
+    helpers?.onAwardRibbon?.();
+    state.heroLine = effort.line;
+    state.heroLineTimer = 3.2;
+  }
+
+  if (elapsed >= 6.4) {
+    // Step 2: Walk side-by-side eastward toward the Shrine bank lantern arch at 14756.
+    state.pFacing = 1;
+    state.hFacing = 1;
+    state.px = Math.min(2160, state.px + 54 * deltaSec);
+    state.hx = state.px - 24;
+  }
+
+  if (elapsed >= 8.5 && !state.exiting) {
+    state.exiting = true;
+  }
+}
+
+export function stepIceChapter(state, dt, keys, audio, helpers) {
+  if (!state || !state.active) return;
+
+  // Step 1: Handle smooth fade-in/out and Escape breather exit while keeping beatsCleared saved.
+  if (keys?.has("Escape") && !state.exiting) {
+    state.exiting = true;
+    state.aborted = !state.won;
+  }
+  if (state.exiting) {
+    state.fade = Math.min(1, state.fade + dt / 0.45);
+    if (state.fade >= 1) state.exitDone = true;
+    return;
+  }
+  state.fade = Math.max(0, state.fade - dt / 0.45);
+
+  if (state.hitstopTimer > 0) {
+    state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
+    return;
+  }
+
+  // Step 2: Update timers, particles, and 9-second anti-softlock physics/input watchdog.
+  state.animTime += dt;
+  state.beatTimer += dt;
+  state.spinTimer = Math.max(0, state.spinTimer - dt);
+  state.jumpWindupTimer = Math.max(0, state.jumpWindupTimer - dt);
+  state.highFiveTimer = Math.max(0, state.highFiveTimer - dt);
+  state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+  state.crackBurstTimer = Math.max(0, state.crackBurstTimer - dt);
+  state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
+  state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  state.popupTimer = Math.max(0, state.popupTimer - dt);
+  stepIceParticles(state, dt);
+
+  const actorProxy = { x: state.px, y: state.py, vx: state.pvx, vy: state.pvy, onGround: state.pOnGround };
+  if (guardActorBounds(actorProxy, state.beatCheckpointX, ICE_SURFACE_Y, 16, CHAPTER_WIDTH - 24, 266)) {
+    state.px = actorProxy.x;
+    state.py = actorProxy.y;
+    state.pvx = 0;
+    state.pvy = 0;
+    state.pOnGround = true;
+  }
+
+  if (state.subPhase === "fracture_cutscene") {
+    state.watchdogTimer += dt;
+    if (state.watchdogTimer > 9.0) {
+      state.fractureDone = true;
+      state.subPhase = "crawl_rescue";
+      state.px = SAFE_EAST_BANK_X;
+      state.py = ICE_SURFACE_Y;
+      state.hx = HERO_HOLE_X;
+      state.hy = 218;
+      state.watchdogTimer = 0;
+    }
+  } else {
+    state.watchdogTimer = 0;
+  }
+
+  // Step 3: Step current chapter phase and smoothly track horizontal camera + top HUD bar.
+  if (state.subPhase === "skating") {
+    stepActASkating(state, dt, keys, audio, helpers);
+    state.hudTitle = state.beat === 1 ? "STAGE 1/4: AURORA CHIME SKATE" : "STAGE 2/4: THIN-ICE SPIDERWEBS";
+    state.hudProgress = Math.min(0.58, Math.max(0.05, (state.px - 90) / 2500));
+  } else if (state.subPhase === "fracture_cutscene") {
+    stepFractureCutscene(state, dt, audio, helpers);
+    state.hudProgress = 0.6;
+  } else if (state.subPhase === "crawl_rescue") {
+    stepActBRescue(state, dt, keys, audio, helpers);
+    const crawlSpan = Math.max(0, (SAFE_EAST_BANK_X - state.px) / 190);
+    state.hudProgress = 0.62 + Math.min(0.18, crawlSpan * 0.18);
+  } else if (state.subPhase === "heave_pull") {
+    stepHeavePull(state, dt, keys, audio, helpers);
+    state.hudProgress = 0.8 + (state.pullCount / 3) * 0.18;
+  } else if (state.subPhase === "afterglow") {
+    stepSnowbankAfterglow(state, dt, audio, helpers);
+  }
+
+  const focusTargetX = state.subPhase === "crawl_rescue" || state.subPhase === "heave_pull"
+    ? (state.px + state.hx) * 0.5
+    : state.px + 42;
+  const targetCamX = Math.max(0, Math.min(CHAPTER_WIDTH - 480, focusTargetX - 240));
+  state.camX += (targetCamX - state.camX) * Math.min(1, dt * 6.8);
+}
+
+function drawAuroraRibbons(ctx, time, virtualW, flippedY = false) {
+  // Step 1: Paint 3 waving aurora borealis curtains (mint, rose, gold) in sky or mirror-ice reflection.
+  const bands = [
+    { color: "rgba(140, 224, 210, 0.22)", baseY: 42, amp: 11, freq: 0.016, speed: 1.3 },
+    { color: "rgba(248, 188, 200, 0.17)", baseY: 56, amp: 9, freq: 0.021, speed: 1.7 },
+    { color: "rgba(250, 214, 114, 0.14)", baseY: 34, amp: 7, freq: 0.013, speed: 1.0 },
+  ];
+  for (const band of bands) {
+    ctx.fillStyle = band.color;
+    for (let sx = 0; sx < virtualW; sx += 6) {
+      const wave = Math.sin(sx * band.freq + time * band.speed) * band.amp;
+      const ribbonY = flippedY
+        ? Math.round(ICE_SURFACE_Y + 10 + (band.baseY * 0.55) - wave * 0.5)
+        : Math.round(band.baseY + wave);
+      ctx.fillRect(sx, ribbonY, 6, flippedY ? 12 : 18);
+    }
+  }
+}
+
+function drawSnowPines(ctx, camX, virtualW, reflected = false) {
+  // Step 1: Render snow-dusted pine silhouettes along the far lake rim (and inverted in the mirror ice).
+  for (let worldX = 40; worldX < CHAPTER_WIDTH; worldX += 68) {
+    const screenX = Math.round(worldX - camX * 0.55);
+    if (screenX < -32 || screenX > virtualW + 32) continue;
+    const treeHeight = 32 + ((worldX * 13) % 18);
+    ctx.save();
+    if (reflected) {
+      ctx.translate(screenX, ICE_SURFACE_Y + 4);
+      ctx.scale(1, -0.62);
+      ctx.globalAlpha = 0.25;
+    } else {
+      ctx.translate(screenX, ICE_SURFACE_Y - 12);
+    }
+    ctx.fillStyle = "#17223d";
+    ctx.beginPath();
+    ctx.moveTo(0, -treeHeight);
+    ctx.lineTo(-13, 0);
+    ctx.lineTo(13, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#8ca3d1";
+    ctx.fillRect(-5, -treeHeight + 4, 10, 3);
+    ctx.fillRect(-8, -Math.round(treeHeight * 0.55), 14, 2);
+    ctx.restore();
+  }
+}
+
+function drawFrostBreathHeart(ctx, centerX, topY, time) {
+  // Step 1: Curl twin frosty mist clouds inward into a delicate glowing pale-rose heart on the snowbank!
+  const pulse = 1 + Math.sin(time * 3.8) * 0.08;
+  ctx.save();
+  ctx.translate(Math.round(centerX), Math.round(topY));
+  ctx.scale(pulse, pulse);
+  ctx.strokeStyle = "rgba(255, 244, 226, 0.82)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 6);
+  ctx.quadraticCurveTo(-11, -2, -6, -8);
+  ctx.quadraticCurveTo(-1, -12, 0, -5);
+  ctx.quadraticCurveTo(1, -12, 6, -8);
+  ctx.quadraticCurveTo(11, -2, 0, 6);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(248, 188, 200, 0.36)";
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflection, helpers) {
+  const poppyScreenX = Math.round(state.px - camX);
+  const heroScreenX = Math.round(state.hx - camX);
+  const poppySheet = styledPoppyImg || imgs?.poppy;
+  const lightCount = helpers?.stats?.memory?.festivalLights?.length || (state.signatureTriggered ? 8 : 6);
+
+  if (!isReflection) {
+    drawActorBacklightRim(ctx, poppyScreenX, state.py, 1.0);
+    drawActorBacklightRim(ctx, heroScreenX, state.hy, 0.95);
+  }
+
+  // Case 1: Synchronized hand-in-hand couple sheet frame (skating duet or snowbank tumble/scarf-wrap).
+  const inPairedSkate = state.subPhase === "skating" && state.pOnGround && state.highFiveTimer <= 0;
+  const inSnowbankDuet = state.subPhase === "afterglow" && state.afterglowTimer < 6.4;
+  if (imgs?.coupleDuet && (inPairedSkate || inSnowbankDuet)) {
+    const pairScreenX = Math.round((poppyScreenX + heroScreenX) * 0.5);
+    const pairFootY = Math.round(state.py);
+    let duetCol = Math.floor(state.skatePhase) % 2;
+    if (inPairedSkate && state.spinTimer > 0) {
+      duetCol = state.spinTimer > 0.34 ? 2 : 3;
+    } else if (inSnowbankDuet) {
+      duetCol = state.afterglowTimer < 3.3 ? 8 : 9;
+    }
+    ctx.save();
+    ctx.translate(pairScreenX, isReflection ? ICE_SURFACE_Y + (ICE_SURFACE_Y - pairFootY) + 2 : pairFootY);
+    if (isReflection) {
+      ctx.scale(state.pFacing, -0.74);
+      ctx.globalAlpha = 0.32;
+    } else {
+      ctx.scale(state.pFacing, 1);
+    }
+    ctx.drawImage(imgs.coupleDuet, duetCol * 64, 2 * 56, 64, 56, -32, -50, 64, 56);
+    if (!isReflection && state.spinTimer > 0.42) {
+      // Bold 14px aurora smear crescent around the couple spin!
+      ctx.strokeStyle = "#fff4e2";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -24, 18, -0.6, 1.9);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Case 2: Draw R. individually (skating fallback, fracture shove, waist-deep in ice hole, or walking out).
+  ctx.save();
+  const heroDrawY = isReflection ? ICE_SURFACE_Y + (ICE_SURFACE_Y - state.hy) + 2 : Math.round(state.hy);
+  ctx.translate(heroScreenX, heroDrawY);
+  if (isReflection) {
+    ctx.scale(state.hFacing, -0.74);
+    ctx.globalAlpha = 0.3;
+  } else {
+    ctx.scale(state.hFacing, 1);
+  }
+
+  const heroInWater = state.subPhase === "crawl_rescue" || state.subPhase === "heave_pull"
+    || (state.subPhase === "fracture_cutscene" && state.cutsceneTimer >= 1.15);
+
+  if (heroInWater && !isReflection) {
+    // Clip R. waist-deep at the jagged ice water surface!
+    ctx.beginPath();
+    ctx.rect(-34, -56, 68, Math.max(18, 44 - (state.hy - ICE_SURFACE_Y)));
+    ctx.clip();
+    const shiverOffset = Math.round(Math.sin(time * 26) * 1);
+    if (imgs?.coupleDuet) {
+      const holeCol = (state.scarfConnected || state.scarfTossTimer > 0) ? 7 : 6;
+      ctx.drawImage(imgs.coupleDuet, holeCol * 64, 2 * 56, 64, 56, -32 + shiverOffset, -50, 64, 56);
+    } else if (imgs?.companion) {
+      ctx.drawImage(imgs.companion, 4 * 48, 0, 48, 48, -24 + shiverOffset, -42, 48, 48);
+    }
+  } else if (state.highFiveTimer > 0 && imgs?.interactExt) {
+    ctx.drawImage(imgs.interactExt, 9 * 48, 3 * 48, 48, 48, -24, -42, 48, 48);
+  } else if (state.subPhase === "fracture_cutscene" && state.cutsceneTimer < 1.15 && imgs?.companionAction) {
+    ctx.drawImage(imgs.companionAction, 8 * 48, 0, 48, 48, -24, -42, 48, 48);
+  } else if (imgs?.companion) {
+    const compCol = Math.abs(state.pvx) > 12 ? (1 + (Math.floor(state.skatePhase) % 2)) : 0;
+    ctx.rotate(state.subPhase === "skating" ? 0.08 : 0);
+    ctx.drawImage(imgs.companion, compCol * 48, 0, 48, 48, -24, -42, 48, 48);
+  }
+  ctx.restore();
+
+  // Case 3: Draw Poppy individually (belly-crawl, two-handed 25-deg scarf heave, skate leap, or fallback duet).
+  ctx.save();
+  const poppyDrawY = isReflection ? ICE_SURFACE_Y + (ICE_SURFACE_Y - state.py) + 2 : Math.round(state.py);
+  ctx.translate(poppyScreenX, poppyDrawY);
+  if (isReflection) {
+    ctx.scale(state.pFacing, -0.74);
+    ctx.globalAlpha = 0.32;
+  } else {
+    ctx.scale(state.pFacing, 1);
+  }
+
+  if (state.pCrouch && state.subPhase === "crawl_rescue") {
+    if (imgs?.coupleDuet) {
+      const crawlCol = 4 + (Math.floor(state.crawlPhase) % 2);
+      ctx.drawImage(imgs.coupleDuet, crawlCol * 64, 2 * 56, 64, 56, -32, -50, 64, 56);
+    } else if (poppySheet) {
+      ctx.scale(1.24, 0.72);
+      ctx.drawImage(poppySheet, 0, 4 * 48, 48, 48, -24, -40, 48, 48);
+    }
+  } else if (state.subPhase === "heave_pull") {
+    const heaveLean = state.pullAnimTimer > 0 ? -0.44 : -0.24;
+    ctx.rotate(heaveLean);
+    if (imgs?.interactExt) {
+      const pullCol = state.pullAnimTimer > 0.25 ? 6 : 5;
+      ctx.drawImage(imgs.interactExt, pullCol * 48, 2 * 48, 48, 48, -24, -42, 48, 48);
+    } else if (poppySheet) {
+      ctx.drawImage(poppySheet, 5 * 48, 4 * 48, 48, 48, -24, -42, 48, 48);
+    }
+    if (!isReflection && state.pullAnimTimer > 0.3) {
+      ctx.strokeStyle = "#fad672";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(-4, -22, 16, 0.2, 2.2);
+      ctx.stroke();
+    }
+  } else if (state.highFiveTimer > 0 && imgs?.interactExt) {
+    ctx.drawImage(imgs.interactExt, 9 * 48, 2 * 48, 48, 48, -24, -42, 48, 48);
+  } else if (poppySheet) {
+    let row = 1;
+    let col = Math.floor(state.skatePhase) % 6;
+    if (state.spinTimer > 0) {
+      row = 4;
+      col = 1 + (Math.floor(time * 12) % 4);
+    } else if (!state.pOnGround) {
+      row = 3;
+      col = state.pvy < 0 ? 1 : 3;
+    } else if (state.afterglowTimer > 0 && state.afterglowTimer < 6.4) {
+      row = 4;
+      col = state.afterglowTimer < 3.3 ? 7 : 5;
+    } else if (Math.abs(state.pvx) <= 10) {
+      row = 0;
+      col = Math.floor(time * 1.5) % 3;
+    }
+    ctx.rotate(state.subPhase === "skating" && state.pOnGround ? 0.08 : 0);
+    ctx.drawImage(poppySheet, col * 48, row * 48, 48, 48, -24, -42, 48, 48);
+  }
+
+  if (!isReflection) {
+    drawFestivalBackLantern(ctx, lightCount, state.pCrouch, time);
+  }
+  ctx.restore();
+}
+
+export function drawIceChapter(
+  ctx,
+  state,
+  imgs,
+  styledPoppyImg,
+  time,
+  virtualW,
+  virtualH,
+  drawPixelText,
+  activeBubbles,
+  herName = "Poppy",
+  yourName = "R."
+) {
+  if (!state) return;
+  const camX = Math.round(state.camX);
+  const shakeX = state.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 5) : 0;
+  const shakeY = state.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
+
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  // Step 1: Paint starlit Act VIII night sky, aurora borealis ribbons, and snow-clad peaks.
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, ICE_SURFACE_Y);
+  skyGrad.addColorStop(0, "#0f152a");
+  skyGrad.addColorStop(0.58, "#1b284a");
+  skyGrad.addColorStop(1, "#2f436e");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, virtualW, ICE_SURFACE_Y);
+
+  for (let starIdx = 0; starIdx < 36; starIdx++) {
+    const sx = ((starIdx * 79 + Math.round(camX * 0.12)) % virtualW + virtualW) % virtualW;
+    const sy = 10 + ((starIdx * 37) % 108);
+    const twinkle = Math.sin(time * 2.6 + starIdx) > 0.35;
+    ctx.fillStyle = twinkle ? "#fff4e2" : "#8ca3d1";
+    ctx.fillRect(sx, sy, twinkle && starIdx % 4 === 0 ? 2 : 1, 1);
+  }
+
+  drawAuroraRibbons(ctx, time, virtualW, false);
+
+  // Far snow-capped mountain ridge
+  ctx.fillStyle = "#223154";
+  ctx.beginPath();
+  ctx.moveTo(0, ICE_SURFACE_Y - 10);
+  for (let mx = 0; mx <= virtualW + 40; mx += 48) {
+    const peakH = 44 + Math.sin((mx + camX * 0.22) * 0.018) * 22;
+    ctx.lineTo(mx, ICE_SURFACE_Y - peakH);
+  }
+  ctx.lineTo(virtualW, ICE_SURFACE_Y - 10);
+  ctx.closePath();
+  ctx.fill();
+
+  drawSnowPines(ctx, camX, virtualW, false);
+
+  // Step 2: Render the starlit mirror-ice surface + inverted reflections of aurora, pines, Poppy, and R.!
+  const iceGrad = ctx.createLinearGradient(0, ICE_SURFACE_Y, 0, virtualH);
+  iceGrad.addColorStop(0, "#5c7ca8");
+  iceGrad.addColorStop(0.45, "#39527a");
+  iceGrad.addColorStop(1, "#1e2c4a");
+  ctx.fillStyle = iceGrad;
+  ctx.fillRect(0, ICE_SURFACE_Y, virtualW, virtualH - ICE_SURFACE_Y);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(Math.max(0, ICE_SHEET_START_X - camX), ICE_SURFACE_Y, ICE_SHEET_END_X - ICE_SHEET_START_X, virtualH - ICE_SURFACE_Y);
+  ctx.clip();
+  drawAuroraRibbons(ctx, time, virtualW, true);
+  drawSnowPines(ctx, camX, virtualW, true);
+  drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, true, null);
+
+  // Shimmering horizontal mirror sheen lines & curved skate-blade etchings
+  ctx.fillStyle = "rgba(255, 244, 226, 0.14)";
+  for (let sheenY = ICE_SURFACE_Y + 5; sheenY < virtualH; sheenY += 9) {
+    ctx.fillRect(0, sheenY, virtualW, 1);
+  }
+  for (const trail of state.skateTrails) {
+    const alpha = Math.max(0, 0.52 * (1 - trail.life / 1.7));
+    ctx.fillStyle = `rgba(255, 244, 226, ${alpha.toFixed(2)})`;
+    ctx.fillRect(Math.round(trail.x - camX), Math.round(ICE_SURFACE_Y + 1 + trail.sway), 5, 1);
+    ctx.fillRect(Math.round(trail.hX - camX), Math.round(ICE_SURFACE_Y + 3 - trail.sway), 5, 1);
+  }
+  ctx.restore();
+
+  // Solid snow-packed West Shore (0..88) and East Shrine Bank (1835..2400)
+  ctx.fillStyle = "#dce6f7";
+  ctx.fillRect(-camX, ICE_SURFACE_Y - 3, ICE_SHEET_START_X, 16);
+  ctx.fillRect(ICE_SHEET_END_X - camX, ICE_SURFACE_Y - 4, CHAPTER_WIDTH - ICE_SHEET_END_X, 24);
+  ctx.fillStyle = "#9bb0d4";
+  ctx.fillRect(-camX, ICE_SURFACE_Y + 9, ICE_SHEET_START_X, 58);
+  ctx.fillRect(ICE_SHEET_END_X - camX, ICE_SURFACE_Y + 12, CHAPTER_WIDTH - ICE_SHEET_END_X, 58);
+
+  // East Shrine welcoming stone lantern post at x = 2120
+  const shrinePostX = Math.round(2120 - camX);
+  if (shrinePostX > -30 && shrinePostX < virtualW + 30) {
+    ctx.fillStyle = "#2b334a";
+    ctx.fillRect(shrinePostX - 3, ICE_SURFACE_Y - 38, 6, 36);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(shrinePostX - 6, ICE_SURFACE_Y - 46, 12, 10);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(shrinePostX - 4, ICE_SURFACE_Y - 44, 8, 6);
+  }
+
+  // Step 3: Draw Beat 1 golden aurora chime rings, Beat 2 thin-ice spiderwebs & snow ramps, and fracture hole.
+  for (const ring of AURORA_CHIME_RINGS) {
+    const rx = Math.round(ring.x - camX);
+    if (rx < -40 || rx > virtualW + 40) continue;
+    const cleared = state.ringsCleared[ring.index];
+    ctx.save();
+    ctx.strokeStyle = cleared ? "rgba(140, 224, 210, 0.45)" : "#fad672";
+    ctx.lineWidth = cleared ? 1 : 2;
+    ctx.beginPath();
+    ctx.ellipse(rx, ICE_SURFACE_Y + 2, 22 + Math.sin(time * 4 + ring.index) * 2, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (!cleared && Math.abs(state.px - ring.x) < 62 && drawPixelText) {
+      drawPixelText(ctx, rx - 18, ICE_SURFACE_Y - 56, "SPACE SPIN", "#fad672", "#1b1224");
+    }
+    ctx.restore();
+  }
+
+  for (const ramp of SNOW_DRIFT_RAMPS) {
+    const rampX = Math.round(ramp.x - camX);
+    if (rampX < -40 || rampX > virtualW + 40) continue;
+    ctx.fillStyle = "#eef4ff";
+    ctx.beginPath();
+    ctx.moveTo(rampX - 18, ICE_SURFACE_Y + 1);
+    ctx.lineTo(rampX + 14, ICE_SURFACE_Y - 9);
+    ctx.lineTo(rampX + 18, ICE_SURFACE_Y + 1);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  for (const crackPatch of THIN_ICE_CRACKS) {
+    const cx = Math.round(crackPatch.x - camX);
+    if (cx < -48 || cx > virtualW + 48) continue;
+    const dist = Math.abs(state.px - crackPatch.x);
+    ctx.fillStyle = "rgba(17, 22, 42, 0.72)";
+    ctx.fillRect(cx - 22, ICE_SURFACE_Y, 44, 7);
+    ctx.strokeStyle = dist < 74 ? "#fad672" : "#b9ccf0";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 20, ICE_SURFACE_Y + 3);
+    ctx.lineTo(cx - 5, ICE_SURFACE_Y + 1);
+    ctx.lineTo(cx + 8, ICE_SURFACE_Y + 5);
+    ctx.lineTo(cx + 20, ICE_SURFACE_Y + 2);
+    ctx.moveTo(cx - 4, ICE_SURFACE_Y + 1);
+    ctx.lineTo(cx + 3, ICE_SURFACE_Y + 7);
+    ctx.stroke();
+  }
+
+  // Act B groaning thin-ice sheet veins (1645..1830) and shattered water hole around hx = 1610
+  if (state.subPhase !== "skating") {
+    const holeScreenX = Math.round(HERO_HOLE_X - camX);
+    ctx.strokeStyle = "rgba(220, 234, 255, 0.55)";
+    ctx.beginPath();
+    for (let vx = 1648; vx < 1828; vx += 26) {
+      const svx = Math.round(vx - camX);
+      ctx.moveTo(svx, ICE_SURFACE_Y + 1);
+      ctx.lineTo(svx + 12, ICE_SURFACE_Y + 5);
+      ctx.lineTo(svx + 22, ICE_SURFACE_Y + 2);
+    }
+    ctx.stroke();
+
+    // Dark icy water hole + jagged white ice rim
+    ctx.fillStyle = "#0e162b";
+    ctx.beginPath();
+    ctx.ellipse(holeScreenX, ICE_SURFACE_Y + 4, 27, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#f2f7ff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (state.crackBurstTimer > 0) {
+      const burstX = Math.round(state.crackBurstX - camX);
+      ctx.strokeStyle = "#fff4e2";
+      ctx.beginPath();
+      for (let ray = 0; ray < 6; ray++) {
+        const ang = (ray / 6) * Math.PI;
+        ctx.moveTo(burstX, ICE_SURFACE_Y + 2);
+        ctx.lineTo(burstX + Math.cos(ang) * 20, ICE_SURFACE_Y + 2 + Math.sin(ang) * 8);
+      }
+      ctx.stroke();
+    }
+
+    // Tier 2 wooden broom slid halfway across the ice to x = 1755!
+    if (state.broomExtended) {
+      const broomLeft = Math.round(1632 - camX);
+      const broomRight = Math.round(1755 - camX);
+      ctx.strokeStyle = "#c89442";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(broomLeft, ICE_SURFACE_Y - 1);
+      ctx.lineTo(broomRight, ICE_SURFACE_Y - 2);
+      ctx.stroke();
+      ctx.fillStyle = "#e5a038";
+      ctx.fillRect(broomLeft - 6, ICE_SURFACE_Y - 4, 8, 5);
+    }
+  }
+
+  // Step 4: Draw R. and Poppy upright above the mirror ice, plus the taut crimson-gold scarf arc!
+  drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, false, { stats: null });
+
+  if (state.scarfTossTimer > 0 || state.subPhase === "heave_pull") {
+    const tossProgress = state.scarfTossTimer > 0 ? 1 - state.scarfTossTimer / 0.55 : 1;
+    const startX = Math.round(state.px - 8 - camX);
+    const startY = Math.round(state.py - (state.pCrouch ? 10 : 22));
+    const targetX = Math.round(state.hx + 8 - camX);
+    const targetY = Math.round(state.hy - 24);
+    const curEndX = Math.round(startX + (targetX - startX) * tossProgress);
+    const curEndY = Math.round(startY + (targetY - startY) * tossProgress);
+    const sag = state.subPhase === "heave_pull" ? (state.pullAnimTimer > 0 ? -2 : 4) : -14 * Math.sin(tossProgress * Math.PI);
+
+    ctx.save();
+    ctx.strokeStyle = "#d83e3b";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.quadraticCurveTo((startX + curEndX) * 0.5, (startY + curEndY) * 0.5 + sag, curEndX, curEndY);
+    ctx.stroke();
+    ctx.strokeStyle = "#fad672";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Mid-mission high-five star burst between palms!
+  if (state.highFiveTimer > 0) {
+    const starX = Math.round((state.px + state.hx) * 0.5 - camX);
+    const starY = ICE_SURFACE_Y - 28;
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(starX - 7, starY - 1, 14, 2);
+    ctx.fillRect(starX - 1, starY - 7, 2, 14);
+  }
+
+  // Twin frost-breath heart & 1.5x outlined emotes during snowbank afterglow / key beats
+  const poppyScreenX = Math.round(state.px - camX);
+  const heroScreenX = Math.round(state.hx - camX);
+  if (state.subPhase === "afterglow" && state.afterglowTimer < 6.2) {
+    drawFrostBreathHeart(ctx, (poppyScreenX + heroScreenX) * 0.5, ICE_SURFACE_Y - 46, time);
+    drawOutlinedEmote15x(ctx, imgs?.emotes, state.afterglowTimer >= 3.3 ? 1 : 0, poppyScreenX + 10, ICE_SURFACE_Y - 68);
+  } else if (state.slipGaspTimer > 0) {
+    drawOutlinedEmote15x(ctx, imgs?.emotes, 3, heroScreenX, state.hy - 64);
+  } else if (state.spinTimer > 0.2) {
+    drawOutlinedEmote15x(ctx, imgs?.emotes, 2, poppyScreenX, state.py - 68);
+  }
+
+  // Step 5: Render ice spray particles, aurora crystals, crisp world prompts, and dialogue bubbles.
+  for (const pt of state.sprayParticles) {
+    ctx.globalAlpha = Math.max(0, 1 - pt.life / pt.maxLife);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(Math.round(pt.x - camX), Math.round(pt.y), pt.size, pt.size);
+  }
+  for (const crystal of state.crystalParticles) {
+    ctx.globalAlpha = Math.max(0, 1 - crystal.life / crystal.maxLife);
+    ctx.fillStyle = crystal.color;
+    ctx.fillRect(Math.round(crystal.x - camX), Math.round(crystal.y), crystal.size, crystal.size);
+  }
+  ctx.globalAlpha = 1;
+
+  if (drawPixelText) {
+    // Top chapter stage pill
+    const banner = state.hudTitle || ICE_GATE.title;
+    const pillW = banner.length * 4 + 14;
+    const pillX = Math.round((virtualW - pillW) * 0.5);
+    ctx.fillStyle = "rgba(24, 16, 34, 0.88)";
+    ctx.fillRect(pillX, 8, pillW, 13);
+    ctx.strokeStyle = "#fad672";
+    ctx.strokeRect(pillX + 0.5, 8.5, pillW - 1, 12);
+    drawPixelText(ctx, pillX + 7, 12, banner, "#fff4e2", "#1b1224");
+
+    if (state.subPhase === "crawl_rescue" && state.knockbackTimer <= 0) {
+      const reachX = getScarfReachThreshold(state);
+      const promptText = state.px <= reachX
+        ? "E THROW SCARF"
+        : (!state.pCrouch ? "HOLD S BELLY CRAWL" : "CRAWL WEST TO R.");
+      const pw = promptText.length * 4 + 10;
+      const pxBox = Math.round(poppyScreenX - pw * 0.5);
+      const pyBox = ICE_SURFACE_Y - (state.pCrouch ? 34 : 56);
+      ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+      ctx.fillRect(pxBox, pyBox, pw, 11);
+      ctx.strokeStyle = state.px <= reachX ? "#fad672" : "#8ce0d2";
+      ctx.strokeRect(pxBox + 0.5, pyBox + 0.5, pw - 1, 10);
+      drawPixelText(ctx, pxBox + 5, pyBox + 3, promptText, "#fad672", "#1b1224");
+    } else if (state.subPhase === "heave_pull") {
+      const pullLabel = `SPACE/E PULL! ${Math.min(3, state.pullCount + 1)}/3`;
+      const pw = pullLabel.length * 4 + 10;
+      const pxBox = Math.round(poppyScreenX - pw * 0.5);
+      ctx.fillStyle = "rgba(24, 16, 34, 0.94)";
+      ctx.fillRect(pxBox, ICE_SURFACE_Y - 58, pw, 11);
+      ctx.strokeStyle = "#fad672";
+      ctx.strokeRect(pxBox + 0.5, ICE_SURFACE_Y - 57.5, pw - 1, 10);
+      drawPixelText(ctx, pxBox + 5, ICE_SURFACE_Y - 55, pullLabel, "#fad672", "#1b1224");
+    }
+
+    if (state.popupTimer > 0 && state.popupBanner) {
+      const popX = Math.round((virtualW - state.popupBanner.length * 4) * 0.5);
+      drawPixelText(ctx, popX, 26, state.popupBanner, "#fad672", "#1b1224");
+    }
+  }
+
+  if (Array.isArray(activeBubbles)) {
+    if (state.heroLine && state.heroLineTimer > 0) {
+      activeBubbles.push({
+        name: yourName || "R.",
+        text: state.heroLine,
+        screenX: heroScreenX,
+        headY: Math.round(state.hy - 54),
+        dist: 0,
+        priority: -3,
+      });
+    } else if (state.poppyLine && state.poppyLineTimer > 0) {
+      activeBubbles.push({
+        name: herName || "Poppy",
+        text: state.poppyLine,
+        screenX: poppyScreenX,
+        headY: Math.round(state.py - 54),
+        dist: 0,
+        priority: -3,
+      });
+    }
+  }
+
+  ctx.restore();
+
+  if (state.fade > 0.01) {
+    const clampedFade = Math.max(0, Math.min(1, state.fade));
+    ctx.fillStyle = `rgba(16, 14, 28, ${(clampedFade * clampedFade * (3 - 2 * clampedFade)).toFixed(3)})`;
+    ctx.fillRect(0, 0, virtualW, virtualH);
+  }
+}

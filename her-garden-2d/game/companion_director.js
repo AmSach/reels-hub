@@ -144,6 +144,19 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
       }
       if (!c.isWalking) {
         c.facing = p.x < c.curX ? -1 : 1;
+        // R.'s Running Behind-the-Back Festival Ticket Secret when Poppy steps close!
+        const closeDist = Math.abs(p.x - c.curX);
+        c.hidingSecret = closeDist < 46 && c.pose !== "rain_umbrella";
+        if (c.hidingSecret && !c.secretTeased) {
+          c.secretTeased = true;
+          const secretLines = {
+            "c-meadow": "Wait - nothing behind my back! Just checking the festival schedule, eyes forward.",
+            "c-gust": "Stop peeking behind my coat, the ridge wind will ruin the surprise!",
+            "c-bamboo": "Nope, you don't get to see this card till moonrise at the Wishing Tree.",
+            "c-ruins": "Still keeping this dry in my satchel... almost time to show you.",
+          };
+          if (secretLines[c.id]) c.whisper = secretLines[c.id];
+        }
       }
       recordSpeed();
       return;

@@ -308,12 +308,24 @@ export function interactChickenCoop(coop, player, audio, helpers) {
     }
   }
   if (best) {
+    // Team-Pincer puzzle on the Gold Boss Rooster: jukes solo grabs once unless R. corners the other side!
+    if (best.kind === "rooster" && Math.abs(best.x - coop.heroX) > 78 && (coop.roosterJukes || 0) < 2) {
+      coop.roosterJukes = (coop.roosterJukes || 0) + 1;
+      best.vy = -128;
+      best.vx = (best.x >= player.x ? 1 : -1) * 112;
+      addFeathers(coop, best.x, best.y - 12, 6, "#fad672");
+      addPopup(coop, best.x, best.y - 28, "SOLO JUKE! HERD TO R.!", "#fad672");
+      coop.heroLine = "That gold rooster's slippery! Chase him toward my side so we corner him together!";
+      coop.heroLineTimer = 3.0;
+      audio?.playBirdFlush?.();
+      return true;
+    }
     best.state = "held_poppy";
     coop.poppyCarryId = best.id;
     player.scaleX = 1.22;
     player.scaleY = 0.78;
     addFeathers(coop, best.x, best.y - 12, 8, best.kind === "rooster" ? "#fad672" : "#fff4e2");
-    addPopup(coop, best.x, best.y - 26, best.kind === "rooster" ? "CAUGHT 2PT!" : "GOT ONE!", "#c9ebf2");
+    addPopup(coop, best.x, best.y - 26, best.kind === "rooster" ? "PINCER CATCH! 2PT!" : "GOT ONE!", "#c9ebf2");
     if (best.kind === "rooster") {
       audio?.playCatchSnap?.();
       helpers?.onHitstop?.(0.058);
@@ -891,6 +903,31 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
     ctx.scale(coop.heroDir, 1);
     ctx.drawImage(useSprite, frame * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
+    // Signature comedy payoff on win: Gold Boss Rooster perches proudly right on R.'s head + spinning golden feather!
+    if (coop.phase === "won" && !coop.heroMoving) {
+      if (imgs.festivalActors) {
+        const bobR = Math.round(Math.sin(time * 4.5) * 1);
+        ctx.drawImage(imgs.festivalActors, 3 * 48, 1 * 48, 48, 48, hx - 24, COOP_ARENA.groundY - 76 + bobR, 48, 48);
+      }
+      if ((coop.wonT || 0) < 6.0) {
+        const fxGold = Math.round(((hx + (player.x - camX)) * 0.5) + Math.sin(time * 2.8) * 10);
+        const fyGold = Math.round(COOP_ARENA.groundY - 56 + ((coop.wonT || 0) * 8));
+        ctx.save();
+        ctx.translate(fxGold, Math.min(COOP_ARENA.groundY - 8, fyGold));
+        ctx.rotate(time * 2.4);
+        ctx.fillStyle = "#1b1224"; ctx.fillRect(-3, -2, 6, 4);
+        ctx.fillStyle = "#fad672"; ctx.fillRect(-2, -1, 4, 2);
+        ctx.restore();
+      }
+    }
+    if (coop.phase === "won" && imgs.chicken) {
+      // Two happy hens bobbing proudly on the West Coop roof rail!
+      for (let hi = 0; hi < 2; hi++) {
+        const perchX = Math.round(COOP_ARENA.poppyCoopX - 10 + hi * 20 - camX);
+        const perchY = COOP_ARENA.groundY - 34 + Math.round(Math.sin(time * 5 + hi * 2) * 1);
+        ctx.drawImage(imgs.chicken, (hi * 4) * 24, 0, 24, 24, perchX - 12, perchY - 22, 24, 24);
+      }
+    }
     if (activeBubbles && coop.heroLine && coop.phase !== "idle" && coop.heroLineTimer > 0) {
       activeBubbles.push({
         name: heroName || "R.",

@@ -22,14 +22,20 @@ const HERO_PLOP_LINES = [
 ];
 
 const HERO_LOSE_ROUND_LINES = [
-  "WHOA! Did that pebble just skip past my dignity?",
-  "Okay fine, great flick! One more and I owe you iced coffee!",
-  "Wait - how did it bounce THAT far?! Are you using magic?",
+  "Truth #1: I practiced 'casual hello' outside the canteen three times before you walked up.",
+  "Truth #2: Half these valley errands were excuses just to keep walking beside you longer.",
+  "Truth #3: Even when everything goes off-script tonight, you're still my favorite person to mess up with.",
 ];
 
 const HERO_WIN_ROUND_LINES = [
-  "Ha! Still ahead by a ripple! Your turn to top it!",
-  "Ooh close! One tiny angle tweak and you'll crush that mark!",
+  "Ahead by one ripple! Check the wind flag on the far bank - match stone weight to the breeze!",
+  "Ooh close! Flat Slate loves calm water, Sun Pebble rides tailwinds, Jade cuts crosswinds!",
+];
+
+const WIND_MODES = [
+  { id: "calm", label: "CALM WATER -> SLATE", bestStone: 0, flagDx: 3 },
+  { id: "tail", label: "TAILWIND -> SUN PEBBLE", bestStone: 1, flagDx: 11 },
+  { id: "cross", label: "CROSSWIND -> JADE", bestStone: 2, flagDx: -9 },
 ];
 
 export function createStoneDuel(spot) {
@@ -54,8 +60,10 @@ export function createStoneDuel(spot) {
     ripples: [],
     splashes: [],
     hearts: [],
-    heroLine: "First to skip farther 3 times wins! Watch this wrist flick!",
-    heroLineTimer: 3.4,
+    windIdx: 0,
+    comicPlopT: 0,
+    heroLine: "Truth-bet duel! Shorter skip says one honest thing out loud - first to 3!",
+    heroLineTimer: 3.6,
     bannerText: "",
     bannerTimer: 0,
     lastWinner: null,
@@ -103,10 +111,12 @@ export function triggerStoneDuelThrow(duel, audio) {
   if (!duel || duel.phase !== "poppy_aim") return false;
   const st = STONE_DUEL_TYPES[duel.stoneIdx % STONE_DUEL_TYPES.length];
   const inSweet = duel.power >= st.sweet[0] && duel.power <= st.sweet[1];
+  const wind = WIND_MODES[(duel.windIdx || 0) % WIND_MODES.length];
+  const windBonus = (duel.stoneIdx % STONE_DUEL_TYPES.length) === wind.bestStone ? 24 : 0;
   const dist = Math.round(
-    inSweet
+    (inSweet
       ? st.maxDist * (0.76 + 0.24 * (1 - Math.abs(duel.power - (st.sweet[0] + st.sweet[1]) * 0.5) * 4))
-      : Math.max(38, st.maxDist * duel.power * 0.72)
+      : Math.max(38, st.maxDist * duel.power * 0.72)) + windBonus
   );
   const dir = duel.spot.dir || 1;
   duel.poppyTargetDist = dist;
@@ -231,25 +241,41 @@ export function stepStoneDuel(duel, dt, audio, helpers) {
       } else {
         duel.heroWins += 1;
         duel.lastWinner = "hero";
-        duel.heroLine = HERO_WIN_ROUND_LINES[duel.round % HERO_WIN_ROUND_LINES.length];
-        duel.heroLineTimer = 3.0;
-        duel.bannerText = "SO CLOSE! TRY NEXT THROW!";
-        duel.bannerTimer = 2.2;
+        if (duel.heroWins >= 3) {
+          // Playful second-chance rematch gag so she never gets locked out of the win!
+          duel.heroWins = 1;
+          duel.heroLine = "WAIT - my boot totally slipped over the foul pebble! Void point, rematch throw!";
+          duel.heroLineTimer = 3.6;
+          duel.bannerText = "FOUL FOOT! R. RESET HIS SCORE!";
+          duel.bannerTimer = 2.6;
+        } else {
+          duel.heroLine = HERO_WIN_ROUND_LINES[duel.round % HERO_WIN_ROUND_LINES.length];
+          duel.heroLineTimer = 3.2;
+          duel.bannerText = "SO CLOSE! CHECK WIND FLAG!";
+          duel.bannerTimer = 2.2;
+        }
         audio?.playNoteRing?.(1);
       }
       duel.phase = "round_end";
       duel.phaseT = 0;
     }
   } else if (duel.phase === "round_end") {
-    if (duel.phaseT >= 2.2) {
+    if (duel.phaseT >= 2.4) {
       duel.round += 1;
+      duel.windIdx = (duel.round - 1) % WIND_MODES.length;
       duel.heroStone = null;
       duel.poppyStone = null;
       duel.phase = "hero_windup";
       duel.phaseT = 0;
     }
   } else if (duel.phase === "won") {
-    if (duel.phaseT >= 4.4) {
+    if (duel.phaseT >= 1.2 && duel.comicPlopT === 0) {
+      duel.comicPlopT = 1;
+      addRipple(duel, duel.spot.waterX + (duel.spot.dir || 1) * 14, duel.spot.waterY, 14, "#fad672");
+      addSplash(duel, duel.spot.waterX + (duel.spot.dir || 1) * 14, duel.spot.waterY, 7, "#fff4e2");
+      audio?.playWellPlop?.();
+    }
+    if (duel.phaseT >= 4.8) {
       duel.active = false;
     }
   }
@@ -261,8 +287,16 @@ export function drawStoneDuel(ctx, duel, imgs, camX, time, drawPixelText, active
   const hx = Math.round((duel.spot.x - dir * 32) - camX);
   const hy = Math.round(duel.spot.y);
 
-  // R. detailed wind-up, whip flick, and calm cheering animations beside Poppy!
-  if (imgs?.companion) {
+  // R. detailed wind-up, brow-shade watching pose, and cheer fist-pump beside Poppy!
+  const useInteract = Boolean(imgs?.interactExt && (duel.phase === "poppy_fly" || (duel.phase === "round_end" && duel.lastWinner === "poppy") || duel.phase === "won"));
+  if (useInteract) {
+    const extCol = duel.phase === "poppy_fly" ? 3 : 4;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.scale(dir, 1);
+    ctx.drawImage(imgs.interactExt, extCol * 48, 3 * 48, 48, 48, -24, -42, 48, 48);
+    ctx.restore();
+  } else if (imgs?.companion) {
     let fi = 0;
     let tilt = 0;
     if (duel.phase === "hero_windup") {
@@ -285,6 +319,35 @@ export function drawStoneDuel(ctx, duel, imgs, camX, time, drawPixelText, active
       ctx.fillStyle = "#1b1224"; ctx.fillRect(duel.phaseT < 0.65 ? -10 : 10, -20, 6, 4);
       ctx.fillStyle = "#dde6f2"; ctx.fillRect(duel.phaseT < 0.65 ? -9 : 11, -19, 4, 2);
     }
+    ctx.restore();
+  }
+
+  // Far-shore wind pennant flag showing which stone weight rides the current breeze best!
+  const wind = WIND_MODES[(duel.windIdx || 0) % WIND_MODES.length];
+  const flagX = Math.round((duel.spot.waterX + dir * 138) - camX);
+  const flagY = Math.round(duel.spot.waterY - 22);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(flagX - 1, flagY, 3, 22);
+  ctx.fillStyle = "#fad672";
+  ctx.beginPath();
+  ctx.moveTo(flagX + 1, flagY + 1);
+  ctx.lineTo(flagX + 1 + wind.flagDx + Math.sin(time * 7) * 2, flagY + 4);
+  ctx.lineTo(flagX + 1, flagY + 8);
+  ctx.closePath();
+  ctx.fill();
+  if (duel.phase === "poppy_aim" && drawPixelText) {
+    drawPixelText(ctx, Math.max(8, flagX - 38), flagY - 9, wind.label, "#fff4e2", "#1b1224");
+  }
+  // Golden constructive-interference shimmer when Poppy beats R.'s mark!
+  if (duel.lastWinner === "poppy" && (duel.phase === "round_end" || duel.phase === "won") && duel.heroBestX > 0 && duel.poppyBestX > 0) {
+    const midWaveX = Math.round(((duel.heroBestX + duel.poppyBestX) * 0.5) - camX);
+    ctx.save();
+    ctx.strokeStyle = "#fad672";
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.ellipse(midWaveX, Math.round(duel.spot.waterY), 18 + Math.sin(time * 8) * 3, 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 

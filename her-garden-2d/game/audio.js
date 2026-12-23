@@ -1005,4 +1005,54 @@ export class GardenAudio {
     });
     this._noiseBurst(0.32, 1180, 0.9, 0.036);
   }
+
+  // Stereo-panned warm two-note whistle for R.'s directional call through the Fog Forest!
+  playWhistle(pan = 0, clarity = 1.0) {
+    this._runWhenRunning((ctx) => {
+      const now = ctx.currentTime;
+      const clampedPan = Math.max(-0.88, Math.min(0.88, Number(pan) || 0));
+      const clean = Math.max(0.35, Math.min(1.0, Number(clarity) || 1.0));
+      const notes = [
+        { f0: 587.33, f1: 622.25, delay: 0.0, dur: 0.28 },
+        { f0: 880.0, f1: 858.0, delay: 0.31, dur: 0.44 },
+      ];
+      for (const n of notes) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(n.f0, now + n.delay);
+        osc.frequency.exponentialRampToValueAtTime(n.f1, now + n.delay + n.dur);
+        const peak = 0.038 * clean;
+        gain.gain.setValueAtTime(0.0001, now + n.delay);
+        gain.gain.exponentialRampToValueAtTime(peak, now + n.delay + 0.045);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.delay + n.dur);
+        if (typeof ctx.createStereoPanner === "function") {
+          const panner = ctx.createStereoPanner();
+          panner.pan.setValueAtTime(clampedPan, now + n.delay);
+          osc.connect(gain);
+          gain.connect(panner);
+          panner.connect(this.masterBus || ctx.destination);
+          if (this.reverbSend) panner.connect(this.reverbSend);
+        } else {
+          osc.connect(gain);
+          gain.connect(this.masterBus || ctx.destination);
+        }
+        osc.start(now + n.delay);
+        osc.stop(now + n.delay + n.dur + 0.04);
+      }
+    });
+  }
+
+  // Crisp mid-stride co-op high-five clap + warm harmonic sparkle!
+  playHighFiveClap() {
+    this._noiseBurst(0.065, 1680, 1.5, 0.048);
+    this._feltPiano(783.99, 0.55, 0.036, 0.01);
+    this._feltPiano(1046.5, 0.72, 0.034, 0.045);
+  }
+
+  // Delicate porcelain mug clink for Auntie Mei's Elders & Granny Wen's shared cider!
+  playMugClink() {
+    this._tone(1760, 1740, 0.22, "sine", 0.028, 0);
+    this._tone(2349.32, 2320, 0.28, "sine", 0.022, 0.03);
+  }
 }
