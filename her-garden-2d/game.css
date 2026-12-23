@@ -1690,6 +1690,9 @@ kbd {
   .bottombar {
     display: none;
   }
+  .opening-bar {
+    bottom: 58px;
+  }
 }
 
 @media (max-width: 520px) {

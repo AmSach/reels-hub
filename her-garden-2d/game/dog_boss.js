@@ -1384,7 +1384,7 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     if (dog.active && !dog.defeated && dog.dogState !== "ambush" && (dog.ammo < DOG_ARENA.maxAmmo || !dog.megaReady)) {
       const dr = findNearestDrift(dog, player.x, 42);
       if (dr && (dr.golden ? !dog.megaReady : dog.ammo < DOG_ARENA.maxAmmo)) {
-        drawWorldPrompt(dr.x, DOG_ARENA.groundY - 22, dr.golden ? "E GOLDEN!" : "E SCOOP", 3);
+        drawWorldPrompt(dr.x, DOG_ARENA.groundY - 48, dr.golden ? "E GOLDEN!" : "E SCOOP", 3);
       }
     }
   }
@@ -1803,9 +1803,9 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
   }
 
   if (dog.phaseBannerTimer > 0 && dog.phaseBanner && drawPixelText) {
-    const a = Math.min(1, dog.phaseBannerTimer * 2);
+    const a = Math.min(1, dog.phaseBannerTimer * 2.2);
     ctx.globalAlpha = a;
-    drawPixelBadge(ctx, Math.round(virtualW * 0.5), 62, dog.phaseBanner, dog.phase === 3 ? "#fad672" : dog.phase === 2 ? "#f26b4a" : "#c9ebf2", drawPixelText);
+    drawPixelBadge(ctx, Math.round(virtualW * 0.5), 58, dog.phaseBanner, dog.phase === 3 ? "#fad672" : dog.phase === 2 ? "#f26b4a" : "#fce4bc", drawPixelText);
     ctx.globalAlpha = 1;
   }
   if (drawPixelText) {

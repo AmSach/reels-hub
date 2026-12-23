@@ -291,7 +291,7 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   }
   // Tiny live badge count pinned below the Polaroids when anything is collected!
   const memCountText = `${foundSet.size}/12  ${polSet.size}/4`;
-  drawPixelText(ctx, 174, 112, memCountText, "#fff4e2", "#3a221d");
+  drawPixelText(ctx, 174, 110, memCountText, "#fff4e2", "#3a221d");
 
   // Front wooden Door back outside.
   ctx.fillStyle = "#3a221d";

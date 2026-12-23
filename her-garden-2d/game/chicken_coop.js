@@ -548,7 +548,7 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
     if (sr.life >= sr.maxLife) coop.shockRings.splice(i, 1);
   }
 
-  const nearYard = player.x > COOP_ARENA.x0 - 180 && player.x < COOP_ARENA.x1 + 180;
+  const nearYard = player.x > COOP_ARENA.x0 - 160 && player.x < COOP_ARENA.x1 + 36;
   if (!nearYard && coop.phase === "idle") return;
 
   if (coop.phase === "idle" && nearYard) {

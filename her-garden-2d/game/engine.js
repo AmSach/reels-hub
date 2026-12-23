@@ -7509,11 +7509,11 @@ function render() {
       if ((runtime.gramoBannerTimer || 0) > 0 && runtime.gramoBanner && Math.abs(runtime.player.x - (gm.x + 16)) < 120) {
         const bw = runtime.gramoBanner.length * 4 + 8;
         ctx.fillStyle = PAL.inkDeep;
-        ctx.fillRect(Math.round(sx + 16 - bw * 0.5), gm.y - 50, bw, 9);
+        ctx.fillRect(Math.round(sx + 16 - bw * 0.5), gm.y - 64, bw, 9);
         ctx.strokeStyle = PAL.goldGlow;
         ctx.lineWidth = 1;
-        ctx.strokeRect(Math.round(sx + 16 - bw * 0.5) + 0.5, gm.y - 49.5, bw - 1, 8);
-        drawPixelText(ctx, Math.round(sx + 16 - bw * 0.5) + 4, gm.y - 48, runtime.gramoBanner, PAL.goldGlow, PAL.inkDeep);
+        ctx.strokeRect(Math.round(sx + 16 - bw * 0.5) + 0.5, gm.y - 63.5, bw - 1, 8);
+        drawPixelText(ctx, Math.round(sx + 16 - bw * 0.5) + 4, gm.y - 62, runtime.gramoBanner, PAL.goldGlow, PAL.inkDeep);
       }
     }
   }
@@ -8126,7 +8126,7 @@ function render() {
     drawPixelText,
     Boolean(runtime.deathSeq || runtime.cutscene),
     Boolean(runtime.stats.memory?.rBandaid),
-    Boolean(runtime.chickenCoop?.active && !runtime.chickenCoop?.heroExited && !runtime.coopMoments?.lantern?.active)
+    Boolean(runtime.chickenCoop?.active && !runtime.chickenCoop?.heroExited && runtime.player.x <= 12755 && !runtime.coopMoments?.lantern?.active)
   );
   // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
   if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
