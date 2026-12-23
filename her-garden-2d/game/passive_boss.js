@@ -12,8 +12,8 @@ export const BOSS_ARENA = {
   x1: 12260,
   centerX: 11980,
   groundY: 192,
-  poppySpotX: 11958,
-  heroSpotX: 11926,
+  poppySpotX: 11962,
+  heroSpotX: 11918,
 };
 
 export const LANTERN_STEPS = [

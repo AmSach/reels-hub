@@ -50,8 +50,31 @@ function makeBridgePlanks() {
   return planks;
 }
 
+export function keepHeroClearOfPoppy(heroX, playerX, minGap = 32, minX = -Infinity, maxX = Infinity) {
+  const dx = heroX - playerX;
+  if (Math.abs(dx) >= minGap) return Math.max(minX, Math.min(maxX, heroX));
+  const pushDir = dx >= 0 ? 1 : -1;
+  let target = playerX + pushDir * minGap;
+  if (target < minX) target = playerX + minGap;
+  if (target > maxX) target = playerX - minGap;
+  return Math.max(minX, Math.min(maxX, target));
+}
+
 export function createCoopMoments() {
   return {
+    handHold: {
+      active: false,
+      zone: null, // null | "shore" | "pier"
+      heroX: 12800,
+      heroY: 208,
+      heroDir: 1,
+      heroMoving: false,
+      heartCd: 0.9,
+      line: "",
+      lineTimer: 0,
+      lineIdx: 0,
+      hearts: [],
+    },
     bridge: {
       active: false,
       done: false,
@@ -180,11 +203,37 @@ function stepEffects(obj, dt, grav = 140) {
 
 export function isAnyCoopMomentExclusive(cm) {
   if (!cm) return false;
-  return Boolean(cm.bridge.active || cm.tea.active || cm.lantern.active);
+  return Boolean(cm.bridge.active || cm.tea.active || cm.lantern.active || cm.handHold?.active);
 }
 
 export function interactCoopMoments(cm, player, audio, helpers) {
   if (!cm) return false;
+
+  // 0) Toggle synced Hand-Holding Stroll with R. at Mirror Lake shore or Wishing Tree / Forever Pier!
+  const hh = cm.handHold;
+  if (hh && !cm.bridge.active && !cm.tea.active && !cm.lantern.active) {
+    const inShore = cm.lantern.done && player.x >= 12752 && player.x <= 12934 && Math.abs(player.y - 208) < 24;
+    const inPier = player.x >= 13680 && player.x <= 14350 && Math.abs(player.y - 192) < 24;
+    if (hh.active && Math.abs(player.x - hh.heroX) < 62) {
+      hh.active = false;
+      hh.line = "Okay, right here whenever you want to hold hands again.";
+      hh.lineTimer = 2.6;
+      audio?.playStyleSwap?.();
+      return true;
+    }
+    if (!hh.active && (inShore || inPier) && Math.abs(player.x - hh.heroX) < 64) {
+      hh.active = true;
+      hh.zone = inPier ? "pier" : "shore";
+      hh.heroY = inPier ? 192 : 208;
+      hh.heroX = keepHeroClearOfPoppy(player.x - 30, player.x, 30, inPier ? 13656 : 12756, inPier ? 14340 : 12930);
+      hh.line = inPier ? "Walk the pier with me? Zero rushing tonight." : "Come on, walk to the Shrine together.";
+      hh.lineTimer = 3.2;
+      addHeart(hh.hearts, (player.x + hh.heroX) * 0.5, hh.heroY - 26, "#f8bcc8");
+      audio?.playCatchSnap?.();
+      helpers?.onZoom?.(0.055, 0.55, (player.x + hh.heroX) * 0.5, hh.heroY - 20);
+      return true;
+    }
+  }
 
   // 1) Chaotic Tea-Tray Run start or mid-air porcelain cup catch!
   const tea = cm.tea;
@@ -233,7 +282,7 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     lt.ringU = 0.08;
     lt.ringDir = 1;
     lt.tossAnimT = 0;
-    lt.heroX = LANTERN_TOSS.spotX - 24;
+    lt.heroX = LANTERN_TOSS.spotX - 38;
     player.x = LANTERN_TOSS.spotX + 10;
     player.vx = 0;
     player.facing = 1;
@@ -291,6 +340,15 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     if (lt.launched >= LANTERN_TOSS.total) {
       lt.active = false;
       lt.done = true;
+      // Transition right into a sweet hand-holding stroll along Mirror Lake!
+      if (cm.handHold) {
+        cm.handHold.active = true;
+        cm.handHold.zone = "shore";
+        cm.handHold.heroX = Math.max(12756, player.x - 30);
+        cm.handHold.heroY = LANTERN_TOSS.groundY;
+        cm.handHold.line = "Walk toward the Shrine together?";
+        cm.handHold.lineTimer = 3.6;
+      }
       for (let hi = 0; hi < 5; hi++) addHeart(lt.hearts, launchX + (hi - 2) * 10, LANTERN_TOSS.groundY - 30, hi % 2 === 0 ? "#e85c6e" : "#fad672");
       audio?.playVictorySwell?.();
       helpers?.onZoom?.(0.085, 0.9, LANTERN_TOSS.spotX + 26, LANTERN_TOSS.groundY - 48);
@@ -306,6 +364,50 @@ export function interactCoopMoments(cm, player, audio, helpers) {
 
 export function stepCoopMoments(cm, dt, player, audio, helpers) {
   if (!cm) return;
+
+  // === 0. SYNCED HAND-HOLDING STROLLS (Mirror Lake shore & Wishing Tree / Forever Pier) ===
+  const hh = cm.handHold;
+  if (hh) {
+    if (hh.lineTimer > 0) hh.lineTimer = Math.max(0, hh.lineTimer - dt);
+    stepEffects(hh, dt, 24);
+    const inShore = cm.lantern.done && player.x >= 12748 && player.x <= 12940 && Math.abs(player.y - 208) < 26;
+    const inPier = player.x >= 14020 && player.x <= 14360 && Math.abs(player.y - 192) < 26;
+    if (!hh.active) {
+      if (inPier) { hh.zone = "pier"; hh.heroY = 192; hh.heroX = keepHeroClearOfPoppy(14116, player.x, 36, 14030, 14330); }
+      else if (inShore) { hh.zone = "shore"; hh.heroY = 208; hh.heroX = keepHeroClearOfPoppy(12800, player.x, 36, 12756, 12926); }
+    } else {
+      const bounds = hh.zone === "pier" ? [13656, 14348, 192] : [12756, 12936, 208];
+      if (player.x < bounds[0] - 20 || player.x > bounds[1] + 20 || Math.abs(player.y - bounds[2]) > 34) {
+        hh.active = false;
+      } else {
+        const side = player.facing >= 0 ? -1 : 1;
+        const targetX = Math.max(bounds[0], Math.min(bounds[1], player.x + side * 30));
+        const prev = hh.heroX;
+        hh.heroX += (targetX - hh.heroX) * Math.min(1, dt * 11.0);
+        hh.heroY = bounds[2];
+        hh.heroDir = player.facing >= 0 ? 1 : -1;
+        hh.heroMoving = Math.abs(hh.heroX - prev) > 0.25 || Math.abs(player.vx) > 8;
+        // Softly pace Poppy so they truly stroll together hand-in-hand!
+        if (Math.abs(player.vx) > 128) player.vx *= 0.86;
+        hh.heartCd -= dt;
+        if (hh.heroMoving && hh.heartCd <= 0) {
+          hh.heartCd = 1.25;
+          addHeart(hh.hearts, (player.x + hh.heroX) * 0.5, hh.heroY - 24, Math.random() > 0.5 ? "#f8bcc8" : "#fad672");
+          if (hh.lineTimer <= 0) {
+            const lines = [
+              "Not letting go till this pier runs out.",
+              "Way better than walking solo, right?",
+              "Look how quiet the water gets when we slow down.",
+              "Best part of the whole valley is right here.",
+            ];
+            hh.line = lines[hh.lineIdx % lines.length];
+            hh.lineIdx += 1;
+            hh.lineTimer = 3.6;
+          }
+        }
+      }
+    }
+  }
 
   // === 1. BREAKING BRIDGE RUN ===
   const br = cm.bridge;
@@ -332,7 +434,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
       player.vx = 0;
       player.vy = 0;
       player.onGround = u >= 1;
-      br.heroX = 3482 + (3540 - 3482) * ease;
+      br.heroX = 3482 + (3552 - 3482) * ease;
       br.heroY = BRIDGE_RUN.groundY - Math.sin(u * Math.PI) * 12;
       if (Math.abs(br.heroX - prevHX) > 0.3 && Math.random() < 0.65) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: u < 0.45 ? 8 : 9, dir: 1, life: 0, maxLife: 0.22 });
@@ -353,7 +455,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
       }
     } else {
       const prevHX = br.heroX;
-      const targetHeroX = Math.min(BRIDGE_RUN.x1 + 12, player.x + 26);
+      const targetHeroX = Math.min(BRIDGE_RUN.x1 + 14, player.x + 36);
       br.heroX += (targetHeroX - br.heroX) * Math.min(1, dt * 6.5);
       br.heroY = BRIDGE_RUN.groundY;
       if (Math.abs(br.heroX - prevHX) > 1.2 && Math.random() < 0.28) {
@@ -418,7 +520,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
   }
   if (tea.active) {
     const prevHX = tea.heroX;
-    const targetHeroX = Math.min(TEA_RUN.x1 + 10, player.x + 28);
+    const targetHeroX = Math.min(TEA_RUN.x1 + 16, player.x + 38);
     tea.heroDir = targetHeroX >= tea.heroX ? 1 : -1;
     tea.heroX += (targetHeroX - tea.heroX) * Math.min(1, dt * 6.0);
     if (Math.abs(tea.heroX - prevHX) > 1.0 && Math.random() < 0.28) {
@@ -509,6 +611,10 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
     player.vx = 0;
     lt.ringU += lt.ringDir * 0.92 * dt;
     if (lt.ringU >= 1.04) lt.ringU = 0.08;
+  } else if (!lt.done && Math.abs(player.x - LANTERN_TOSS.spotX) < 130) {
+    // Always keep R. clearly visible side by side instead of overlapping behind Poppy!
+    const desired = keepHeroClearOfPoppy(LANTERN_TOSS.spotX - 38, player.x, 36, 12756, 12910);
+    lt.heroX += (desired - lt.heroX) * Math.min(1, dt * 8.0);
   }
 }
 
@@ -653,6 +759,62 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
   if (!cm) return;
   const actSheet = imgs.companionAction || imgs.companion;
   const useAct = Boolean(imgs.companionAction);
+
+  // 0) Synced Hand-Holding Stroll (glowing clasped hands + lockstep walk + floating hearts!)
+  const hh = cm.handHold;
+  if (hh && !hideHero && !cm.lantern.active) {
+    const inShore = cm.lantern.done && player.x >= 12748 && player.x <= 12940 && Math.abs(player.y - 208) < 26;
+    const inPier = player.x >= 14020 && player.x <= 14360 && Math.abs(player.y - 192) < 26;
+    if (hh.active || inShore || inPier) {
+      const hx = Math.round(hh.heroX - camX);
+      const hy = Math.round(hh.heroY);
+      const px = Math.round(player.x - camX);
+      const py = Math.round(player.y);
+      if (hh.active) {
+        // Warm glowing linked-hands bridge & golden clasp between R. and Poppy!
+        const mx = Math.round((hx + px) * 0.5);
+        const my = Math.round(Math.min(hy, py) - 18 + Math.sin(time * (hh.heroMoving ? 10 : 3)) * 1.5);
+        const glow = ctx.createRadialGradient(mx, my, 2, mx, my, 15);
+        glow.addColorStop(0, "rgba(250, 214, 114, 0.52)");
+        glow.addColorStop(0.55, "rgba(248, 188, 200, 0.28)");
+        glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(mx - 18, my - 18, 36, 36);
+        ctx.strokeStyle = "#1b1224";
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(hx + (px >= hx ? 6 : -6), hy - 18); ctx.lineTo(mx, my); ctx.lineTo(px + (hx >= px ? 4 : -4), py - 18); ctx.stroke();
+        ctx.strokeStyle = "#f2c6a0";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(hx + (px >= hx ? 6 : -6), hy - 18); ctx.lineTo(mx, my); ctx.lineTo(px + (hx >= px ? 4 : -4), py - 18); ctx.stroke();
+        ctx.fillStyle = "#fad672"; ctx.fillRect(mx - 1, my - 1, 2, 2);
+      }
+      if (actSheet && (hh.active || inPier || inShore)) {
+        const fi = hh.heroMoving ? (Math.floor(time * 8) % 2) : (hh.active ? 10 : 0);
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.scale(hh.active ? hh.heroDir : (player.x >= hh.heroX ? 1 : -1), 1);
+        ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
+        drawRBandaidIfEarned(ctx, hasRBandaid);
+        ctx.restore();
+      }
+      if (!hh.active && Math.abs(player.x - hh.heroX) < 62) {
+        drawWorldPrompt(hh.heroX, hh.heroY - 52, "E HOLD HANDS", 4);
+      }
+      if (hh.active && Math.abs(player.x - hh.heroX) < 52 && drawPixelText) {
+        const lbl = "[E] LET GO";
+        const lw = lbl.length * 4 + 8;
+        const lx = Math.round(((hx + px) * 0.5) - lw * 0.5);
+        const ly = Math.round(Math.max(hy, py) + 6);
+        ctx.fillStyle = "rgba(27, 18, 36, 0.85)";
+        ctx.fillRect(lx, ly, lw, 9);
+        drawPixelText(ctx, lx + 4, ly + 2, lbl, "#f8bcc8", "#1b1224");
+      }
+      if (activeBubbles && hh.line && hh.lineTimer > 0) {
+        activeBubbles.push({ name: heroName || "R.", text: hh.line, screenX: hx, headY: hh.heroY - 62, dist: 0, priority: -2 });
+      }
+      drawSharedEffects(ctx, hh, camX, drawPixelText);
+    }
+  }
 
   // 1) Breaking Bridge Run w/ cedar posts, snapping hemp ropes, spinning planks & R. lunge catch!
   const br = cm.bridge;
@@ -844,7 +1006,10 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
   const lt = cm.lantern;
   const ltCenter = Math.round(LANTERN_TOSS.spotX - camX);
   if (ltCenter > -280 && ltCenter < virtualW + 520) {
-    if (!hideHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
+    if (!tea.active && !tea.done && Math.abs(player.x - tea.heroX) < 120) {
+    tea.heroX = keepHeroClearOfPoppy(TEA_RUN.waitHeroX, player.x, 34, 10396, 10520);
+  }
+  if (!lt.done && !hideHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
       const hx = Math.round(lt.heroX - camX);
       const fi = lt.tossAnimT > 0.25 ? 3 : lt.tossAnimT > 0 ? 10 : lt.active ? 7 : lt.done ? 10 : 0;
       const heaveY = lt.tossAnimT > 0.15 ? -3 : 0;

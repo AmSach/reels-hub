@@ -554,7 +554,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     dog.chargeTime = 0;
     if (dog.ambushT < 1.3) {
       dog.heroMove = "walk_together";
-      const sideTarget = Math.min(DOG_ARENA.x1 - 92, player.x + 24);
+      const sideTarget = Math.min(DOG_ARENA.x1 - 84, player.x + 36);
       dog.heroPrevX = dog.heroX;
       dog.heroX += (sideTarget - dog.heroX) * Math.min(1, dt * 6.5);
       dog.heroMoving = Math.abs(dog.heroX - dog.heroPrevX) > 0.25 || Math.abs(player.vx) > 10;
@@ -569,7 +569,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       }
       dog.heroMove = "ready";
       dog.heroMoving = false;
-      const shieldTarget = Math.min(DOG_ARENA.x1 - 80, player.x + 34);
+      const shieldTarget = Math.min(DOG_ARENA.x1 - 74, player.x + 42);
       dog.heroX += (shieldTarget - dog.heroX) * Math.min(1, dt * 11.0);
       dog.heroLine = "Wait... stop behind me!";
     } else {
@@ -726,7 +726,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   const towardDog = dog.dogX >= player.x ? 1 : -1;
   if (dog.heroWindedTimer <= 0 && dog.heroMove === "ready") {
     const patrolShift = Math.sin(dog.patrolClock * 4.4) * 5;
-    const guardTargetX = Math.max(DOG_ARENA.x0 + 28, Math.min(DOG_ARENA.x1 - 28, player.x + towardDog * 32 + patrolShift));
+    const guardTargetX = Math.max(DOG_ARENA.x0 + 28, Math.min(DOG_ARENA.x1 - 28, player.x + towardDog * 38 + patrolShift));
     dog.heroPrevX = dog.heroX;
     dog.heroX += (guardTargetX - dog.heroX) * Math.min(1, dt * 8.5);
     dog.heroMoving = Math.abs(dog.heroX - dog.heroPrevX) > 0.28;

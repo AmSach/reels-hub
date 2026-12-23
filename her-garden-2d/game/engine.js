@@ -2444,6 +2444,28 @@ function handleInteract(worldX = null, worldY = null) {
     }
     return;
   }
+  // Active Co-op Moment priority: Lantern Toss, Tea-Tray cup catch & Hand-Holding ALWAYS own [E]!
+  if (
+    runtime.coopMoments?.lantern?.active
+    || (runtime.coopMoments?.tea?.active && runtime.coopMoments.tea.popCup)
+    || runtime.coopMoments?.handHold?.active
+  ) {
+    if (interactCoopMoments(runtime.coopMoments, runtime.player, audio, {
+      buzz,
+      addShake,
+      showWhisper,
+      triggerMagicCleanse,
+      onZoom: triggerCameraZoom,
+      onHitstop: triggerHitstop,
+      onMomentWin: () => {
+        runtime.player.hearts = maxHeartsFor(runtime.stats);
+        runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0);
+        saveProgress();
+      },
+    })) {
+      return;
+    }
+  }
   // Enter cozy Village Tea & Letter Shop doorway!
   if (allow("E ENTER") && Math.hypot(INDOOR_DOOR.x - rx, INDOOR_DOOR.y - 20 - ry) < 40) {
     if (runtime.player.dirt > 0.25) {
@@ -2925,7 +2947,7 @@ function handleInteract(worldX = null, worldY = null) {
   // - Lotus Sanctuary Rain Seat: strictly ONCE so R. never magically pops back on a 2nd sit!
   if (allow("E SIT") && !runtime.stats.memory.choseSilenceHonest && !runtime.stats.secretsFound.has("rainy-bench") && Math.hypot(SILENCE_CHOICE_SPOT.x - rx, SILENCE_CHOICE_SPOT.y - 20 - ry) < 54) {
     runtime.stats.memory.choseSilenceHonest = true;
-    runtime.player.x = SILENCE_CHOICE_SPOT.x + 8;
+    runtime.player.x = SILENCE_CHOICE_SPOT.x + 14;
     runtime.player.vx = 0;
     runtime.player.facing = -1;
     // Fold Poppy's own umbrella smoothly so they share ONE red umbrella instead of two overlapping!
@@ -3076,7 +3098,7 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
         : leftNearOk && !rightNearOk
           ? -1
           : (p.x > 160 ? -1 : 1);
-  const preferredMeetX = safe.x + startFromSide * 28;
+  const preferredMeetX = safe.x + startFromSide * 34;
   const meetGroundY = groundYAt(preferredMeetX);
   const meetX = (meetGroundY !== null && Math.abs(meetGroundY - safe.y) <= 20)
     ? preferredMeetX
@@ -7911,7 +7933,7 @@ function render() {
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq));
   drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
-  drawCoopMoments(ctx, runtime.coopMoments, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq), Boolean(runtime.stats.memory?.rBandaid));
+  drawCoopMoments(ctx, runtime.coopMoments, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq || runtime.cutscene), Boolean(runtime.stats.memory?.rBandaid));
   // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
   if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
     const px = Math.round(runtime.player.x - camX + runtime.player.facing * 9);
