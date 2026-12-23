@@ -309,8 +309,8 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
         activeBubbles.push({
           name: heroName || "R.",
           text: msg,
-          screenX: rx,
-          headY: ry - 56,
+          screenX: rx - 26,
+          headY: ry - 60,
           dist: 0,
           priority: -2,
         });
@@ -402,7 +402,7 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
   // Crisp floating [E] action prompt directly over the lantern so players never feel stuck!
   if (boss.active && boss.phase === 1 && drawWorldPrompt) {
     const meta = LANTERN_STEPS[Math.min(boss.step, LANTERN_STEPS.length - 1)];
-    drawWorldPrompt(boss.x, by - 28, meta.prompt, 5);
+    drawWorldPrompt(boss.x + 14, by - 30, meta.prompt, 5);
   }
 
   for (const sp of boss.sparks) {

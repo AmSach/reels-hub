@@ -693,7 +693,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       tea.passDone = false;
     } else {
       const prevHX = tea.heroX;
-      const targetHeroX = Math.min(TEA_RUN.x1 + 20, player.x + 38);
+      const targetHeroX = Math.min(TEA_RUN.x1 + 20, player.x + 48);
       tea.heroDir = targetHeroX >= tea.heroX ? 1 : -1;
       tea.heroX += (targetHeroX - tea.heroX) * Math.min(1, dt * 6.0);
       if (Math.abs(tea.heroX - prevHX) > 1.0 && Math.random() < 0.28) {
@@ -1412,7 +1412,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         drawWorldPrompt(TEA_RUN.waitHeroX, TEA_RUN.groundY - 52, "E TEA RELAY", 4);
       }
       if (activeBubbles && tea.heroLine && tea.heroLineTimer > 0) {
-        activeBubbles.push({ name: heroName || "R.", text: tea.heroLine, screenX: hx, headY: TEA_RUN.groundY - 62, dist: 0, priority: -2 });
+        activeBubbles.push({ name: heroName || "R.", text: tea.heroLine, screenX: hx + 14, headY: TEA_RUN.groundY - 76, dist: 0, priority: -2 });
       }
     }
     if (tea.active) {
