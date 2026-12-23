@@ -20,16 +20,17 @@ export const BRIDGE_RUN = {
 
 export const TEA_RUN = {
   x0: 10396,
-  x1: 10936,
+  midX: 10696,
+  x1: 11020,
   groundY: 192,
   waitHeroX: 10418,
 };
 
 export const TEA_PUDDLES = [
-  { x: 10496, w: 22 },
-  { x: 10596, w: 22 },
-  { x: 10700, w: 22 },
-  { x: 10816, w: 22 },
+  { x: 10488, w: 22 },
+  { x: 10588, w: 22 },
+  { x: 10784, w: 24 },
+  { x: 10912, w: 24 },
 ];
 
 export const HANDHOLD_ZONES = {
@@ -117,6 +118,8 @@ export function createCoopMoments() {
     tea: {
       active: false,
       done: false,
+      stage: 1,
+      checkpointDone: false,
       cupsLeft: 3,
       cupsCaught: 0,
       tilt: 0,
@@ -278,6 +281,8 @@ export function interactCoopMoments(cm, player, audio, helpers) {
   const tea = cm.tea;
   if (!tea.done && !tea.active && Math.abs(player.x - TEA_RUN.waitHeroX) < 58 && Math.abs(player.y - TEA_RUN.groundY) < 28) {
     tea.active = true;
+    tea.stage = 1;
+    tea.checkpointDone = false;
     tea.cupsLeft = 3;
     tea.cupsCaught = 0;
     tea.tilt = 0;
@@ -682,6 +687,8 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
   if (tea.active) {
     if (player.x < TEA_RUN.x0 - 96) {
       tea.active = false;
+      tea.stage = 1;
+      tea.checkpointDone = false;
       tea.popCup = null;
       tea.heroX = TEA_RUN.waitHeroX;
       tea.heroLine = "";
@@ -701,24 +708,39 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         tea.heroTrail.push({ x: tea.heroX, y: TEA_RUN.groundY, frame: Math.floor(performance.now() * 0.011) % 2, dir: tea.heroDir, life: 0, maxLife: 0.16 });
       }
 
-      // Real interactive breeze gusts pushing the tray needle left/right (visualized with streaks!).
+      // Stage 1 -> 2 Midway Checkpoint & Thermos Refill Flag at TEA_RUN.midX!
+      if (!tea.checkpointDone && player.x >= TEA_RUN.midX) {
+        tea.checkpointDone = true;
+        tea.stage = 2;
+        tea.cupsLeft = Math.min(3, tea.cupsLeft + 1);
+        tea.tilt *= 0.35;
+        tea.tiltVel = 0;
+        addParticles(tea.bursts, TEA_RUN.midX, TEA_RUN.groundY - 24, 18, "#fad672", "confetti");
+        addRing(tea.rings, TEA_RUN.midX, TEA_RUN.groundY - 18, 36, "#fad672");
+        tea.popups.push({ x: TEA_RUN.midX, y: TEA_RUN.groundY - 38, text: "STAGE 1/2 - REFILLED!", color: "#fad672", life: 0 });
+        audio?.playNoteRing?.(5);
+        tea.heroLine = "HALFWAY! Scene 2 crosswinds + my wild pass ahead - stay steady!";
+        tea.heroLineTimer = 2.8;
+      }
+
+      // Real interactive breeze gusts pushing the tray needle left/right (stronger in Stage 2!).
       tea.gustTimer = (tea.gustTimer ?? 1.8) - dt;
       if (tea.gustTimer <= 0) {
         if (tea.gustDir === 0) {
           tea.gustDir = Math.random() > 0.5 ? 1 : -1;
-          tea.gustTimer = 2.0;
+          tea.gustTimer = tea.stage >= 2 ? 2.2 : 1.9;
           audio?.playWind?.();
           tea.heroLine = tea.gustDir > 0 ? "East gust! Lean slightly left [A]!" : "Headwind! Keep it level [D]!";
           tea.heroLineTimer = 1.8;
         } else {
           tea.gustDir = 0;
-          tea.gustTimer = 2.2;
+          tea.gustTimer = tea.stage >= 2 ? 1.8 : 2.3;
         }
       }
 
       // Real player-driven tray balance inertia: moving tilts tray, counter-tapping [A/D] or pausing steadies it!
       const moveTorque = Math.max(-1, Math.min(1, player.vx / 118)) * 0.92;
-      const gustTorque = tea.gustDir * 0.72;
+      const gustTorque = tea.gustDir * (tea.stage >= 2 ? 0.85 : 0.62);
       const restoring = -tea.tilt * 2.1;
       tea.tiltVel = (tea.tiltVel || 0) * Math.exp(-dt * 3.8) + (moveTorque + gustTorque + restoring) * dt * 1.45;
       tea.tilt = Math.max(-1.05, Math.min(1.05, tea.tilt + tea.tiltVel * dt));
@@ -744,8 +766,8 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         tea.droplets.push({ x: tea.heroX + tea.heroDir * 14, y: TEA_RUN.groundY - 18, vx: -tea.heroDir * (14 + Math.random() * 18), vy: -18 - Math.random() * 18, life: 0 });
       }
 
-      // Guaranteed joyful R. Mid-Run Cooperative Cup Pass right around x = 10520!
-      if (!tea.passDone && !tea.popCup && player.x >= 10648) {
+      // Guaranteed joyful R. Mid-Run Cooperative Cup Pass in Scene 2 right at x = 10848!
+      if (!tea.passDone && !tea.popCup && player.x >= 10848) {
         tea.passDone = true;
         tea.heroTripT = 0.7;
         tea.heroLine = "WHOA - tripped! CATCH MINE [E]!";
@@ -1164,7 +1186,8 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
   // 1) Breaking Bridge Run over REAL DEEP VALLEY CHASM (3420..3648) w/ mist, towers, ropes & spinning planks!
   const br = cm.bridge;
   const brLeft = Math.round(BRIDGE_RUN.x0 - camX);
-  if (brLeft < virtualW + 140 && brLeft > -360) {
+  const brRight = Math.round(BRIDGE_RUN.x1 - camX);
+  if (brLeft < virtualW + 240 && brRight > -240) {
     const postL = Math.round(BRIDGE_RUN.x0 + 4 - camX);
     const postR = Math.round(BRIDGE_RUN.x1 - 8 - camX);
     const ropeY = BRIDGE_RUN.groundY - 34;
@@ -1297,10 +1320,28 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     drawSharedEffects(ctx, br, camX, drawPixelText);
   }
 
-  // 2) Tactile Tea-Tray Delivery Relay (Tea Table finish, steaming chai puddles, gust streaks, live balance gauge!)
+  // 2) 2-Scene Tactile Tea-Tray Delivery Relay (span-wide culling so table NEVER pops out or disappears!)
   const tea = cm.tea;
   const teaLeft = Math.round(TEA_RUN.x0 - camX);
-  if (teaLeft < virtualW + 140 && teaLeft > -360) {
+  const teaRight = Math.round(TEA_RUN.x1 - camX);
+  if (teaLeft < virtualW + 240 && teaRight > -240) {
+    // Midway Stage 1/2 Checkpoint Flag & R.'s Thermos Refill Crate!
+    const mx = Math.round(TEA_RUN.midX - camX);
+    if (mx > -48 && mx < virtualW + 48) {
+      const mWave = Math.round(Math.sin(time * 5.2) * 1.5);
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(mx - 1, TEA_RUN.groundY - 34, 4, 34);
+      ctx.fillStyle = "#6e4622"; ctx.fillRect(mx, TEA_RUN.groundY - 33, 2, 32);
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(mx + 2, TEA_RUN.groundY - 32, 13, 9);
+      ctx.fillStyle = tea.checkpointDone ? "#78b853" : "#fad672";
+      ctx.fillRect(mx + 3, TEA_RUN.groundY - 31 + (mWave > 0 ? 1 : 0), 11, 7);
+      // Warm brass thermos crate on the ground
+      ctx.fillStyle = "#1b1224"; ctx.fillRect(mx - 12, TEA_RUN.groundY - 12, 11, 12);
+      ctx.fillStyle = "#c89442"; ctx.fillRect(mx - 11, TEA_RUN.groundY - 11, 9, 10);
+      ctx.fillStyle = "#fad672"; ctx.fillRect(mx - 9, TEA_RUN.groundY - 10, 5, 2);
+      if (drawPixelText && tea.active) {
+        drawPixelText(ctx, mx - 12, TEA_RUN.groundY - 43, tea.checkpointDone ? "OK" : "1/2", tea.checkpointDone ? "#8ce0d2" : "#fad672", "#1b1224");
+      }
+    }
     // Steaming hot chai puddles along the lane to [Space] jump over!
     for (const pd of TEA_PUDDLES) {
       const pdx = Math.round(pd.x - camX);
@@ -1499,7 +1540,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
   // 3) Cinematic Mirror Lake Lantern Release Together + drifting lake lanterns visible across Mirror Lake!
   const lt = cm.lantern;
   const ltCenter = Math.round(LANTERN_TOSS.spotX - camX);
-  if (ltCenter > -280 && ltCenter < virtualW + 520) {
+  if (ltCenter > -360 && ltCenter < virtualW + 520) {
     if (!lt.done && !hideHero && !hideLanternWaitHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
       const hx = Math.round(lt.heroX - camX);
       const heaveY = lt.tossAnimT > 0.15 ? -3 : 0;

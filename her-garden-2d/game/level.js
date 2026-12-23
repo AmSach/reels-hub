@@ -268,7 +268,7 @@ export const SCATTER = [
   // Glasshouse Terrace
   [9032, 208, "flower", 2], [9168, 208, "flower", 0], [9392, 208, "bench", 0], [9548, 208, "petals", 0],
   [9620, 208, "flower", 3], [9848, 208, "reed", 0], [9980, 212, "lotus", 0], [10068, 212, "lotus", 0],
-  [10184, 192, "reed", 0], [10336, 192, "nightflower", 0], [11144, 192, "pinwheel", 0], [11162, 192, "petals", 1],
+  [10184, 192, "reed", 0], [10336, 192, "nightflower", 0], [11120, 192, "pinwheel", 0], [11162, 192, "petals", 1],
   // Twilight Ruins
   [11312, 208, "nightflower", 0], [11536, 208, "nightflower", 1], [11724, 208, "nightflower", 0],
   [12148, 192, "nightflower", 1], [12284, 192, "nightflower", 0], [12604, 192, "nightflower", 1],
@@ -315,10 +315,14 @@ export const WIND_BELLS = [
 ];
 export const FIREFLY_CHASE = {
   startX: 5996,
-  startY: 146,
+  startY: 138,
+  midX: 6260,
+  midY: 146,
   targetX: 6548,
-  targetY: 152,
-  duration: 5.6,
+  targetY: 144,
+  duration: 6.5,
+  stage1Duration: 6.5,
+  stage2Duration: 6.5,
 };
 
 // Sleepy Giant Calico Cat (wakes after Firefly Chase; loves Midnight Chamomile Tea!).

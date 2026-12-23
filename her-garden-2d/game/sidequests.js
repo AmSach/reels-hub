@@ -139,7 +139,7 @@ export const FIREFLY_JARS = [
 // 4 Brass Ruin Echo Pedestals (ringing all 4 completes Sidequest IV!).
 export const ECHO_PEDESTALS = [
   { id: "ep-1", x: 9796, y: 208, note: 0 },
-  { id: "ep-2", x: 11116, y: 192, note: 1 },
+  { id: "ep-2", x: 11164, y: 192, note: 1 },
   { id: "ep-3", x: 11524, y: 208, note: 2 },
   { id: "ep-4", x: 12612, y: 192, note: 3 },
 ];

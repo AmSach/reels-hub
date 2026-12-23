@@ -44,15 +44,18 @@ export function computeCameoSpawnX(cameo, playerX, camX, virtualW, groundYAtFn) 
     }
     return 12888;
   }
-  // Always try to enter naturally from outside the screen edge (or solid anchor if terrain ends!).
-  const rightEdge = Math.round(camX + virtualW + 26);
-  const leftEdge = Math.round(camX - 26);
+  // Always enter smoothly from grounded terrain near viewport edge (ultrawide-safe: never 600px away or over water!).
+  const maxStep = Math.min(220, Math.round(virtualW * 0.36));
+  const rawRight = Math.round(camX + virtualW + 26);
+  const rightEdge = Math.min(rawRight, cameo.x + maxStep);
   const rightGy = groundYAtFn(rightEdge);
   if (rightGy !== null && Math.abs(rightGy - cameo.y) <= 22 && rightEdge > cameo.x) {
     return rightEdge;
   }
+  const rawLeft = Math.round(camX - 26);
+  const leftEdge = Math.max(rawLeft, cameo.x - maxStep);
   const leftGy = groundYAtFn(leftEdge);
-  if (leftGy !== null && Math.abs(leftGy - cameo.y) <= 22 && leftEdge < cameo.x && playerX > leftEdge + 60) {
+  if (leftGy !== null && Math.abs(leftGy - cameo.y) <= 22 && leftEdge < cameo.x && playerX > leftEdge + 54) {
     return leftEdge;
   }
   // Fallback: stay strictly grounded on the same terrace (never inside water or mid-air!).

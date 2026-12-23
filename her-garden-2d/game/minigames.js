@@ -99,7 +99,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
   const memory = runtime.stats?.memory || runtime.memory || {};
   // 1. Windmill Brass Crank Lever (Act II)
   const wcX = Math.round(WINDMILL_CRANK.x - camX);
-  if (wcX > -32 && wcX < virtualW + 32) {
+  if (wcX > -72 && wcX < virtualW + 72) {
     ctx.fillStyle = "#3a221d";
     ctx.fillRect(wcX - 6, WINDMILL_CRANK.y - 10, 12, 10);
     ctx.fillStyle = memory.windmillCranked ? "#fae078" : "#d08e44";
@@ -114,7 +114,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
 
   // 2. Grafted Four-Season Sapling Tree (crisp outlined pixel cluster matching valley art!)
   const gtX = Math.round(GRAFTED_TREE_SPOT.x - camX);
-  if (gtX > -40 && gtX < virtualW + 40) {
+  if (gtX > -72 && gtX < virtualW + 72) {
     const gy = GRAFTED_TREE_SPOT.y;
     const col = memory.graftMode === 1 ? "#f8bcc8" : memory.graftMode === 2 ? "#c9ebf2" : "#f29d38";
     const colDark = memory.graftMode === 1 ? "#c7688a" : memory.graftMode === 2 ? "#7aa4cc" : "#c05d30";
@@ -143,7 +143,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
   // 2b. Grounded visual props for Fish Story, Rumor Bird Post, Silence Lantern Seat, Firefly DJ Crate, Cairn Pedestal & Carry Lamp!
   const drawTinyPost = (wx, wy, kind) => {
     const px = Math.round(wx - camX);
-    if (px < -40 || px > virtualW + 40) return;
+    if (px < -72 || px > virtualW + 72) return;
     if (kind === "fish") {
       // Wooden angling story-board placed clearly beside her with a painted blue-and-cream trout!
       const fx = px + 22;
@@ -231,7 +231,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
   const plaques = [];
   for (const pl of plaques) {
     const px = Math.round(pl.x - camX);
-    if (px < -24 || px > virtualW + 24) continue;
+    if (px < -72 || px > virtualW + 72) continue;
     ctx.fillStyle = "#3a221d";
     ctx.fillRect(px - 2, pl.y - 16, 4, 16);
     ctx.fillStyle = memory.namedSpots?.[pl.id] ? "#f5e3c6" : "#b89672";
@@ -244,7 +244,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
   if (memory.wantedPosterShown) {
     for (const wp of [{ x: 4724, y: 170 }, { x: 6854, y: 158 }]) {
       const wx = Math.round(wp.x - camX);
-      if (wx < -24 || wx > virtualW + 24) continue;
+      if (wx < -72 || wx > virtualW + 72) continue;
       ctx.fillStyle = "#3a221d";
       ctx.fillRect(wx - 11, wp.y - 14, 22, 26);
       ctx.fillStyle = "#fff1d6";
@@ -263,7 +263,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
     for (const [bx, by, bk] of runtime.scatterRef || []) {
       if (bk !== "bench") continue;
       const sx = Math.round(bx - camX);
-      if (sx < -24 || sx > virtualW + 24) continue;
+      if (sx < -72 || sx > virtualW + 72) continue;
       ctx.fillStyle = "#d83e3b";
       ctx.fillRect(sx + 6, by - 9, 10, 3);
       ctx.fillStyle = "#fff9ee";
@@ -275,7 +275,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
   if (runtime.player.x > 7200 && runtime.player.x < 9050) {
     for (const sk of runtime.umbrellaSockets || []) {
       const sx = Math.round(sk.x - camX);
-      if (sx < -20 || sx > virtualW + 20) continue;
+      if (sx < -72 || sx > virtualW + 72) continue;
       ctx.fillStyle = sk.lit ? "rgba(250, 214, 114, 0.34)" : "rgba(180, 220, 240, 0.22)";
       ctx.beginPath(); ctx.arc(sx, sk.y, 10, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = sk.lit ? "#fae078" : "#c9ebf2";
@@ -308,7 +308,7 @@ export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
   // 8. Judging pixel raccoon peeking at Cairn Memory Stack (Act VII)!
   if (runtime.raccoonTimer > 0) {
     const rx = Math.round(CAIRN_PUZZLE_SPOT.x + 26 - camX);
-    if (rx > -20 && rx < virtualW + 20) {
+    if (rx > -72 && rx < virtualW + 72) {
       ctx.fillStyle = "#48485a";
       ctx.fillRect(rx - 6, CAIRN_PUZZLE_SPOT.y - 12, 12, 10);
       ctx.fillStyle = "#1c1824";

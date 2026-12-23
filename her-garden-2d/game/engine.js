@@ -489,7 +489,9 @@ function syncViewportSize() {
   const availW = Math.max(240, window.innerWidth - shellPadX);
   const availH = Math.max(220, window.innerHeight - shellPadY);
   const rawRatio = availW / availH;
-  const nextW = Math.max(280, Math.min(640, Math.round(VIRTUAL_H * rawRatio)));
+  // Full ultrawide & dual side-by-side ultrawide support (21:9=645, 32:9=960, dual 21:9=1290, dual 32:9=1920!).
+  const prevW = VIRTUAL_W;
+  const nextW = Math.max(280, Math.min(1920, Math.round(VIRTUAL_H * rawRatio)));
   if (nextW !== VIRTUAL_W || canvas.width !== nextW) {
     VIRTUAL_W = nextW;
     canvas.width = VIRTUAL_W;
@@ -504,8 +506,33 @@ function syncViewportSize() {
     reflectCtx.imageSmoothingEnabled = false;
     flipCtx.imageSmoothingEnabled = false;
     lightCtx.imageSmoothingEnabled = false;
+    // Scale ambient sky rain/petals/swallows proportionally whenever monitor widens so right side stays lush!
+    if (nextW > prevW && typeof runtime !== "undefined") {
+      const targetRain = Math.round(62 * (nextW / 480));
+      while (runtime.rainDrops.length < targetRain) {
+        runtime.rainDrops.push({ x: Math.random() * nextW, y: Math.random() * VIRTUAL_H, speed: 240 + Math.random() * 80 });
+      }
+      const targetPetals = Math.round(38 * (nextW / 480));
+      while (runtime.petals.length < targetPetals) {
+        runtime.petals.push({
+          x: Math.random() * nextW,
+          y: Math.random() * VIRTUAL_H,
+          vx: 10 + Math.random() * 14,
+          vy: 12 + Math.random() * 12,
+          phase: Math.random() * Math.PI * 2,
+          color: runtime.petals.length % 3 === 0 ? PAL.sakuraLit : runtime.petals.length % 3 === 1 ? PAL.sakuraMid : PAL.creamPaper,
+          transient: false,
+        });
+      }
+      const targetSwallows = Math.round(6 * (nextW / 480));
+      while (runtime.swallows.length < targetSwallows) {
+        runtime.swallows.push({ x: Math.random() * nextW, y: 26 + Math.random() * 54, speed: 14 + Math.random() * 14, phase: Math.random() * Math.PI * 2 });
+      }
+    }
   }
-  // Keep stage crisp & filling the available viewport without warping pixels!
+  const isDual = rawRatio >= 3.2;
+  document.body.dataset.dualMonitor = isDual ? "1" : "0";
+  // Keep stage crisp & filling ultrawide or dual-ultrawide viewports without warping pixels!
   const frameEl = document.querySelector(".stage-frame");
   if (frameEl) {
     const aspect = VIRTUAL_W / VIRTUAL_H;
@@ -768,7 +795,7 @@ const runtime = {
   gust: { cycle: 0, state: "calm", strength: 0, warned: false },
   // Bamboo Grove 3 iron wind-bells + Firefly Chase!
   bells: WIND_BELLS.map((b) => ({ ...b, rung: false, swing: 0 })),
-  chase: { active: false, won: false, timer: 0, x: FIREFLY_CHASE.startX, y: FIREFLY_CHASE.startY, pulse: 0 },
+  chase: { active: false, won: false, stage: 1, returning: false, timer: 0, x: FIREFLY_CHASE.startX, y: FIREFLY_CHASE.startY, pulse: 0 },
   cat: { ...GIANT_CAT, awake: false, wakeTimer: 0 },
   // Rain intensity smoothly crossfading across Act IV Lotus Pond.
   rainAlpha: 0,
@@ -1948,6 +1975,8 @@ function finishOpeningConversation() {
       dodgeToY: startY,
       hoverX: startX + 124,
       hoverY: 162,
+      stage: 1,
+      s2T: 0,
       trail: [{ x: startX, y: startY }],
     };
   }
@@ -4141,13 +4170,15 @@ function physicsStep(dt) {
     if (ci.t >= 3.1) {
       runtime.chaseIntro = null;
       runtime.chase.active = true;
-      runtime.chase.timer = FIREFLY_CHASE.duration;
+      runtime.chase.stage = 1;
+      runtime.chase.returning = false;
+      runtime.chase.timer = FIREFLY_CHASE.stage1Duration || FIREFLY_CHASE.duration;
       runtime.chase.x = FIREFLY_CHASE.startX;
       runtime.chase.y = FIREFLY_CHASE.startY;
       runtime.chase.buzzCd = 0;
       addShake(0.26, 2.6);
       buzz([30, 35, 30]);
-      showToast("GO! Catch the golden swarm east across the jade pool!", 3.2);
+      showToast("STAGE 1/2! Dash & tag the golden swarm heading east!", 3.2);
     }
     return;
   }
@@ -4606,8 +4637,11 @@ function physicsStep(dt) {
     } else if (runtime.chase.active) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
-      document.getElementById("chaseHudTitle").textContent = "CHASE THE GOLDEN SWARM -> [SHIFT] DASH!";
-      document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / FIREFLY_CHASE.duration) * 100).toFixed(1)}%`;
+      const dur = runtime.chase.stage >= 2 ? (FIREFLY_CHASE.stage2Duration || FIREFLY_CHASE.duration) : (FIREFLY_CHASE.stage1Duration || FIREFLY_CHASE.duration);
+      document.getElementById("chaseHudTitle").textContent = runtime.chase.stage >= 2
+        ? "SWARM CHASE 2/2 -> ACROSS POOL! [SHIFT]"
+        : "SWARM CHASE 1/2 -> TAG IT! [SHIFT]";
+      document.getElementById("chaseFill").style.width = `${Math.max(0, (runtime.chase.timer / dur) * 100).toFixed(1)}%`;
     } else if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.deathSeq) {
       chaseHud.hidden = false;
       document.getElementById("whisperBar")?.classList.remove("on");
@@ -4632,9 +4666,10 @@ function physicsStep(dt) {
       const tea = runtime.coopMoments.tea;
       const pct = Math.max(0, Math.min(100, ((runtime.player.x - TEA_RUN.x0) / (TEA_RUN.x1 - TEA_RUN.x0)) * 100));
       const gustTag = tea.gustDir > 0 ? " | GUST > [A]" : tea.gustDir < 0 ? " | < GUST [D]" : "";
+      const stgTag = `S${tea.stage || 1}/2`;
       document.getElementById("chaseHudTitle").textContent = tea.popCup?.kind === "pass"
-        ? `WHOA! CATCH R.'S CUP [E]! | ${tea.cupsLeft}/3 CUPS`
-        : `TEA RELAY ${tea.cupsLeft}/3${gustTag} | [A/D] BALANCE | [SPC] JUMP | [E] CATCH`;
+        ? `${stgTag} WHOA! CATCH R.'S CUP [E]! | ${tea.cupsLeft}/3 CUPS`
+        : `TEA RELAY ${stgTag} ${tea.cupsLeft}/3${gustTag} | [A/D] BAL | [SPC] JUMP | [E] CATCH`;
       document.getElementById("chaseFill").style.width = `${pct.toFixed(1)}%`;
     } else if (runtime.activeGate) {
       chaseHud.hidden = false;
@@ -5696,41 +5731,73 @@ function physicsStep(dt) {
       }
     }
   }
-  // Firefly Chase update: swarm races east across canopy/pool -> catch/reach it before fading!
-  if (runtime.chase.active) {
+  // 2-Scene Firefly Swarm Chase (Stage 1: Bamboo Canopy Tag -> Stage 2: Jade Pool Hop; zero ground/water clipping!).
+  if (runtime.chase.returning) {
+    // Graceful glide back west to Bell 3 instead of popping straight off-screen!
+    const dx = FIREFLY_CHASE.startX - runtime.chase.x;
+    const dy = FIREFLY_CHASE.startY - runtime.chase.y;
+    runtime.chase.x += dx * Math.min(1, dt * 2.8);
+    runtime.chase.y = Math.max(66, Math.min(168, runtime.chase.y + dy * Math.min(1, dt * 2.8)));
+    if (Math.hypot(dx, dy) < 12) {
+      runtime.chase.returning = false;
+    }
+  } else if (runtime.chase.active) {
     runtime.chase.timer -= dt;
     runtime.chase.pulse += dt * 10;
-    const progress = 1 - runtime.chase.timer / FIREFLY_CHASE.duration;
-    // Fast weaving swarm: bursts forward early, swoops high & low across the jade pool so you must dash & jump!
-    const surge = Math.pow(progress, 0.86);
-    runtime.chase.x = FIREFLY_CHASE.startX + (FIREFLY_CHASE.targetX - FIREFLY_CHASE.startX) * surge + Math.sin(progress * Math.PI * 5) * 10;
-    runtime.chase.y = FIREFLY_CHASE.startY + Math.sin(progress * Math.PI * 3) * 34 - Math.sin(progress * Math.PI) * 16;
+    const stg = runtime.chase.stage || 1;
+    const dur = stg === 1 ? (FIREFLY_CHASE.stage1Duration || FIREFLY_CHASE.duration) : (FIREFLY_CHASE.stage2Duration || FIREFLY_CHASE.duration);
+    const progress = Math.max(0, Math.min(1, 1 - runtime.chase.timer / dur));
+    const sx0 = stg === 1 ? FIREFLY_CHASE.startX : FIREFLY_CHASE.midX;
+    const sx1 = stg === 1 ? FIREFLY_CHASE.midX : FIREFLY_CHASE.targetX;
+    const surge = Math.pow(progress, 0.85);
+    const rawX = sx0 + (sx1 - sx0) * surge + Math.sin(progress * Math.PI * 4) * 8;
+    const rawY = (stg === 1 ? 138 : 144) + Math.sin(progress * Math.PI * 3) * 26 - Math.sin(progress * Math.PI) * 14;
+    // Strict anti-clip clamp: ALWAYS fly clearly above terrain & water (never underground or inside pool!).
+    const ceilFloorY = Math.min(176, (groundYAt(rawX) ?? 214) - 28);
+    runtime.chase.x = rawX;
+    runtime.chase.y = Math.max(72, Math.min(ceilFloorY, rawY));
     if (Math.random() < 0.72) spawnDust(runtime.chase.x, runtime.chase.y, 1, PAL.goldGlow);
-    // Rhythmic urgency micro-shake & buzz as the swarm races toward the far bank!
     runtime.chase.buzzCd = (runtime.chase.buzzCd || 0) - dt;
-    const urgent = runtime.chase.timer < 2.6;
+    const urgent = runtime.chase.timer < 2.2;
     if (runtime.chase.buzzCd <= 0) {
       runtime.chase.buzzCd = urgent ? 0.30 : 0.62;
       buzz(urgent ? 22 : 12);
       addShake(urgent ? 0.14 : 0.08, urgent ? 1.8 : 1.0);
     }
-    const grabReady = progress >= 0.32;
-    if ((grabReady && Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 24) || (p.x >= FIREFLY_CHASE.targetX - 18 && runtime.chase.timer > 0)) {
-      runtime.chase.active = false;
-      runtime.chase.won = true;
-      runtime.stats.chaseWon = true;
-      runtime.cat.awake = true;
-      runtime.cat.wakeTimer = 1.4;
-      audio.playPurr();
-      addShake(0.18, 2.0);
-      buzz([20, 20, 40]);
-      setPoppyMood("sparkle", 2, 2.2);
-      spawnBurstPetals(runtime.cat.x - runtime.camX, runtime.cat.y - 20, 14);
-      awardItem("firefly_jar", 1, "Firefly Lantern Jar earned! (Note 06 unlocked)");
-      showWhisper("Caught them! The sleepy cat stretched aside (press E near cat for note & secret).", 4.5);
-    } else if (runtime.chase.timer <= 0) {
-      runtime.chase.active = false;
-      showToast("Fireflies faded. Jump Bell 3 to race again.", 2.8);
+    if (stg === 1) {
+      if ((progress >= 0.25 && Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 30) || (p.x >= FIREFLY_CHASE.midX - 18 && runtime.chase.timer > 0)) {
+        runtime.chase.stage = 2;
+        runtime.chase.timer = FIREFLY_CHASE.stage2Duration || FIREFLY_CHASE.duration;
+        audio.playNoteRing?.(4);
+        buzz([18, 22]);
+        spawnRing(runtime.chase.x, runtime.chase.y, PAL.goldGlow, 34);
+        spawnDust(runtime.chase.x, runtime.chase.y, 14, PAL.goldGlow, "spark", 1.8);
+        runtime.magicPopups.push({ x: runtime.chase.x, y: runtime.chase.y - 18, text: "STAGE 1/2!", timer: 1.2, maxLife: 1.2, color: PAL.goldGlow });
+        showToast("STAGE 1/2! Follow the golden swarm across the Jade Pool!", 2.8);
+      } else if (runtime.chase.timer <= 0) {
+        runtime.chase.active = false;
+        runtime.chase.returning = true;
+        showToast("Swarm drifted back to Bell 3! Ring Bell 3 to race again.", 2.8);
+      }
+    } else {
+      if ((progress >= 0.25 && Math.hypot(p.x - runtime.chase.x, p.y - 18 - runtime.chase.y) < 32) || (p.x >= FIREFLY_CHASE.targetX - 18 && runtime.chase.timer > 0)) {
+        runtime.chase.active = false;
+        runtime.chase.won = true;
+        runtime.stats.chaseWon = true;
+        runtime.cat.awake = true;
+        runtime.cat.wakeTimer = 1.4;
+        audio.playPurr();
+        addShake(0.18, 2.0);
+        buzz([20, 20, 40]);
+        setPoppyMood("sparkle", 2, 2.2);
+        spawnBurstPetals(runtime.cat.x - runtime.camX, runtime.cat.y - 20, 14);
+        awardItem("firefly_jar", 1, "Firefly Lantern Jar earned! (Note 06 unlocked)");
+        showWhisper("Caught them! The sleepy cat stretched aside (press E near cat for note & secret).", 4.5);
+      } else if (runtime.chase.timer <= 0) {
+        runtime.chase.active = false;
+        runtime.chase.returning = true;
+        showToast("Swarm drifted back to Bell 3! Ring Bell 3 to race again.", 2.8);
+      }
     }
   }
   if (runtime.cat.awake && runtime.cat.x < GIANT_CAT.wokeX) {
@@ -6110,7 +6177,9 @@ function physicsStep(dt) {
       const barGoal = ne.t < 4.75 ? 1 : 0;
       ne.letterbox += (barGoal - ne.letterbox) * Math.min(1, dt * 3.2);
 
-      if (ne.t < 1.15) {
+      if ((ne.stage || 1) === 2) {
+        // Scene 2 glide across Poppy Brook (handled cleanly below without Scene 1 fighting!).
+      } else if (ne.t < 1.15) {
         // Act 1 (0.00-1.15s): Calm hold in Poppy's hands while breeze ribbons gather & shiver the envelope!
         const shiver = ne.t > 0.45 ? Math.sin(ne.t * 32) * (ne.t - 0.45) * 3.2 : 0;
         ne.x = ne.startX + shiver;
@@ -6225,6 +6294,9 @@ function physicsStep(dt) {
           }
         }
       }
+      // Strict anti-clip altitude clamp: Note 01 NEVER flies through ground, water, or roofs!
+      const safeFloorY = Math.min(166, (groundYAt(ne.x) ?? 214) - 26);
+      ne.y = Math.max(66, Math.min(safeFloorY, ne.y));
       ne.vx = (ne.x - prevX) / Math.max(0.001, dt);
       ne.vy = (ne.y - prevY) / Math.max(0.001, dt);
       const lastPt = ne.trail[ne.trail.length - 1];
@@ -6233,19 +6305,44 @@ function physicsStep(dt) {
         if (ne.trail.length > 34) ne.trail.shift();
       }
       if (ne.t > 1.15 && Math.random() < 0.34) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
-      // Generous mid-air / dash catch; calm walking catch opens after the 2 cheeky dodges!
-      const canGrab = !p.onGround || p.dashTimer > 0 || (ne.teasesLeft || 0) <= 0;
-      if (ne.t > 1.75 && canGrab && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 34) {
-        ne.active = false;
-        ne.caughtOpenTimer = 0.42;
-        runtime.hitstop = 0.05;
-        runtime.stats.memory.openingNoteCaught = true;
-        audio.playLetterOpen();
-        setPoppyMood("sparkle", 0, 1.4);
+      // 2-Scene Opening Chase: Scene 1 (Meadow gust -> 352) triggers playful wind burst across Poppy Brook (Scene 2 -> 585)!
+      if ((ne.stage || 1) === 1 && ne.t > 1.75 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 38) {
+        ne.stage = 2;
+        ne.s2T = 0;
+        ne.dodgeFromX = ne.x;
+        ne.dodgeFromY = ne.y;
+        ne.hoverX = 592;
+        ne.hoverY = 152;
+        ne.teasesLeft = 0;
+        audio.playWind?.();
         spawnRing(ne.x, ne.y, PAL.goldGlow, 28);
-        spawnBurstPetals(ne.x - runtime.camX, ne.y, 18);
-        saveProgress();
-        showToast("Snagged Note 01! Unfolding...", 1.6);
+        spawnBurstPetals(ne.x - runtime.camX, ne.y, 14);
+        runtime.magicPopups.push({ x: ne.x, y: ne.y - 18, text: "OOPS! ACROSS BROOK ->", timer: 1.4, maxLife: 1.4, color: PAL.goldGlow });
+        showToast("A gust slipped Note 01 east across Poppy Brook! Cross the stones to catch it.", 3.6);
+      } else if ((ne.stage || 1) === 2) {
+        ne.s2T = (ne.s2T || 0) + dt;
+        const glideU = Math.min(1, ne.s2T / 2.2);
+        const glideEase = glideU * glideU * (3 - 2 * glideU);
+        if (glideU < 1) {
+          ne.x = (ne.dodgeFromX ?? 340) + (592 - (ne.dodgeFromX ?? 340)) * glideEase;
+          ne.y = Math.max(76, Math.min(156, 150 - Math.sin(glideU * Math.PI) * 38));
+        } else {
+          ne.x = 592 + Math.sin(ne.s2T * 1.4) * 18;
+          ne.y = 152 + Math.sin(ne.s2T * 2.5) * 10;
+        }
+        ne.y = Math.max(66, Math.min(Math.min(162, (groundYAt(ne.x) ?? 214) - 26), ne.y));
+        if (glideU >= 0.4 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 38) {
+          ne.active = false;
+          ne.caughtOpenTimer = 0.42;
+          runtime.hitstop = 0.05;
+          runtime.stats.memory.openingNoteCaught = true;
+          audio.playLetterOpen();
+          setPoppyMood("sparkle", 0, 1.4);
+          spawnRing(ne.x, ne.y, PAL.goldGlow, 28);
+          spawnBurstPetals(ne.x - runtime.camX, ne.y, 18);
+          saveProgress();
+          showToast("Snagged Note 01 across the brook! Unfolding...", 1.6);
+        }
       }
     } else if (ne.caughtOpenTimer > 0) {
       ne.caughtOpenTimer -= dt;
@@ -6294,13 +6391,16 @@ function physicsStep(dt) {
   }
   const desiredLead = p.facing * (24 + runtime.sprintCam * 28);
   runtime.camLeadX = (runtime.camLeadX || 0) + (desiredLead - (runtime.camLeadX || 0)) * (1 - Math.exp(-dt * 4.2));
-  const escCamX = runtime.noteEscape?.active && runtime.noteEscape.t < 5.3
+  const escCamX = runtime.noteEscape?.active && (runtime.noteEscape.t < 5.3 || (runtime.noteEscape.stage === 2 && (runtime.noteEscape.s2T || 0) < 2.6))
     ? runtime.noteEscape.x
     : runtime.chase.active
       ? (p.x * 0.65 + runtime.chase.x * 0.35)
       : null;
+  // Automatic bezel-safe camera bias when spanning 2 side-by-side monitors (keeps Poppy off the physical center seam!).
+  const dualMonitor = document.body?.dataset?.dualMonitor === "1";
+  const camBias = dualMonitor ? 0.30 : 0.40;
   const focusX = escCamX !== null ? (p.x * 0.48 + escCamX * 0.52) : p.x;
-  const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.4 + runtime.camLeadX));
+  const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * camBias + runtime.camLeadX));
   runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * (escCamX !== null ? 3.2 : 6.8 + runtime.sprintCam * 2.2)));
 
   // Bunnies (petted friendly bunnies hop right beside Poppy, ALWAYS stopping on solid ground - never flying over water!).
@@ -9166,7 +9266,11 @@ function render() {
       const measuredW = Math.min(stageW - 24, bubbleEl.getBoundingClientRect().width || bubbleEl.offsetWidth || 200);
       const halfW = Math.min(stageW * 0.45, measuredW * 0.5);
       const rawX = (pick.screenX / VIRTUAL_W) * stageW;
-      const clampedX = Math.max(halfW + 10, Math.min(stageW - halfW - 10, rawX));
+      let clampedX = Math.max(halfW + 10, Math.min(stageW - halfW - 10, rawX));
+      // Keep speech bubble clear of the physical center bezel on dual side-by-side monitors!
+      if (document.body?.dataset?.dualMonitor === "1" && clampedX > stageW * 0.48 - halfW && clampedX < stageW * 0.52 + halfW) {
+        clampedX = rawX < stageW * 0.5 ? Math.max(halfW + 10, stageW * 0.48 - halfW - 8) : Math.min(stageW - halfW - 10, stageW * 0.52 + halfW + 8);
+      }
       const pctY = Math.max(22, Math.min(72, (pick.headY / VIRTUAL_H) * 100));
       bubbleEl.style.left = `${clampedX.toFixed(1)}px`;
       bubbleEl.style.top = `${pctY.toFixed(1)}%`;

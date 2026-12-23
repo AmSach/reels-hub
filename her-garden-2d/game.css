@@ -123,7 +123,8 @@ body {
 
 .stage-frame {
   position: relative;
-  width: min(calc(100vw - 32px), calc((100vh - 114px) * (16 / 9)));
+  width: calc(100vw - 32px);
+  max-width: 100%;
   aspect-ratio: 16 / 9;
   border: 2px solid #4b436e;
   box-shadow: 0 0 0 1px #1b1224, 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(252, 228, 188, 0.14);
@@ -1718,4 +1719,20 @@ kbd {
     font-size: 8.5px;
     padding: 0 6px;
   }
+}
+
+/* Dual ultrawide bezel-safe mode: keep HUD & reading modals cleanly on the left screen instead of split down the center seam! */
+body[data-dual-monitor="1"] .whisper-bar,
+body[data-dual-monitor="1"] .chase-hud,
+body[data-dual-monitor="1"] .season-card,
+body[data-dual-monitor="1"] .scene-caption {
+  left: 30%;
+  max-width: min(560px, 42vw);
+}
+body[data-dual-monitor="1"] .modal-backdrop {
+  justify-content: flex-start;
+  padding-left: clamp(24px, 10vw, 180px);
+}
+body[data-dual-monitor="1"] .letter-sheet {
+  max-width: min(540px, 42vw);
 }
