@@ -7911,7 +7911,7 @@ function render() {
   drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq));
   drawDogBoss(ctx, runtime.dogBoss, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
-  drawCoopMoments(ctx, runtime.coopMoments, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
+  drawCoopMoments(ctx, runtime.coopMoments, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq), Boolean(runtime.stats.memory?.rBandaid));
   // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
   if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
     const px = Math.round(runtime.player.x - camX + runtime.player.facing * 9);
