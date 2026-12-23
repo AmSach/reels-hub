@@ -149,19 +149,19 @@ export function drawActorBacklightRim(ctx, screenX, footY, strength = 1.0) {
 }
 
 export function drawOutlinedEmote15x(ctx, emotesImg, emoteIdx, centerX, topY) {
-  // Step 1: 1.5x (24x24) crisp outlined emote so blush, hearts, and stars never get missed on wide screens!
+  // Step 1: Crisp floating 16x16 pixel emote with soft warm halo (no giant opaque 24px white disc blocking heads/bubbles!).
   if (!emotesImg || emoteIdx < 0) return;
-  const dx = Math.round(centerX - 12);
+  const dx = Math.round(centerX - 8);
   const dy = Math.round(topY);
   ctx.save();
-  ctx.fillStyle = "rgba(255, 244, 226, 0.85)";
+  const halo = ctx.createRadialGradient(centerX, dy + 8, 1, centerX, dy + 8, 11);
+  halo.addColorStop(0, "rgba(255, 244, 226, 0.55)");
+  halo.addColorStop(1, "rgba(255, 244, 226, 0)");
+  ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(centerX, dy + 12, 12, 0, Math.PI * 2);
+  ctx.arc(centerX, dy + 8, 11, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "#1b1224";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.drawImage(emotesImg, (emoteIdx % 8) * 16, 0, 16, 16, dx, dy, 24, 24);
+  ctx.drawImage(emotesImg, (emoteIdx % 8) * 16, 0, 16, 16, dx, dy, 16, 16);
   ctx.restore();
 }
 

@@ -1,0 +1,1018 @@
+// Autonomous Entity Physics, Turbulent Wind Field & AI Brain Module.
+// Replaces hardcoded sine offsets and character-glued props with real independent world entities:
+//   - Turbulent valley windField (layered traveling waves + randomized drifting gust eddies)
+//   - Physics-simulated Kite entities anchored to real grounded wooden spool posts (never bolted to R.)
+//   - Aerodynamic wind-blown Letter entity + autonomous Meadow Crow AI state machine
+//   - Independent Bunny & Frog AI brains with randomized states, curiosity, startle, and real hop gravity
+
+function randomBetween(minVal, maxVal) {
+  return minVal + Math.random() * (maxVal - minVal);
+}
+
+function clampValue(value, minVal, maxVal) {
+  return Math.max(minVal, Math.min(maxVal, value));
+}
+
+function createGustEddy(originX = 120) {
+  // Step 1: Seed one drifting air pocket with randomized strength, radius, lift bias, and lifespan.
+  return {
+    centerX: originX + randomBetween(-140, 280),
+    centerY: randomBetween(74, 178),
+    radius: randomBetween(46, 98),
+    speedX: randomBetween(24, 62),
+    strengthX: randomBetween(22, 68),
+    liftBiasY: randomBetween(-36, 18),
+    swirlSpin: (Math.random() < 0.5 ? -1 : 1) * randomBetween(14, 34),
+    phase: randomBetween(0, Math.PI * 2),
+    age: 0,
+    maxAge: randomBetween(3.2, 6.8),
+  };
+}
+
+export function createWindField(baseOriginX = 200) {
+  // Step 1: Initialize shared valley wind with 3 drifting randomized eddies so nothing repeats robotically.
+  return {
+    baseBreezeX: 34,
+    baseBreezeY: -8,
+    eddies: [
+      createGustEddy(baseOriginX),
+      createGustEddy(baseOriginX + 180),
+      createGustEddy(baseOriginX + 360),
+    ],
+    gustWavePhase: randomBetween(0, Math.PI * 2),
+    gustBurstTimer: randomBetween(1.4, 3.8),
+    gustBurstStrength: 0,
+  };
+}
+
+export function stepWindField(windField, dt, focusX = 200) {
+  if (!windField) return;
+  const stepDt = Math.min(0.08, Math.max(0.001, dt));
+  windField.gustWavePhase += stepDt * 1.15;
+
+  // Step 1: Occasional spontaneous valley gust swells that rise and ease organically.
+  windField.gustBurstTimer -= stepDt;
+  if (windField.gustBurstTimer <= 0) {
+    windField.gustBurstTimer = randomBetween(2.2, 5.4);
+    windField.gustBurstStrength = randomBetween(18, 52);
+  }
+  windField.gustBurstStrength *= Math.exp(-stepDt * 0.9);
+
+  // Step 2: Drift turbulent eddies eastward and respawn expired pockets smoothly near focusX.
+  for (let eddyIdx = 0; eddyIdx < windField.eddies.length; eddyIdx++) {
+    const eddy = windField.eddies[eddyIdx];
+    eddy.age += stepDt;
+    eddy.phase += stepDt * 2.1;
+    eddy.centerX += eddy.speedX * stepDt;
+    eddy.centerY += Math.sin(eddy.phase) * 9 * stepDt;
+    if (eddy.age >= eddy.maxAge || eddy.centerX > focusX + 460 || eddy.centerX < focusX - 420) {
+      windField.eddies[eddyIdx] = createGustEddy(focusX - 80);
+    }
+  }
+}
+
+export function sampleWindField(windField, worldX, worldY, time) {
+  // Step 1: Combine steady valley trade breeze, slow harmonic thermals, and nearby randomized gust eddies.
+  if (!windField) {
+    return {
+      windX: 32 + Math.sin(time * 1.3 + worldX * 0.015) * 14,
+      windY: -6 + Math.cos(time * 1.7 + worldX * 0.02) * 12,
+      gustFactor: 0.35,
+    };
+  }
+
+  let windX =
+    windField.baseBreezeX +
+    windField.gustBurstStrength +
+    Math.sin(windField.gustWavePhase + worldX * 0.011) * 18 +
+    Math.cos(time * 0.75 + worldY * 0.023) * 9;
+  let windY =
+    windField.baseBreezeY +
+    Math.sin(windField.gustWavePhase * 1.3 + worldX * 0.017) * 14 +
+    Math.sin(time * 1.9 + worldX * 0.008) * 7;
+  let gustSum = windField.gustBurstStrength / 52;
+
+  for (const eddy of windField.eddies) {
+    const deltaX = worldX - eddy.centerX;
+    const deltaY = worldY - eddy.centerY;
+    const dist = Math.hypot(deltaX, deltaY);
+    if (dist >= eddy.radius) continue;
+    const lifeFade = Math.sin(Math.min(1, eddy.age / Math.max(0.1, eddy.maxAge)) * Math.PI);
+    const falloff = (1 - dist / eddy.radius) * lifeFade;
+    const invDist = dist > 0.001 ? 1 / dist : 0;
+    // Exact swirl tangent: (-deltaY, deltaX) / dist
+    windX += (eddy.strengthX - deltaY * invDist * eddy.swirlSpin) * falloff;
+    windY += (eddy.liftBiasY + deltaX * invDist * eddy.swirlSpin) * falloff;
+    gustSum += falloff * 0.7;
+  }
+
+  return {
+    windX,
+    windY,
+    gustFactor: clampValue(gustSum, 0, 1.5),
+  };
+}
+
+// === AUTONOMOUS PHYSICS KITE ENTITIES ===
+
+function createRibbonTail(anchorX, anchorY, knotCount = 5) {
+  const knots = [];
+  for (let knotIdx = 0; knotIdx < knotCount; knotIdx++) {
+    knots.push({
+      x: anchorX - (knotIdx + 1) * 6,
+      y: anchorY + (knotIdx + 1) * 3,
+      vx: 0,
+      vy: 0,
+    });
+  }
+  return knots;
+}
+
+export function createKiteEntity(config) {
+  // Step 1: Anchor each kite to a REAL grounded world spool coordinate (never glued relative to R.!).
+  const anchorX = Number(config.anchorX) || 1864;
+  const anchorY = Number(config.anchorY) || 192;
+  const lineLength = Number(config.lineLength) || 128;
+  const startX = Number(config.startX ?? anchorX + 34);
+  const startY = Number(config.startY ?? anchorY - lineLength * 0.78);
+
+  return {
+    id: config.id || "kite",
+    kind: config.kind === "teal" ? "teal" : "crimson",
+    anchorX,
+    anchorY,
+    lineLength,
+    x: startX,
+    y: startY,
+    vx: randomBetween(-6, 8),
+    vy: randomBetween(-4, 4),
+    angle: -0.18,
+    angularVel: 0,
+    brainState: "soaring", // soaring | climbing_gust | banking | settling
+    brainTimer: randomBetween(1.6, 3.8),
+    preferredElev: randomBetween(0.68, 0.88),
+    bankBias: Math.random() < 0.5 ? -1 : 1,
+    tail: createRibbonTail(startX, startY, 5),
+    phaseSeed: randomBetween(0, Math.PI * 2),
+  };
+}
+
+export function stepKiteEntity(kite, dt, windField, time) {
+  if (!kite) return;
+  const stepDt = Math.min(0.05, Math.max(0.001, dt));
+  const localWind = sampleWindField(windField, kite.x, kite.y, time + kite.phaseSeed);
+
+  // Step 1: Independent Kite AI Brain picks soaring / climbing / banking / settling moods organically.
+  kite.brainTimer -= stepDt;
+  if (kite.brainTimer <= 0) {
+    if (localWind.gustFactor > 0.65) {
+      kite.brainState = "climbing_gust";
+      kite.brainTimer = randomBetween(1.4, 2.8);
+    } else {
+      const roll = Math.random();
+      if (roll < 0.42) kite.brainState = "soaring";
+      else if (roll < 0.72) {
+        kite.brainState = "banking";
+        kite.bankBias = -kite.bankBias;
+      } else {
+        kite.brainState = "settling";
+      }
+      kite.brainTimer = randomBetween(1.8, 4.1);
+    }
+  }
+
+  // Step 2: Aerodynamic lift, gravity, drag, and mood-specific steering currents.
+  let forceX = (localWind.windX - kite.vx) * 0.62;
+  let forceY = (localWind.windY * 0.75 - kite.vy) * 0.58;
+  const gravityY = 26;
+  const liftY = -clampValue(Math.abs(localWind.windX) * 0.72 + localWind.gustFactor * 22, 18, 72);
+
+  if (kite.brainState === "climbing_gust") {
+    forceY -= 26;
+    forceX += 16;
+  } else if (kite.brainState === "banking") {
+    forceX += kite.bankBias * 24;
+    forceY += Math.sin(time * 2.4 + kite.phaseSeed) * 14;
+  } else if (kite.brainState === "settling") {
+    forceY += 16;
+  } else {
+    forceY += Math.sin(time * 1.45 + kite.phaseSeed) * 10;
+  }
+
+  kite.vx += forceX * stepDt;
+  kite.vy += (forceY + gravityY + liftY) * stepDt;
+  kite.vx *= Math.exp(-stepDt * 1.9);
+  kite.vy *= Math.exp(-stepDt * 1.9);
+
+  kite.x += kite.vx * stepDt;
+  kite.y += kite.vy * stepDt;
+
+  // Keep kite safely high above ground & roofs while obeying its physical spool tether length!
+  const spoolX = kite.anchorX;
+  const spoolY = kite.anchorY - 12;
+  const dx = kite.x - spoolX;
+  const dy = kite.y - spoolY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > kite.lineLength && dist > 0.001) {
+    const pull = dist - kite.lineLength;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    kite.x -= nx * pull;
+    kite.y -= ny * pull;
+    // Remove outward radial velocity so the kite arcs smoothly along its taut string instead of bouncing!
+    const radialVel = kite.vx * nx + kite.vy * ny;
+    if (radialVel > 0) {
+      kite.vx -= nx * radialVel * 0.92;
+      kite.vy -= ny * radialVel * 0.92;
+    }
+  }
+  const minCeilingY = 30;
+  const maxFloorY = spoolY - 46;
+  if (kite.y < minCeilingY) {
+    kite.y = minCeilingY;
+    kite.vy = Math.max(0, kite.vy * -0.2);
+  } else if (kite.y > maxFloorY) {
+    kite.y = maxFloorY;
+    kite.vy = Math.min(-10, kite.vy * -0.3);
+  }
+
+  // Smoothly ease pitch/bank angle toward velocity direction + subtle wind quiver.
+  const targetAngle = clampValue(kite.vx * 0.011 + kite.vy * 0.004, -0.45, 0.45);
+  kite.angle += (targetAngle - kite.angle) * Math.min(1, stepDt * 6.5);
+
+  // Step 3: Update 5-knot physics ribbon tail reacting to the same turbulent wind field!
+  let leaderX = kite.x - Math.sin(kite.angle) * 6;
+  let leaderY = kite.y + 8;
+  for (let knotIdx = 0; knotIdx < kite.tail.length; knotIdx++) {
+    const knot = kite.tail[knotIdx];
+    const drag = Math.exp(-stepDt * 5.2);
+    knot.vx = knot.vx * drag + (localWind.windX * -0.32 + Math.sin(time * 6.2 - knotIdx * 1.1 + kite.phaseSeed) * 14) * stepDt;
+    knot.vy = knot.vy * drag + (18 + Math.cos(time * 5.4 - knotIdx * 0.9 + kite.phaseSeed) * 10) * stepDt;
+    knot.x += knot.vx * stepDt;
+    knot.y += knot.vy * stepDt;
+
+    const kdx = knot.x - leaderX;
+    const kdy = knot.y - leaderY;
+    const kDist = Math.hypot(kdx, kdy);
+    const segLen = 5.5;
+    if (kDist > segLen && kDist > 0.001) {
+      knot.x = leaderX + (kdx / kDist) * segLen;
+      knot.y = leaderY + (kdy / kDist) * segLen;
+    }
+    leaderX = knot.x;
+    leaderY = knot.y;
+  }
+}
+
+export function drawKiteEntity(ctx, kite, imgs, camX, time) {
+  if (!kite || !ctx) return;
+  const spoolScreenX = Math.round(kite.anchorX - camX);
+  const spoolScreenY = Math.round(kite.anchorY);
+  const kiteScreenX = Math.round(kite.x - camX);
+  const kiteScreenY = Math.round(kite.y);
+
+  // Step 1: Draw the grounded wooden festival kite-spool post on the ridge turf.
+  if (spoolScreenX > -24 && spoolScreenX < 2000) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(spoolScreenX - 3, spoolScreenY - 16, 6, 16);
+    ctx.fillStyle = "#864f3b";
+    ctx.fillRect(spoolScreenX - 2, spoolScreenY - 15, 4, 14);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(spoolScreenX - 5, spoolScreenY - 13, 10, 4);
+    ctx.fillStyle = kite.kind === "teal" ? "#58a0c4" : "#d83e3b";
+    ctx.fillRect(spoolScreenX - 3, spoolScreenY - 12, 6, 2);
+  }
+
+  // Step 2: Draw slack-curved catenary silk tether string connecting kite cleanly to its grounded post!
+  const midX = (spoolScreenX + kiteScreenX) * 0.5 - 8;
+  const midY = (spoolScreenY - 12 + kiteScreenY) * 0.5 + 16;
+  ctx.strokeStyle = kite.kind === "teal" ? "rgba(201, 235, 242, 0.72)" : "rgba(255, 244, 226, 0.78)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(spoolScreenX, spoolScreenY - 12);
+  ctx.quadraticCurveTo(midX, midY, kiteScreenX, kiteScreenY + 4);
+  ctx.stroke();
+
+  // Step 3: Draw fluttering 5-ribbon tail knots with #1b1224 pixel outlines.
+  const ribbonColors =
+    kite.kind === "teal"
+      ? ["#58a0c4", "#c9ebf2", "#fad672", "#b6d86c", "#fff4e2"]
+      : ["#d83e3b", "#fad672", "#f8bcc8", "#fff4e2", "#f26b4a"];
+  ctx.strokeStyle = "#1b1224";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(kiteScreenX, kiteScreenY + 6);
+  for (const knot of kite.tail) {
+    ctx.lineTo(Math.round(knot.x - camX), Math.round(knot.y));
+  }
+  ctx.stroke();
+  for (let knotIdx = 0; knotIdx < kite.tail.length; knotIdx++) {
+    const knot = kite.tail[knotIdx];
+    const kx = Math.round(knot.x - camX);
+    const ky = Math.round(knot.y);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(kx - 2, ky - 2, 5, 4);
+    ctx.fillStyle = ribbonColors[knotIdx % ribbonColors.length];
+    ctx.fillRect(kx - 1, ky - 1, 3, 2);
+  }
+
+  // Step 4: Draw REAL 16-bit festivalActors Row 2 kite sprite (crimson diamond or teal swallow)!
+  ctx.save();
+  ctx.translate(kiteScreenX, kiteScreenY);
+  ctx.rotate(kite.angle);
+  if (imgs?.festivalActors) {
+    const flexFrame = Math.floor(time * 4.5 + kite.phaseSeed) % 2;
+    const srcCol = (kite.kind === "teal" ? 2 : 0) + flexFrame;
+    ctx.drawImage(imgs.festivalActors, srcCol * 48, 2 * 48, 48, 48, -24, -24, 48, 48);
+  } else {
+    // Clean diamond silhouette fallback (never a flat box!)
+    ctx.fillStyle = "#1b1224";
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(9, -1);
+    ctx.lineTo(0, 11);
+    ctx.lineTo(-9, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = kite.kind === "teal" ? "#316794" : "#d83e3b";
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(7, -1);
+    ctx.lineTo(0, 9);
+    ctx.lineTo(-7, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#fce4bc";
+    ctx.fillRect(-6, -1, 13, 1);
+    ctx.fillRect(0, -8, 1, 16);
+  }
+  ctx.restore();
+}
+
+// === NATURAL WIND-BLOWN PAPER LETTER + AUTONOMOUS CROW ENTITY ===
+
+export function createWindLetterEntity(startX, startY) {
+  return {
+    active: true,
+    caughtOpenTimer: 0,
+    t: 0,
+    snatched: false,
+    breezeStage: 0,
+    letterbox: 0,
+    startX,
+    startY,
+    x: startX,
+    y: startY,
+    vx: 0,
+    vy: 0,
+    rot: 0,
+    rotVel: 0,
+    flipPhase: randomBetween(0, Math.PI * 2),
+    scaleX: 1,
+    teasesLeft: 2,
+    dodgeCd: 0,
+    stage: 1, // 1 = natural wind drift across meadow, 2 = gust across Poppy Brook with autonomous crow
+    driftGoalX: startX + randomBetween(112, 168),
+    driftGoalY: randomBetween(126, 158),
+    goalTimer: randomBetween(1.8, 3.2),
+    flutterSeed: randomBetween(0, Math.PI * 2),
+    trail: [{ x: startX, y: startY }],
+    // Autonomous Meadow Crow brain for Stage 2 east of Poppy Brook
+    crowState: "patrol", // patrol | caw | swoop | recover
+    crowTimer: randomBetween(1.1, 2.0),
+    crowAnchorX: 590,
+    crowBaseY: 134,
+    crowTargetY: 168,
+    cawedThisCycle: false,
+  };
+}
+
+export function stepWindLetterEntity(letter, dt, windField, groundYAtFn, player, time, hooks = {}) {
+  // Step 1: Physics-driven aerodynamic paper flutter reacting organically to randomized gusts & eddies.
+  const stepDt = Math.min(0.05, Math.max(0.001, dt));
+  letter.t += stepDt;
+  const barGoal = letter.t < 4.5 ? 1 : 0;
+  letter.letterbox += (barGoal - letter.letterbox) * Math.min(1, stepDt * 3.0);
+
+  if (letter.stage === 1 && letter.t < 0.95) {
+    // Brief natural gust pickup in Poppy's hands before tearing free!
+    const tremor = Math.sin(letter.t * 30 + letter.flutterSeed) * Math.max(0, letter.t - 0.35) * 3.8;
+    letter.x = letter.startX + tremor;
+    letter.y = letter.startY - Math.max(0, letter.t - 0.55) * 14;
+    letter.rot = tremor * 0.08;
+    letter.scaleX = 1;
+    if (letter.breezeStage === 0 && letter.t >= 0.3) {
+      letter.breezeStage = 1;
+      hooks.onBreezeBuild?.(letter);
+    }
+    return;
+  }
+
+  if (!letter.snatched) {
+    letter.snatched = true;
+    // Kick free with a genuine randomized upward-east gust impulse!
+    letter.vx = randomBetween(54, 86);
+    letter.vy = randomBetween(-98, -68);
+    letter.rotVel = randomBetween(-3.8, 3.8);
+    hooks.onSnatch?.(letter);
+  }
+
+  const localWind = sampleWindField(windField, letter.x, letter.y, time + letter.flutterSeed);
+  letter.dodgeCd = Math.max(0, letter.dodgeCd - stepDt);
+
+  if (letter.stage === 1) {
+    // Step 2: Autonomous meandering wind-pocket goals so every playthrough flows naturally (zero hardcoded loop!).
+    letter.goalTimer -= stepDt;
+    if (letter.goalTimer <= 0 || Math.hypot(letter.driftGoalX - letter.x, letter.driftGoalY - letter.y) < 28) {
+      letter.goalTimer = randomBetween(1.6, 3.2);
+      const minRoamX = Math.max(198, Math.min(340, player.x + 28));
+      const maxRoamX = Math.min(410, Math.max(minRoamX + 46, player.x + 150));
+      letter.driftGoalX = randomBetween(minRoamX, maxRoamX);
+      letter.driftGoalY = randomBetween(112, 160);
+    }
+
+    // Playful randomized wind-dodge if Poppy walks right under it without jumping/dashing!
+    const airCatch = !player.onGround || player.dashTimer > 0;
+    if (!airCatch && letter.teasesLeft > 0 && letter.dodgeCd <= 0 && Math.hypot(player.x - letter.x, player.y - 16 - letter.y) < 44) {
+      letter.teasesLeft -= 1;
+      letter.dodgeCd = randomBetween(0.95, 1.35);
+      const escapeDir = letter.x > 345 ? -1 : 1;
+      letter.vx += escapeDir * randomBetween(92, 128);
+      letter.vy = randomBetween(-108, -74);
+      letter.rotVel = escapeDir * randomBetween(4.2, 6.8);
+      letter.driftGoalX = clampValue(letter.x + escapeDir * randomBetween(52, 86), 192, 396);
+      letter.driftGoalY = randomBetween(114, 150);
+      hooks.onDodge?.(letter);
+    }
+
+    // Aerodynamic paper lift, stall wobble, drag, and gentle homing drift toward current wind eddy pocket.
+    const toGoalX = letter.driftGoalX - letter.x;
+    const toGoalY = letter.driftGoalY - letter.y;
+    const liftFromSpeed = -Math.min(48, Math.abs(letter.vx) * 0.42);
+    const flutterAccelY = Math.sin(letter.flipPhase) * 28;
+    const gravityPaper = 38;
+
+    letter.vx += (localWind.windX * 0.85 + toGoalX * 1.15 - letter.vx * 1.9) * stepDt;
+    letter.vy += (localWind.windY * 0.65 + toGoalY * 1.45 + liftFromSpeed + flutterAccelY + gravityPaper - letter.vy * 2.15) * stepDt;
+    letter.x = clampValue(letter.x + letter.vx * stepDt, 162, 428);
+    letter.y += letter.vy * stepDt;
+
+    const floorY = Math.min(168, (groundYAtFn(letter.x) ?? 208) - 24);
+    if (letter.y > floorY) {
+      letter.y = floorY;
+      letter.vy = randomBetween(-54, -30);
+      letter.vx += localWind.windX * 0.25;
+    } else if (letter.y < 64) {
+      letter.y = 64;
+      letter.vy = Math.abs(letter.vy) * 0.35 + 12;
+    }
+
+    // Natural tumbling rotation & edge-on paper flip scale driven by real speed & wind gusts!
+    const airSpeed = Math.hypot(letter.vx, letter.vy);
+    letter.flipPhase += stepDt * (2.6 + airSpeed * 0.045);
+    const targetRot = clampValue(letter.vx * 0.008 + Math.sin(letter.flipPhase * 0.7) * 0.28, -0.78, 0.78);
+    letter.rotVel += (targetRot - letter.rot) * 9.0 * stepDt;
+    letter.rotVel *= Math.exp(-stepDt * 4.5);
+    letter.rot += letter.rotVel * stepDt;
+    letter.scaleX = 0.28 + 0.72 * Math.abs(Math.cos(letter.flipPhase));
+
+    // Hand off seamlessly to Stage 2 east across Poppy Brook when Poppy reaches the letter!
+    if (letter.t > 1.75 && Math.hypot(player.x - letter.x, player.y - 20 - letter.y) < 38) {
+      letter.stage = 2;
+      letter.vx = randomBetween(118, 148);
+      letter.vy = randomBetween(-88, -62);
+      letter.crowState = "patrol";
+      letter.crowTimer = randomBetween(1.6, 2.3);
+      letter.crowAnchorX = randomBetween(566, 616);
+      letter.crowBaseY = randomBetween(126, 144);
+      letter.teasesLeft = 0;
+      hooks.onCrossBrook?.(letter);
+    }
+  } else {
+    // Step 3: Stage 2 - wind sails Letter 01 across Poppy Brook, then an autonomous Meadow Crow teases it!
+    letter.crowTimer -= stepDt;
+    if (letter.x < letter.crowAnchorX - 28 && letter.crowState === "patrol") {
+      const toBankX = letter.crowAnchorX - letter.x;
+      const toBankY = letter.crowBaseY - letter.y;
+      letter.vx += (Math.max(48, toBankX * 1.1) + localWind.windX * 0.45 - letter.vx * 1.45) * stepDt;
+      letter.vy += (toBankY * 1.75 + Math.sin(time * 3.8 + letter.flutterSeed) * 26 - letter.vy * 1.9) * stepDt;
+    } else if (letter.crowState === "patrol") {
+      letter.vx += ((letter.crowAnchorX + Math.sin(time * 1.3 + letter.flutterSeed) * 28 - letter.x) * 2.2 - letter.vx * 2.0) * stepDt;
+      letter.vy += ((letter.crowBaseY + Math.cos(time * 2.2) * 8 - letter.y) * 2.8 - letter.vy * 2.2) * stepDt;
+      if (letter.crowTimer <= 0) {
+        letter.crowState = "caw";
+        letter.crowTimer = randomBetween(0.55, 0.85);
+        letter.cawedThisCycle = false;
+      }
+    } else if (letter.crowState === "caw") {
+      letter.vx *= Math.exp(-stepDt * 4.5);
+      letter.vy *= Math.exp(-stepDt * 4.5);
+      if (!letter.cawedThisCycle && Math.abs(player.x - letter.x) < 230) {
+        letter.cawedThisCycle = true;
+        hooks.onCrowCaw?.(letter);
+      }
+      if (letter.crowTimer <= 0) {
+        letter.crowState = "swoop";
+        letter.crowTimer = randomBetween(0.85, 1.25);
+        letter.crowTargetY = randomBetween(160, 174);
+      }
+    } else if (letter.crowState === "swoop") {
+      const swoopTargetX = clampValue(player.x + randomBetween(-14, 24), 535, 640);
+      letter.vx += ((swoopTargetX - letter.x) * 1.8 - letter.vx * 1.6) * stepDt;
+      letter.vy += ((letter.crowTargetY - letter.y) * 4.8 - letter.vy * 2.6) * stepDt;
+      if (letter.crowTimer <= 0) {
+        letter.crowState = "patrol";
+        letter.crowTimer = randomBetween(1.1, 1.9);
+        letter.crowAnchorX = randomBetween(560, 622);
+        letter.crowBaseY = randomBetween(126, 144);
+      }
+    }
+
+    letter.x += letter.vx * stepDt;
+    letter.y += letter.vy * stepDt;
+    const floorBankY = Math.min(176, (groundYAtFn(letter.x) ?? 208) - 20);
+    letter.y = clampValue(letter.y, 68, floorBankY);
+    letter.flipPhase += stepDt * (3.2 + Math.hypot(letter.vx, letter.vy) * 0.035);
+    letter.rot = clampValue(letter.vx * 0.006, -0.55, 0.55);
+    letter.scaleX = 0.34 + 0.66 * Math.abs(Math.cos(letter.flipPhase));
+  }
+
+  // Track flowing trail ribbon points
+  const lastPt = letter.trail[letter.trail.length - 1];
+  if (!lastPt || Math.hypot(letter.x - lastPt.x, letter.y - lastPt.y) > 3.5) {
+    letter.trail.push({ x: letter.x, y: letter.y });
+    if (letter.trail.length > 34) letter.trail.shift();
+  }
+}
+
+// === AUTONOMOUS ANIMAL AI BRAINS (Bunnies & Frogs) ===
+
+export function stepBunnyBrain(bunny, dt, player, groundYAtFn) {
+  const stepDt = Math.min(0.06, Math.max(0.001, dt));
+  if (!bunny.aiState) {
+    bunny.aiState = "rest";
+    bunny.aiTimer = randomBetween(0.8, 2.8);
+    bunny.wanderTargetX = bunny.homeX;
+    bunny.hopVy = 0;
+    bunny.hopOffset = 0;
+  }
+
+  const distToPlayer = player.x - bunny.x;
+  const absDist = Math.abs(distToPlayer);
+  const playerFast = Math.abs(player.vx) > 76 && !player.crouch;
+  const playerGentle = player.crouch || Math.abs(player.vx) < 38;
+
+  // Step 1: High-priority social reactions (bonded friend -> follow; startled sprint -> flee; quiet crouch -> curious!).
+  if (bunny.friendlyTimer > 0) {
+    bunny.friendlyTimer -= stepDt;
+    bunny.aiState = "follow";
+  } else if (absDist < (player.dirt > 0.45 && playerFast ? 86 : 62) && playerFast) {
+    bunny.aiState = "startled";
+    bunny.aiTimer = randomBetween(0.9, 1.5);
+    bunny.dir = distToPlayer > 0 ? -1 : 1;
+  } else if (absDist < 84 && absDist > 26 && playerGentle && bunny.aiState !== "startled") {
+    bunny.aiState = "curious";
+  } else if (bunny.aiState === "follow" && bunny.friendlyTimer <= 0) {
+    bunny.aiState = "rest";
+    bunny.aiTimer = randomBetween(1.0, 2.4);
+  }
+
+  // Step 2: Autonomous randomized state transitions when unbothered.
+  if (bunny.aiState !== "follow" && bunny.aiState !== "curious") {
+    bunny.aiTimer -= stepDt;
+    if (bunny.aiTimer <= 0) {
+      const roll = Math.random();
+      if (roll < 0.34) {
+        bunny.aiState = "rest";
+        bunny.aiTimer = randomBetween(1.2, 3.4);
+      } else if (roll < 0.56) {
+        bunny.aiState = "groom";
+        bunny.aiTimer = randomBetween(0.9, 1.9);
+      } else {
+        bunny.aiState = "wander";
+        bunny.wanderTargetX = bunny.homeX + randomBetween(-54, 54);
+        bunny.aiTimer = randomBetween(1.4, 3.0);
+      }
+    }
+  }
+
+  // Step 3: Execute movement + genuine parabolic hop physics (zero floating over water or sliding!).
+  let targetX = bunny.x;
+  let moveSpeed = 0;
+  if (bunny.aiState === "follow") {
+    targetX = player.x - player.facing * 26;
+    moveSpeed = 94;
+  } else if (bunny.aiState === "startled") {
+    targetX = bunny.x + bunny.dir * 42;
+    moveSpeed = player.dirt > 0.45 ? 58 : 44;
+  } else if (bunny.aiState === "curious") {
+    targetX = player.x - Math.sign(distToPlayer || 1) * 28;
+    moveSpeed = 24;
+    bunny.dir = distToPlayer >= 0 ? 1 : -1;
+  } else if (bunny.aiState === "wander") {
+    targetX = bunny.wanderTargetX ?? bunny.homeX;
+    moveSpeed = 22;
+  }
+
+  const dx = targetX - bunny.x;
+  const shouldMove = moveSpeed > 0 && Math.abs(dx) > 5;
+  if (shouldMove) {
+    bunny.dir = dx >= 0 ? 1 : -1;
+    const stepX = bunny.x + bunny.dir * Math.min(Math.abs(dx), moveSpeed * stepDt);
+    const nextFloor = groundYAtFn(stepX);
+    if (nextFloor !== null && Math.abs(nextFloor - bunny.y) <= 28) {
+      bunny.x = stepX;
+      bunny.y = nextFloor;
+      // Trigger realistic vertical bunny hop whenever grounded & moving!
+      if ((bunny.hopOffset || 0) <= 0.1) {
+        bunny.hopVy = bunny.aiState === "startled" ? -118 : bunny.aiState === "follow" ? -102 : -76;
+      }
+      bunny.hopTimer += stepDt * (moveSpeed / 9.5);
+    } else {
+      bunny.aiState = "rest";
+      bunny.aiTimer = randomBetween(0.9, 1.8);
+    }
+  } else {
+    bunny.hopTimer += stepDt * (bunny.aiState === "groom" ? 4.4 : 1.4);
+  }
+
+  // Gravity on vertical bunny hop arc
+  if ((bunny.hopOffset || 0) > 0 || (bunny.hopVy || 0) < 0) {
+    bunny.hopVy = (bunny.hopVy || 0) + 460 * stepDt;
+    bunny.hopOffset = Math.max(0, (bunny.hopOffset || 0) - bunny.hopVy * stepDt);
+    if (bunny.hopOffset <= 0) {
+      bunny.hopOffset = 0;
+      bunny.hopVy = 0;
+    }
+  }
+
+  const safeGround = groundYAtFn(bunny.x);
+  if (safeGround !== null) {
+    bunny.y = safeGround;
+  } else if (groundYAtFn(bunny.homeX) !== null) {
+    bunny.x = bunny.homeX;
+    bunny.y = groundYAtFn(bunny.homeX);
+  }
+}
+
+export function stepFrogBrain(frog, pad, dt, player, time) {
+  // Step 1: Give each lilypad frog autonomous blinking, spontaneous croaks, and playful tiny hops!
+  const stepDt = Math.min(0.06, Math.max(0.001, dt));
+  let didCroak = false;
+  if (!frog.aiTimer) {
+    frog.aiTimer = randomBetween(1.4, 4.2);
+    frog.padOffsetX = 0;
+    frog.tinyHopLift = 0;
+    frog.tinyHopVy = 0;
+  }
+
+  if (frog.state === "sit") {
+    frog.aiTimer -= stepDt;
+    if (frog.aiTimer <= 0) {
+      const roll = Math.random();
+      if (roll < 0.45) {
+        didCroak = true;
+        frog.croakPulse = 0.42;
+      } else if (roll < 0.78) {
+        frog.tinyHopVy = -62;
+        frog.padOffsetX = randomBetween(-4, 4);
+      }
+      frog.aiTimer = randomBetween(1.8, 4.8);
+    }
+    frog.croakPulse = Math.max(0, (frog.croakPulse || 0) - stepDt);
+    if (frog.tinyHopLift > 0 || frog.tinyHopVy < 0) {
+      frog.tinyHopVy += 380 * stepDt;
+      frog.tinyHopLift = Math.max(0, frog.tinyHopLift - frog.tinyHopVy * stepDt);
+      if (frog.tinyHopLift <= 0) {
+        frog.tinyHopLift = 0;
+        frog.tinyHopVy = 0;
+      }
+    }
+    frog.x = pad.x + 8 + (frog.padOffsetX || 0);
+    frog.y = pad.y + 4 - (frog.tinyHopLift || 0);
+    frog.blink = Math.sin(time * 2.5 + frog.padIdx * 1.7) > 0.91 ? 1 : 0;
+  } else if (frog.state === "leap") {
+    frog.x += frog.vx * stepDt;
+    frog.vy += 320 * stepDt;
+    frog.y += frog.vy * stepDt;
+  } else {
+    frog.respawnTimer -= stepDt;
+    if (frog.respawnTimer <= 0 && Math.abs(player.x - pad.x) > 48) {
+      frog.state = "sit";
+      frog.aiTimer = randomBetween(1.5, 3.6);
+    }
+  }
+  return didCroak;
+}
+
+// === CONTINUOUS VALLEY-WIDE PLAYER-STYLE COMPANION ENTITY (R.) ===
+// Single persistent teammate who runs, brakes, leaps gaps, vaults red spikes, hops terraces,
+// and waits warmly beside upcoming mission gates (like Windmill Ridge Kites & Granny Wen's Apple Cart)
+// instead of popping in/out as isolated cameos or marching off-screen!
+
+const MISSION_WAIT_ANCHORS = [
+  { id: "kite", gateX: 2360, waitX: 2394, triggerRange: 170, line: "Right here by the kite launch - tap [E] whenever you want to fly!" },
+  { id: "cart", gateX: 3890, waitX: 3918, triggerRange: 190, line: "Granny Wen's cider cart is ready! Tap [E] and we ride together!" },
+  { id: "market", gateX: 9320, waitX: 9350, triggerRange: 165, line: "Lantern Market archway is open - ready when you are!" },
+  { id: "fog", gateX: 11240, waitX: 11270, triggerRange: 160, line: "Stay close to my lantern glow through the silver mist!" },
+  { id: "tower", gateX: 12280, waitX: 12308, triggerRange: 165, line: "Starlight Clocktower ahead - let's climb for the meteor wish!" },
+  { id: "ice", gateX: 15020, waitX: 15050, triggerRange: 165, line: "Mirror Ice Lake shines ahead - grab my hand for the crossing!" },
+];
+
+export function createCompanionEntity(startX = 256, startY = 208) {
+  return {
+    active: false,
+    x: startX,
+    y: startY,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    onGround: true,
+    walkPhase: 0,
+    aiState: "idle", // idle | follow | vault | leap | wait_gate | wave_edge
+    jumpCooldown: 0,
+    landSquash: 0,
+    scarfWave: 0,
+    waitLine: "",
+    waitLineTimer: 0,
+    activeAnchorId: null,
+    waitingAtEdge: false,
+  };
+}
+
+export function adoptCompanionAt(entity, worldX, worldY, facing = 1) {
+  // Step 1: Continuous zero-teleport handoff from any Opening, Bridge, Chapter, or Co-op moment!
+  if (!entity || !Number.isFinite(worldX)) return;
+  entity.active = true;
+  entity.x = worldX;
+  entity.y = Number.isFinite(worldY) ? worldY : 192;
+  entity.vx = 0;
+  entity.vy = 0;
+  entity.facing = facing >= 0 ? 1 : -1;
+  entity.onGround = true;
+  entity.aiState = "idle";
+  entity.waitLine = "";
+  entity.waitLineTimer = 0;
+  entity.waitingAtEdge = false;
+}
+
+export function faceActorsEachOther(actorA, actorB) {
+  // Step 1: Shared social gaze law so talking/paused characters NEVER stand back-to-back!
+  if (!actorA || !actorB) return;
+  const ax = Number(actorA.x ?? actorA.heroX ?? 0);
+  const bx = Number(actorB.x ?? actorB.heroX ?? 0);
+  if (Math.abs(ax - bx) < 2) return;
+  const aFacesRight = bx >= ax;
+  if ("facing" in actorA) actorA.facing = aFacesRight ? 1 : -1;
+  if ("heroFacing" in actorA) actorA.heroFacing = aFacesRight ? 1 : -1;
+  if ("facing" in actorB) actorB.facing = aFacesRight ? -1 : 1;
+  if ("heroFacing" in actorB) actorB.heroFacing = aFacesRight ? -1 : 1;
+}
+
+function isThornNear(thorns, probeX, curY) {
+  if (!Array.isArray(thorns)) return false;
+  for (const thorn of thorns) {
+    const thornW = Math.max(20, (thorn.count || 2) * 14);
+    const center = thorn.x + thornW * 0.5;
+    if (Math.abs(probeX - center) < thornW * 0.5 + 11 && Math.abs((thorn.y ?? curY) - curY) < 28) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function findJumpableLandingX(startX, dir, maxDist, groundYAtFn, refY) {
+  // Step 1: Scan ahead past a chasm/water drop for a reachable solid landing bank (<= 132px gap).
+  let seenVoid = false;
+  for (let offset = 10; offset <= maxDist; offset += 8) {
+    const probeX = startX + dir * offset;
+    const probeGy = groundYAtFn(probeX);
+    if (probeGy === null) {
+      seenVoid = true;
+    } else if (seenVoid && probeGy >= refY - 34 && probeGy <= refY + 48) {
+      return { x: probeX + dir * 10, y: probeGy, gap: offset };
+    }
+  }
+  return null;
+}
+
+export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, windField, time, isGateCompletedFn, onDustFn) {
+  // Step 1: Real player-style physics teammate AI!
+  // Follows Poppy warmly across the whole valley, vaults red spikes, leaps reachable gaps,
+  // hops stone/grass terraces, and waits waving beside nearby mission gates!
+  if (!entity || !entity.active || !player) return;
+  const stepDt = Math.min(0.05, Math.max(0.001, dt));
+  entity.jumpCooldown = Math.max(0, (entity.jumpCooldown || 0) - stepDt);
+  entity.landSquash = Math.max(0, (entity.landSquash || 0) - stepDt * 5.2);
+  entity.waitLineTimer = Math.max(0, (entity.waitLineTimer || 0) - stepDt);
+  entity.scarfWave += stepDt * (4.8 + Math.abs(entity.vx) * 0.045);
+
+  // Pick goal target: nearby unfinished mission gate anchor -> wait warmly waving; else walk beside Poppy!
+  let chosenAnchor = null;
+  for (const anchor of MISSION_WAIT_ANCHORS) {
+    if (typeof isGateCompletedFn === "function" && isGateCompletedFn(anchor.id)) continue;
+    if (Math.abs(player.x - anchor.gateX) <= anchor.triggerRange) {
+      chosenAnchor = anchor;
+      break;
+    }
+  }
+
+  let goalX = player.x + (player.facing >= 0 ? -38 : 38);
+  if (chosenAnchor) {
+    goalX = chosenAnchor.waitX;
+    if (entity.activeAnchorId !== chosenAnchor.id) {
+      entity.activeAnchorId = chosenAnchor.id;
+      entity.waitLine = chosenAnchor.line;
+      entity.waitLineTimer = 4.2;
+    }
+  } else {
+    entity.activeAnchorId = null;
+    if (entity.waitLineTimer <= 0) entity.waitLine = "";
+  }
+
+  // Gentle leash ONLY if Poppy fast-travels across the whole map (> 540px away via debug/warp/chapter exit)
+  const rawDistToPlayer = Math.abs(player.x - entity.x);
+  if (rawDistToPlayer > 540) {
+    const behindX = player.x - (player.facing >= 0 ? 1 : -1) * 44;
+    const spawnGy = groundYAtFn(behindX);
+    if (spawnGy !== null) {
+      entity.x = behindX;
+      entity.y = spawnGy;
+      entity.vx = 0;
+      entity.vy = 0;
+      entity.onGround = true;
+    }
+  }
+
+  const dx = goalX - entity.x;
+  const distToGoal = Math.abs(dx);
+  const moveDir = dx >= 0 ? 1 : -1;
+  entity.waitingAtEdge = false;
+
+  // Step 2: Desired horizontal velocity proportional to distance (natural jog, sprint catch-up, smooth brake!).
+  let targetVx = 0;
+  if (distToGoal > 10) {
+    const baseSpeed = distToGoal > 135 ? 148 : distToGoal > 64 ? 116 : Math.min(92, Math.max(48, distToGoal * 2.1));
+    targetVx = moveDir * baseSpeed;
+  }
+
+  // Keep cleanly inside world & check ahead for spikes, terraces, and water/chasm drops!
+  const lookDist = entity.onGround ? 18 : 10;
+  const aheadX = entity.x + moveDir * lookDist;
+  const curGy = groundYAtFn(entity.x) ?? entity.y;
+  const aheadGy = groundYAtFn(aheadX);
+
+  if (entity.onGround && distToGoal > 12 && entity.jumpCooldown <= 0) {
+    // A) Vault cleanly over approaching red thorns/spikes!
+    if (isThornNear(thorns, entity.x + moveDir * 24, curGy)) {
+      entity.vy = -224;
+      entity.vx = moveDir * Math.max(122, Math.abs(targetVx));
+      entity.onGround = false;
+      entity.jumpCooldown = 0.42;
+      entity.aiState = "vault";
+      onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
+    } else if (aheadGy === null) {
+      // B) Real water/chasm gap ahead -> leap if reachable (<= 132px), otherwise pause safely at edge waving!
+      const landing = findJumpableLandingX(entity.x, moveDir, 132, groundYAtFn, curGy);
+      if (landing) {
+        entity.vy = landing.gap > 88 ? -258 : -224;
+        entity.vx = moveDir * Math.min(168, Math.max(126, landing.gap * 1.45));
+        entity.onGround = false;
+        entity.jumpCooldown = 0.52;
+        entity.aiState = "leap";
+        onDustFn?.(entity.x, entity.y, 5, "#f7ecd8");
+      } else {
+        targetVx = 0;
+        entity.vx *= 0.45;
+        entity.waitingAtEdge = true;
+        entity.aiState = "wave_edge";
+        entity.facing = player.x >= entity.x ? 1 : -1;
+      }
+    } else if (aheadGy < curGy - 7 && curGy - aheadGy <= 42) {
+      // C) Springy terrace step-up hop onto elevated ground!
+      entity.vy = -Math.max(158, (curGy - aheadGy) * 5.8 + 90);
+      entity.onGround = false;
+      entity.jumpCooldown = 0.28;
+      entity.aiState = "vault";
+      onDustFn?.(entity.x, entity.y, 3, "#f7ecd8");
+    }
+  }
+
+  // Smooth horizontal acceleration & real airborne carry
+  const accel = entity.onGround ? 9.5 : 3.2;
+  entity.vx += (targetVx - entity.vx) * Math.min(1, stepDt * accel);
+  if (Math.abs(entity.vx) < 2.2 && targetVx === 0) entity.vx = 0;
+  entity.x = Math.max(36, Math.min(16764, entity.x + entity.vx * stepDt));
+
+  // Real vertical gravity + crisp landing squash & dust!
+  const floorGy = groundYAtFn(entity.x);
+  if (floorGy !== null) {
+    if (!entity.onGround || entity.y < floorGy - 1.5) {
+      const wasAir = !entity.onGround;
+      entity.vy = Math.min(360, entity.vy + 590 * stepDt);
+      entity.y += entity.vy * stepDt;
+      if (entity.y >= floorGy && entity.vy >= 0) {
+        entity.y = floorGy;
+        if (wasAir && entity.vy > 70) {
+          entity.landSquash = 1;
+          onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
+        }
+        entity.vy = 0;
+        entity.onGround = true;
+      }
+    } else {
+      entity.y = floorGy;
+      entity.vy = 0;
+      entity.onGround = true;
+    }
+  } else {
+    // Airborne over a gap: keep arcing forward smoothly until solid land arrives!
+    entity.onGround = false;
+    entity.vy = Math.min(320, entity.vy + 540 * stepDt);
+    entity.y += entity.vy * stepDt;
+    if (entity.y > 236) {
+      // Safety net back onto nearest bank (never drops silently out of the world!)
+      const safeX = groundYAtFn(player.x) !== null ? player.x - 24 : entity.x - moveDir * 24;
+      const safeGy = groundYAtFn(safeX) ?? 192;
+      entity.x = safeX;
+      entity.y = safeGy;
+      entity.vy = 0;
+      entity.vx = 0;
+      entity.onGround = true;
+    }
+  }
+
+  // Velocity-locked animation state (never runs in place!)
+  const speedAbs = Math.abs(entity.vx);
+  if (speedAbs > 5 && entity.onGround) {
+    entity.facing = entity.vx >= 0 ? 1 : -1;
+    entity.walkPhase += (speedAbs / 15.0) * stepDt;
+    entity.aiState = chosenAnchor ? "wait_gate" : "follow";
+  } else if (entity.onGround) {
+    entity.facing = player.x >= entity.x ? 1 : -1;
+    if (!entity.waitingAtEdge) {
+      entity.aiState = chosenAnchor ? "wait_gate" : "idle";
+    }
+  }
+
+  // Subtle ambient breeze nudge for scarf display only
+  if (windField) {
+    entity.windPush = sampleWindField(windField, entity.x, entity.y - 24, time).windX;
+  }
+}
+
+export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, activeBubbles, yourName = "R.") {
+  // Step 1: Render persistent valley companion R. with shrinking air shadow, squash/stretch, flowing scarf & speed-locked frames!
+  if (!entity || !entity.active || !imgs?.companion) return;
+  const screenX = Math.round(entity.x - camX);
+  if (screenX < -56 || screenX > virtualW + 56) return;
+  const drawY = Math.round(entity.y);
+
+  // Soft shrinking shadow on the ground beneath jump arcs
+  const airH = entity.onGround ? 0 : 12;
+  ctx.save();
+  ctx.fillStyle = "rgba(27, 18, 36, 0.28)";
+  ctx.fillRect(screenX - Math.max(5, 9 - Math.round(airH * 0.25)), drawY - 1, Math.max(10, 18 - Math.round(airH * 0.5)), 3);
+
+  const isWalking = entity.onGround && Math.abs(entity.vx) > 5;
+  const isJumping = !entity.onGround;
+  const isWaving = (entity.aiState === "wait_gate" && !isWalking) || entity.waitingAtEdge;
+  const breathY = !isWalking && !isJumping && Math.sin(time * 2.8) > 0.65 ? -1 : 0;
+  const squashX = entity.landSquash > 0 ? 1 + entity.landSquash * 0.14 : (isJumping ? 0.94 : 1);
+  const squashY = entity.landSquash > 0 ? 1 - entity.landSquash * 0.14 : (isJumping ? 1.07 : 1);
+
+  ctx.translate(screenX, drawY + breathY);
+  ctx.scale(entity.facing * squashX, squashY);
+
+  // Flowing golden companion scarf driven by live horizontal velocity + turbulent wind!
+  const scarfLag = Math.max(3, Math.min(13, 4 + Math.abs(entity.vx) * 0.065 + Math.abs(entity.windPush || 0) * 0.04));
+  const scarfWaveY = Math.sin(entity.scarfWave || time * 6) * 2.2;
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-Math.round(scarfLag) - 5, -24 + Math.round(scarfWaveY), Math.round(scarfLag) + 4, 4);
+  ctx.fillStyle = "#e5a64e";
+  ctx.fillRect(-Math.round(scarfLag) - 4, -23 + Math.round(scarfWaveY), Math.round(scarfLag) + 2, 2);
+
+  if (isJumping && imgs.companionAction) {
+    const jumpCol = entity.vy < 0 ? 8 : 9;
+    ctx.drawImage(imgs.companionAction, jumpCol * 48, 0, 48, 48, -24, -42, 48, 48);
+  } else {
+    const frameCol = isWalking
+      ? (Math.floor(entity.walkPhase) % 2 === 0 ? 1 : 2)
+      : isWaving
+        ? (Math.floor(time * 3.0) % 2 === 0 ? 3 : 4)
+        : 0;
+    ctx.drawImage(imgs.companion, frameCol * 48, 0, 48, 48, -24, -42, 48, 48);
+  }
+  ctx.restore();
+
+  if (entity.waitLine && entity.waitLineTimer > 0 && Array.isArray(activeBubbles) && screenX > 16 && screenX < virtualW - 16) {
+    activeBubbles.push({
+      name: yourName || "R.",
+      text: entity.waitLine,
+      screenX,
+      headY: drawY - 50,
+      dist: 40,
+      priority: 1,
+    });
+  }
+}

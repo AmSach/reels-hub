@@ -63,6 +63,23 @@ const TRACK_OBSTACLES = [
   { id: "gap-trestle", kind: "trestle_gap", x: 4230, gapWidth: 112, lane: "any" },
 ];
 
+// Catchable golden & crimson orchard apples placed on jump arcs & low duck lanes for real risk-reward fun!
+function createApplePickups() {
+  return [
+    { id: "ap-1", x: 360, yOff: -12, gold: false, got: false },
+    { id: "ap-2", x: 430, yOff: -56, gold: true, got: false },
+    { id: "ap-3", x: 670, yOff: -10, gold: true, got: false },
+    { id: "ap-4", x: 930, yOff: -58, gold: true, got: false },
+    { id: "ap-5", x: 1160, yOff: -10, gold: false, got: false },
+    { id: "ap-6", x: 1740, yOff: -46, gold: true, got: false },
+    { id: "ap-7", x: 2290, yOff: -12, gold: false, got: false },
+    { id: "ap-8", x: 3180, yOff: -10, gold: true, got: false },
+    { id: "ap-9", x: 3490, yOff: -58, gold: true, got: false },
+    { id: "ap-10", x: 3820, yOff: -10, gold: true, got: false },
+    { id: "ap-11", x: 4286, yOff: -66, gold: true, got: false },
+  ];
+}
+
 const FORK_PUZZLES = [
   {
     id: "fork-1",
@@ -135,9 +152,17 @@ export function createCartChapter(returnX = CART_GATE.x, returnY = CART_GATE.y, 
     resolvedObstacles: {},
     resolvedForks: {},
 
-    // Timers, 3-barrel shield durability & readable feedback banners
+    // Timers, spring suspension, combo turbo boost, catchable apples & 3-barrel shield durability!
     shields: 3,
     maxShields: 3,
+    appleScore: 0,
+    combo: 0,
+    turboTimer: 0,
+    suspOffset: 0,
+    suspVel: 0,
+    poppyScarfWave: 0,
+    apples: createApplePickups(),
+    floatingTexts: [],
     hurtTimer: 0,
     invulnTimer: 0,
     damagePopup: "",
@@ -225,6 +250,9 @@ function triggerCartImpact(state, shortMsg, obsId, audio, helpers) {
   if (state.invulnTimer > 0) return;
 
   state.shields = Math.max(0, (state.shields ?? 3) - 1);
+  state.combo = 0;
+  state.turboTimer = 0;
+  state.suspVel = -82;
   state.shakeTimer = 0.38;
   state.hitstopTimer = 0.055;
   state.hurtTimer = 0.68;
@@ -361,6 +389,19 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   if (state.damagePopupTimer > 0) state.damagePopupTimer = Math.max(0, state.damagePopupTimer - dt);
   if (state.highFiveTimer > 0) state.highFiveTimer = Math.max(0, state.highFiveTimer - dt);
   if (state.stageBannerTimer > 0) state.stageBannerTimer = Math.max(0, state.stageBannerTimer - dt);
+  if (state.turboTimer > 0) state.turboTimer = Math.max(0, state.turboTimer - dt);
+  state.poppyScarfWave = (state.poppyScarfWave || 0) + dt * (6 + state.scrollSpeed * 0.055);
+  // Real spring-damped wooden cart suspension bounce reacting to cobblestone bumps, jumps & impacts!
+  const roadJitter = state.cartOnGround && state.beat < 4 ? Math.sin(state.trackX * 0.19) * 1.4 : 0;
+  const springForce = (-(state.suspOffset || 0) * 180) - ((state.suspVel || 0) * 14) + roadJitter * 16;
+  state.suspVel = (state.suspVel || 0) + springForce * dt;
+  state.suspOffset = Math.max(-5, Math.min(5, (state.suspOffset || 0) + state.suspVel * dt));
+  for (let fIdx = (state.floatingTexts || []).length - 1; fIdx >= 0; fIdx--) {
+    const ft = state.floatingTexts[fIdx];
+    ft.life += dt;
+    ft.y -= 26 * dt;
+    if (ft.life >= 0.85) state.floatingTexts.splice(fIdx, 1);
+  }
   if (state.heroLineTimer > 0) state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
   if (state.poppyLineTimer > 0) state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
   if (state.emoteTimer > 0) state.emoteTimer = Math.max(0, state.emoteTimer - dt);
@@ -524,14 +565,18 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     state.heroLineTimer = 4.2;
   }
 
-  // Forward downhill speed & wheel spin (eases smoothly from hillside brake-snap launch!)
+  // Forward downhill speed & wheel spin (eases smoothly from hillside brake-snap launch + COMBO TURBO SLIPSTREAM!)
   const launchRamp = state.launchTimer > 0 ? Math.max(0.28, 1 - state.launchTimer / 1.25) : 1.0;
-  const targetSpeed = (state.beat === 1 ? 136 : state.beat === 2 ? 146 : 158) * launchRamp;
-  const speedFactor = guidance.shouldAssist ? 0.86 : 1.0;
-  state.scrollSpeed += (targetSpeed * speedFactor - state.scrollSpeed) * Math.min(1, dt * 3.4);
+  const turboMult = state.turboTimer > 0 ? 1.26 : 1.0;
+  const targetSpeed = (state.beat === 1 ? 142 : state.beat === 2 ? 152 : 164) * launchRamp * turboMult;
+  const speedFactor = guidance.shouldAssist ? 0.88 : 1.0;
+  state.scrollSpeed += (targetSpeed * speedFactor - state.scrollSpeed) * Math.min(1, dt * 3.8);
   state.trackX += state.scrollSpeed * dt;
   state.wheelAngle += (state.scrollSpeed * dt) / 9.0;
   state.hudProgress = Math.max(0, Math.min(1, state.trackX / TRACK_TOTAL_LENGTH));
+  if (state.turboTimer > 0 && Math.random() < 0.55) {
+    pushCartParticles(state, 114, state.py - 8, 1, ["#fad672", "#f8bcc8", "#fff4e2"], 0.9);
+  }
 
   // Lane switching in Stage 2 before/inside fork approaches
   if (state.beat === 2) {
@@ -566,12 +611,14 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   // Crouch / duck under boughs & tunnel beams (outside fork lane selection or whenever [S] held)
   state.ducking = Boolean(downPressed && (!activeFork || state.trackX > activeFork.splitX + 24));
 
-  // Jump physics ([Space])
+  // Jump physics ([Space]) with wheelie lift bonus when leaning back [A]!
   if (jumpPressed && state.cartOnGround) {
-    state.cartVy = -184;
+    const wheelieBoost = leanLeft ? -18 : 0;
+    state.cartVy = -196 + wheelieBoost;
     state.cartOnGround = false;
+    state.suspVel = -54;
     audio?.playJump?.();
-    pushCartParticles(state, 136, state.py, 7, ["#fad672", "#fff4e2"], 0.8);
+    pushCartParticles(state, 136, state.py, 9, ["#fad672", "#fff4e2", "#f8bcc8"], 0.92);
   }
   if (!state.cartOnGround) {
     state.cartOffsetY += state.cartVy * dt;
@@ -580,7 +627,8 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
       state.cartOffsetY = 0;
       state.cartVy = 0;
       state.cartOnGround = true;
-      pushCartParticles(state, 136, state.py, 6, ["#e59638", "#78b853"], 0.65);
+      state.suspVel = 78;
+      pushCartParticles(state, 136, state.py, 8, ["#e59638", "#78b853", "#fad672"], 0.72);
     }
   }
 
@@ -628,6 +676,32 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     }
   }
 
+  // Collect floating Golden & Crimson Festival Apples along jump arcs & low duck lines!
+  if (Array.isArray(state.apples)) {
+    const cartRiderY = state.py + state.cartOffsetY - (state.ducking ? 12 : 28);
+    for (const ap of state.apples) {
+      if (ap.got) continue;
+      if (Math.abs(state.trackX - ap.x) <= 28) {
+        const appleY = BASE_GROUND_Y + ap.yOff;
+        if (Math.abs(cartRiderY - appleY) <= 32) {
+          ap.got = true;
+          state.appleScore = (state.appleScore || 0) + (ap.gold ? 2 : 1);
+          state.combo = (state.combo || 0) + 1;
+          state.turboTimer = Math.max(state.turboTimer || 0, ap.gold ? 1.55 : 0.85);
+          state.floatingTexts.push({
+            x: 150,
+            y: cartRiderY - 12,
+            text: ap.gold ? "+2 GOLD!" : "+1 APPLE",
+            color: ap.gold ? "#fad672" : "#f8bcc8",
+            life: 0,
+          });
+          audio?.playNoteRing?.(Math.min(5, state.combo));
+          pushCartParticles(state, 146, appleY, 10, ap.gold ? ["#fad672", "#fff4e2"] : ["#d83e3b", "#f8bcc8"], 0.95);
+        }
+      }
+    }
+  }
+
   // Step 8: Evaluate Logs, Barrels, Low Apple Boughs, Tunnel Beams & Broken Trestle Gap!
   for (const obs of TRACK_OBSTACLES) {
     if (state.resolvedObstacles[obs.id]) continue;
@@ -665,14 +739,20 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
           triggerCartImpact(state, "BARREL BUMP! SPACE HOP", obs.id, audio, helpers);
         } else {
           state.resolvedObstacles[obs.id] = "cleared";
-          audio?.playNoteRing?.(1);
+          state.combo = (state.combo || 0) + 1;
+          state.turboTimer = Math.max(state.turboTimer || 0, 1.0);
+          state.floatingTexts.push({ x: 148, y: state.py - 56, text: `CLEAN HOP x${state.combo}!`, color: "#fad672", life: 0 });
+          audio?.playNoteRing?.(Math.min(5, state.combo));
         }
       } else if (obs.kind === "bough" || obs.kind === "tunnel_beam") {
         if (!state.ducking) {
           triggerCartImpact(state, "LOW BOUGH! HOLD S DUCK", obs.id, audio, helpers);
         } else {
           state.resolvedObstacles[obs.id] = "cleared";
-          audio?.playNoteRing?.(3);
+          state.combo = (state.combo || 0) + 1;
+          state.turboTimer = Math.max(state.turboTimer || 0, 1.15);
+          state.floatingTexts.push({ x: 148, y: state.py - 46, text: `CLEAN DUCK x${state.combo}!`, color: "#b6d86c", life: 0 });
+          audio?.playNoteRing?.(Math.min(5, state.combo));
         }
       }
     }
@@ -922,7 +1002,41 @@ export function drawCartChapter(
     }
   }
 
-  // Step 3: Draw Logs, Barrels, Low Apple Boughs, Mill Tunnel Beams & Trestle Ramp Gap!
+  // Catchable glowing Golden & Crimson Festival Apples along jump arcs & low duck lanes!
+  if (Array.isArray(state.apples)) {
+    for (const ap of state.apples) {
+      if (ap.got) continue;
+      const ax = worldToScreenX(ap.x);
+      if (ax < -20 || ax > 520) continue;
+      const ay = Math.round(BASE_GROUND_Y + ap.yOff + Math.sin(time * 4.5 + ap.x * 0.05) * 3);
+      if (ap.gold) {
+        ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
+        ctx.beginPath();
+        ctx.arc(ax, ay, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(ax - 4, ay - 4, 9, 9);
+      ctx.fillStyle = ap.gold ? "#fad672" : "#d83e3b";
+      ctx.fillRect(ax - 3, ay - 3, 7, 7);
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(ax - 2, ay - 2, 2, 2);
+      ctx.fillStyle = "#78b853";
+      ctx.fillRect(ax, ay - 6, 3, 2);
+    }
+  }
+
+  // Painted dirt chevron curve indicators for upcoming [A] / [D] leans!
+  for (const cz of CURVE_ZONES) {
+    if (state.trackX >= cz.startX - 130 && state.trackX <= cz.endX) {
+      const chevX = worldToScreenX(Math.max(cz.startX, state.trackX + 54));
+      if (chevX > 18 && chevX < 462 && drawPixelText) {
+        drawPixelText(ctx, Math.round(chevX - 24), BASE_GROUND_Y - 12, cz.pushDir > 0 ? "<< LEAN [A]" : "LEAN [D] >>", "#fad672", "#1b1224");
+      }
+    }
+  }
+
+  // Step 3: Draw Logs, Barrels, High-Arched Boughs, Mill Tunnel Beams & Trestle Ramp Gap!
   for (const obs of TRACK_OBSTACLES) {
     const osx = worldToScreenX(obs.x);
     if (osx < -140 || osx > 560) continue;
@@ -930,7 +1044,6 @@ export function drawCartChapter(
 
     if (obs.kind === "log" || obs.kind === "barrel") {
       if (state.resolvedObstacles[obs.id] === "smashed") {
-        // Draw shattered wooden barrel staves on the dirt behind the cart instead of an intact crate under the wheels!
         ctx.fillStyle = "#1b1224";
         ctx.fillRect(osx - 15, laneY - 5, 11, 4);
         ctx.fillRect(osx + 3, laneY - 6, 10, 4);
@@ -946,20 +1059,43 @@ export function drawCartChapter(
         ctx.fillRect(osx - 8, laneY - 14, 16, 13);
         ctx.fillStyle = "#fad672";
         ctx.fillRect(osx - 8, laneY - 10, 16, 2);
+        if (obs.kind === "log") {
+          ctx.fillStyle = "#78b853";
+          ctx.fillRect(osx - 6, laneY - 15, 7, 2);
+        }
       }
     } else if (obs.kind === "bough" || obs.kind === "tunnel_beam") {
-      const beamY = laneY - 40;
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(osx - 24, beamY - 14, 48, 16);
-      ctx.fillStyle = obs.kind === "bough" ? "#538a46" : "#6e4730";
-      ctx.fillRect(osx - 22, beamY - 12, 44, 12);
-      if (obs.kind === "bough") {
+      // Lift timber arches & leafy apple boughs gracefully above head height with crimson pennant warning (zero boxy brown bar glued to Poppy's ear!).
+      const beamY = laneY - 50;
+      if (obs.kind === "tunnel_beam") {
+        // Side timber gantry pillars flanking behind the beam
+        ctx.fillStyle = "#3a2328";
+        ctx.fillRect(osx - 24, beamY - 2, 4, 52);
+        ctx.fillRect(osx + 20, beamY - 2, 4, 52);
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(osx - 26, beamY - 13, 52, 14);
+        ctx.fillStyle = "#6e4730";
+        ctx.fillRect(osx - 24, beamY - 11, 48, 10);
+        ctx.fillStyle = "#d9a86c";
+        ctx.fillRect(osx - 22, beamY - 8, 44, 2);
+        // Fluttering crimson warning ribbon underneath
+        const pennWave = Math.round(Math.sin(time * 9 + obs.x) * 2);
         ctx.fillStyle = "#d83e3b";
-        ctx.fillRect(osx - 10, beamY - 5, 4, 4);
-        ctx.fillRect(osx + 8, beamY - 6, 4, 4);
+        ctx.fillRect(osx - 16, beamY + 1, 3, 5 + pennWave * 0.4);
+        ctx.fillRect(osx + 13, beamY + 1, 3, 5 - pennWave * 0.4);
+      } else {
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(osx - 25, beamY - 11, 50, 12);
+        ctx.fillStyle = "#47783e";
+        ctx.fillRect(osx - 23, beamY - 9, 46, 8);
+        ctx.fillStyle = "#78b853";
+        ctx.fillRect(osx - 18, beamY - 9, 36, 3);
+        ctx.fillStyle = "#d83e3b";
+        ctx.fillRect(osx - 11, beamY - 3, 4, 4);
+        ctx.fillRect(osx + 7, beamY - 4, 4, 4);
       }
       if (drawPixelText) {
-        drawPixelText(ctx, osx - 14, beamY - 22, "DUCK [S]", "#fad672", "#1b1224");
+        drawPixelText(ctx, osx - 14, beamY - 21, "DUCK [S]", "#fad672", "#1b1224");
       }
     } else if (obs.kind === "trestle_gap") {
       // Deep canyon gap under the broken cider-mill trestle + glowing yellow launch ramp!
@@ -991,11 +1127,24 @@ export function drawCartChapter(
     }
   }
 
-  // Step 4: Draw the Wooden 2-Wheel Festival Cider Cart, Barrels, Poppy & R.!
+  // Step 4: Draw the Wooden 2-Wheel Festival Cider Cart, Spring Suspension, Speed Lines, Poppy & R.!
+  if (state.turboTimer > 0 && state.beat < 4) {
+    ctx.strokeStyle = "rgba(250, 214, 114, 0.45)";
+    ctx.lineWidth = 1;
+    for (let sl = 0; sl < 5; sl++) {
+      const sy = 128 + sl * 15;
+      const sx0 = ((480 - ((time * 280 + sl * 97) % 520)));
+      ctx.beginPath();
+      ctx.moveTo(sx0, sy);
+      ctx.lineTo(sx0 + 28, sy);
+      ctx.stroke();
+    }
+  }
   const cartCenterX = 138;
   const hurtJoltY = state.hurtTimer > 0 ? Math.round(Math.sin(time * 38) * 2) : 0;
-  const cartBaseY = Math.round(state.py + state.cartOffsetY + hurtJoltY);
-  const cartRot = state.tiltGauge * 0.24 + (state.hurtTimer > 0 ? Math.sin(time * 32) * 0.09 : 0);
+  const wheelGroundY = Math.round(state.py + state.cartOffsetY + hurtJoltY);
+  const cartBaseY = Math.round(wheelGroundY + (state.suspOffset || 0));
+  const cartRot = state.tiltGauge * 0.24 + (state.hurtTimer > 0 ? Math.sin(time * 32) * 0.09 : 0) + (!state.cartOnGround ? -0.09 : 0);
 
   ctx.save();
   ctx.translate(cartCenterX, cartBaseY - 10);
@@ -1023,6 +1172,14 @@ export function drawCartChapter(
   const lightCount = Array.isArray(state._localStats?.memory?.festivalLights)
     ? state._localStats.memory.festivalLights.length
     : 3;
+
+  // Flowing wind-blown scarf ribbons reacting dynamically to real downhill speed!
+  const scarfLen = Math.max(5, Math.min(16, Math.round(state.scrollSpeed * 0.075)));
+  const scarfWave = Math.round(Math.sin(state.poppyScarfWave || time * 9) * 2.5);
+  ctx.fillStyle = "#d83e3b";
+  ctx.fillRect(-16 - scarfLen, (state.ducking ? -21 : -30) + scarfWave, scarfLen, 2);
+  ctx.fillStyle = "#e5a64e";
+  ctx.fillRect(-36 - Math.round(scarfLen * 0.8), (state.ducking ? -21 : -31) - scarfWave, Math.round(scarfLen * 0.8), 2);
 
   // Use coupleDuet Row 3 col 7..9 for strong left/right cart leans & comic apple-on-R.'s-head bonk!
   const showBonkPose = state.beat === 4 && (state.bonkLanded || state.finalePhase === "afterglow");
@@ -1067,9 +1224,16 @@ export function drawCartChapter(
 
   ctx.restore();
 
-  // Spoked wooden cart wheels
-  drawSpokedWheel(ctx, cartCenterX - 18, cartBaseY - 6, 8, state.wheelAngle);
-  drawSpokedWheel(ctx, cartCenterX + 18, cartBaseY - 6, 8, state.wheelAngle);
+  // Spoked wooden cart wheels locked strictly to ground level while the cart bed bounces on spring suspension!
+  drawSpokedWheel(ctx, cartCenterX - 18, wheelGroundY - 6, 8, state.wheelAngle);
+  drawSpokedWheel(ctx, cartCenterX + 18, wheelGroundY - 6, 8, state.wheelAngle);
+
+  // Floating combo / apple pickup popups
+  if (drawPixelText && Array.isArray(state.floatingTexts)) {
+    for (const ft of state.floatingTexts) {
+      drawPixelText(ctx, Math.round(ft.x - ft.text.length * 2), Math.round(ft.y), ft.text, ft.color, "#1b1224");
+    }
+  }
 
   // Raining red & gold apples in Stage 4!
   for (const apple of state.fallingApples) {
@@ -1090,9 +1254,9 @@ export function drawCartChapter(
     ctx.fillRect(cartCenterX - 1, cartBaseY - 52, 2, 14);
   }
 
-  // Outlined 1.5x Reaction Emotes
+  // Crisp floating reaction icon cleared high above heads & speech bubbles!
   if (state.emoteTimer > 0 && state.emoteIdx >= 0) {
-    drawOutlinedEmote15x(ctx, imgs?.emotes, state.emoteIdx, cartCenterX + 6, cartBaseY - 76);
+    drawOutlinedEmote15x(ctx, imgs?.emotes, state.emoteIdx, cartCenterX + 26, cartBaseY - 84);
   }
 
   // Sparks & leaves
@@ -1132,7 +1296,7 @@ export function drawCartChapter(
       ctx.fillStyle = "#fad672";
       ctx.fillRect(needleX - 2, gy + 1, 4, 6);
 
-      // 3 crisp mini cider-barrel shield icons
+      // 3 crisp mini cider-barrel shield icons + live APPLES & COMBO badge
       for (let sIdx = 0; sIdx < (state.maxShields || 3); sIdx++) {
         const bx = gx + 96 + sIdx * 11;
         const intact = sIdx < (state.shields ?? 3);
@@ -1144,16 +1308,19 @@ export function drawCartChapter(
         ctx.fillRect(bx, gy + 2, 7, 1);
         ctx.fillRect(bx, gy + 5, 7, 1);
       }
+      const scoreTxt = `APPLES ${state.appleScore || 0}${state.combo >= 2 ? `  x${state.combo}` : ""}`;
+      drawPixelText(ctx, gx + 136, gy + 1, scoreTxt, state.combo >= 2 ? "#fad672" : "#fff4e2", "#1b1224");
     }
 
     drawPixelText(ctx, 10, 11, "ESC BREATHER", "#f2d6cc", "#1b1224");
+    const ctrlLine = state.beat === 2
+      ? "[W/S] LANE (CHALK!)  [A/D] LEAN  [SPACE] HOP"
+      : "[A/D] LEAN  [SPACE] HOP  [S] DUCK  [E] QUICK HOP";
     drawPixelText(
       ctx,
-      10,
+      Math.round(240 - ctrlLine.length * 2),
       256,
-      state.beat === 2
-        ? "[W/S] PICK LANE (CHECK CHALK!)  [A/D] BALANCE  [SPACE] HOP"
-        : "[A/D] LEAN BALANCE  [SPACE] HOP LOG/GAP  [S] DUCK BOUGH",
+      ctrlLine,
       "#fff4e2",
       "#1b1224"
     );
@@ -1213,8 +1380,8 @@ export function drawCartChapter(
       activeBubbles.push({
         name: yourName || "R.",
         text: state.heroLine,
-        screenX: sceneOffsetX + cartCenterX - 14,
-        headY: cartBaseY - 68,
+        screenX: sceneOffsetX + cartCenterX - 10,
+        headY: cartBaseY - 76,
         dist: 0,
         priority: -4,
       });

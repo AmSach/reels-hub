@@ -7,6 +7,13 @@
 //   - Persisted in runtime.stats.memory.bridgesSeen so no bridge ever replays uninvited.
 
 import { groundYAt } from "./level.js";
+import {
+  createKiteEntity,
+  createWindField,
+  drawKiteEntity,
+  stepKiteEntity,
+  stepWindField,
+} from "./world_entities.js";
 
 const BRIDGE_PALETTE = {
   inkDeep: "#1b1224",
@@ -500,7 +507,7 @@ export const STORY_BRIDGES = [
         sfx: "bell",
         bellNote: 2,
         speaker: "hero",
-        line: "Dance with me by the puddles [E], then I owe you a Skip-Stone Truth Duel by the east bank!",
+        line: "Step right under my umbrella before the rain soaks your ribbon. Hear the drops keeping waltz time?",
       },
     ],
   },
@@ -1121,7 +1128,18 @@ export function checkStoryBridgeTrigger(runtime) {
   const bridgesSeen = runtime.stats.memory.bridgesSeen;
   const playerX = Number(runtime.player.x || 0);
 
+const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
+  "BR-02a",
+  "BR-03a",
+  "BR-04a",
+  "BR-05b",
+  "BR-07a",
+  "BR-07b",
+  "BR-10",
+]);
+
   for (const definition of STORY_BRIDGES) {
+    if (SKIP_LOW_WEIGHT_BRIDGE_IDS.has(definition.id)) continue;
     if (bridgesSeen.includes(definition.id)) continue;
     if (playerX < definition.minX || playerX > definition.maxX) continue;
     if (typeof definition.checkPrecondition === "function" && !definition.checkPrecondition(runtime)) {
@@ -1149,9 +1167,13 @@ export function checkStoryBridgeTrigger(runtime) {
       liveHeroX = runtime.chickenCoop.heroX;
     }
 
-    // If R. wasn't already standing beside Poppy, walk him in smoothly from a grounded viewport edge or waiting gate!
+    // If R. wasn't already standing beside Poppy, walk him in smoothly ONLY for non-duet shots!
+    // Never slide a frozen coupleDuet sticker across the screen from the far viewport edge!
     let startHeroX = liveHeroX ?? targetMeetX;
-    if (liveHeroX === null && typeof runtime.camX === "number") {
+    const isDuetShot0 = Boolean(firstShot.duetOwnsPoppy);
+    if (isDuetShot0) {
+      startHeroX = targetMeetX;
+    } else if (liveHeroX === null && typeof runtime.camX === "number") {
       const vw = Number(runtime.virtualW || 480);
       const alreadyAtEastGate = targetMeetX > playerX + 18;
       if (!alreadyAtEastGate) {
@@ -1165,7 +1187,9 @@ export function checkStoryBridgeTrigger(runtime) {
       }
     }
     const groundedY = groundYAt(startHeroX) ?? definition.heroY;
-    const isOutroWalkOff = ["BR-02b", "BR-03b", "BR-04b", "BR-05b", "BR-07b"].includes(definition.id);
+    // Never force R. to march off-screen and delete himself after a story bridge!
+    // Hand his exact (x, y) directly back to the persistent valley companion entity instead.
+    const isOutroWalkOff = false;
 
     return {
       id: definition.id,
@@ -1176,6 +1200,7 @@ export function checkStoryBridgeTrigger(runtime) {
       letterbox: 0,
       camTargetX: firstShot.focusX ?? definition.heroX,
       shots: definition.shots,
+      activeShot: firstShot,
       entryStartX: startHeroX,
       heroX: startHeroX,
       heroY: groundedY,
@@ -1353,9 +1378,11 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
     helpers?.onPanCamera?.(bridgeState.camTargetX);
 
     const previousHeroX = bridgeState.heroX;
-    const startX = (activeShotIndex === 0 && typeof bridgeState.entryStartX === "number")
-      ? bridgeState.entryStartX
-      : (activeShot.heroX0 ?? bridgeState.heroX);
+    const startX = activeShot.duetOwnsPoppy
+      ? (activeShot.heroX1 ?? activeShot.heroX0 ?? bridgeState.heroX)
+      : (activeShotIndex === 0 && typeof bridgeState.entryStartX === "number")
+        ? bridgeState.entryStartX
+        : (activeShot.heroX0 ?? bridgeState.heroX);
     const endX = activeShot.heroX1 ?? startX;
     let candidateHeroX = startX + (endX - startX) * easedMove;
     // Keep R. cleanly >= 28px clear of Poppy ONLY when not rendering a combined coupleDuet frame!
@@ -1395,10 +1422,27 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
       bridgeState.heroFacing = endX >= startX ? 1 : -1;
       bridgeState.heroFrame = Math.floor(bridgeState.heroWalkPhase) % 2 === 0 ? 1 : 2;
     } else {
-      bridgeState.heroFacing = activeShot.heroFacing ?? (player && player.x < bridgeState.heroX ? -1 : 1);
+      // Universal social gaze law: whenever paused in dialogue, R. and Poppy ALWAYS turn to face each other!
+      if (player && Math.abs(player.x - bridgeState.heroX) >= 2 && !activeShot.duetOwnsPoppy) {
+        const heroLooksRight = player.x >= bridgeState.heroX;
+        bridgeState.heroFacing = heroLooksRight ? 1 : -1;
+        if (activeShot.speaker === "hero" || activeShot.speaker === "poppy") {
+          player.facing = heroLooksRight ? -1 : 1;
+        }
+      } else {
+        bridgeState.heroFacing = activeShot.heroFacing ?? (player && player.x < bridgeState.heroX ? -1 : 1);
+      }
       bridgeState.heroFrame = activeShot.heroFrame ?? 0;
     }
     bridgeState.activeShot = activeShot;
+  }
+
+  if (bridgeState.propKind === "valley_overlook_kites") {
+    ensureBridgeKites(bridgeState);
+    stepWindField(bridgeState.windField, safeDelta, 1900);
+    for (const kite of bridgeState.kites) {
+      stepKiteEntity(kite, safeDelta, bridgeState.windField, bridgeState.t);
+    }
   }
 
   if (bridgeState.t >= bridgeState.duration) {
@@ -1411,34 +1455,49 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
   }
 }
 
+function ensureBridgeKites(bridgeState) {
+  if (!bridgeState || bridgeState.propKind !== "valley_overlook_kites") return;
+  if (!bridgeState.windField) {
+    bridgeState.windField = createWindField(1896);
+  }
+  if (!Array.isArray(bridgeState.kites)) {
+    const anchor1X = 1872;
+    const anchor2X = 1924;
+    const anchor1Y = groundYAt(anchor1X) ?? 192;
+    const anchor2Y = groundYAt(anchor2X) ?? 192;
+    bridgeState.kites = [
+      createKiteEntity({
+        id: "br01-crimson",
+        kind: "crimson",
+        anchorX: anchor1X,
+        anchorY: anchor1Y,
+        lineLength: 126,
+        startX: anchor1X + 44,
+        startY: 72,
+      }),
+      createKiteEntity({
+        id: "br01-teal",
+        kind: "teal",
+        anchorX: anchor2X,
+        anchorY: anchor2Y,
+        lineLength: 118,
+        startX: anchor2X + 38,
+        startY: 88,
+      }),
+    ];
+  }
+}
+
 // Step 7: Draw handcrafted 16-bit bridge props so every transition tells its story visually even without text.
 function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, camX, time, virtualW, virtualH) {
   const propKind = bridgeState.propKind;
   const elapsed = bridgeState.t;
 
   if (propKind === "valley_overlook_kites") {
-    // Distant crimson & teal diamond kites bobbing over Windmill Ridge east + golden peak shimmer.
-    const kiteBaseX = Math.min(virtualW - 54, heroScreenX + 92);
-    const kiteBaseY = 66;
-    const kites = [
-      { dx: 0, dy: Math.sin(time * 2.3) * 4, fill: BRIDGE_PALETTE.poppyRed, trim: BRIDGE_PALETTE.goldGlow },
-      { dx: 22, dy: Math.cos(time * 2.1 + 0.8) * 4 + 8, fill: "#2e5c5c", trim: BRIDGE_PALETTE.waterFoam },
-    ];
-    for (const kite of kites) {
-      const kx = Math.round(kiteBaseX + kite.dx);
-      const ky = Math.round(kiteBaseY + kite.dy);
-      ctx.strokeStyle = "rgba(255, 244, 226, 0.42)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(kx, ky + 5);
-      ctx.quadraticCurveTo(kx - 8, ky + 22, kx - 18, ky + 42);
-      ctx.stroke();
-      ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
-      ctx.fillRect(kx - 4, ky - 4, 9, 9);
-      ctx.fillStyle = kite.fill;
-      ctx.fillRect(kx - 3, ky - 3, 7, 7);
-      ctx.fillStyle = kite.trim;
-      ctx.fillRect(kx - 1, ky - 1, 3, 3);
+    // Real autonomous 16-bit physics kites anchored to grounded wooden spool posts on Windmill Ridge!
+    ensureBridgeKites(bridgeState);
+    for (const kite of bridgeState.kites) {
+      drawKiteEntity(ctx, kite, imgs, camX, time);
     }
     return;
   }
@@ -1462,15 +1521,15 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   }
 
   if (propKind === "cinnamon_breeze") {
-    // Warm spiced-cider amber aroma ribbons drifting from Orchard Hill east into canyon cliff grass.
-    ctx.strokeStyle = "rgba(250, 214, 114, 0.46)";
+    // Lift spiced-cider aroma ribbons gracefully ABOVE Poppy and R.'s heads so zero lines cut across faces!
+    ctx.strokeStyle = "rgba(250, 214, 114, 0.42)";
     ctx.lineWidth = 1.5;
     for (let ribbonIndex = 0; ribbonIndex < 3; ribbonIndex++) {
-      const baseY = heroScreenY - 28 + ribbonIndex * 8;
+      const baseY = heroScreenY - 58 - ribbonIndex * 7;
       ctx.beginPath();
       for (let stepIndex = 0; stepIndex <= 8; stepIndex++) {
         const rx = heroScreenX + 76 - stepIndex * 12;
-        const ry = baseY + Math.sin(time * 3.2 + stepIndex * 0.65 + ribbonIndex) * 3.5;
+        const ry = baseY + Math.sin(time * 3.0 + stepIndex * 0.65 + ribbonIndex) * 2.8;
         if (stepIndex === 0) ctx.moveTo(rx, ry);
         else ctx.lineTo(rx, ry);
       }
@@ -1538,39 +1597,101 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   }
 
   if (propKind === "firefly_street_ignite") {
-    // 36 golden fireflies forming a beating heart around R. & Poppy, lighting 4 street lanterns dark -> lit!
-    const heartCenterX = heroScreenX - 10;
-    const heartCenterY = heroScreenY - 26;
-    const heartBeatScale = 1 + Math.sin(time * 5.2) * 0.08;
+    // Ghibli-grade Bamboo Lane Ignition: sagging dark cord + 7 multi-ribbed crimson/gold/peach paper lanterns
+    // lighting in a cascading domino wave with iron caps, swaying silk tassels, golden ground/water glow pools & firefly heart!
+    const cordY = heroScreenY - 76;
+    const cordStartX = heroScreenX - 96;
+    const cordEndX = heroScreenX + 128;
+    // Sagging lantern cord
+    ctx.strokeStyle = "#1b1224";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cordStartX, cordY);
+    ctx.quadraticCurveTo(heroScreenX + 16, cordY + 18, cordEndX, cordY - 2);
+    ctx.stroke();
+
+    // 7 handcrafted multi-ribbed paper lanterns cascading left -> right!
+    const lanternColors = [
+      ["#d83e3b", "#f26b4a", "#fad672"],
+      ["#f8bcc8", "#f4d0cc", "#fff4e2"],
+      ["#e59638", "#fad672", "#fff4e2"],
+      ["#d83e3b", "#fad672", "#fff4e2"],
+      ["#8ce0d2", "#c9ebf2", "#fff4e2"],
+      ["#f8bcc8", "#f09b7c", "#fff4e2"],
+      ["#e59638", "#fad672", "#fff4e2"],
+    ];
+    for (let lampIndex = 0; lampIndex < 7; lampIndex++) {
+      const u = (lampIndex + 0.5) / 7;
+      const lx = Math.round(cordStartX + (cordEndX - cordStartX) * u);
+      const sag = Math.round(Math.sin(u * Math.PI) * 10);
+      const sway = Math.round(Math.sin(time * 2.4 + lampIndex * 1.1) * 1.8);
+      const ly = cordY + sag + 8;
+      const igniteAt = 1.6 + lampIndex * 0.52;
+      const isLit = elapsed >= igniteAt;
+      const ignitePop = isLit ? Math.max(0, 1 - (elapsed - igniteAt) * 2.2) : 0;
+      const pal = lanternColors[lampIndex % lanternColors.length];
+
+      // Hanging twine
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(lx, cordY + sag, 1, 6);
+
+      if (isLit) {
+        const glowR = 20 + ignitePop * 14 + Math.sin(time * 4 + lampIndex) * 2;
+        const glow = ctx.createRadialGradient(lx + sway, ly + 6, 2, lx + sway, ly + 6, glowR);
+        glow.addColorStop(0, "rgba(255, 244, 226, 0.58)");
+        glow.addColorStop(0.45, "rgba(250, 214, 114, 0.26)");
+        glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(lx + sway, ly + 6, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warm golden lantern pool reflecting on grass & bamboo water below!
+        const pool = ctx.createRadialGradient(lx + sway, heroScreenY + 4, 1, lx + sway, heroScreenY + 4, 22);
+        pool.addColorStop(0, "rgba(250, 214, 114, 0.20)");
+        pool.addColorStop(1, "rgba(250, 214, 114, 0)");
+        ctx.fillStyle = pool;
+        ctx.fillRect(lx + sway - 22, heroScreenY - 12, 44, 28);
+      }
+
+      // Iron top cap & outlined ribbed paper globe
+      const gx = lx + sway;
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(gx - 4, ly - 1, 9, 2);
+      ctx.fillRect(gx - 6, ly + 1, 13, 12);
+      ctx.fillRect(gx - 4, ly + 13, 9, 2);
+      ctx.fillStyle = isLit ? pal[0] : "#2b283c";
+      ctx.fillRect(gx - 5, ly + 2, 11, 10);
+      ctx.fillStyle = isLit ? pal[1] : "#3a384e";
+      ctx.fillRect(gx - 4, ly + 3, 9, 8);
+      if (isLit) {
+        ctx.fillStyle = pal[2];
+        ctx.fillRect(gx - 2, ly + 4, 5, 6);
+      }
+      // Subtle horizontal paper ribs
+      ctx.fillStyle = "rgba(27, 18, 36, 0.35)";
+      ctx.fillRect(gx - 5, ly + 5, 11, 1);
+      ctx.fillRect(gx - 5, ly + 9, 11, 1);
+
+      // Swaying crimson/gold silk tassel underneath
+      ctx.fillStyle = isLit ? "#fad672" : "#3a384e";
+      ctx.fillRect(gx, ly + 15, 1, 4);
+      ctx.fillStyle = isLit ? "#d83e3b" : "#2b283c";
+      ctx.fillRect(gx + Math.round(Math.sin(time * 4.2 + lampIndex) * 1.4), ly + 19, 2, 4);
+    }
+
+    // 36 golden fireflies swirling up in a luminous beating heart between R. and Poppy!
+    const heartCenterX = heroScreenX - 6;
+    const heartCenterY = heroScreenY - 30;
+    const heartBeatScale = 1 + Math.sin(time * 4.8) * 0.08;
     for (let index = 0; index < 36; index++) {
-      const paramT = (index / 36) * Math.PI * 2;
+      const paramT = (index / 36) * Math.PI * 2 + time * 0.35;
       const rawHeartX = 16 * Math.pow(Math.sin(paramT), 3);
       const rawHeartY = -(13 * Math.cos(paramT) - 5 * Math.cos(2 * paramT) - 2 * Math.cos(3 * paramT) - Math.cos(4 * paramT));
-      const fx = Math.round(heartCenterX + rawHeartX * 1.35 * heartBeatScale);
-      const fy = Math.round(heartCenterY + rawHeartY * 1.18 * heartBeatScale);
+      const fx = Math.round(heartCenterX + rawHeartX * 1.25 * heartBeatScale);
+      const fy = Math.round(heartCenterY + rawHeartY * 1.1 * heartBeatScale);
       ctx.fillStyle = index % 3 === 0 ? BRIDGE_PALETTE.sakuraLit : BRIDGE_PALETTE.goldGlow;
       ctx.fillRect(fx, fy, 2, 2);
-    }
-    for (let lampIndex = 0; lampIndex < 4; lampIndex++) {
-      const lampX = heroScreenX - 36 + lampIndex * 34;
-      const lampY = heroScreenY - 64 + (lampIndex % 2) * 4;
-      const isLit = elapsed >= 2.6 + lampIndex * 1.05;
-      if (isLit) {
-        ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
-        ctx.fillRect(lampX - 8, lampY - 8, 16, 16);
-      }
-      ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
-      ctx.fillRect(lampX - 4, lampY - 5, 8, 10);
-      ctx.fillStyle = isLit ? BRIDGE_PALETTE.goldGlow : BRIDGE_PALETTE.stoneShadow;
-      ctx.fillRect(lampX - 3, lampY - 4, 6, 8);
-    }
-    if (elapsed >= 7.4) {
-      ctx.fillStyle = "rgba(201, 235, 242, 0.55)";
-      for (let dropIndex = 0; dropIndex < 14; dropIndex++) {
-        const dropX = ((dropIndex * 37 + Math.round(time * 90)) % virtualW);
-        const dropY = ((dropIndex * 29 + Math.round(time * 210)) % (virtualH - 36));
-        ctx.fillRect(dropX, dropY, 1, 5);
-      }
     }
     return;
   }

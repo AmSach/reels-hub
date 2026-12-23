@@ -197,6 +197,21 @@ import {
   stepStoryBridge,
 } from "./story_bridges.js";
 import {
+  adoptCompanionAt,
+  createCompanionEntity,
+  createKiteEntity,
+  createWindField,
+  createWindLetterEntity,
+  drawCompanionEntity,
+  drawKiteEntity,
+  stepBunnyBrain,
+  stepCompanionEntity,
+  stepFrogBrain,
+  stepKiteEntity,
+  stepWindField,
+  stepWindLetterEntity,
+} from "./world_entities.js";
+import {
   RAIN_DANCE_SPOT,
   createRainDance,
   drawRainDance,
@@ -776,6 +791,13 @@ const runtime = {
   wellBlessTimer: 0,
   cutscene: null, // null | { t, companionX, zoom, letterbox, shownModal }
   opening: null, // null | { phase, step, compX, letterbox, gifted, exitTimer }
+  openingHost: null, // persistent grounded R. staying beside mailbox after Opening so he NEVER vanishes!
+  companionEntity: createCompanionEntity(256, 208), // continuous valley-wide player-style teammate R.!
+  windField: createWindField(220),
+  ridgeKites: [
+    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2334, anchorY: 208, lineLength: 132, startX: 2374, startY: 82 }),
+    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2394, anchorY: 208, lineLength: 122, startX: 2434, startY: 96 }),
+  ],
   titleOpen: false,
   meta: loadMetaState(),
   pacing: createPacingDirector(),
@@ -2086,48 +2108,35 @@ function advanceOpeningConversation() {
     audio.playPet();
   }
   if (op.step >= OPENING_SCRIPT.length) {
-    op.phase = "exit";
-    op.exitTimer = 0;
-    setPoppyMood("wave", 0, 1.8);
-    audio.playPet();
+    // Finish dialogue cleanly and keep R. standing solidly right beside the mailbox (zero mid-screen vanish!).
+    finishOpeningConversation();
   }
 }
 
 function finishOpeningConversation() {
+  const hostStartX = runtime.opening?.compX ?? 188;
   runtime.opening = null;
   runtime.stats.openingSeen = true;
-  // Always launch the clean cinematic wind-gust Note 01 chase (no fake glitch pill!).
+  // Spawn persistent grounded R. right where he stood so he watches & waves Poppy after Letter 01!
+  runtime.openingHost = {
+    active: true,
+    x: hostStartX,
+    y: groundYAt(hostStartX) ?? 208,
+    facing: -1,
+    phase: "watching", // watching | wave | exit
+    walkPhase: 0,
+    speed: 0,
+    reactVy: 0,
+    reactOffset: 0,
+    line: "",
+    lineTimer: 0,
+    waveTimer: 0,
+  };
+  // Always launch the natural turbulent wind-gust Note 01 chase!
   if (!runtime.stats.memory.openingNoteCaught && !runtime.stats.foundIds.has(LETTERS[0].id)) {
     const startX = runtime.player.x + 11;
     const startY = runtime.player.y - 22;
-    runtime.noteEscape = {
-      active: true,
-      caughtOpenTimer: 0,
-      t: 0,
-      snatched: false,
-      breezeStage: 0,
-      letterbox: 0,
-      startX,
-      startY,
-      x: startX,
-      y: startY,
-      vx: 0,
-      vy: 0,
-      rot: 0,
-      scaleX: 1,
-      teasesLeft: 2,
-      dodgeCd: 0,
-      dodgeAnim: 0,
-      dodgeFromX: startX,
-      dodgeFromY: startY,
-      dodgeToX: startX,
-      dodgeToY: startY,
-      hoverX: startX + 124,
-      hoverY: 162,
-      stage: 1,
-      s2T: 0,
-      trail: [{ x: startX, y: startY }],
-    };
+    runtime.noteEscape = createWindLetterEntity(startX, startY);
   }
   saveProgress();
   const bar = document.getElementById("openingBar");
@@ -2221,6 +2230,13 @@ function resetWalk(withOpening = true) {
   runtime.wellBlessTimer = 0;
   runtime.cutscene = null;
   runtime.opening = null;
+  runtime.openingHost = null;
+  runtime.companionEntity = createCompanionEntity(256, 208);
+  runtime.windField = createWindField(220);
+  runtime.ridgeKites = [
+    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2334, anchorY: 208, lineLength: 132, startX: 2374, startY: 82 }),
+    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2394, anchorY: 208, lineLength: 122, startX: 2434, startY: 96 }),
+  ];
   runtime.specialCutscene = null;
   runtime.activeChapter = null;
   runtime.rainDance = createRainDance();
@@ -2838,20 +2854,20 @@ function handleInteract(worldX = null, worldY = null) {
     audio.playPedestal?.(0);
     return;
   }
-  // Polaroid photo shrine pickups (press E/click near or walk straight through - never blocks flow!).
-  for (const slot of POLAROID_PICKUPS) {
-    if (allow("E VIEW") && Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 56) {
-      if (!runtime.stats.polaroidIds.has(slot.id)) collectPolaroidQuietly(slot);
-      else openPolaroid(slot);
-      return;
-    }
-  }
-  // Letters (skip Note 01 while blowing away, and keep Final Letter 12 hidden until Barkus is defeated!)
+  // Letters FIRST so Polaroid shrines never hijack [E] when standing near a letter ledge (e.g. Letter 07 vs p3)!
   for (const letter of LETTERS) {
     if (letter.id === LETTERS[0].id && (runtime.opening || runtime.noteEscape)) continue;
     if (isLetter12Gated(letter)) continue;
     if (Math.hypot(letter.x + 10 - rx, letter.y + 8 - ry) < 50) {
       openLetter(letter);
+      return;
+    }
+  }
+  // Polaroid photo shrine pickups (press E/click near or walk straight through - never blocks letters!).
+  for (const slot of POLAROID_PICKUPS) {
+    if (allow("E VIEW") && Math.hypot(slot.x + 10 - rx, slot.y + 8 - ry) < 56) {
+      if (!runtime.stats.polaroidIds.has(slot.id)) collectPolaroidQuietly(slot);
+      else openPolaroid(slot);
       return;
     }
   }
@@ -4726,6 +4742,9 @@ function physicsStep(rawDt) {
       runtime.camX += (focusCam - runtime.camX) * Math.min(1, dt * 6.5);
       if (ct.t >= ct.duration) {
         runtime.player.vx = 0;
+        const handoffX = outTargetX + (ct.won ? 28 : -24);
+        const handoffY = groundYAt(handoffX) ?? runtime.player.y;
+        adoptCompanionAt(runtime.companionEntity, handoffX, handoffY, ct.won ? 1 : -1);
         runtime.chapterTransition = null;
       }
       return;
@@ -4816,6 +4835,13 @@ function physicsStep(rawDt) {
       const doneBridgeId = runtime.storyBridge.id;
       if (doneBridgeId && !runtime.stats.memory.bridgesSeen.includes(doneBridgeId)) {
         runtime.stats.memory.bridgesSeen.push(doneBridgeId);
+      }
+      // Continuous zero-vanish handoff straight into our persistent valley-wide companion R.!
+      const bx = runtime.storyBridge.heroX;
+      const by = runtime.storyBridge.heroY;
+      const bf = runtime.storyBridge.heroFacing ?? 1;
+      if (Number.isFinite(bx) && runtime.player.x > 520) {
+        adoptCompanionAt(runtime.companionEntity, bx, groundYAt(bx) ?? by ?? runtime.player.y, bf);
       }
       runtime.storyBridge = null;
       saveProgress();
@@ -5026,12 +5052,8 @@ function physicsStep(rawDt) {
         }
       }
     } else if (op.phase === "exit") {
-      op.handoffProg = 1;
-      op.compX += 84 * dt;
-      op.exitTimer += dt;
-      if (op.exitTimer > 0.78 || op.compX > VIRTUAL_W + 64) {
-        finishOpeningConversation();
-      }
+      finishOpeningConversation();
+      return;
     }
     const opSpeed = dt > 0 ? Math.abs(op.compX - prevOpX) / dt : 0;
     op.compSpeed = opSpeed;
@@ -7043,30 +7065,94 @@ function physicsStep(rawDt) {
       }
     }
   }
+  // Step live turbulent valley wind field & autonomous Windmill Ridge festival kites!
+  stepWindField(runtime.windField, dt, runtime.player.x);
+  if (Array.isArray(runtime.ridgeKites) && Math.abs(runtime.player.x - 2360) < 900) {
+    for (const rk of runtime.ridgeKites) {
+      stepKiteEntity(rk, dt, runtime.windField, runtime.time);
+    }
+  }
+
+  // Persistent grounded Opening R. staying beside mailbox after Letter 01 blows away!
+  if (runtime.openingHost?.active) {
+    const oh = runtime.openingHost;
+    oh.lineTimer = Math.max(0, (oh.lineTimer || 0) - dt);
+    oh.waveTimer = Math.max(0, (oh.waveTimer || 0) - dt);
+    if (oh.reactOffset > 0 || oh.reactVy < 0) {
+      oh.reactVy += 520 * dt;
+      oh.reactOffset = Math.max(0, oh.reactOffset - oh.reactVy * dt);
+      if (oh.reactOffset <= 0) { oh.reactOffset = 0; oh.reactVy = 0; }
+    }
+    const prevHostX = oh.x;
+    if (oh.phase !== "exit") {
+      oh.facing = runtime.player.x >= oh.x ? 1 : -1;
+      if (runtime.player.x > 520) {
+        // Only walk smoothly off-screen east once Poppy is well past Poppy Brook chasing/reading Note 01!
+        oh.phase = "exit";
+      } else if (runtime.player.x > 290 && oh.lineTimer <= 0 && oh.waveTimer <= 0) {
+        oh.waveTimer = 2.4;
+        oh.line = "Right there - follow the wind east! I'll catch up on the ridge!";
+        oh.lineTimer = 2.8;
+      }
+    } else {
+      oh.facing = 1;
+      oh.x += 72 * dt;
+      if (oh.x - runtime.camX > VIRTUAL_W + 64 || oh.x > 640 || runtime.player.x > 620) {
+        // Hand seamlessly into our persistent valley-wide player-style companion entity so R. leaps spikes & travels with Poppy!
+        adoptCompanionAt(runtime.companionEntity, oh.x, groundYAt(oh.x) ?? oh.y, 1);
+        oh.active = false;
+      }
+    }
+    const hostFloor = groundYAt(oh.x);
+    if (hostFloor !== null) oh.y = hostFloor;
+    oh.speed = dt > 0 ? Math.abs(oh.x - prevHostX) / dt : 0;
+    if (oh.speed > 4) oh.walkPhase = (oh.walkPhase || 0) + (oh.speed / 14) * dt;
+  }
+
+  // Persistent valley-wide player-style companion entity (R.): vaults red spikes, leaps gaps, waits at mission gates!
+  const insideLotusIsland = runtime.player.x >= 7956 && runtime.player.x <= 8332;
+  const companionBusyElsewhere = Boolean(
+    runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.openingHost?.active || runtime.rainMoment || runtime.letter12Scene
+    || runtime.chaseIntro || runtime.specialCutscene || runtime.activeChapter || runtime.chapterTransition
+    || runtime.rainDance?.active || runtime.storyBridge || runtime.cutscene
+    || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14500)
+    || runtime.chickenCoop?.active || runtime.stoneDuel?.active
+    || isAnyCoopMomentExclusive(runtime.coopMoments)
+    || (runtime.boss?.active && !runtime.boss?.defeated)
+    || insideLotusIsland
+  );
+  if (!companionBusyElsewhere && runtime.companionEntity) {
+    if (!runtime.companionEntity.active && runtime.player.x > 580) {
+      const startX = Math.max(540, runtime.player.x - 42);
+      adoptCompanionAt(runtime.companionEntity, startX, groundYAt(startX) ?? runtime.player.y, 1);
+    }
+    if (runtime.companionEntity.active) {
+      stepCompanionEntity(
+        runtime.companionEntity,
+        dt,
+        runtime.player,
+        groundYAt,
+        THORNS,
+        runtime.windField,
+        runtime.time,
+        (gateId) => Boolean(runtime.stats.memory?.festivalLights?.includes(gateId)),
+        spawnDust
+      );
+      // Guarantee Wishing Ribbon gift unlocks reliably when walking with R. into Twilight Ruins!
+      if (!runtime.stats.items.wishing_ribbon && runtime.player.x >= 12760 && Math.abs(runtime.player.x - runtime.companionEntity.x) < 120) {
+        awardItem("wishing_ribbon", 1, "Gift from him: Wishing Ribbon! (Note 11 unlocked)");
+      }
+    }
+  }
+
   if (runtime.noteEscape) {
     const ne = runtime.noteEscape;
     if (ne.active) {
-      ne.t += dt;
-      const prevX = ne.x;
-      const prevY = ne.y;
-      // Subtle cinema bars ease in during the gust snatch, then retract smoothly as it settles!
-      const barGoal = ne.t < 4.75 ? 1 : 0;
-      ne.letterbox += (barGoal - ne.letterbox) * Math.min(1, dt * 3.2);
-
-      if ((ne.stage || 1) === 2) {
-        // Scene 2 glide across Poppy Brook (handled cleanly below without Scene 1 fighting!).
-      } else if (ne.t < 1.15) {
-        // Act 1 (0.00-1.15s): Calm hold in Poppy's hands while breeze ribbons gather & shiver the envelope!
-        const shiver = ne.t > 0.45 ? Math.sin(ne.t * 32) * (ne.t - 0.45) * 3.2 : 0;
-        ne.x = ne.startX + shiver;
-        ne.y = ne.startY - (ne.t > 0.65 ? (ne.t - 0.65) * 10 : 0);
-        ne.rot = shiver * 0.08;
-        ne.scaleX = 1;
-        if (ne.breezeStage === 0 && ne.t >= 0.35) {
-          ne.breezeStage = 1;
+      stepWindLetterEntity(ne, dt, runtime.windField, groundYAt, p, runtime.time, {
+        onBreezeBuild: (letter) => {
           for (let gi = 0; gi < 3; gi++) {
             runtime.windRibbons.push({
-              x: ne.startX - 72 + gi * 22,
+              x: letter.startX - 72 + gi * 22,
               y: 162 + gi * 12,
               dir: 1,
               span: 52 + gi * 10,
@@ -7076,22 +7162,16 @@ function physicsStep(rawDt) {
               maxLife: 1.9,
             });
           }
-        }
-        if (ne.breezeStage === 1 && ne.t >= 0.82) {
-          ne.breezeStage = 2;
-          spawnBurstPetals(ne.startX - runtime.camX, ne.startY, 8);
-        }
-      } else if (ne.t < 2.35) {
-        // Act 2 (1.15-2.35s): Dramatic snatch & lyrical rising Bezier arc above the signpost!
-        if (!ne.snatched) {
-          ne.snatched = true;
+          spawnBurstPetals(letter.startX - runtime.camX, letter.startY, 8);
+        },
+        onSnatch: (letter) => {
           audio.playWind?.();
           setPoppyMood("surprised", 0, 2.0);
-          spawnRing(ne.startX, ne.startY, PAL.goldGlow, 26);
-          spawnBurstPetals(ne.startX - runtime.camX, ne.startY, 18);
+          spawnRing(letter.startX, letter.startY, PAL.goldGlow, 26);
+          spawnBurstPetals(letter.startX - runtime.camX, letter.startY, 18);
           for (let gi = 0; gi < 5; gi++) {
             runtime.windRibbons.push({
-              x: ne.startX - 58 + gi * 24,
+              x: letter.startX - 58 + gi * 24,
               y: 122 + gi * 16,
               dir: 1,
               span: 68 + gi * 12,
@@ -7101,153 +7181,61 @@ function physicsStep(rawDt) {
               maxLife: 2.8,
             });
           }
-          showToast("A gust tore Note 01 free! Follow the golden trail east.", 3.6);
-        }
-        const rawU = (ne.t - 1.15) / 1.20;
-        const u = rawU * rawU * (3 - 2 * rawU);
-        const m = 1 - u;
-        const p0x = ne.startX, p0y = ne.startY - 5;
-        const p1x = ne.startX - 24, p1y = 140;
-        const p2x = ne.startX + 12, p2y = 92;
-        const p3x = ne.startX + 58, p3y = 122;
-        ne.x = m * m * m * p0x + 3 * m * m * u * p1x + 3 * m * u * u * p2x + u * u * u * p3x;
-        ne.y = m * m * m * p0y + 3 * m * m * u * p1y + 3 * m * u * u * p2y + u * u * u * p3y;
-        ne.rot = Math.sin(ne.t * 8.5) * 0.52 - u * 0.25;
-        ne.scaleX = Math.max(0.32, Math.abs(Math.cos((ne.t - 1.15) * 5.2)));
-      } else if (ne.t < 5.10) {
-        // Act 3 (2.35-5.10s): Wide slow floating loop-de-loop gliding gracefully past the pagoda!
-        const u = (ne.t - 2.35) / 2.75;
-        const ease = u * u * (3 - 2 * u);
-        const loopAng = u * Math.PI * 2;
-        ne.x = (ne.startX + 58) + ease * 62 + Math.sin(loopAng) * 30;
-        ne.y = 138 + Math.cos(loopAng) * 30 + Math.sin(u * Math.PI) * 20;
-        ne.rot = Math.sin(loopAng) * 0.48;
-        ne.scaleX = Math.max(0.36, Math.abs(Math.cos((ne.t - 1.15) * 4.2)));
-      } else {
-        // Act 4 (5.10s+): Playful wind-tease hovering + 2 cheeky wind dodges!
-        // Walking blindly triggers a swirl lifting it up/east; jump [Space] or dash [Shift] to catch it!
-        ne.dodgeCd = Math.max(0, (ne.dodgeCd || 0) - dt);
-        if (ne.dodgeAnim > 0) {
-          ne.dodgeAnim = Math.max(0, ne.dodgeAnim - dt);
-          const u = 1 - ne.dodgeAnim / 0.65;
-          const e = u * u * (3 - 2 * u);
-          ne.x = ne.dodgeFromX + (ne.dodgeToX - ne.dodgeFromX) * e;
-          ne.y = ne.dodgeFromY + (ne.dodgeToY - ne.dodgeFromY) * e - Math.sin(u * Math.PI) * 34;
-          ne.rot = Math.sin(u * Math.PI * 3) * 0.72;
-          ne.scaleX = Math.max(0.28, Math.abs(Math.cos(u * Math.PI * 2.5)));
-        } else {
-          const u = ne.t - 5.10;
-          const hx = ne.hoverX ?? (ne.startX + 124);
-          const hy = ne.hoverY ?? 156;
-          ne.x = hx + Math.sin(u * 1.1) * 20;
-          ne.y = hy + Math.sin(u * 2.2) * 10;
-          ne.rot = Math.sin(u * 2.8) * 0.28;
-          ne.scaleX = 0.85 + Math.cos(u * 3.1) * 0.15;
-          // Cheeky wind dodge when walking casually right underneath it!
-          const airCatch = !p.onGround || p.dashTimer > 0;
-          if (!airCatch && (ne.teasesLeft || 0) > 0 && ne.dodgeCd <= 0 && Math.hypot(p.x - ne.x, p.y - 16 - ne.y) < 46) {
-            ne.teasesLeft -= 1;
-            ne.dodgeCd = 0.85;
-            ne.dodgeAnim = 0.65;
-            ne.dodgeFromX = ne.x;
-            ne.dodgeFromY = ne.y;
-            const nextDir = ne.x > 330 ? -1 : 1;
-            ne.hoverX = Math.max(150, Math.min(370, ne.x + nextDir * 56));
-            ne.hoverY = ne.teasesLeft === 1 ? 142 : 158;
-            ne.dodgeToX = ne.hoverX;
-            ne.dodgeToY = ne.hoverY;
-            audio.playWind?.();
-            spawnRing(ne.x, ne.y, PAL.creamPaper, 22);
-            spawnBurstPetals(ne.x - runtime.camX, ne.y, 10);
-            runtime.magicPopups.push({
-              x: ne.x,
-              y: ne.y - 18,
-              text: ne.teasesLeft === 1 ? "WHOOSH! JUMP!" : "DASH! [SHIFT]",
-              timer: 1.0,
-              maxLife: 1.0,
-              color: PAL.goldGlow,
-            });
+          // Startled reaction from R. right beside Poppy - he STAYS here instead of vanishing!
+          if (runtime.openingHost?.active) {
+            runtime.openingHost.reactVy = -112;
+            runtime.openingHost.facing = 1;
+            runtime.openingHost.phase = "wave";
+            runtime.openingHost.line = "Whoa - wind stole it! Run after it east, I'll hold the lantern here!";
+            runtime.openingHost.lineTimer = 4.2;
           }
-        }
-      }
-      // Strict anti-clip altitude clamp: Note 01 NEVER flies through ground, water, or roofs!
-      const safeFloorY = Math.min(166, (groundYAt(ne.x) ?? 214) - 26);
-      ne.y = Math.max(66, Math.min(safeFloorY, ne.y));
-      ne.vx = (ne.x - prevX) / Math.max(0.001, dt);
-      ne.vy = (ne.y - prevY) / Math.max(0.001, dt);
-      const lastPt = ne.trail[ne.trail.length - 1];
-      if (!lastPt || Math.hypot(ne.x - lastPt.x, ne.y - lastPt.y) > 4.0) {
-        ne.trail.push({ x: ne.x, y: ne.y });
-        if (ne.trail.length > 34) ne.trail.shift();
-      }
-      if (ne.t > 1.15 && Math.random() < 0.34) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
-      // 2-Scene Opening Chase: Scene 1 (Meadow gust -> 352) triggers playful wind burst across Poppy Brook (Scene 2 -> 585)!
-      if ((ne.stage || 1) === 1 && ne.t > 1.75 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 38) {
-        ne.stage = 2;
-        ne.s2T = 0;
-        ne.dodgeFromX = ne.x;
-        ne.dodgeFromY = ne.y;
-        ne.hoverX = 592;
-        ne.hoverY = 152;
-        ne.teasesLeft = 0;
-        audio.playWind?.();
-        spawnRing(ne.x, ne.y, PAL.goldGlow, 28);
-        spawnBurstPetals(ne.x - runtime.camX, ne.y, 14);
-        runtime.magicPopups.push({ x: ne.x, y: ne.y - 18, text: "OOPS! ACROSS BROOK ->", timer: 1.4, maxLife: 1.4, color: PAL.goldGlow });
-        showToast("A gust slipped Note 01 east across Poppy Brook! Cross the stones to catch it.", 3.6);
-      } else if ((ne.stage || 1) === 2) {
-        ne.s2T = (ne.s2T || 0) + dt;
-        const glideU = Math.min(1, ne.s2T / 2.2);
-        const glideEase = glideU * glideU * (3 - 2 * glideU);
-        if (glideU < 1) {
-          ne.x = (ne.dodgeFromX ?? 340) + (592 - (ne.dodgeFromX ?? 340)) * glideEase;
-          ne.y = Math.max(76, Math.min(156, 150 - Math.sin(glideU * Math.PI) * 38));
-          ne.crowState = "glide";
-        } else {
-          // Beat 3 Cheeky Meadow Crow Tag: circles high at y = 136, caws ("CAW!" + playBirdFlush), then swoops to y = 168!
-          const crowTime = ne.s2T - 2.2;
-          const crowCycle = crowTime % 2.55;
-          const assistLower = crowTime > 9.5 ? 10 : 0;
-          ne.x = 592 + Math.sin(crowTime * 1.5) * 18;
-          if (crowCycle < 0.95) {
-            ne.crowState = "high";
-            ne.y = 136 + assistLower + Math.sin(crowTime * 3.0) * 4;
-            ne.cawedThisCycle = false;
-          } else if (crowCycle < 1.45) {
-            ne.crowState = "caw";
-            ne.y = 138 + assistLower;
-            if (!ne.cawedThisCycle && Math.abs(p.x - ne.x) < 220) {
-              ne.cawedThisCycle = true;
-              audio.playBirdFlush?.();
-              runtime.magicPopups.push({ x: ne.x, y: ne.y - 22, text: "CAW! JUMP!", timer: 0.85, maxLife: 0.85, color: PAL.goldGlow });
-            }
-          } else {
-            ne.crowState = "swoop";
-            const swoopU = Math.sin(((crowCycle - 1.45) / 1.1) * Math.PI);
-            ne.y = (138 + assistLower) + swoopU * (30 + assistLower * 0.4);
-          }
-        }
-        ne.y = Math.max(66, Math.min(Math.min(176, (groundYAt(ne.x) ?? 214) - 22), ne.y));
-        if (glideU >= 0.4 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 38) {
-          ne.active = false;
-          ne.caughtOpenTimer = 0.42;
-          runtime.hitstop = 0.055;
-          runtime.stats.memory.openingNoteCaught = true;
-          audio.playLetterOpen();
-          setPoppyMood("sparkle", 0, 1.4);
-          spawnRing(ne.x, ne.y, PAL.goldGlow, 28);
-          spawnBurstPetals(ne.x - runtime.camX, ne.y, 18);
-          triggerSignatureMoment(runtime, canvas, {
-            id: "note01",
-            caption: "First note caught.",
-            focusX: ne.x,
-            focusY: ne.y,
-            audio,
-            triggerCameraZoom,
+          showToast("A gust tore Note 01 free! Run east to catch it.", 3.6);
+        },
+        onDodge: (letter) => {
+          audio.playWind?.();
+          spawnRing(letter.x, letter.y, PAL.creamPaper, 22);
+          spawnBurstPetals(letter.x - runtime.camX, letter.y, 10);
+          runtime.magicPopups.push({
+            x: letter.x,
+            y: letter.y - 18,
+            text: letter.teasesLeft === 1 ? "WHOOSH! JUMP!" : "DASH! [SHIFT]",
+            timer: 1.0,
+            maxLife: 1.0,
+            color: PAL.goldGlow,
           });
-          saveProgress();
-          showToast("Snagged Note 01 from the meadow crow! Unfolding...", 1.6);
-        }
+        },
+        onCrossBrook: (letter) => {
+          audio.playWind?.();
+          spawnRing(letter.x, letter.y, PAL.goldGlow, 28);
+          spawnBurstPetals(letter.x - runtime.camX, letter.y, 14);
+          runtime.magicPopups.push({ x: letter.x, y: letter.y - 18, text: "ACROSS BROOK ->", timer: 1.4, maxLife: 1.4, color: PAL.goldGlow });
+          showToast("A gust swept Note 01 across Poppy Brook! Catch it on the east bank.", 3.6);
+        },
+        onCrowCaw: (letter) => {
+          audio.playBirdFlush?.();
+          runtime.magicPopups.push({ x: letter.x, y: letter.y - 22, text: "CAW! JUMP!", timer: 0.85, maxLife: 0.85, color: PAL.goldGlow });
+        },
+      });
+      if (ne.t > 1.0 && Math.random() < 0.34) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
+      if (ne.stage === 2 && Math.hypot(p.x - ne.x, p.y - 20 - ne.y) < 38) {
+        ne.active = false;
+        ne.caughtOpenTimer = 0.42;
+        runtime.hitstop = 0.055;
+        runtime.stats.memory.openingNoteCaught = true;
+        audio.playLetterOpen();
+        setPoppyMood("sparkle", 0, 1.4);
+        spawnRing(ne.x, ne.y, PAL.goldGlow, 28);
+        spawnBurstPetals(ne.x - runtime.camX, ne.y, 18);
+        triggerSignatureMoment(runtime, canvas, {
+          id: "note01",
+          caption: "First note caught.",
+          focusX: ne.x,
+          focusY: ne.y,
+          audio,
+          triggerCameraZoom,
+        });
+        saveProgress();
+        showToast("Snagged Note 01 from the meadow crow! Unfolding...", 1.6);
       }
     } else if (ne.caughtOpenTimer > 0) {
       ne.caughtOpenTimer -= dt;
@@ -7308,79 +7296,22 @@ function physicsStep(rawDt) {
   const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * camBias + runtime.camLeadX));
   runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * (escCamX !== null ? 3.2 : 6.8 + runtime.sprintCam * 2.2)));
 
-  // Bunnies (petted friendly bunnies hop right beside Poppy, ALWAYS stopping on solid ground - never flying over water!).
+  // Autonomous Bunny AI Brains (rest, graze, groom, wander, curious toward crouched Poppy, startled flee, friendly follow + real hop gravity!)
   for (const b of runtime.bunnies) {
-    if (b.friendlyTimer > 0) {
-      b.friendlyTimer -= dt;
-      const targetX = p.x - p.facing * 26;
-      const dx = targetX - b.x;
-      b.dir = dx >= 0 ? 1 : -1;
-      const stepX = Math.abs(dx) > 6 ? b.x + Math.sign(dx) * Math.min(Math.abs(dx), 96 * dt) : b.x;
-      const nextGround = groundYAt(stepX);
-      if (nextGround !== null && Math.abs(nextGround - b.y) <= 28) {
-        b.x = stepX;
-        b.y = nextGround;
-        b.hopTimer += Math.abs(dx) > 6 ? dt * 11 : dt * 3;
-      } else {
-        const curGround = groundYAt(b.x);
-        if (curGround !== null) b.y = curGround;
-        b.hopTimer += dt * 2.5;
-      }
-    } else {
-      const d = p.x - b.x;
-      const fleeRange = p.dirt > 0.45 && Math.abs(p.vx) > 90 ? 78 : 52;
-      if (Math.abs(d) < fleeRange && Math.abs(b.x - b.homeX) < 64 && (!p.crouch || Math.abs(p.vx) > 48)) {
-        b.dir = d > 0 ? -1 : 1;
-        const nextBx = b.x + b.dir * (p.dirt > 0.45 ? 36 : 24) * dt;
-        const nextGround = groundYAt(nextBx);
-        if (nextGround !== null) {
-          b.x = nextBx;
-          b.y = nextGround;
-        }
-        b.hopTimer += dt * 11;
-      } else {
-        b.hopTimer += dt * 3.8;
-        const retX = b.x + (b.homeX - b.x) * dt * 0.5;
-        const retGround = groundYAt(retX);
-        if (retGround !== null) {
-          b.x = retX;
-          b.y = retGround;
-        } else {
-          const homeG = groundYAt(b.homeX);
-          if (homeG !== null) {
-            b.x = b.homeX;
-            b.y = homeG;
-          }
-        }
-      }
-    }
-    const curG = groundYAt(b.x);
-    if (curG === null) {
-      const homeG = groundYAt(b.homeX);
-      if (homeG !== null) {
-        b.x = b.homeX;
-        b.y = homeG;
-      }
-    } else {
-      b.y = curG;
-    }
+    stepBunnyBrain(b, dt, p, groundYAt);
   }
 
-  // Lilypad frogs!
+  // Autonomous Lilypad Frog AI Brains (blink, spontaneous croak ripples, tiny hops, startled splash leap, swim return!)
   for (const fr of runtime.frogs) {
     const pad = LILYPADS[fr.padIdx];
-    if (fr.state === "sit") {
-      fr.x = pad.x + 8; fr.y = pad.y + 4;
-      fr.blink = Math.sin(runtime.time * 2.5 + fr.padIdx) > 0.92 ? 1 : 0;
-    } else if (fr.state === "leap") {
-      fr.x += fr.vx * dt; fr.vy += 320 * dt; fr.y += fr.vy * dt;
-      if (fr.y > 218) {
-        spawnSplash(fr.x, 214, 4);
-        fr.state = "gone"; fr.respawnTimer = 2.5;
-      }
-    } else {
-      fr.respawnTimer -= dt;
-      if (fr.respawnTimer <= 0 && Math.abs(p.x - pad.x) > 48) fr.state = "sit";
+    const didCroak = stepFrogBrain(fr, pad, dt, p, runtime.time);
+    if (didCroak && Math.abs(p.x - fr.x) < 280) {
+      spawnRipple(fr.x, pad.y + 4, 14);
+    }
+    if (fr.state === "leap" && fr.y > 218) {
+      spawnSplash(fr.x, 214, 4);
+      fr.state = "gone";
+      fr.respawnTimer = 2.5;
     }
   }
 
@@ -9319,8 +9250,7 @@ function render() {
   for (const b of runtime.bunnies) {
     const bx = Math.round(b.x - camX);
     if (bx < -28 || bx > VIRTUAL_W + 28) continue;
-    const hopPhase = b.hopTimer % 1;
-    const hopLift = Math.round(Math.sin(hopPhase * Math.PI) * (b.friendlyTimer > 0 ? 7 : 3));
+    const hopLift = Math.round(b.hopOffset ?? Math.sin((b.hopTimer % 1) * Math.PI) * 3);
     const shW = Math.max(8, Math.round(14 - hopLift * 0.8));
     ctx.globalAlpha = Math.max(0.14, 0.28 - hopLift * 0.015);
     ctx.fillStyle = PAL.inkDeep;
@@ -9895,7 +9825,7 @@ function render() {
 
   // Rare brief Companion NPC cameos (NEVER duplicate R. when any rescue, craft, cutscene, chapter, bridge, dance, or boss R. is on screen!).
   const exclusiveHeroScene = Boolean(
-    runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment || runtime.letter12Scene
+    runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.openingHost?.active || runtime.rainMoment || runtime.letter12Scene
     || runtime.chaseIntro || runtime.specialCutscene || runtime.activeChapter || runtime.chapterTransition
     || runtime.rainDance?.active || runtime.storyBridge
     || runtime.cutscene || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14500)
@@ -9905,7 +9835,8 @@ function render() {
     || (runtime.boss?.active && !runtime.boss?.defeated)
   );
   for (const c of runtime.cameos) {
-    if (!c.active || exclusiveHeroScene) continue;
+    // Only c-rain remains a special island cameo (umbrella shelter under the willow); persistent companionEntity owns the rest of the valley!
+    if (c.id !== "c-rain" || !c.active || exclusiveHeroScene) continue;
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
     const walking = Boolean(c.isWalking);
@@ -10355,7 +10286,44 @@ function render() {
       });
     }
   }
-  // Opening conversation Companion choreography (walks in, hands Note 01, jogs east!).
+  // Living Autonomous Windmill Ridge Festival Kites (anchored to physical wooden spool posts!)
+  if (Array.isArray(runtime.ridgeKites) && !runtime.activeChapter && !runtime.storyBridge?.propKind?.includes("kites")) {
+    for (const rk of runtime.ridgeKites) {
+      const kScreen = Math.round(rk.anchorX - camX);
+      if (kScreen > -180 && kScreen < VIRTUAL_W + 180) {
+        drawKiteEntity(ctx, rk, imgs, camX, runtime.time);
+      }
+    }
+  }
+
+  // Persistent grounded Opening R. standing warmly by the mailbox while Poppy chases Note 01!
+  if (runtime.openingHost?.active && !runtime.opening) {
+    const oh = runtime.openingHost;
+    const hx = Math.round(oh.x - camX);
+    if (hx > -48 && hx < VIRTUAL_W + 48 && imgs.companion) {
+      const walking = (oh.speed || 0) > 4;
+      const fi = walking
+        ? (Math.floor(oh.walkPhase || 0) % 2 === 0 ? 1 : 2)
+        : (oh.phase === "wave" || oh.waveTimer > 0 ? 3 : 0);
+      ctx.save();
+      ctx.translate(hx, Math.round(oh.y - (oh.reactOffset || 0)));
+      ctx.scale(oh.facing >= 0 ? 1 : -1, 1);
+      ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+      ctx.restore();
+      if (oh.line && oh.lineTimer > 0) {
+        activeBubbles.push({
+          name: PERSONAL_CONFIG.yourName || "R.",
+          text: oh.line,
+          screenX: hx,
+          headY: Math.round(oh.y - (oh.reactOffset || 0)) - 56,
+          dist: 0,
+          priority: -2,
+        });
+      }
+    }
+  }
+
+  // Opening conversation Companion choreography (walks in, hands Note 01, stays warmly beside mailbox!).
   if (runtime.opening) {
     const op = runtime.opening;
     const cx = Math.round(op.compX - camX);
@@ -10500,13 +10468,30 @@ function render() {
     ctx.restore();
   }
 
-  const bridgeOwnsPoppy = Boolean(runtime.storyBridge?.activeShot?.duetOwnsPoppy && imgs.coupleDuet);
+  // Draw persistent valley-wide player-style companion R. (runs, leaps gaps, vaults red spikes, waits at mission gates!)
+  const insideLotusIslandDraw = runtime.player.x >= 7956 && runtime.player.x <= 8332;
+  if (runtime.companionEntity?.active && !exclusiveHeroScene && !insideLotusIslandDraw) {
+    drawCompanionEntity(
+      ctx,
+      runtime.companionEntity,
+      imgs,
+      camX,
+      VIRTUAL_W,
+      runtime.time,
+      activeBubbles,
+      PERSONAL_CONFIG.yourName || "R."
+    );
+  }
+
+  const activeBridgeShot = runtime.storyBridge?.activeShot || runtime.storyBridge?.shots?.[0] || null;
+  const bridgeOwnsPoppy = Boolean(activeBridgeShot?.duetOwnsPoppy && imgs.coupleDuet);
+  const bridgeHidesPoppyUmbrella = Boolean(runtime.storyBridge?.propKind === "red_umbrella_open");
   const hidePoppyForDuet = Boolean(
     runtime.rainDance?.active
     || bridgeOwnsPoppy
     || (runtime.cutscene && runtime.cutscene.companionX <= runtime.player.x + 35 && runtime.cutscene.t >= 2.2 && imgs.coupleDuet)
   );
-  if (!runtime.specialCutscene && !hidePoppyForDuet) drawPoppy(ctx, camX, true);
+  if (!runtime.specialCutscene && !hidePoppyForDuet) drawPoppy(ctx, camX, true, !bridgeHidesPoppyUmbrella);
 
   if (runtime.rainDance?.active) {
     drawRainDance(
@@ -10591,7 +10576,8 @@ function render() {
     const hCol = hWalk ? 1 + (Math.floor(runtime.time * 6) % 2) : (ct.phase === "enter" ? 3 : 4);
     ctx.save();
     ctx.translate(hx, hy);
-    ctx.scale(ct.heroWalking ? 1 : -1, 1);
+    const ctFaceDir = ct.heroWalking ? 1 : (runtime.player.x >= (ct.heroX ?? ct.gateX + 18) ? 1 : -1);
+    ctx.scale(ctFaceDir, 1);
     ctx.drawImage(imgs.companion, hCol * 48, 0, 48, 48, -24, -42, 48, 48);
     ctx.restore();
     if (ct.line) {

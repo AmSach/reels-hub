@@ -769,9 +769,12 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         br.scarred = true;
         br.exitTimer = 0;
         br.heroMoving = false;
-        br.heroDir = -1;
-        br.heroLine = "Heart rate maxed! Running ahead to check the Orchard & Tea Shop - catch up!";
-        br.heroLineTimer = 2.6;
+        // Park R. solidly on orchard grass EAST of the broken canyon lip (never dangling one boot over the chasm beam!).
+        br.heroX = Math.max(BRIDGE_RUN.x1 + 32, Math.min(3740, player.x + 28));
+        br.heroY = BRIDGE_RUN.groundY;
+        br.heroDir = player.x < br.heroX ? -1 : 1;
+        br.heroLine = "Made it! Catch your breath - Granny Wen's apple cart waits just ahead.";
+        br.heroLineTimer = 2.8;
         addParticles(br.bursts, player.x, BRIDGE_RUN.groundY - 18, 20, "#fad672", "spark");
         addRing(br.rings, player.x, BRIDGE_RUN.groundY - 14, 42, "#fad672");
         audio?.playVictorySwell?.();
@@ -782,23 +785,24 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
     }
   } else if (br.done && !br.exited) {
-    // R. lingers warmly beside Poppy until she actually decides to walk east (never stopwatch-bolting!).
+    // Keep R. standing safely on solid grass east of the chasm (never hanging off the snapped beam edge!).
     br.exitTimer = (br.exitTimer || 0) + dt;
-    const poppyMovingOn = player.x > Math.max(BRIDGE_RUN.x1 + 96, br.heroX + 112);
-    if (poppyMovingOn || br.exitTimer >= 16.0) {
+    const safeEastX = Math.max(BRIDGE_RUN.x1 + 32, Math.min(3740, br.heroX));
+    if (br.heroX < safeEastX) {
+      br.heroX = Math.min(safeEastX, br.heroX + 84 * dt);
       br.heroDir = 1;
-      br.heroX += 86 * dt;
       br.heroMoving = true;
-      br.heroY = BRIDGE_RUN.groundY;
-      const offRight = camX !== null ? (br.heroX - camX > virtualW + 48) : (br.heroX > player.x + 420);
-      if (offRight || br.exitTimer >= 22.0) br.exited = true;
     } else {
       br.heroMoving = false;
       br.heroDir = player.x < br.heroX ? -1 : 1;
-      if (br.exitTimer > 2.8 && br.heroLineTimer <= 0) {
-        br.heroLine = "Still catching my breath too... walk east whenever you're ready.";
-        br.heroLineTimer = 3.2;
-      }
+    }
+    br.heroY = BRIDGE_RUN.groundY;
+    // Hand straight over to the persistent valley companion once Poppy moves onward (no blind walk-off!).
+    if (player.x > BRIDGE_RUN.x1 + 90 || br.exitTimer >= 4.0) {
+      br.exited = true;
+    } else if (br.exitTimer > 2.8 && br.heroLineTimer <= 0) {
+      br.heroLine = "Still catching my breath too... walk east whenever you're ready.";
+      br.heroLineTimer = 3.2;
     }
   } else if (br.done && Math.abs(player.x - 3534) > 260) {
     // Keep the canyon bridge visibly scarred, sagged & rope-lashed after collapse so the world remembers!

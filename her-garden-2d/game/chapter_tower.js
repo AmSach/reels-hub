@@ -1374,11 +1374,12 @@ export function drawTowerChapter(
     } else if (state.finalePhase === "stargaze" && state.finaleTimer >= 1.2) {
       drawPixelText(ctx, 178, 224, "E DESCEND TOGETHER", "#fad672", "#1b1224");
     } else {
+      const ctrlText = "[A/D] MOVE  [SPACE] x2  [E] BOOST/ROPE  [S] IVY";
       drawPixelText(
         ctx,
-        10,
+        Math.round(240 - ctrlText.length * 2),
         256,
-        "[A/D] MOVE  [SPACE] x2 JUMP  [E] CO-OP BOOST / ROPE  [S] IVY GRIP",
+        ctrlText,
         "#fff4e2",
         "#1b1224"
       );

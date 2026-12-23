@@ -1,11 +1,10 @@
-// Act VI Self-Contained Chapter: Lantern Night Market (1920px Festival Street, 5 Stops + Firework Finale).
-// R. strolls warmly beside Poppy at (px - 28) beneath swaying overhead lantern garlands across 5 stops:
-//   1. Stall 1 (x = 360, "E GOLDFISH"): 156x84 Goldfish Paper-Scoop (wait for 2.3s amber lantern dim!)
-//   2. Stall 2 (x = 720, "E RING TOSS"): Bottle Ring Toss (R. throws wide so she wins - tap [A] to catch him!)
-//   3. Stall 3 (x = 1080, "E PAINT LANTERN"): Kneel side-by-side painting 4 motifs + stamping gold wax seal!
-//   4. Stop 4 (x = 1380, "E CANDY APPLE"): Shared caramel candy-apple bench -> forehead clack -> full heal!
-//   5. Stop 5 (x = 1640, "E PHOTO BOOTH"): Velvet-curtain 4-flash photo booth rendering a 4-frame strip!
-// Finale at East Arch (x >= 1780 after >= 2 stalls done): Early rose-gold test firework + hand brush!
+// Act VI Self-Contained Chapter: Lantern Night Market (compact 960px cozy bazaar, 3 adjacent stalls -> auto bench & photo booth!).
+// R. strolls warmly beside Poppy beneath swaying overhead lantern garlands:
+//   1. Stall 1 (x = 180, "E GOLDFISH"): Goldfish Paper-Scoop
+//   2. Stall 2 (x = 310, "E RING TOSS"): Bottle Ring Toss
+//   3. Stall 3 (x = 440, "E PAINT LANTERN"): Paint lantern + wax seal -> flows directly into sitting bench!
+//   4. Auto Candy-Apple Bench (x = 575, no E button): sit together -> forehead clack laugh -> full heal -> photo booth!
+//   5. Auto Velvet Photo Booth (x = 705, no E button): randomized live pose cues + real 16-bit 4-frame strip!
 
 import {
   evaluateGuidanceLadder,
@@ -33,17 +32,34 @@ export const NIGHT_MARKET_GATE = {
   title: "ACT VI CHAPTER: LANTERN NIGHT MARKET",
 };
 
-const MARKET_WIDTH = 1920;
+const MARKET_WIDTH = 960;
 const MARKET_FLOOR_Y = 204;
 
 export const LANTERN_MOTIFS = ["sakura", "crescent", "firefly", "constellation"];
 
+const BOOTH_POSE_POOL = [
+  { id: "peace", label: "PEACE SIGNS!", key: "KeyW", keyLabel: "W", pRow: 0, pCol: 1, hCol: 3, duet: null },
+  { id: "bunny", label: "BUNNY EARS!", key: "KeyA", keyLabel: "A", pRow: 4, pCol: 2, hCol: 4, duet: null },
+  { id: "peek", label: "LOOK & SMILE!", key: "KeyD", keyLabel: "D", pRow: 5, pCol: 0, hCol: 6, duet: null },
+  { id: "heart", label: "FOREHEAD BOOP!", key: "KeyS", keyLabel: "S", pRow: 5, pCol: 0, hCol: 0, duet: [5, 4] },
+  { id: "jump", label: "BIG JUMP!", key: "Space", keyLabel: "SPACE", pRow: 2, pCol: 1, hCol: 3, duet: [3, 4] },
+];
+
+function shuffleBoothPoses() {
+  const pool = [...BOOTH_POSE_POOL];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, 4);
+}
+
 const MARKET_STOPS = [
-  { id: "goldfish", x: 360, prompt: "E GOLDFISH", title: "GOLDFISH SCOOP", stallIdx: 2, isStall: true },
-  { id: "ring_toss", x: 720, prompt: "E RING TOSS", title: "BOTTLE RING TOSS", stallIdx: 0, isStall: true },
-  { id: "paint_lantern", x: 1080, prompt: "E PAINT LANTERN", title: "LANTERN PAINTER", stallIdx: 1, isStall: true },
-  { id: "candy_apple", x: 1380, prompt: "E CANDY APPLE", title: "CANDY APPLE BENCH", stallIdx: -1, isStall: false },
-  { id: "photo_booth", x: 1640, prompt: "E PHOTO BOOTH", title: "VELVET PHOTO BOOTH", stallIdx: -1, isStall: false },
+  { id: "goldfish", x: 180, prompt: "E GOLDFISH", title: "GOLDFISH SCOOP", stallIdx: 2, isStall: true },
+  { id: "ring_toss", x: 310, prompt: "E RING TOSS", title: "BOTTLE RING TOSS", stallIdx: 0, isStall: true },
+  { id: "paint_lantern", x: 440, prompt: "E PAINT LANTERN", title: "LANTERN PAINTER", stallIdx: 1, isStall: true },
+  { id: "candy_apple", x: 575, prompt: "", title: "CANDY APPLE BENCH", stallIdx: -1, isStall: false },
+  { id: "photo_booth", x: 705, prompt: "", title: "VELVET PHOTO BOOTH", stallIdx: -1, isStall: false },
 ];
 
 function createGoldfishSubgame() {
@@ -196,18 +212,19 @@ function spawnHeartBurst(state, worldX, worldY, count = 6) {
 }
 
 function spawnFireworkBurst(state, worldX, skyY, palette) {
-  for (let spoke = 0; spoke < 32; spoke++) {
-    const angle = (spoke / 32) * Math.PI * 2;
-    const speed = spoke % 2 === 0 ? 52 : 34;
+  // Generous luminous chrysanthemum firework burst (inner ring + wide outer bloom!)
+  for (let spoke = 0; spoke < 44; spoke++) {
+    const angle = (spoke / 44) * Math.PI * 2;
+    const speed = spoke % 2 === 0 ? 78 : 44;
     state.fireworkSparks.push({
       x: worldX,
       y: skyY,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       life: 0,
-      maxLife: 1.45,
+      maxLife: 1.85,
       color: palette[spoke % palette.length],
-      size: spoke % 3 === 0 ? 3 : 2,
+      size: spoke % 3 === 0 ? 4 : 2,
     });
   }
 }
@@ -614,7 +631,7 @@ function stepCandyAppleBench(state, deltaSec, keys, audio, helpers) {
     state.heroLine = "Ow - gentle forehead clack! Here, take the caramel side first.";
     state.heroLineTimer = 3.2;
     showMarketPopup(state, "BONK! FULL HEARTS RESTORED!", 1.7);
-    spawnHeartBurst(state, 1380, MARKET_FLOOR_Y - 40, 8);
+    spawnHeartBurst(state, 575, MARKET_FLOOR_Y - 40, 8);
     if (helpers?.stats) {
       helpers.stats.hearts = helpers.stats.maxHearts || 3;
     }
@@ -625,29 +642,50 @@ function stepCandyAppleBench(state, deltaSec, keys, audio, helpers) {
 
   if (state.candyTimer >= 3.8) {
     state.stopsDone.candy_apple = true;
-    state.activeStop = null;
     state.poppyLine = "Best festival candy apple all evening.";
-    state.poppyLineTimer = 2.8;
+    state.poppyLineTimer = 2.4;
+    // Automatically step straight into the Velvet Photo Booth with randomized pose cues!
+    state.px = 705;
+    state.hx = 677;
+    state.activeStop = "photo_booth";
+    state.boothTimer = 0;
+    state.boothFlashes = 0;
+    state.boothCueIdx = 0;
+    state.boothPoses = shuffleBoothPoses();
+    state.boothCaptured = [];
+    state.boothHitCue = false;
   }
 }
 
-function stepPhotoBooth(state, deltaSec, _keys, audio, helpers) {
-  // Step 1: Fire 4 timed camera flashbulbs and display the 4-frame vertical keepsake booth strip!
+function stepPhotoBooth(state, deltaSec, keys, audio, helpers) {
+  // Step 1: Cycle randomized pose cues before every camera flash so each keepsake strip feels alive!
+  if (!Array.isArray(state.boothPoses) || state.boothPoses.length < 4) {
+    state.boothPoses = shuffleBoothPoses();
+    state.boothCaptured = [];
+  }
   state.boothTimer += deltaSec;
-  const expectedFlashes = Math.min(4, Math.floor(state.boothTimer / 0.92));
+  const activeCue = state.boothPoses[Math.min(3, state.boothFlashes)];
+  if (activeCue && keys && (keys.has(activeCue.key) || keys.has("KeyE"))) {
+    state.boothHitCue = true;
+  }
+  const expectedFlashes = Math.min(4, Math.floor(state.boothTimer / 1.45));
   if (expectedFlashes > state.boothFlashes) {
+    const snappedPose = state.boothPoses[state.boothFlashes] || BOOTH_POSE_POOL[0];
+    if (!Array.isArray(state.boothCaptured)) state.boothCaptured = [];
+    state.boothCaptured.push({ ...snappedPose, nailed: Boolean(state.boothHitCue) });
+    state.boothHitCue = false;
     state.boothFlashes = expectedFlashes;
     state.flashAlpha = 0.88;
     audio?.playShutter?.();
     if (state.boothFlashes === 4) {
       state.stopsDone.photo_booth = true;
       helpers?.onBoothSnap?.();
-      state.heroLine = "Four frames! Keeping the extra strip right inside my coat pocket.";
+      state.heroLine = "Four real poses! Keeping the extra strip right inside my coat pocket.";
       state.heroLineTimer = 3.8;
-      spawnHeartBurst(state, 1640, MARKET_FLOOR_Y - 44, 6);
+      spawnHeartBurst(state, 705, MARKET_FLOOR_Y - 44, 6);
     }
   }
-  if (state.boothTimer >= 5.6) {
+  if (state.boothTimer >= 7.8) {
     state.activeStop = null;
   }
 }
@@ -656,17 +694,23 @@ function stepEastArchFireworkFinale(state, deltaSec, audio, helpers) {
   // Step 1: Blossom early rose-gold test firework overhead while R.'s hand brushes Poppy's hand!
   const prevT = state.finaleTimer;
   state.finaleTimer += deltaSec;
-  state.px = 1806;
-  state.hx = 1784;
+  state.px = 826;
+  state.hx = 804;
   state.pFacing = 1;
   state.hFacing = 1;
 
   if (prevT < 0.25 && state.finaleTimer >= 0.25) {
-    spawnFireworkBurst(state, 1812, 58, ["#f8bcc8", "#fad672", "#fff4e2", "#f26b4a"]);
+    state.heroLine = "First test firework - just for us!";
+    state.heroLineTimer = 3.2;
+    spawnFireworkBurst(state, 818, 54, ["#f8bcc8", "#fad672", "#fff4e2", "#f26b4a"]);
     audio?.playFirework?.();
   }
-  if (prevT < 1.45 && state.finaleTimer >= 1.45) {
-    spawnFireworkBurst(state, 1764, 72, ["#fad672", "#8ce0d2", "#f8bcc8", "#fff4e2"]);
+  if (prevT < 1.15 && state.finaleTimer >= 1.15) {
+    spawnFireworkBurst(state, 748, 66, ["#fad672", "#8ce0d2", "#f8bcc8", "#fff4e2"]);
+    audio?.playFirework?.();
+  }
+  if (prevT < 2.05 && state.finaleTimer >= 2.05) {
+    spawnFireworkBurst(state, 842, 60, ["#fff4e2", "#f26b4a", "#fad672", "#f8bcc8"]);
     audio?.playFirework?.();
   }
 
@@ -765,7 +809,20 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
       state.pFacing = dir;
       state.walkPhase += dt * 7.2;
     }
-    state.px = Math.max(24, Math.min(1860, state.px + state.pvx * dt));
+    state.px = Math.max(24, Math.min(880, state.px + state.pvx * dt));
+
+    // Auto-start the cozy non-interactive candy-apple bench cutscene once all 3 stalls are done (or walking past 555)!
+    const allStallsDone = Boolean(state.stopsDone.goldfish && state.stopsDone.ring_toss && state.stopsDone.paint_lantern);
+    if (!state.stopsDone.candy_apple && (allStallsDone || state.px >= 555)) {
+      state.px = 575;
+      state.hx = 547;
+      state.activeStop = "candy_apple";
+      state.candyTimer = 0;
+      state.candyBiteTaken = false;
+      state.heroLine = "All three stalls done - grab a seat on the bench with me.";
+      state.heroLineTimer = 2.6;
+      return;
+    }
 
     // Breather exit through West Market Arch
     if (state.px <= 36 && moveLeft) {
@@ -774,7 +831,7 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
       return;
     }
 
-    // R. strolls warmly side-by-side at (px - 28) throughout the 1920px market lane!
+    // R. strolls warmly side-by-side at (px - 28) throughout the compact 960px bazaar!
     const targetHeroX = state.px - 28;
     state.hvx = (targetHeroX - state.hx) * 8.5;
     state.hx += (targetHeroX - state.hx) * Math.min(1, dt * 10);
@@ -791,15 +848,15 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
       state.heroLineTimer = 3.8;
     }
 
-    // East Arch gate check at x >= 1780
+    // East Arch gate check at x >= 800
     const stallsLit = countCompletedStalls(state);
-    if (state.px >= 1780) {
+    if (state.px >= 800) {
       if (stallsLit >= 2) {
         state.finaleStarted = true;
         state.finaleTimer = 0;
         state.pvx = 0;
       } else {
-        state.px = 1774;
+        state.px = 794;
         state.heroLine = "Pick at least two festival stalls before we leave - tonight is my treat!";
         state.heroLineTimer = 3.2;
         showMarketPopup(state, `PLAY ${2 - stallsLit} MORE STALL TO LIGHT EAST ARCH!`, 1.5);
@@ -1203,56 +1260,74 @@ function drawRingTossOverlay(ctx, state, virtualW, drawPixelText) {
   }
 }
 
-function drawPhotoBoothStripOverlay(ctx, state, virtualW) {
-  // Step 1: Render a charming 4-frame vertical cream-vellum Photo Booth strip of Poppy & R.!
-  const stripW = 46;
-  const stripH = 124;
+function drawPhotoBoothStripOverlay(ctx, state, imgs, poppySheet, virtualW, drawPixelText) {
+  // Step 1: Render a REAL 16-bit keepsake photo strip using actual coupleDuet / companion + poppy sprites + randomized pose cues!
+  const stripW = 86;
+  const stripH = 192;
   const sx = Math.round((virtualW - stripW) * 0.5);
-  const sy = 30;
+  const sy = 26;
 
   ctx.fillStyle = "#1b1224";
   ctx.fillRect(sx - 2, sy - 2, stripW + 4, stripH + 4);
   ctx.fillStyle = "#fff4e2";
   ctx.fillRect(sx, sy, stripW, stripH);
 
+  const captured = Array.isArray(state.boothCaptured) ? state.boothCaptured : [];
   for (let frameIdx = 0; frameIdx < 4; frameIdx++) {
-    const fy = sy + 5 + frameIdx * 29;
-    ctx.fillStyle = frameIdx < state.boothFlashes ? "#2c2342" : "#cbb89d";
-    ctx.fillRect(sx + 5, fy, 36, 24);
-    if (frameIdx >= state.boothFlashes) continue;
+    const fy = sy + 6 + frameIdx * 44;
+    const isSnapped = frameIdx < state.boothFlashes;
+    ctx.fillStyle = isSnapped ? "#2d2246" : "#cbb89d";
+    ctx.fillRect(sx + 6, fy, 74, 38);
+    if (!isSnapped) continue;
 
-    // Mini R. (left teal coat) & Poppy (right coral-cream dress) inside each booth frame!
-    ctx.fillStyle = "#3d8ea8";
-    ctx.fillRect(sx + 11, fy + 13, 8, 11);
-    ctx.fillStyle = "#fce4bc";
-    ctx.fillRect(sx + 12, fy + 7, 6, 6);
+    // Warm festival bokeh tint behind each captured pose
+    const glow = ctx.createRadialGradient(sx + 43, fy + 20, 4, sx + 43, fy + 20, 32);
+    glow.addColorStop(0, "rgba(250, 214, 114, 0.34)");
+    glow.addColorStop(1, "rgba(45, 34, 70, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(sx + 6, fy, 74, 38);
 
-    ctx.fillStyle = "#d83e3b";
-    ctx.fillRect(sx + 25, fy + 13, 8, 11);
-    ctx.fillStyle = "#fce4bc";
-    ctx.fillRect(sx + 26, fy + 8, 6, 6);
-
-    if (frameIdx === 0) {
-      // Frame 1: Peace signs
+    const pose = captured[frameIdx] || BOOTH_POSE_POOL[frameIdx % BOOTH_POSE_POOL.length];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(sx + 6, fy, 74, 38);
+    ctx.clip();
+    if (pose.duet && imgs?.coupleDuet) {
+      const [dr, dc] = pose.duet;
+      ctx.drawImage(imgs.coupleDuet, dc * 64, dr * 56, 64, 56, sx + 14, fy - 2, 58, 50);
+    } else {
+      if (imgs?.companion) {
+        ctx.drawImage(imgs.companion, (pose.hCol || 0) * 48, 0, 48, 48, sx + 10, fy - 1, 36, 38);
+      }
+      if (poppySheet) {
+        ctx.save();
+        ctx.translate(sx + 74, fy - 1);
+        ctx.scale(-1, 1);
+        ctx.drawImage(poppySheet, (pose.pCol || 0) * 48, (pose.pRow || 0) * 48, 48, 48, 0, 0, 36, 38);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    if (pose.nailed) {
       ctx.fillStyle = "#fad672";
-      ctx.fillRect(sx + 9, fy + 8, 2, 4);
-      ctx.fillRect(sx + 34, fy + 8, 2, 4);
-    } else if (frameIdx === 1) {
-      // Frame 2: Playful bunny ears
-      ctx.fillStyle = "#fff4e2";
-      ctx.fillRect(sx + 27, fy + 3, 2, 5);
-      ctx.fillRect(sx + 30, fy + 3, 2, 5);
-    } else if (frameIdx === 2) {
-      // Frame 3: R. turning sideways peeking fondly at Poppy
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(sx + 16, fy + 9, 2, 1);
-    } else if (frameIdx === 3) {
-      // Frame 4: Poppy blushing bright rose + tiny gold heart between them!
-      ctx.fillStyle = "#f8bcc8";
-      ctx.fillRect(sx + 26, fy + 11, 2, 2);
-      ctx.fillRect(sx + 30, fy + 11, 2, 2);
-      ctx.fillStyle = "#fad672";
-      ctx.fillRect(sx + 21, fy + 7, 3, 3);
+      ctx.fillRect(sx + 10, fy + 4, 3, 3);
+      ctx.fillRect(sx + 71, fy + 6, 3, 3);
+    }
+  }
+
+  if (drawPixelText) {
+    drawPixelText(ctx, sx + 10, sy + stripH - 9, "NIGHT MARKET 2026", "#6e4730");
+    if (state.boothFlashes < 4 && Array.isArray(state.boothPoses)) {
+      const cue = state.boothPoses[state.boothFlashes];
+      const countLeft = Math.max(1, Math.ceil(1.45 - (state.boothTimer % 1.45)));
+      const cueTxt = state.boothHitCue ? `POSE LOCKED! ${countLeft}` : `[${cue.keyLabel}] ${cue.label} ${countLeft}`;
+      const cw = cueTxt.length * 4 + 14;
+      const cxBox = Math.round((virtualW - cw) * 0.5);
+      ctx.fillStyle = "rgba(24, 16, 34, 0.94)";
+      ctx.fillRect(cxBox, sy + stripH + 6, cw, 13);
+      ctx.strokeStyle = state.boothHitCue ? "#b6d86c" : "#fad672";
+      ctx.strokeRect(cxBox + 0.5, sy + stripH + 6.5, cw - 1, 12);
+      drawPixelText(ctx, cxBox + 7, sy + stripH + 10, cueTxt, state.boothHitCue ? "#b6d86c" : "#fad672", "#1b1224");
     }
   }
 }
@@ -1432,10 +1507,10 @@ export function drawMarketChapter(
 
   if (state.activeStop === "paint_lantern" && imgs?.coupleDuet) {
     const paintCol = state.sealStampTimer > 0 ? 2 : (Math.floor(time * 3) % 2);
-    ctx.drawImage(imgs.coupleDuet, paintCol * 64, 5 * 56, 64, 56, Math.round(1080 - camX - 32), MARKET_FLOOR_Y - 50, 64, 56);
+    ctx.drawImage(imgs.coupleDuet, paintCol * 64, 5 * 56, 64, 56, Math.round(440 - camX - 32), MARKET_FLOOR_Y - 50, 64, 56);
   } else if (state.activeStop === "candy_apple" && imgs?.coupleDuet) {
     const candyCol = state.candyTimer < 1.35 ? 3 : (state.candyTimer < 2.0 ? 4 : 5);
-    ctx.drawImage(imgs.coupleDuet, candyCol * 64, 5 * 56, 64, 56, Math.round(1380 - camX - 32), MARKET_FLOOR_Y - 48, 64, 56);
+    ctx.drawImage(imgs.coupleDuet, candyCol * 64, 5 * 56, 64, 56, Math.round(575 - camX - 32), MARKET_FLOOR_Y - 48, 64, 56);
   } else if (state.activeStop !== "photo_booth") {
     // Draw R. walking warmly at px - 28 (or blushing neck-rub when caught throwing wide!)
     ctx.save();
@@ -1479,7 +1554,7 @@ export function drawMarketChapter(
   if (state.activeStop === "ring_toss" && state.ringGame.caughtBlushing) {
     drawOutlinedEmote15x(ctx, imgs?.emotes, 5, heroScreenX, MARKET_FLOOR_Y - 66);
   } else if (state.activeStop === "candy_apple" && state.candyTimer >= 1.35) {
-    drawOutlinedEmote15x(ctx, imgs?.emotes, 1, Math.round(1380 - camX), MARKET_FLOOR_Y - 68);
+    drawOutlinedEmote15x(ctx, imgs?.emotes, 1, Math.round(575 - camX), MARKET_FLOOR_Y - 78);
   }
 
   // Floating sugar/festival hearts
@@ -1516,7 +1591,7 @@ export function drawMarketChapter(
       drawPixelText(ctx, lx + 6, previewY - 13, label, "#fad672", "#1b1224");
     }
   } else if (state.activeStop === "photo_booth") {
-    drawPhotoBoothStripOverlay(ctx, state, virtualW);
+    drawPhotoBoothStripOverlay(ctx, state, imgs, poppySheet, virtualW, drawPixelText);
   }
 
   // Top banner, proximity prompt keycap, and speech bubbles
@@ -1532,7 +1607,7 @@ export function drawMarketChapter(
 
     if (!state.activeStop && !state.finaleStarted) {
       const nearStop = findNearestMarketStop(state.px);
-      if (nearStop) {
+      if (nearStop && nearStop.prompt) {
         const pw = nearStop.prompt.length * 4 + 10;
         const pxBox = Math.round(nearStop.x - camX - pw * 0.5);
         const pyBox = MARKET_FLOOR_Y - 88 + Math.round(Math.sin(time * 5) * 1.5);
@@ -1552,7 +1627,8 @@ export function drawMarketChapter(
 
   const hideOverlayBubble =
     (state.activeStop === "goldfish" && (state.goldfishGame?.tearResetTimer || 0) <= 0)
-    || (state.activeStop === "ring_toss" && !state.ringGame?.caughtBlushing);
+    || (state.activeStop === "ring_toss" && !state.ringGame?.caughtBlushing)
+    || state.activeStop === "photo_booth";
   if (Array.isArray(activeBubbles) && !hideOverlayBubble) {
     if (state.heroLine && state.heroLineTimer > 0) {
       activeBubbles.push({

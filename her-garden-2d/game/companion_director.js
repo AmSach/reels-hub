@@ -10,9 +10,8 @@
 
 export const COMPANION_STAY_ZONES = {
   "c-meadow": { minX: 980, maxX: 1840, follow: true, minGap: 42, maxOffsetFromAnchor: 580, sendOff: "Go on ahead to the Windmill Ridge - I'll catch up!" },
-  "c-gust":   { minX: 2710, maxX: 3060, follow: false, minGap: 42, maxOffsetFromAnchor: 160, sendOff: "Mind the waterfall gorge ahead - see you at the canyon bridge!" },
   "c-bamboo": { minX: 5430, maxX: 6120, follow: true, minGap: 42, maxOffsetFromAnchor: 520, sendOff: "Ring all 3 bells! I'll check the trail further east." },
-  "c-rain":   { minX: 7968, maxX: 8320, follow: false, minGap: 36, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
+  "c-rain":   { minX: 7968, maxX: 8320, follow: false, minGap: 24, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
   "c-ruins":  { minX: 12720, maxX: 13260, follow: true, minGap: 42, maxOffsetFromAnchor: 340, sendOff: "Govind's hens broke loose right ahead - coming right with you!" },
 };
 
@@ -224,12 +223,12 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
         }
       }
       // Gentle personal-space adjustment:
-      // - Under shared rain umbrella (c-rain): step IN to 22px so the red umbrella genuinely shelters Poppy!
+      // - Under shared rain umbrella (c-rain): step IN closely (16-22px) so the tilted red canopy genuinely keeps Poppy dry!
       // - Elsewhere: keep >= 36px clean separation so R. never overshoots or clips Poppy.
       const rawDist = Math.abs(p.x - c.curX);
-      if (c.pose === "rain_umbrella" && rawDist > 23 && rawDist < 68) {
+      if (c.pose === "rain_umbrella" && rawDist > 18 && rawDist < 92) {
         const towardDir = p.x >= c.curX ? 1 : -1;
-        const shelterCand = c.curX + towardDir * Math.min(rawDist - 22, 48 * dt);
+        const shelterCand = c.curX + towardDir * Math.min(rawDist - 18, 56 * dt);
         const shelterGy = groundYAtFn(shelterCand);
         if (shelterGy !== null && Math.abs(shelterGy - (c.curY ?? c.y)) <= 22) {
           c.curX = shelterCand;
@@ -258,7 +257,6 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
           c.secretTeased = true;
           const secretLines = {
             "c-meadow": "Wait - nothing behind my back! Just checking the festival schedule, eyes forward.",
-            "c-gust": "Stop peeking behind my coat, the ridge wind will ruin the surprise!",
             "c-bamboo": "Nope, you don't get to see this card till moonrise at the Wishing Tree.",
             "c-ruins": "Still keeping this dry in my satchel... almost time to show you.",
           };

@@ -289,7 +289,7 @@ export const INITIAL_BUNNIES = [
   { x: 3912, y: 192, homeX: 3912, dir: 1 },
   { x: 5080, y: 208, homeX: 5080, dir: -1 },
   { x: 6764, y: 192, homeX: 6764, dir: -1 },
-  { x: 8224, y: 192, homeX: 8224, dir: 1 },
+  { x: 8176, y: 192, homeX: 8176, dir: 1 },
   { x: 9604, y: 208, homeX: 9604, dir: 1 },
   { x: 10612, y: 192, homeX: 10612, dir: -1 },
   { x: 13152, y: 208, homeX: 13152, dir: -1 },
@@ -336,7 +336,7 @@ export const RAIN_ZONE = { x0: 7216, x1: 8980 };
 export const POLAROID_PICKUPS = [
   { id: "p1", x: 1280, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "A keepsake frame waiting for our very first snapshot together.", fileHint: "" },
   { id: "p2", x: 4128, y: 116, title: "PHOTO 02 - GOLDEN ORCHARD", caption: "A keepsake frame waiting for an easy afternoon outdoors.", fileHint: "" },
-  { id: "p3", x: 8268, y: 158, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
+  { id: "p3", x: 8152, y: 192, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
   { id: "p4", x: 12242, y: 176, title: "PHOTO 04 - ALMOST THERE", caption: "One quiet keepsake frame right before the Wishing Tree.", fileHint: "" },
 ];
 
@@ -349,11 +349,8 @@ export const TASK_ITEMS = [
   { id: "cry-2", kind: "crystal", x: 12546, y: 134, label: "Dusk Crystal 2/2" },
 ];
 
-// 5 Rare brief Companion NPC cameos (warm check-ins; 2 gift key charms for Letters 07 & 11!).
+// Companion NPC stops (persistent valley R. handles travel, spike-vaulting & mission-gate waiting; c-rain shelters Poppy under the Lotus willow!).
 export const COMPANION_CAMEOS = [
-  { id: "c-meadow", triggerX: 1030, x: 1180, y: 192, duration: 6.2, pose: "wave", exitDir: 1, whisper: "Took a breather by the Torii. Spot 3 wild poppies east? I'll weave something for you." },
-  { id: "c-gust", triggerX: 2690, x: 2772, y: 192, duration: 6.2, pose: "crouch", exitDir: 1, whisper: "Wind gets silly up here - tuck down by the stone wall with me till it calms." },
-  { id: "c-bamboo", triggerX: 5460, x: 5584, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Quiet out here, right? Tap those three wind-bells whenever you want to hear the valley wake up." },
   { id: "c-rain", triggerX: 7920, x: 8068, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Made sure you wouldn't get soaked. Keep this umbrella charm - no rush at all." },
   { id: "c-ruins", triggerX: 12760, x: 12936, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the end of the walk. Kept a wishing ribbon for you - take your time." },
 ];
