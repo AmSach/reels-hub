@@ -347,7 +347,6 @@ function triggerLanternReleaseTogether(lt, player, audio, helpers) {
   lt.heroLine = "Look at them shimmer out across the lake together.";
   lt.heroLineTimer = 3.2;
 }
-}
 
 export function stepCoopMoments(cm, dt, player, audio, helpers) {
   if (!cm) return;
