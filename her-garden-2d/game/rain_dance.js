@@ -26,7 +26,7 @@ import {
 export const RAIN_DANCE_SPOT = {
   x: 8048,
   y: 192,
-  prompt: "E RAIN DANCE",
+  prompt: "E SHARE UMBRELLA",
 };
 
 // Three escalating waltz verses of 5 / 6 / 7 beats = 18 choreographed steps ending on a final [S] dip.
@@ -202,9 +202,13 @@ export function createRainDance() {
     freezeRain: false,
     freezeTimer: 0,
     sunbeamAlpha: 0,
-    poseKind: "idle", // idle | west | east | crown | center | final_dip | stumble
+    poseKind: "idle", // idle | west | east | crown | center | final_dip | stumble | breather
+    moveVariant: 0,
+    hopY: 0,
+    leanAngle: 0,
+    introStepX: 0,
     poseTimer: 0,
-    poseDuration: 0.68,
+    poseDuration: 0.76,
     smearDir: 0,
     smearTimer: 0,
     glideX: 0,
@@ -225,6 +229,7 @@ export function createRainDance() {
     frozenDrops: [],
     droplets: [],
     ripples: [],
+    notes: [],
   };
 }
 
@@ -255,26 +260,34 @@ export function startRainDance(rd, player, heroX) {
   state.freezeTimer = 0;
   state.sunbeamAlpha = 0;
   state.poseKind = "idle";
+  state.moveVariant = 0;
+  state.hopY = 0;
+  state.leanAngle = 0;
+  state.introStepX = -22;
   state.poseTimer = 0;
   state.smearDir = 0;
   state.smearTimer = 0;
   state.glideX = 0;
   state.targetGlideX = 0;
   state.emoteCol = 2;
-  state.emoteTimer = 1.6;
-  state.heroLine = "Rain ruined my whole schedule anyway... dance with me till the clouds break?";
-  state.heroLineTimer = 2.4;
-  state.poppyLine = "";
-  state.poppyLineTimer = 0;
-  state.popupText = "";
-  state.popupTimer = 0;
-  state.hudTitle = "MONSOON WALTZ - VERSE 1/3";
+  state.emoteTimer = 1.8;
+  state.poppyLine = "Whew, sudden cloudburst - oops, splashed your dry boot!";
+  state.poppyLineTimer = 1.45;
+  state.heroLine = "Puddle truce! Hear that pavilion waltz? Match the puddle ripples with me till this squall passes!";
+  state.heroLineTimer = 3.1;
+  state.popupText = "UNDER ONE UMBRELLA";
+  state.popupColor = "#fad672";
+  state.popupTimer = 1.5;
+  state.hudTitle = "UMBRELLA WALTZ - VERSE 1/3";
   state.hudProgress = 0;
   state.signatureFired = false;
   state.effortCelebrated = false;
   state.frozenDrops = buildFrozenRaindrops(anchorX, RAIN_DANCE_SPOT.y);
   state.droplets = [];
   state.ripples = [];
+  state.notes = [];
+  spawnFoamSplashArc(state, "west", 7);
+  addPuddleRipple(state, "center", "#c9ebf2", 18);
 
   if (player && typeof player === "object") {
     player.x = anchorX - 6;
@@ -476,26 +489,40 @@ export function onRainDanceKey(rd, code, audio, helpers) {
   rd.combo += 1;
   rd.totalHits += 1;
   rd.poseKind = isFinalDip ? "final_dip" : expectedStep;
+  rd.moveVariant = (rd.totalHits + rd.verseIndex) % 2;
   rd.poseTimer = 0;
-  rd.poseDuration = 0.72;
+  rd.poseDuration = expectedStep === "crown" ? 0.84 : 0.76;
   rd.smearDir = expectedStep === "west" ? -1 : 1;
-  rd.smearTimer = 0.14;
-  rd.targetGlideX = stepMeta.glideShiftX;
-  rd.emoteCol = stepMeta.emoteCol;
-  rd.emoteTimer = 0.85;
-  rd.popupText =
-    expectedStep === "crown"
-      ? "TWIRL!"
-      : expectedStep === "center"
-        ? "WALTZ DIP!"
-        : rd.combo >= 4
-          ? `WALTZ x${rd.combo}!`
-          : "STEP!";
+  rd.smearTimer = 0.18;
+  rd.targetGlideX = stepMeta.glideShiftX * (rd.moveVariant === 1 ? 1.35 : 1.0);
+  rd.emoteCol = rd.combo >= 4 && rd.combo % 3 === 0 ? 1 : stepMeta.emoteCol;
+  rd.emoteTimer = 0.9;
+  const moveNames = {
+    west: rd.moveVariant === 1 ? "HEEL-CLICK GLIDE!" : "LEFT WALTZ GLIDE!",
+    east: rd.moveVariant === 1 ? "UMBRELLA PASS!" : "RIGHT WALTZ GLIDE!",
+    crown: rd.combo >= 3 ? "DOUBLE PIROUETTE!" : "CANOPY TWIRL!",
+    center: rd.moveVariant === 1 ? "WAIST-SWAY DIP!" : "TWIN BOOT HOP!",
+  };
+  rd.popupText = moveNames[expectedStep] || "STEP!";
   rd.popupColor = "#fad672";
-  rd.popupTimer = 0.72;
+  rd.popupTimer = 0.8;
 
-  spawnFoamSplashArc(rd, expectedStep, 10);
-  addPuddleRipple(rd, expectedStep, "#fad672", 22);
+  // Emit floating golden/rose eighth-note particles drifting upward from the umbrella!
+  rd.notes = rd.notes || [];
+  for (let nIdx = 0; nIdx < 2; nIdx++) {
+    rd.notes.push({
+      worldX: rd.centerX + rd.glideX + (nIdx === 0 ? -12 : 12),
+      worldY: rd.groundY - 44 - nIdx * 5,
+      vx: (nIdx === 0 ? -10 : 12) + rd.smearDir * 5,
+      vy: -22 - nIdx * 6,
+      life: 0,
+      maxLife: 1.05,
+      color: nIdx === 0 ? "#fad672" : "#f8bcc8",
+    });
+  }
+
+  spawnFoamSplashArc(rd, expectedStep, expectedStep === "crown" ? 14 : 10);
+  addPuddleRipple(rd, expectedStep, "#fad672", 24);
   audio?.playPedestal?.(globalStepIdx % 5);
   if (rd.combo % 4 === 0) {
     helpers?.onHitstop?.(0.045);
@@ -524,6 +551,39 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
   if (rd.popupTimer > 0) rd.popupTimer = Math.max(0, rd.popupTimer - clampedDt);
 
   rd.glideX += (rd.targetGlideX - rd.glideX) * Math.min(1, clampedDt * 10.5);
+  rd.introStepX = (rd.introStepX || 0) * Math.exp(-clampedDt * 5.2);
+
+  // Expressive vertical hop & sway curves for varied dance moves!
+  if (rd.poseKind !== "idle" && rd.poseTimer < rd.poseDuration) {
+    const u = Math.max(0, Math.min(1, rd.poseTimer / Math.max(0.2, rd.poseDuration)));
+    const isHopMove =
+      rd.poseKind === "crown" ||
+      (rd.poseKind === "center" && rd.moveVariant === 0) ||
+      ((rd.poseKind === "west" || rd.poseKind === "east") && rd.moveVariant === 1);
+    rd.hopY = isHopMove ? -Math.sin(u * Math.PI) * (rd.poseKind === "crown" ? 6.5 : 5.0) : 0;
+    const targetLean =
+      rd.poseKind === "west"
+        ? -0.075
+        : rd.poseKind === "east"
+          ? 0.075
+          : rd.poseKind === "center" && rd.moveVariant === 1
+            ? -0.055
+            : 0;
+    rd.leanAngle += (targetLean - (rd.leanAngle || 0)) * Math.min(1, clampedDt * 14);
+  } else {
+    rd.hopY = (rd.hopY || 0) * Math.exp(-clampedDt * 12);
+    rd.leanAngle = (rd.leanAngle || 0) * Math.exp(-clampedDt * 12);
+  }
+
+  if (Array.isArray(rd.notes)) {
+    for (let nIdx = rd.notes.length - 1; nIdx >= 0; nIdx--) {
+      const nt = rd.notes[nIdx];
+      nt.life += clampedDt;
+      nt.worldX += nt.vx * clampedDt;
+      nt.worldY += nt.vy * clampedDt;
+      if (nt.life >= nt.maxLife) rd.notes.splice(nIdx, 1);
+    }
+  }
   if (player && typeof player === "object") {
     player.x = rd.centerX + rd.glideX - 6;
     player.y = rd.groundY;
@@ -567,15 +627,16 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
   if (rd.phase === "intro") {
     if (rd.phaseTimer < clampedDt * 1.5) {
       audio?.playUmbrellaOpen?.();
+      audio?.playSplash?.();
     }
-    if (rd.phaseTimer >= 2.4) {
+    if (rd.phaseTimer >= 3.1) {
       rd.phase = "verse";
       rd.phaseTimer = 0;
       rd.watchdogTimer = 0;
       rd.beatIndex = 0;
       rd.beatClock = 0;
       rd.beatResolved = false;
-      rd.hudTitle = "MONSOON WALTZ - VERSE 1/3";
+      rd.hudTitle = "UMBRELLA WALTZ - VERSE 1/3";
     }
     return;
   }
@@ -633,10 +694,13 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
     if (rd.phaseTimer >= 2.5 && !rd.effortCelebrated) {
       rd.effortCelebrated = true;
       const effort = getEffortCelebrationLine(helpers?.stats || {}, "rain_dance");
-      rd.heroLine = effort.line;
-      rd.heroLineTimer = 1.7;
+      rd.poppyLine = "Even the clouds gave up on soaking us!";
+      rd.poppyLineTimer = 1.4;
+      rd.heroLine = `${effort.line} Sun's breaking over the lotus bank - let's check the shore ahead!`;
+      rd.heroLineTimer = 2.4;
+      spawnFoamSplashArc(rd, "crown", 10);
     }
-    if (rd.phaseTimer >= 4.2) {
+    if (rd.phaseTimer >= 4.9) {
       rd.won = true;
       rd.active = false;
       rd.hidePlayerSprite = false;
@@ -835,44 +899,54 @@ function drawMonsoonPuddles(ctx, rd, camX, time, drawPixelText) {
 
 function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
   // Step 1: Compute 3-phase 16-bit readability squash/anticipation, smear crescent & pose hold.
-  const coupleX = Math.round(rd.centerX + rd.glideX - camX);
-  const footY = Math.round(rd.groundY);
-  drawActorBacklightRim(ctx, coupleX, footY, rd.phase === "finale" ? 1.35 : 0.95);
+  const coupleX = Math.round(rd.centerX + rd.glideX + (rd.introStepX || 0) * 0.45 - camX);
+  const footY = Math.round(rd.groundY + (rd.hopY || 0));
+  drawActorBacklightRim(ctx, coupleX, Math.round(rd.groundY), rd.phase === "finale" ? 1.35 : 0.95);
 
   let squashX = 1.0;
   let squashY = 1.0;
-  if (rd.poseKind !== "idle" && rd.poseTimer < 0.14) {
+  if (rd.poseKind !== "idle" && rd.poseTimer < 0.13) {
     // Wind-up / contact spring cushion (Law 2)
-    squashX = 1.12;
-    squashY = 0.89;
+    squashX = 1.1;
+    squashY = 0.91;
+  } else if (Math.abs(rd.hopY || 0) > 2.5) {
+    squashX = 0.95;
+    squashY = 1.05;
   }
 
-  // Step 2: Render Sheet A imgs.coupleDuet Row 0 (64x56 frames 0..9) when loaded, with full graceful fallback!
+  // Step 2: Render Sheet A imgs.coupleDuet Row 0 (64x56 frames 0..9) with varied multi-frame transitions!
   const duetSheet = imgs?.coupleDuet;
   const hasDuet = Boolean(duetSheet && (duetSheet.width >= 640 || duetSheet.naturalWidth >= 640));
 
   ctx.save();
   ctx.translate(coupleX, footY);
+  if (rd.leanAngle) ctx.rotate(rd.leanAngle);
   ctx.scale(squashX, squashY);
 
   if (hasDuet) {
     let duetCol = 6;
-    if (rd.poseKind === "west") {
-      duetCol = 0;
+    if (rd.phase === "intro") {
+      // Stepping under the umbrella together -> playful forehead laugh before beat 1!
+      duetCol = rd.phaseTimer < 1.1 ? 0 : rd.phaseTimer < 2.2 ? 7 : 6;
+    } else if (rd.poseKind === "west") {
+      duetCol = rd.moveVariant === 1 && rd.poseTimer < 0.34 ? 2 : 0;
     } else if (rd.poseKind === "east") {
-      duetCol = 1;
+      duetCol = rd.moveVariant === 1 && rd.poseTimer < 0.34 ? 3 : 1;
     } else if (rd.poseKind === "crown") {
-      duetCol = 2 + (Math.floor(rd.poseTimer * 9) % 4); // 4-frame 360-degree under-umbrella twirl (cols 2..5)
+      const spinRate = rd.combo >= 3 ? 15 : 10;
+      duetCol = 2 + (Math.floor(rd.poseTimer * spinRate) % 4); // 360-deg or double pirouette (cols 2..5)
     } else if (rd.poseKind === "center") {
-      duetCol = 6;
+      duetCol = rd.moveVariant === 1 ? (rd.poseTimer < 0.42 ? 8 : 7) : (rd.poseTimer < 0.32 ? 7 : 6);
     } else if (rd.poseKind === "breather") {
       duetCol = 7; // Laughing forehead touch
     } else if (rd.poseKind === "final_dip") {
-      duetCol = rd.phaseTimer < 0.45 ? 8 : 9; // 2-frame Romantic Final Waltz Dip (cols 8..9)
+      // Romantic Final Waltz Dip (cols 8..9), then gentle upright umbrella-spin outro after 3.3s!
+      duetCol = rd.phaseTimer > 3.35 ? (2 + (Math.floor(rd.phaseTimer * 7) % 4)) : rd.phaseTimer < 0.45 ? 8 : 9;
     } else if (rd.poseKind === "stumble") {
       duetCol = 6;
     } else {
-      duetCol = Math.sin(time * 2.5) > 0 ? 0 : 6;
+      const swayPhase = Math.floor(time * 2.6) % 4;
+      duetCol = swayPhase === 0 ? 0 : swayPhase === 2 ? 1 : 6;
     }
     ctx.drawImage(duetSheet, duetCol * 64, 0, 64, 56, -32, -50, 64, 56);
   } else {
@@ -973,13 +1047,26 @@ export function drawRainDance(
   // Step 3: Draw Poppy & R. dancing under the shared red lacquer umbrella + smear arcs + 1.5x emotes.
   drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time);
 
-  // Step 4: Draw curved arcs of silver water_foam droplets flung off boots and umbrella rim.
+  // Step 4: Draw curved arcs of silver water_foam droplets & drifting pavilion eighth-notes.
   for (const drop of rd.droplets) {
     const sx = Math.round(drop.worldX - camX);
     const sy = Math.round(drop.worldY);
     ctx.globalAlpha = Math.max(0, 1 - drop.life / drop.maxLife);
     ctx.fillStyle = drop.color;
     ctx.fillRect(sx, sy, drop.size, drop.size);
+  }
+  if (Array.isArray(rd.notes)) {
+    for (const nt of rd.notes) {
+      const nx = Math.round(nt.worldX - camX);
+      const ny = Math.round(nt.worldY);
+      ctx.globalAlpha = Math.max(0, 1 - nt.life / nt.maxLife);
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(nx - 2, ny - 4, 6, 7);
+      ctx.fillStyle = nt.color;
+      ctx.fillRect(nx - 1, ny, 3, 2);
+      ctx.fillRect(nx + 1, ny - 3, 1, 4);
+      ctx.fillRect(nx + 1, ny - 3, 3, 1);
+    }
   }
   ctx.globalAlpha = 1;
 

@@ -58,11 +58,11 @@ function createGoldfishSubgame() {
     lanternDimmed: false,
     actionLatch: false,
     fishList: [
-      { x: 34, y: 26, vx: 26, vy: 12, phase: 0.2, caught: false },
-      { x: 76, y: 54, vx: -24, vy: 14, phase: 1.4, caught: false },
-      { x: 118, y: 32, vx: -28, vy: -11, phase: 2.7, caught: false },
-      { x: 56, y: 64, vx: 22, vy: -13, phase: 3.9, caught: false },
-      { x: 128, y: 58, vx: -20, vy: 10, phase: 5.1, caught: false },
+      { x: 34, y: 26, vx: 26, vy: 12, phase: 0.2, variant: "kohaku", caught: false },
+      { x: 76, y: 54, vx: -24, vy: 14, phase: 1.4, variant: "yamabuki", caught: false },
+      { x: 118, y: 32, vx: -28, vy: -11, phase: 2.7, variant: "sanke", caught: false },
+      { x: 56, y: 64, vx: 22, vy: -13, phase: 3.9, variant: "sakura", caught: false },
+      { x: 128, y: 58, vx: -20, vy: 10, phase: 5.1, variant: "kohaku", caught: false },
     ],
     ripples: [],
   };
@@ -421,21 +421,40 @@ function stepGoldfishSubgame(state, deltaSec, keys, audio, helpers) {
   }
 }
 
+const RING_BOTTLE_SPECS = [
+  { shelfLift: 0, sweetCenter: 0.50, sweetWidth: 0.17, gaugeSpeed: 1.34, swayAmp: 0 },
+  { shelfLift: 5, sweetCenter: 0.63, sweetWidth: 0.14, gaugeSpeed: 1.58, swayAmp: 0.035 },
+  { shelfLift: 10, sweetCenter: 0.72, sweetWidth: 0.12, gaugeSpeed: 1.82, swayAmp: 0.06 },
+];
+
+function getRingSweetBand(state, bottleIdx) {
+  const spec = RING_BOTTLE_SPECS[bottleIdx] || RING_BOTTLE_SPECS[0];
+  const assistBonus = state.hintTier >= 2 || (state.ringGame?.misses || 0) >= 6 ? 0.07 : 0;
+  const halfW = (spec.sweetWidth + assistBonus) * 0.5;
+  const sway = spec.swayAmp ? Math.sin((state.animTime || 0) * 2.3 + bottleIdx) * spec.swayAmp : 0;
+  const center = Math.max(0.22, Math.min(0.86, spec.sweetCenter + sway));
+  return {
+    min: Math.max(0.12, center - halfW),
+    max: Math.min(0.95, center + halfW),
+    gaugeSpeed: spec.gaugeSpeed,
+  };
+}
+
 function triggerRingTossThrow(state, audio, _helpers) {
   const ringGame = state.ringGame;
   if (ringGame.flyingRing) return false;
 
-  // Step 1: Launch Poppy's ring toward the targeted glass bottle AND launch R.'s deliberately wide throw!
+  // Step 1: Respect Poppy's aimed bottle (only auto-select an unringed bottle if her current target was already ringed before aiming!).
   let targetIdx = ringGame.aimBottleIdx;
-  if (ringGame.bottlesRinged[targetIdx]) {
+  if (ringGame.bottlesRinged[targetIdx] && !ringGame.manualAimedRinged) {
     const openIdx = ringGame.bottlesRinged.findIndex((ringed) => !ringed);
     if (openIdx >= 0) targetIdx = openIdx;
   }
   ringGame.aimBottleIdx = targetIdx;
 
-  const sweetMin = state.hintTier >= 2 ? 0.30 : 0.40;
-  const sweetMax = state.hintTier >= 2 ? 0.88 : 0.78;
-  const willLand = (ringGame.powerGauge >= sweetMin && ringGame.powerGauge <= sweetMax) || ringGame.misses >= 4;
+  const band = getRingSweetBand(state, targetIdx);
+  const inSweetBand = ringGame.powerGauge >= band.min && ringGame.powerGauge <= band.max;
+  const willLand = !ringGame.bottlesRinged[targetIdx] && inSweetBand;
 
   ringGame.flyingRing = {
     bottleIdx: targetIdx,
@@ -480,14 +499,16 @@ function stepRingTossSubgame(state, deltaSec, keys, audio, helpers) {
     ringGame.aimLatch = true;
     const stepDir = lookRight ? 1 : -1;
     ringGame.aimBottleIdx = (ringGame.aimBottleIdx + stepDir + 3) % 3;
+    ringGame.manualAimedRinged = Boolean(ringGame.bottlesRinged[ringGame.aimBottleIdx]);
     audio?.playStyleSwap?.();
   } else if (!lookLeft && !lookRight) {
     ringGame.aimLatch = false;
   }
 
-  // Step 2: Oscillate the ring toss angle/power gauge smoothly.
+  // Step 2: Oscillate the ring toss angle/power gauge at the targeted bottle's difficulty speed!
   if (!ringGame.flyingRing) {
-    ringGame.powerGauge += ringGame.powerDir * deltaSec * 0.96;
+    const band = getRingSweetBand(state, ringGame.aimBottleIdx);
+    ringGame.powerGauge += ringGame.powerDir * deltaSec * band.gaugeSpeed;
     if (ringGame.powerGauge >= 1) {
       ringGame.powerGauge = 1;
       ringGame.powerDir = -1;
@@ -496,7 +517,7 @@ function stepRingTossSubgame(state, deltaSec, keys, audio, helpers) {
       ringGame.powerDir = 1;
     }
   } else {
-    ringGame.flyingRing.progress += deltaSec * 1.65;
+    ringGame.flyingRing.progress += deltaSec * 1.72;
     if (ringGame.heroFlyingRing) {
       ringGame.heroFlyingRing.progress += deltaSec * 1.55;
     }
@@ -505,17 +526,10 @@ function stepRingTossSubgame(state, deltaSec, keys, audio, helpers) {
       const bIdx = ringGame.flyingRing.bottleIdx;
       ringGame.flyingRing = null;
       ringGame.heroFlyingRing = null;
-      if (landed) {
-        if (!ringGame.bottlesRinged[bIdx]) {
-          ringGame.bottlesRinged[bIdx] = true;
-          ringGame.ringsLanded += 1;
-        } else {
-          const fallbackIdx = ringGame.bottlesRinged.findIndex((flag) => !flag);
-          if (fallbackIdx >= 0) {
-            ringGame.bottlesRinged[fallbackIdx] = true;
-            ringGame.ringsLanded += 1;
-          }
-        }
+      ringGame.manualAimedRinged = false;
+      if (landed && !ringGame.bottlesRinged[bIdx]) {
+        ringGame.bottlesRinged[bIdx] = true;
+        ringGame.ringsLanded += 1;
         const nextOpen = ringGame.bottlesRinged.findIndex((flag) => !flag);
         if (nextOpen >= 0) ringGame.aimBottleIdx = nextOpen;
         audio?.playNoteRing?.(ringGame.ringsLanded + 2);
@@ -533,7 +547,11 @@ function stepRingTossSubgame(state, deltaSec, keys, audio, helpers) {
       } else {
         ringGame.misses += 1;
         audio?.playStoneClack?.(0);
-        showMarketPopup(state, "CLINK! RELEASE IN THE GOLD BAND!", 1.1);
+        showMarketPopup(
+          state,
+          ringGame.bottlesRinged[bIdx] ? "ALREADY RINGED! AIM [A/D]!" : "RIM CLINK! HIT THE GOLD BAND!",
+          1.15
+        );
       }
     }
   }
@@ -876,8 +894,91 @@ function drawLanternMotifPreview(ctx, leftX, topY, motif, time) {
   }
 }
 
+function drawArticulatedPixelKoi(ctx, fx, fy, fish, surfaced, time) {
+  // Step 1: Orient articulated 16-bit fan-tail calico koi along swimming velocity with wagging tail & pectoral fins!
+  const heading = Math.atan2(fish.vy || 0.01, fish.vx || 1);
+  const wag = Math.sin(time * (surfaced ? 8.5 : 12.5) + (fish.phase || 0)) * (surfaced ? 2.4 : 1.6);
+  const finFlutter = Math.round(Math.sin(time * 9.5 + (fish.phase || 0)));
+
+  ctx.save();
+  ctx.translate(fx, fy);
+  ctx.rotate(heading);
+
+  if (!surfaced) {
+    // Deep-water swimming koi silhouette (graceful teal-navy koi form with faint scale shimmer - NEVER a plain rectangle!)
+    ctx.fillStyle = "rgba(18, 40, 54, 0.76)";
+    ctx.fillRect(-5, -3, 10, 6); // body
+    ctx.fillRect(4, -2, 3, 4); // snout
+    ctx.fillRect(-8, Math.round(-3 + wag * 0.6), 4, 3); // upper fan-tail lobe
+    ctx.fillRect(-8, Math.round(0 + wag * 0.6), 4, 3); // lower fan-tail lobe
+    ctx.fillRect(-1, -5 - Math.max(0, finFlutter), 3, 2); // pectoral fin L
+    ctx.fillRect(-1, 3 + Math.max(0, finFlutter), 3, 2); // pectoral fin R
+    ctx.fillStyle = "rgba(140, 224, 210, 0.28)";
+    ctx.fillRect(-2, -1, 5, 2);
+    ctx.restore();
+    return;
+  }
+
+  // Surfaced 16-bit calico/fan-tail festival koi with #1b1224 ink outline!
+  const variant = fish.variant || "kohaku";
+  const baseBody =
+    variant === "yamabuki" ? "#fad672" : variant === "sakura" ? "#fff4e2" : variant === "sanke" ? "#fff4e2" : "#f26b4a";
+  const spotCol =
+    variant === "yamabuki" ? "#e59638" : variant === "sakura" ? "#f8bcc8" : "#d83e3b";
+  const tailCol = variant === "yamabuki" ? "#fff4e2" : "#f8bcc8";
+  const wagPx = Math.round(wag);
+
+  // Concentric golden surface ripple around surfaced koi
+  ctx.strokeStyle = "rgba(250, 214, 114, 0.62)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 10 + Math.sin(time * 6 + fish.phase) * 1.6, 6, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Flowing bifurcated fan-tail
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-11, -4 + wagPx, 6, 4);
+  ctx.fillRect(-11, 0 + wagPx, 6, 4);
+  ctx.fillStyle = tailCol;
+  ctx.fillRect(-10, -3 + wagPx, 5, 2);
+  ctx.fillRect(-10, 1 + wagPx, 5, 2);
+
+  // Fluttering side pectoral fins
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-1, -6 - Math.max(0, finFlutter), 4, 3);
+  ctx.fillRect(-1, 3 + Math.max(0, finFlutter), 4, 3);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(0, -5 - Math.max(0, finFlutter), 2, 2);
+  ctx.fillRect(0, 3 + Math.max(0, finFlutter), 2, 2);
+
+  // Tapered koi body + rounded head (#1b1224 1px outline)
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-6, -4, 13, 8);
+  ctx.fillRect(5, -3, 4, 6);
+  ctx.fillStyle = baseBody;
+  ctx.fillRect(-5, -3, 11, 6);
+  ctx.fillRect(5, -2, 3, 4);
+
+  // Calico dorsal markings & tiny ink eyes
+  ctx.fillStyle = spotCol;
+  ctx.fillRect(-3, -2, 4, 3);
+  ctx.fillRect(2, -1, 3, 2);
+  if (variant === "sanke") {
+    ctx.fillStyle = "#2c1b33";
+    ctx.fillRect(-1, 1, 2, 2);
+  }
+  // Dorsal fin highlight + eyes
+  ctx.fillStyle = "#fff9ee";
+  ctx.fillRect(-2, -1, 3, 1);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(6, -2, 1, 1);
+  ctx.fillRect(6, 1, 1, 1);
+
+  ctx.restore();
+}
+
 function drawGoldfishOverlay(ctx, state, virtualW, time, drawPixelText) {
-  // Step 1: Render the interactive 156x84 cedar water-tub sub-game + hanging dimming amber lantern!
+  // Step 1: Render the interactive 156x84 cedar water-tub sub-game + hanging dimming amber lantern + articulated 16-bit koi!
   const game = state.goldfishGame;
   const tubW = 156;
   const tubH = 84;
@@ -888,67 +989,104 @@ function drawGoldfishOverlay(ctx, state, virtualW, time, drawPixelText) {
   const lampX = tubX + Math.round(tubW * 0.5);
   const lampY = 30;
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(lampX - 7, lampY - 5, 14, 12);
+  ctx.fillRect(lampX - 1, 14, 2, 11);
+  ctx.fillRect(lampX - 8, lampY - 6, 16, 14);
+  ctx.fillStyle = "#6e4236";
+  ctx.fillRect(lampX - 6, lampY - 6, 12, 2);
+  ctx.fillRect(lampX - 6, lampY + 6, 12, 2);
   ctx.fillStyle = game.lanternDimmed ? "#c87428" : "#fff9ee";
-  ctx.fillRect(lampX - 5, lampY - 3, 10, 8);
+  ctx.fillRect(lampX - 6, lampY - 4, 12, 10);
   if (!game.lanternDimmed) {
-    ctx.fillStyle = "rgba(255, 249, 238, 0.25)";
+    ctx.fillStyle = "rgba(255, 249, 238, 0.24)";
     ctx.beginPath();
-    ctx.arc(lampX, lampY + 2, 22, 0, Math.PI * 2);
+    ctx.arc(lampX, lampY + 1, 22, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 156x84 cedar-framed water tub
+  // 156x84 cedar-framed water tub with plank corner joints & sunken river pebbles
   ctx.fillStyle = "#1b1224";
+  ctx.fillRect(tubX - 5, tubY - 5, tubW + 10, tubH + 10);
+  ctx.fillStyle = "#864f3b";
   ctx.fillRect(tubX - 4, tubY - 4, tubW + 8, tubH + 8);
-  ctx.fillStyle = "#6e4236";
-  ctx.fillRect(tubX - 3, tubY - 3, tubW + 6, tubH + 6);
-  ctx.fillStyle = game.lanternDimmed ? "#1e4d5c" : "#2f7c8a";
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(tubX - 3, tubY - 3, tubW + 6, 2);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(tubX - 1, tubY - 1, tubW + 2, tubH + 2);
+  ctx.fillStyle = game.lanternDimmed ? "#1b4656" : "#286b7a";
   ctx.fillRect(tubX, tubY, tubW, tubH);
 
-  if (!game.lanternDimmed) {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
-    ctx.fillRect(tubX + 18, tubY + 10, tubW - 36, 6);
-    ctx.fillRect(tubX + 34, tubY + 24, tubW - 68, 3);
+  // Subtle river pebbles & water caustics + floating pink sakura petals on the tub surface
+  for (const [pxOff, pyOff, pr] of [[22, 68, 3], [52, 20, 2], [112, 70, 3], [134, 24, 2]]) {
+    ctx.fillStyle = "rgba(20, 36, 48, 0.45)";
+    ctx.beginPath();
+    ctx.arc(tubX + pxOff, tubY + pyOff, pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const causticShift = Math.round(Math.sin(time * 2.2) * 5);
+  ctx.fillStyle = game.lanternDimmed ? "rgba(250, 214, 114, 0.08)" : "rgba(201, 235, 242, 0.16)";
+  ctx.fillRect(tubX + 16 + causticShift, tubY + 12, 48, 3);
+  ctx.fillRect(tubX + 82 - causticShift, tubY + 58, 52, 2);
+  for (const [petX, petY] of [[18, 16], [138, 66]]) {
+    const drift = Math.round(Math.sin(time * 1.8 + petX) * 2);
+    ctx.fillStyle = "#f8bcc8";
+    ctx.fillRect(tubX + petX + drift, tubY + petY, 3, 2);
   }
 
-  // Goldfish (deep shadow when bright, surfaced bright orange-gold with ripple when lantern dims!)
+  // Articulated 16-bit calico & golden koi!
   for (const fish of game.fishList) {
     if (fish.caught) continue;
-    const fx = Math.round(tubX + fish.x);
-    const fy = Math.round(tubY + fish.y);
-    if (game.lanternDimmed) {
-      ctx.strokeStyle = "rgba(250, 214, 114, 0.65)";
-      ctx.beginPath();
-      ctx.arc(fx, fy, 7 + Math.sin(time * 6 + fish.phase) * 2, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "#f26b4a";
-      ctx.fillRect(fx - 4, fy - 2, 8, 5);
-      ctx.fillStyle = "#fad672";
-      ctx.fillRect(fx - 2, fy - 1, 4, 2);
-    } else {
-      ctx.fillStyle = "rgba(20, 42, 54, 0.72)";
-      ctx.fillRect(fx - 3, fy - 1, 6, 3);
-    }
+    drawArticulatedPixelKoi(ctx, Math.round(tubX + fish.x), Math.round(tubY + fish.y), fish, game.lanternDimmed, time);
   }
 
   for (const rp of game.ripples) {
     ctx.strokeStyle = "#fff4e2";
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(tubX + rp.x, tubY + rp.y, rp.r, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Paper poi scoop cursor
+  // Traditional bamboo-handled washi paper poi scoop cursor!
   const sx = Math.round(tubX + game.scoopX);
   const sy = Math.round(tubY + game.scoopY);
-  ctx.strokeStyle = game.tearResetTimer > 0 ? "#d83e3b" : "#fff4e2";
-  ctx.lineWidth = 2;
+  const scoopR = game.dipTimer > 0 ? 10 : 12;
+  ctx.save();
+  ctx.translate(sx, sy);
+  // Carved bamboo handle extending down-right
+  ctx.strokeStyle = "#1b1224";
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(sx, sy, game.dipTimer > 0 ? 10 : 12, 0, Math.PI * 2);
+  ctx.moveTo(scoopR - 2, scoopR - 2);
+  ctx.lineTo(scoopR + 10, scoopR + 10);
   ctx.stroke();
-  ctx.fillStyle = `rgba(255, 244, 226, ${Math.max(0.12, 0.52 * (1 - game.paperWear)).toFixed(2)})`;
+  ctx.strokeStyle = "#d9a86c";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(scoopR - 2, scoopR - 2);
+  ctx.lineTo(scoopR + 10, scoopR + 10);
+  ctx.stroke();
+  // Outlined circular bamboo hoop + translucent washi paper
+  ctx.strokeStyle = "#1b1224";
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, scoopR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = game.tearResetTimer > 0 ? "#d83e3b" : "#fce4bc";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, scoopR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = `rgba(255, 244, 226, ${Math.max(0.10, 0.50 * (1 - game.paperWear)).toFixed(2)})`;
   ctx.fill();
+  if (game.paperWear > 0.35) {
+    ctx.strokeStyle = "rgba(44, 27, 51, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-4, -2);
+    ctx.lineTo(3, 4);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   // Paper integrity & fish counter HUD
   ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
@@ -959,20 +1097,20 @@ function drawGoldfishOverlay(ctx, state, virtualW, time, drawPixelText) {
   ctx.fillRect(tubX + 44, tubY + tubH + 10, Math.round(56 * Math.max(0, 1 - game.paperWear)), 5);
 
   if (drawPixelText) {
-    const stateLabel = game.lanternDimmed ? "LAMP DIM - FISH UP! SPACE" : "LAMP BRIGHT - WAIT...";
-    drawPixelText(ctx, tubX + 18, tubY - 12, stateLabel, game.lanternDimmed ? "#fad672" : "#fff4e2", "#1b1224");
+    const stateLabel = game.lanternDimmed ? "LAMP DIM - SCOOP KOI! SPACE" : "LAMP BRIGHT - WAIT FOR DIM...";
+    drawPixelText(ctx, tubX + 16, tubY - 13, stateLabel, game.lanternDimmed ? "#fad672" : "#fff4e2", "#1b1224");
     drawPixelText(ctx, tubX + 4, tubY + tubH + 10, "PAPER", "#fff4e2", "#1b1224");
     drawPixelText(ctx, tubX + 108, tubY + tubH + 10, `KOI ${game.fishCaught}/3`, "#fad672", "#1b1224");
   }
 }
 
 function drawRingTossOverlay(ctx, state, virtualW, drawPixelText) {
-  // Step 1: Render 3 sparkling glass bottles, oscillating power gauge, and R.'s wide ring arc!
+  // Step 1: Render 3 stepped-shelf sparkling glass bottles, dynamic narrow sweet-spot gauge & R.'s wide ring arc!
   const rg = state.ringGame;
-  const panelW = 152;
-  const panelH = 74;
+  const panelW = 156;
+  const panelH = 80;
   const px = Math.round((virtualW - panelW) * 0.5);
-  const py = 50;
+  const py = 46;
 
   ctx.fillStyle = "rgba(27, 18, 36, 0.94)";
   ctx.fillRect(px, py, panelW, panelH);
@@ -980,17 +1118,30 @@ function drawRingTossOverlay(ctx, state, virtualW, drawPixelText) {
   ctx.strokeRect(px + 0.5, py + 0.5, panelW - 1, panelH - 1);
 
   // Cute plush white bunny sitting on the top prize shelf
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(px + 73, py + 7, 10, 9);
   ctx.fillStyle = "#fff4e2";
-  ctx.fillRect(px + 72, py + 8, 8, 7);
-  ctx.fillRect(px + 73, py + 3, 2, 5);
-  ctx.fillRect(px + 77, py + 3, 2, 5);
+  ctx.fillRect(px + 74, py + 8, 8, 7);
+  ctx.fillRect(px + 75, py + 3, 2, 5);
+  ctx.fillRect(px + 79, py + 3, 2, 5);
   ctx.fillStyle = "#f8bcc8";
-  ctx.fillRect(px + 75, py + 10, 2, 2);
+  ctx.fillRect(px + 77, py + 10, 2, 2);
 
   const bottleColors = ["#8ce0d2", "#8ca3d1", "#f8bcc8"];
   for (let bIdx = 0; bIdx < 3; bIdx++) {
-    const bx = px + 34 + bIdx * 42;
-    const by = py + 44;
+    const spec = RING_BOTTLE_SPECS[bIdx];
+    const bx = px + 34 + bIdx * 44;
+    const by = py + 48 - spec.shelfLift;
+    // Stepped cedar carnival shelf under each bottle
+    ctx.fillStyle = "#6e4236";
+    ctx.fillRect(bx - 12, by + 2, 24, 4);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(bx - 12, by + 2, 24, 1);
+
+    // Outlined glass bottle with cork/lip & specular glint
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(bx - 6, by - 15, 12, 18);
+    ctx.fillRect(bx - 3, by - 23, 6, 9);
     ctx.fillStyle = bottleColors[bIdx];
     ctx.fillRect(bx - 5, by - 14, 10, 16);
     ctx.fillRect(bx - 2, by - 22, 4, 8);
@@ -1011,17 +1162,19 @@ function drawRingTossOverlay(ctx, state, virtualW, drawPixelText) {
   }
 
   if (rg.flyingRing) {
-    const targetX = px + 34 + rg.flyingRing.bottleIdx * 42;
-    const ringY = py + 66 - rg.flyingRing.progress * 38;
+    const bIdx = rg.flyingRing.bottleIdx;
+    const lift = RING_BOTTLE_SPECS[bIdx]?.shelfLift || 0;
+    const targetX = px + 34 + bIdx * 44;
+    const ringY = py + 70 - rg.flyingRing.progress * (36 + lift);
     ctx.strokeStyle = "#fad672";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(targetX, ringY, 7, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(targetX, ringY, 7 - rg.flyingRing.progress * 1.2, 3, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
   if (rg.heroFlyingRing) {
     const heroRingX = px + 14 - rg.heroFlyingRing.progress * 12;
-    const heroRingY = py + 66 - rg.heroFlyingRing.progress * 54;
+    const heroRingY = py + 70 - rg.heroFlyingRing.progress * 54;
     ctx.strokeStyle = "#8ca3d1";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -1029,19 +1182,24 @@ function drawRingTossOverlay(ctx, state, virtualW, drawPixelText) {
     ctx.stroke();
   }
 
-  // Oscillating angle/power gauge
+  // Oscillating angle/power gauge displaying the exact aimed bottle's tight golden band!
+  const band = getRingSweetBand(state, rg.aimBottleIdx);
   const gx = px + 14;
-  const gy = py + 58;
-  const gw = 124;
-  ctx.fillStyle = "#483a4d";
-  ctx.fillRect(gx, gy, gw, 6);
+  const gy = py + 64;
+  const gw = 128;
+  ctx.fillStyle = "#35263d";
+  ctx.fillRect(gx, gy, gw, 7);
+  ctx.strokeStyle = "#1b1224";
+  ctx.strokeRect(gx - 0.5, gy - 0.5, gw + 1, 8);
+  const sweetX = gx + Math.round(gw * band.min);
+  const sweetW = Math.max(8, Math.round(gw * (band.max - band.min)));
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(gx + Math.round(gw * 0.40), gy, Math.round(gw * 0.38), 6);
+  ctx.fillRect(sweetX, gy, sweetW, 7);
   ctx.fillStyle = "#fff9ee";
-  ctx.fillRect(gx + Math.round((gw - 2) * rg.powerGauge), gy - 2, 2, 10);
+  ctx.fillRect(gx + Math.round((gw - 2) * rg.powerGauge), gy - 2, 2, 11);
 
   if (drawPixelText) {
-    drawPixelText(ctx, px + 10, py - 10, "A/D AIM - SPACE TOSS - A PEEK AT R.", "#fad672", "#1b1224");
+    drawPixelText(ctx, px + 6, py - 11, `A/D AIM BOTTLE ${rg.aimBottleIdx + 1} - SPACE TOSS`, "#fad672", "#1b1224");
   }
 }
 
@@ -1392,7 +1550,10 @@ export function drawMarketChapter(
     }
   }
 
-  if (Array.isArray(activeBubbles)) {
+  const hideOverlayBubble =
+    (state.activeStop === "goldfish" && (state.goldfishGame?.tearResetTimer || 0) <= 0)
+    || (state.activeStop === "ring_toss" && !state.ringGame?.caughtBlushing);
+  if (Array.isArray(activeBubbles) && !hideOverlayBubble) {
     if (state.heroLine && state.heroLineTimer > 0) {
       activeBubbles.push({
         name: yourName || "R.",

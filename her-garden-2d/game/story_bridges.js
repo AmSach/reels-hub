@@ -196,7 +196,7 @@ export const STORY_BRIDGES = [
     title: "CLIFF BREATHER & CINNAMON WIND",
     minX: 3662,
     maxX: 3768,
-    heroX: 3684,
+    heroX: 3698,
     heroY: 192,
     heroFacing: -1,
     propKind: "cinnamon_breeze",
@@ -206,24 +206,26 @@ export const STORY_BRIDGES = [
       {
         from: 0.0,
         to: 3.3,
-        focusX: 3676,
-        heroX0: 3680,
-        heroX1: 3684,
+        focusX: 3696,
+        heroX0: 3698,
+        heroX1: 3698,
         heroFacing: -1,
         heroFrame: 6,
         duetCell: [3, 4],
+        duetOwnsPoppy: true,
         speaker: "hero",
         line: "Okay... heart rate officially double normal. My wrist is fine, promise.",
       },
       {
         from: 3.3,
         to: 6.5,
-        focusX: 3688,
-        heroX0: 3684,
-        heroX1: 3686,
+        focusX: 3704,
+        heroX0: 3698,
+        heroX1: 3698,
         heroFacing: -1,
         heroFrame: 0,
         duetCell: [3, 4],
+        duetOwnsPoppy: true,
         speaker: "poppy",
         line: "You caught me with half a second to spare. Do not test the next bridge with your boot.",
       },
@@ -428,17 +430,15 @@ export const STORY_BRIDGES = [
       {
         from: 3.8,
         to: 7.6,
-        focusX: 6596,
+        focusX: 6582,
         heroX0: 6568,
-        heroX1: 6572,
+        heroX1: 6576,
         heroFacing: 1,
         heroFrame: 3,
         sfx: "bell",
         bellNote: 3,
-        speaker: "Jiya",
-        speakerX: 6598,
-        speakerY: 192,
-        line: "There go the overhead lanterns - one by one down the whole lane, and one warm spark for your satchel!",
+        speaker: "poppy",
+        line: "Look up - Jiya's overhead lanterns are lighting one by one down the whole bamboo lane!",
       },
       {
         from: 7.6,
@@ -1130,8 +1130,42 @@ export function checkStoryBridgeTrigger(runtime) {
 
     bridgesSeen.push(definition.id);
     const firstShot = definition.shots[0] || {};
-    const startHeroX = firstShot.heroX0 ?? definition.heroX;
+    const targetMeetX = firstShot.heroX0 ?? definition.heroX;
+
+    // Inherit ANY nearby live R. on screen so he NEVER teleports or clones when a bridge starts!
+    let liveHeroX = null;
+    const activeCameo = Array.isArray(runtime.cameos)
+      ? runtime.cameos.find((cm) => cm.active && Math.abs((cm.curX ?? cm.x) - playerX) < 320)
+      : null;
+    if (activeCameo) {
+      liveHeroX = activeCameo.curX ?? activeCameo.x;
+    } else if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - playerX) < 260) {
+      liveHeroX = runtime.coopMoments.handHold.heroX;
+    } else if (runtime.coopMoments?.bridge?.done && !runtime.coopMoments.bridge.exited && Math.abs(runtime.coopMoments.bridge.heroX - playerX) < 260) {
+      liveHeroX = runtime.coopMoments.bridge.heroX;
+    } else if (runtime.coopMoments?.tea?.done && !runtime.coopMoments.tea.exited && Math.abs(runtime.coopMoments.tea.heroX - playerX) < 260) {
+      liveHeroX = runtime.coopMoments.tea.heroX;
+    } else if (runtime.chickenCoop?.won && Math.abs((runtime.chickenCoop.heroX || 0) - playerX) < 260) {
+      liveHeroX = runtime.chickenCoop.heroX;
+    }
+
+    // If R. wasn't already standing beside Poppy, walk him in smoothly from a grounded viewport edge or waiting gate!
+    let startHeroX = liveHeroX ?? targetMeetX;
+    if (liveHeroX === null && typeof runtime.camX === "number") {
+      const vw = Number(runtime.virtualW || 480);
+      const alreadyAtEastGate = targetMeetX > playerX + 18;
+      if (!alreadyAtEastGate) {
+        const leftEdge = Math.round(runtime.camX - 24);
+        const rightEdge = Math.round(runtime.camX + vw + 24);
+        const nearRight = Math.abs(rightEdge - targetMeetX) < Math.abs(leftEdge - targetMeetX);
+        const preferredEdge = nearRight ? rightEdge : leftEdge;
+        if (groundYAt(preferredEdge) !== null && Math.abs(preferredEdge - targetMeetX) < 280) {
+          startHeroX = preferredEdge;
+        }
+      }
+    }
     const groundedY = groundYAt(startHeroX) ?? definition.heroY;
+    const isOutroWalkOff = ["BR-02b", "BR-03b", "BR-04b", "BR-05b", "BR-07b"].includes(definition.id);
 
     return {
       id: definition.id,
@@ -1142,15 +1176,21 @@ export function checkStoryBridgeTrigger(runtime) {
       letterbox: 0,
       camTargetX: firstShot.focusX ?? definition.heroX,
       shots: definition.shots,
+      entryStartX: startHeroX,
       heroX: startHeroX,
       heroY: groundedY,
+      heroVy: 0,
+      heroOnGround: true,
       heroFacing: firstShot.heroFacing ?? definition.heroFacing,
       heroFrame: firstShot.heroFrame ?? 0,
       heroWalking: false,
       heroWalkPhase: 0,
       propKind: definition.propKind,
-      skippableAfter: 2.2,
+      skippableAfter: 1.4,
       triggeredShotIdx: -1,
+      outroWalkOff: isOutroWalkOff,
+      exitingWalk: false,
+      exitWalkTimer: 0,
       done: false,
     };
   }
@@ -1162,8 +1202,14 @@ export const checkStoryBridges = checkStoryBridgeTrigger;
 // Step 5: Polite skip after 2.2s so players can breeze past dialogue without abrupt frame pops.
 export function skipStoryBridge(bridgeState) {
   if (!bridgeState || bridgeState.done) return false;
-  const minSkipTime = typeof bridgeState.skippableAfter === "number" ? bridgeState.skippableAfter : 2.2;
+  const minSkipTime = typeof bridgeState.skippableAfter === "number" ? bridgeState.skippableAfter : 1.4;
   if (bridgeState.t >= minSkipTime) {
+    if (bridgeState.outroWalkOff && !bridgeState.exitingWalk) {
+      bridgeState.exitingWalk = true;
+      bridgeState.letterbox = 0;
+      bridgeState.activeShot = null;
+      return true;
+    }
     bridgeState.done = true;
     return true;
   }
@@ -1214,6 +1260,52 @@ function playBridgeShotAudio(shot, audio) {
 export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helpers) {
   if (!bridgeState || bridgeState.done) return;
   const safeDelta = Math.max(0, Math.min(0.1, Number(deltaSeconds) || 0));
+
+  // Non-blocking walk-off phase: Poppy regains control immediately while R. walks cleanly off-screen east (zero vanish!).
+  if (bridgeState.exitingWalk) {
+    bridgeState.exitWalkTimer = (bridgeState.exitWalkTimer || 0) + safeDelta;
+    bridgeState.letterbox = Math.max(0, (bridgeState.letterbox || 0) - safeDelta * 3.5);
+    bridgeState.activeShot = null;
+    const prevX = bridgeState.heroX;
+    const prevGy = groundYAt(prevX) ?? bridgeState.heroY;
+    const candX = prevX + 88 * safeDelta;
+    const nextGy = groundYAt(candX);
+    if (nextGy !== null && Math.abs(nextGy - prevGy) <= 26) {
+      bridgeState.heroX = candX;
+      if (Math.abs(nextGy - prevGy) >= 6 && (bridgeState.heroOnGround ?? true)) {
+        bridgeState.heroVy = -132;
+        bridgeState.heroOnGround = false;
+      }
+    }
+    const floorY = groundYAt(bridgeState.heroX) ?? prevGy;
+    if ((bridgeState.heroY ?? floorY) < floorY - 0.5 || !(bridgeState.heroOnGround ?? true)) {
+      bridgeState.heroVy = Math.min(320, (bridgeState.heroVy || 0) + 580 * safeDelta);
+      bridgeState.heroY = (bridgeState.heroY ?? floorY) + bridgeState.heroVy * safeDelta;
+      if (bridgeState.heroY >= floorY) {
+        bridgeState.heroY = floorY;
+        bridgeState.heroVy = 0;
+        bridgeState.heroOnGround = true;
+      }
+    } else {
+      bridgeState.heroY = floorY;
+    }
+    const spd = safeDelta > 0 ? Math.abs(bridgeState.heroX - prevX) / safeDelta : 0;
+    bridgeState.heroWalking = spd > 4.0;
+    bridgeState.heroFacing = spd > 4.0 ? 1 : (player && player.x < bridgeState.heroX ? -1 : 1);
+    if (bridgeState.heroWalking) {
+      bridgeState.heroWalkPhase = (bridgeState.heroWalkPhase || 0) + (spd / 14.0) * safeDelta;
+      bridgeState.heroFrame = Math.floor(bridgeState.heroWalkPhase) % 2 === 0 ? 1 : 2;
+    } else {
+      bridgeState.heroFrame = 3; // wave at water/cliff edge until off-screen!
+    }
+    const camX = Number(helpers?.camX ?? (player ? player.x - 240 : 0));
+    const vw = Number(helpers?.virtualW ?? 480);
+    if (bridgeState.heroX - camX > vw + 52 || bridgeState.heroX - camX < -52 || bridgeState.exitWalkTimer >= 4.2) {
+      bridgeState.done = true;
+    }
+    return;
+  }
+
   bridgeState.t += safeDelta;
 
   // Step 6a: Cubic ease-in over first 0.62s and smooth cubic ease-out over final 0.72s.
@@ -1261,26 +1353,45 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
     helpers?.onPanCamera?.(bridgeState.camTargetX);
 
     const previousHeroX = bridgeState.heroX;
-    const startX = activeShot.heroX0 ?? bridgeState.heroX;
+    const startX = (activeShotIndex === 0 && typeof bridgeState.entryStartX === "number")
+      ? bridgeState.entryStartX
+      : (activeShot.heroX0 ?? bridgeState.heroX);
     const endX = activeShot.heroX1 ?? startX;
     let candidateHeroX = startX + (endX - startX) * easedMove;
-    // Keep R. cleanly >= 28px clear of Poppy on solid ground so both 16-bit silhouettes read crisply side-by-side!
-    if (player && Math.abs(candidateHeroX - player.x) < 28) {
+    // Keep R. cleanly >= 28px clear of Poppy ONLY when not rendering a combined coupleDuet frame!
+    if (!activeShot.duetOwnsPoppy && player && Math.abs(candidateHeroX - player.x) < 28) {
       const side = (endX < player.x || bridgeState.heroX < player.x) ? -1 : 1;
       const nudgedX = player.x + side * 28;
       const altX = player.x - side * 28;
       if (groundYAt(nudgedX) !== null) candidateHeroX = nudgedX;
       else if (groundYAt(altX) !== null) candidateHeroX = altX;
     }
+    const prevGy = groundYAt(previousHeroX) ?? bridgeState.heroY;
     const candidateGroundY = groundYAt(candidateHeroX);
     if (candidateGroundY !== null) {
       bridgeState.heroX = candidateHeroX;
-      bridgeState.heroY = candidateGroundY;
+      if (Math.abs(candidateGroundY - prevGy) >= 6 && (bridgeState.heroOnGround ?? true)) {
+        bridgeState.heroVy = -132;
+        bridgeState.heroOnGround = false;
+      }
+      if ((bridgeState.heroY ?? candidateGroundY) < candidateGroundY - 0.5 || !(bridgeState.heroOnGround ?? true)) {
+        bridgeState.heroVy = Math.min(320, (bridgeState.heroVy || 0) + 580 * safeDelta);
+        bridgeState.heroY = (bridgeState.heroY ?? candidateGroundY) + bridgeState.heroVy * safeDelta;
+        if (bridgeState.heroY >= candidateGroundY) {
+          bridgeState.heroY = candidateGroundY;
+          bridgeState.heroVy = 0;
+          bridgeState.heroOnGround = true;
+        }
+      } else {
+        bridgeState.heroY = candidateGroundY;
+      }
     }
+    // Single-source-of-truth velocity-locked animation: stride phase scales strictly with actual px/s moved!
     const horizontalSpeed = safeDelta > 0 ? Math.abs(bridgeState.heroX - previousHeroX) / safeDelta : 0;
-    bridgeState.heroWalking = horizontalSpeed > 3.5;
+    bridgeState.heroVx = horizontalSpeed;
+    bridgeState.heroWalking = horizontalSpeed > 4.0;
     if (bridgeState.heroWalking) {
-      bridgeState.heroWalkPhase = (bridgeState.heroWalkPhase || 0) + safeDelta * 6.5;
+      bridgeState.heroWalkPhase = (bridgeState.heroWalkPhase || 0) + (horizontalSpeed / 14) * safeDelta;
       bridgeState.heroFacing = endX >= startX ? 1 : -1;
       bridgeState.heroFrame = Math.floor(bridgeState.heroWalkPhase) % 2 === 0 ? 1 : 2;
     } else {
@@ -1291,7 +1402,12 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
   }
 
   if (bridgeState.t >= bridgeState.duration) {
-    bridgeState.done = true;
+    if (bridgeState.outroWalkOff && !bridgeState.exitingWalk) {
+      bridgeState.exitingWalk = true;
+      bridgeState.activeShot = null;
+    } else {
+      bridgeState.done = true;
+    }
   }
 }
 

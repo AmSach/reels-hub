@@ -76,18 +76,30 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     hintTier: 0,
     camX: 0,
 
-    // Ridge ground positions for Poppy & chapter-owned R.
-    px: 108,
+    // Ridge ground positions for Poppy & chapter-owned R. (walk onto ridge smoothly on Stage 1 launch!)
+    px: initialBeat === 1 ? 52 : 108,
     py: RIDGE_GROUND_Y,
     pvx: 0,
     pvy: 0,
     pFacing: 1,
     pOnGround: true,
     pCrouch: false,
-    hx: 142,
+    pWalkPhase: 0,
+    hx: initialBeat === 1 ? 82 : 142,
     hy: RIDGE_GROUND_Y,
     hvx: 0,
     hFacing: 1,
+    hWalkPhase: 0,
+    launchWalkTimer: initialBeat === 1 ? 1.35 : 0,
+
+    // 3 silk line-knot shields so string rubs & crow clips deal tactile jolt damage before any stage reset!
+    lineKnots: 3,
+    maxKnots: 3,
+    hurtTimer: 0,
+    invulnTimer: 0,
+    shakeTimer: 0,
+    damagePopup: "",
+    damagePopupTimer: 0,
 
     // Dialogue & top HUD fields
     heroLine: "Festival tradition - first kites up on Windmill Ridge set the wind for moonrise. Keep our strings from crossing!",
@@ -260,23 +272,56 @@ function spawnWindRing(state) {
 }
 
 function triggerStageReset(state, reasonText, audio, helpers) {
-  // Step 1: Under-1.5s stage-local checkpoint reset (never drops back to earlier stages!).
+  // Step 1: Under-1.5s stage-local checkpoint reset when all 3 silk line-knots snap (never drops to earlier stages!).
   const statsObj = helpers?.stats || state._localStats;
   recordMissionFail(statsObj, "kite");
   state.fails += 1;
-  state.resetTimer = 1.12;
-  state.resetReason = reasonText;
+  state.resetTimer = 1.05;
+  state.resetReason = String(reasonText || "LINE SNAPPED - RE-LAUNCHING!").slice(0, 38);
   state.stringCrossTimer = 0;
   state.stringCrossed = false;
   state.rings = [];
   state.crowState = "idle";
   state.crowTimer = 1.8;
   state.ringsCaught = ringStartForBeat(state.beat);
+  state.lineKnots = state.maxKnots || 3;
+  state.shakeTimer = 0.36;
+  state.hurtTimer = 0.65;
   state.emoteActor = "hero";
   state.emoteIdx = 5; // sweat_drop
   state.emoteTimer = 1.2;
+  helpers?.buzz?.([32, 20, 42]);
   audio?.playCrumble?.();
-  pushBurstParticles(state, state.poppyKiteX, state.poppyKiteY, 12, ["#f26b4a", "#fad672", "#fff4e2"], 1.1);
+  pushBurstParticles(state, state.poppyKiteX, state.poppyKiteY, 14, ["#f26b4a", "#fad672", "#fff4e2"], 1.15);
+}
+
+function triggerKiteLineJolt(state, shortMsg, audio, helpers) {
+  // Step 1: Apply punchy camera shake, controller buzz, feather/spark burst & line recoil instead of hair-trigger stage restart!
+  if (state.invulnTimer > 0) return;
+  state.lineKnots = Math.max(0, (state.lineKnots ?? 3) - 1);
+  state.shakeTimer = 0.36;
+  state.hurtTimer = 0.64;
+  state.invulnTimer = 1.15;
+  state.hitstopTimer = 0.05;
+  state.stringCrossTimer = 0;
+  state.stringCrossed = false;
+  // Bounce Poppy's kite upward/away from the hazard so it doesn't immediately re-collide!
+  state.poppyKiteY = Math.max(36, state.poppyKiteY - 28);
+  state.poppyKiteVy = -72;
+  state.emoteActor = "both";
+  state.emoteIdx = 5;
+  state.emoteTimer = 0.95;
+  helpers?.buzz?.([24, 16, 30]);
+  audio?.playCrumble?.();
+  pushBurstParticles(state, state.poppyKiteX, state.poppyKiteY, 14, ["#fad672", "#f26b4a", "#fff4e2"], 1.15);
+
+  if (state.lineKnots <= 0) {
+    triggerStageReset(state, `${shortMsg} - RE-LAUNCH STAGE!`, audio, helpers);
+    return;
+  }
+  state.stageBannerTimer = 0;
+  state.damagePopup = `${shortMsg} - ${state.lineKnots}/3 KNOTS`;
+  state.damagePopupTimer = 1.45;
 }
 
 function advanceKiteBeat(state, nextBeat, audio, helpers) {
@@ -399,6 +444,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   }
 
   state.animTime += dt;
+  state.launchWalkTimer = Math.max(0, (state.launchWalkTimer || 0) - dt);
   state.introTimer = Math.max(0, state.introTimer - dt);
   state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
   state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
@@ -406,6 +452,10 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   state.tugSmearTimer = Math.max(0, state.tugSmearTimer - dt);
   state.highFiveTimer = Math.max(0, state.highFiveTimer - dt);
   state.emoteTimer = Math.max(0, state.emoteTimer - dt);
+  state.hurtTimer = Math.max(0, (state.hurtTimer || 0) - dt);
+  state.invulnTimer = Math.max(0, (state.invulnTimer || 0) - dt);
+  state.shakeTimer = Math.max(0, (state.shakeTimer || 0) - dt);
+  state.damagePopupTimer = Math.max(0, (state.damagePopupTimer || 0) - dt);
 
   // Update floating burst particles
   for (let spIdx = state.sparks.length - 1; spIdx >= 0; spIdx--) {
@@ -609,8 +659,13 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     state.heroLineTimer = 4.2;
   }
 
-  // Subtle grounded footwork as Poppy braces & walks the ridge grass; walking far left triggers breather exit.
-  if (reelInHeld && !letOutHeld) {
+  // Subtle grounded footwork with velocity-proportional walkPhase (plus Stage 1 ridge walk-in launch!).
+  const prevPx = state.px;
+  const prevHx = state.hx;
+  if (state.launchWalkTimer > 0) {
+    state.px = Math.min(108, state.px + 44 * dt);
+    state.hx = Math.min(142, state.hx + 46 * dt);
+  } else if (reelInHeld && !letOutHeld) {
     state.px = Math.max(36, state.px - 22 * dt);
     if (state.px <= 38) {
       recordBeatCleared(statsObj, "kite", state.beat);
@@ -622,6 +677,14 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     state.px = Math.min(126, state.px + 18 * dt);
   } else {
     state.px += (104 - state.px) * Math.min(1, dt * 2.2);
+  }
+  state.pvx = dt > 0 ? (state.px - prevPx) / dt : 0;
+  state.hvx = dt > 0 ? (state.hx - prevHx) / dt : 0;
+  if (Math.abs(state.pvx) > 3) {
+    state.pWalkPhase = (state.pWalkPhase || 0) + (Math.abs(state.pvx) / 14.0) * dt;
+  }
+  if (Math.abs(state.hvx) > 3) {
+    state.hWalkPhase = (state.hWalkPhase || 0) + (Math.abs(state.hvx) / 14.0) * dt;
   }
 
   // Poppy crimson diamond kite velocity & smooth damped response
@@ -680,10 +743,9 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     if (state.stringCrossTimer === dt || (state.stringCrossTimer > 0.18 && state.stringCrossTimer < 0.24)) {
       audio?.playGustWarn?.();
     }
-    const tangleThreshold = assistShortLine ? 0.98 : 0.72;
+    const tangleThreshold = assistShortLine ? 0.98 : 0.76;
     if (state.stringCrossTimer > tangleThreshold) {
-      triggerStageReset(state, "STRINGS TANGLED! SKIP CROSSING RINGS", audio, helpers);
-      return;
+      triggerKiteLineJolt(state, "STRING BURN! KEEP CLEAR", audio, helpers);
     }
   } else {
     state.stringCrossed = false;
@@ -763,8 +825,9 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
       state.crowY = state.crowTargetY;
       const crowDist = Math.hypot(state.poppyKiteX - state.crowX, state.poppyKiteY - state.crowY);
       if (crowDist < 16) {
-        triggerStageReset(state, "CROW SNAGGED YOUR LINE! DUCK AFTER CAW!", audio, helpers);
-        return;
+        state.crowState = "recover";
+        state.crowTimer = 0.85;
+        triggerKiteLineJolt(state, "CROW SNAG! DUCK ON CAW", audio, helpers);
       }
       if (state.crowX < 118 || state.crowTimer <= 0) {
         state.crowState = "recover";
@@ -916,8 +979,12 @@ export function drawKiteChapter(
     }
   }
 
+  const shakeAmp = state.shakeTimer > 0 ? Math.max(1.5, (state.shakeTimer / 0.36) * 3.8) : 0;
+  const shakeX = shakeAmp > 0 ? Math.round(Math.sin(time * 56) * shakeAmp) : 0;
+  const shakeY = shakeAmp > 0 ? Math.round(Math.cos(time * 48) * shakeAmp) : 0;
+
   ctx.save();
-  ctx.translate(sceneOffsetX, 0);
+  ctx.translate(sceneOffsetX + shakeX, shakeY);
 
   if (imgs?.horizon) ctx.drawImage(imgs.horizon, 0, 0, 480, 270);
   if (imgs?.midHills) ctx.drawImage(imgs.midHills, 0, 0, 480, 270);
@@ -1111,17 +1178,19 @@ export function drawKiteChapter(
     ctx.save();
     ctx.translate(cx, cy);
     if (state.crowState === "swoop") {
-      // Crisp wind-smear crescent behind diving crow!
+      // Crisp wind-smear lines trailing behind the left-diving crow (on its right/+X tail side)!
       ctx.strokeStyle = "#fff4e2";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(8, -5);
-      ctx.lineTo(24, -2);
-      ctx.moveTo(10, 4);
-      ctx.lineTo(26, 2);
+      ctx.moveTo(10, -5);
+      ctx.lineTo(26, -2);
+      ctx.moveTo(12, 4);
+      ctx.lineTo(28, 2);
       ctx.stroke();
     }
     if (imgs?.festivalActors) {
+      // Flip horizontally because festivalActors crow (Row 1 col 4..7) is drawn facing +X right, while it flies -X left!
+      ctx.scale(-1, 1);
       const crowCol =
         state.crowState === "caw" ? 6 : state.crowState === "swoop" ? 7 : 4 + (Math.floor(time * 8) % 2);
       ctx.drawImage(imgs.festivalActors, crowCol * 48, 1 * 48, 48, 48, -24, -24, 48, 48);
@@ -1146,14 +1215,26 @@ export function drawKiteChapter(
     const midCoupleX = Math.round((state.px + state.hx) * 0.5);
     ctx.drawImage(imgs.coupleDuet, 6 * 64, 3 * 56, 64, 56, midCoupleX - 32, state.py - 50, 64, 56);
   } else {
+    const isHurt = state.hurtTimer > 0;
+    const blinkAlpha = state.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0 ? 0.74 : 1.0;
     // Draw R.
     ctx.save();
     ctx.translate(Math.round(state.hx), state.hy);
+    ctx.globalAlpha = blinkAlpha;
     if (state.highFiveTimer > 0 && imgs?.interactExt) {
       ctx.scale(-1, 1);
       ctx.drawImage(imgs.interactExt, 9 * 48, 3 * 48, 48, 48, -24, -42, 48, 48);
+    } else if (isHurt && imgs?.companionAction) {
+      ctx.drawImage(imgs.companionAction, 11 * 48, 0, 48, 48, -24, -42, 48, 48);
     } else if (imgs?.companion) {
-      const heroCol = sittingAfterglow ? 4 : state.stringCrossed ? 6 : 0;
+      const heroWalking = Math.abs(state.hvx || 0) > 5;
+      const heroCol = sittingAfterglow
+        ? 4
+        : isHurt || state.stringCrossed
+          ? 6
+          : heroWalking
+            ? 1 + (Math.floor(state.hWalkPhase || 0) % 2)
+            : 0;
       ctx.drawImage(imgs.companion, heroCol * 48, 0, 48, 48, -24, -42, 48, 48);
     }
     ctx.restore();
@@ -1162,14 +1243,23 @@ export function drawKiteChapter(
     const poppySheet = styledPoppyImg || imgs?.poppy;
     ctx.save();
     ctx.translate(Math.round(state.px), state.py);
+    ctx.globalAlpha = blinkAlpha;
+    if (state.pvx < -5) ctx.scale(-1, 1);
     if (state.highFiveTimer > 0 && imgs?.interactExt) {
       ctx.drawImage(imgs.interactExt, 9 * 48, 2 * 48, 48, 48, -24, -42, 48, 48);
+    } else if (isHurt && poppySheet) {
+      ctx.drawImage(poppySheet, 4 * 48, 5 * 48, 48, 48, -24, -42, 48, 48);
     } else if (!sittingAfterglow && (state.pCrouch || state.tugSmearTimer > 0) && imgs?.interactExt) {
       const tugCol = 5 + (Math.floor(time * 6) % 2);
       ctx.drawImage(imgs.interactExt, tugCol * 48, 2 * 48, 48, 48, -24, -42, 48, 48);
     } else if (poppySheet) {
-      const poppyRow = sittingAfterglow ? 6 : state.highFiveTimer > 0 ? 4 : 0;
-      const poppyCol = sittingAfterglow ? 4 : state.highFiveTimer > 0 ? 7 : Math.floor(time * 2) % 3;
+      const poppyWalking = Math.abs(state.pvx || 0) > 5;
+      const poppyRow = sittingAfterglow ? 6 : poppyWalking ? 1 : 0;
+      const poppyCol = sittingAfterglow
+        ? 4
+        : poppyWalking
+          ? Math.floor(state.pWalkPhase || 0) % 6
+          : Math.floor(time * 2) % 3;
       ctx.drawImage(poppySheet, poppyCol * 48, poppyRow * 48, 48, 48, -24, -42, 48, 48);
     }
     drawFestivalBackLantern(ctx, lightCount, sittingAfterglow, time);
@@ -1235,14 +1325,37 @@ export function drawKiteChapter(
       drawPixelText(ctx, bx + 8, 38, state.stageBanner, "#fad672", "#1b1224");
     }
 
-    if (state.resetTimer > 0 && state.resetReason) {
-      const rw = state.resetReason.length * 4 + 16;
+    // 3 Silk Line-Knot durability diamonds right beside top HUD!
+    if (state.beat < 4) {
+      for (let kIdx = 0; kIdx < (state.maxKnots || 3); kIdx++) {
+        const kx = barX + barW + 8 + kIdx * 10;
+        const intact = kIdx < (state.lineKnots ?? 3);
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(kx - 1, 12, 8, 8);
+        ctx.fillStyle = intact ? "#fad672" : "#3a2c3d";
+        ctx.fillRect(kx, 13, 6, 6);
+        if (intact) {
+          ctx.fillStyle = "#d83e3b";
+          ctx.fillRect(kx + 2, 15, 2, 2);
+        }
+      }
+    }
+
+    const kiteAlert =
+      state.resetTimer > 0 && state.resetReason
+        ? state.resetReason
+        : state.damagePopupTimer > 0 && state.damagePopup
+          ? state.damagePopup
+          : "";
+    if (kiteAlert) {
+      const clipped = String(kiteAlert).slice(0, 40);
+      const rw = Math.min(440, clipped.length * 4 + 16);
       const rx = Math.round(240 - rw * 0.5);
       ctx.fillStyle = "rgba(44, 27, 51, 0.94)";
-      ctx.fillRect(rx, 112, rw, 15);
+      ctx.fillRect(rx, 52, rw, 14);
       ctx.strokeStyle = "#f26b4a";
-      ctx.strokeRect(rx + 0.5, 112.5, rw - 1, 14);
-      drawPixelText(ctx, rx + 8, 117, state.resetReason, "#fad672", "#1b1224");
+      ctx.strokeRect(rx + 0.5, 52.5, rw - 1, 13);
+      drawPixelText(ctx, rx + 8, 56, clipped, "#fad672", "#1b1224");
     }
 
     if (state.beat === 4 && state.finalePhase === "downdraft") {

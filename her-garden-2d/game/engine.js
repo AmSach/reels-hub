@@ -1310,17 +1310,8 @@ function maxAirJumpsFor(stats) {
   return stats.sidequestsDone?.has("sq-tea") ? 2 : 1;
 }
 
-function isGateOpen(gateId, stats) {
-  if (gateId === "gate-bamboo") {
-    return stats.sidequestsDone.has("sq-mail") || stats.sidequestsDone.has("sq-cider");
-  }
-  if (gateId === "gate-ruins") {
-    const glassPeds = (stats.pedestalsLit.has("ep-1") ? 1 : 0) + (stats.pedestalsLit.has("ep-2") ? 1 : 0);
-    return glassPeds >= 2 || stats.sidequestsDone.has("sq-tea") || stats.sidequestsDone.has("sq-chimes");
-  }
-  if (gateId === "gate-shrine") {
-    return stats.sidequestsDone.size >= 3 || stats.foundIds.size >= 6;
-  }
+function isGateOpen(_gateId, _stats) {
+  // Keep all valley biome transitions open so Poppy never hits mandatory backtracking chore walls!
   return true;
 }
 
@@ -1445,6 +1436,7 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
     };
     runtime.player.vx = 0;
     runtime.player.facing = side;
+    if (runtime.microAnim) runtime.microAnim.itemHoldTimer = 0;
     setPoppyMood("happy", 0, 3.0);
   }
 }
@@ -2667,9 +2659,12 @@ function handleInteract(worldX = null, worldY = null) {
   const lockedLabel = worldX === null && runtime.activePrompt?.label?.startsWith("E ") ? runtime.activePrompt.label : null;
   const allow = (label) => !lockedLabel || lockedLabel === label;
 
-  // Polite skip on playable 14 Bridging Story Cutscenes after 2.2s.
-  if (runtime.storyBridge) {
+  // Polite skip on playable 14 Bridging Story Cutscenes after 2.2s (ignore non-blocking walk-off!).
+  if (runtime.storyBridge && !runtime.storyBridge.exitingWalk) {
     skipStoryBridge(runtime.storyBridge);
+    return;
+  }
+  if (runtime.chapterTransition) {
     return;
   }
   // Active self-contained Festival Chapter owns [E] / click interactions cleanly!
@@ -2737,7 +2732,7 @@ function handleInteract(worldX = null, worldY = null) {
   // Active Co-op Moment priority: Lantern Toss, Tea-Tray cup catch & Hand-Holding ALWAYS own [E]!
   if (
     runtime.coopMoments?.lantern?.active
-    || (runtime.coopMoments?.tea?.active && runtime.coopMoments.tea.popCup)
+    || (runtime.coopMoments?.tea?.active && (runtime.coopMoments.tea.popCup || runtime.coopMoments.tea.pouring))
     || runtime.coopMoments?.handHold?.active
   ) {
     if (interactCoopMoments(runtime.coopMoments, runtime.player, audio, {
@@ -2794,17 +2789,37 @@ function handleInteract(worldX = null, worldY = null) {
     audio.playLantern(true);
     return;
   }
-  // Enter any of the 6 self-contained Lantern Festival Chapters!
+  // Enter any of the 6 self-contained Lantern Festival Chapters via a smooth animated outerworld step-in cutscene!
+  const CHAPTER_INTRO_LINES = {
+    kite: "Ridge breeze is perfect - grab the crimson reel and walk up to the crest with me!",
+    cart: "Granny Wen's cider cart brake rope is fraying - hop aboard and help me steer it downhill!",
+    market: "Night Market lanterns just lit up down the lane - come on in, tonight's on me!",
+    fog: "Mist rolled thick over the ruins - stay close to my lantern ring as we step in!",
+    tower: "Got the old Starlight Clocktower door unlatched! Let's climb up to the summit bell!",
+    ice: "Mirror Lake froze crystal-clear by the jetty - take my hand and let's glide out!",
+  };
   for (const entry of CHAPTER_GATE_LIST) {
-    if (allow(entry.gate.prompt) && Math.abs(rx - entry.gate.x) < 46 && Math.abs(ry - (entry.gate.y - 20)) < 54) {
+    if (allow(entry.gate.prompt) && Math.abs(rx - entry.gate.x) < 48 && Math.abs(ry - (entry.gate.y - 20)) < 56) {
       const savedBeat = getSavedBeat(runtime.stats, entry.kind);
-      runtime.activeChapter = {
+      runtime.player.vx = 0;
+      runtime.player.vy = 0;
+      runtime.player.umbrellaOpen = false;
+      runtime.player.manualUmbrella = false;
+      runtime.player.umbrellaProg = 0;
+      runtime.chapterTransition = {
+        phase: "enter",
         kind: entry.kind,
-        state: entry.create(runtime.player.x, runtime.player.y, savedBeat),
+        savedBeat,
+        returnX: runtime.player.x,
+        returnY: runtime.player.y,
+        gateX: entry.gate.x,
+        gateY: entry.gate.y,
+        heroX: entry.gate.x + 18,
+        line: CHAPTER_INTRO_LINES[entry.kind] || "Ready? Let's head in together!",
+        t: 0,
+        duration: 1.28,
       };
       toggleStyleDrawer(false);
-      const sb = document.getElementById("speechBubble");
-      if (sb) sb.hidden = true;
       runtime.whisperTimer = 0;
       document.getElementById("whisperBar")?.classList.remove("on");
       audio.playTaskUnlock?.();
@@ -3130,16 +3145,23 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // 11) Interactive Two-Person Skipping Stones Duel with R. (First to 3 farther wins!).
+  // 11) Interactive Two-Person Skipping Stones Duel with R. (strictly on dry Lotus Pond shore so swimming never triggers it!).
   for (const sk of SKIP_SPOTS) {
-    const promptLbl = runtime.coopMoments?.handHold?.active ? "Q SKIP STONE" : "E SKIP STONE";
-    if (allow(promptLbl) && Math.abs(rx - sk.x) < 44 && Math.abs(ry - (sk.y - 14)) < 44) {
+    if (sk.id !== "sk-lotus") continue;
+    if (runtime.player.inWater || !runtime.player.onGround) continue;
+    const promptLbl = runtime.coopMoments?.handHold?.active ? "Q SKIP DUEL" : "E SKIP DUEL";
+    if (allow(promptLbl) && Math.abs(rx - sk.x) < 46 && Math.abs(ry - (sk.y - 14)) < 44) {
       if (runtime.stoneDuel?.active) {
         cycleStoneDuelType(runtime.stoneDuel, audio);
         return;
       }
+      runtime.player.x = sk.x;
+      runtime.player.y = sk.y;
       runtime.player.vx = 0;
+      runtime.player.vy = 0;
       runtime.player.facing = sk.dir;
+      runtime.player.umbrellaOpen = false;
+      runtime.player.umbrellaProg = 0;
       runtime.coopMoments.handHold.active = false;
       runtime.stoneDuel = createStoneDuel(sk);
       audio.playPet?.();
@@ -3866,10 +3888,13 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
-  if (runtime.storyBridge) {
+  if (runtime.storyBridge && !runtime.storyBridge.exitingWalk) {
     if ((code === "KeyE" || code === "Space" || code === "Enter" || code === "Escape") && !event.repeat) {
       skipStoryBridge(runtime.storyBridge);
     }
+    return;
+  }
+  if (runtime.chapterTransition) {
     return;
   }
   if (runtime.activeChapter) {
@@ -3903,7 +3928,8 @@ window.addEventListener("keydown", (event) => {
     runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.cutscene
     || runtime.specialCutscene || runtime.craftScene || runtime.chaseIntro
     || runtime.letter12Scene || runtime.deathSeq || runtime.spyglassView
-    || runtime.activeChapter || runtime.rainDance?.active || runtime.storyBridge
+    || runtime.activeChapter || runtime.chapterTransition || runtime.rainDance?.active
+    || (runtime.storyBridge && !runtime.storyBridge.exitingWalk)
   );
   keys.add(code);
   if (code === "Space" || code === "KeyW" || code === "ArrowUp" || code === "Enter") {
@@ -3950,7 +3976,7 @@ window.addEventListener("keydown", (event) => {
     if (!runtime.modalOpen && !runtime.indoor && (code === "Space" || code === "KeyW" || code === "ArrowUp")) {
       runtime.hasJumpedOnce = true;
     }
-    if (runtime.coopMoments?.tea?.active && runtime.coopMoments.tea.popCup?.kind === "pass") {
+    if (runtime.coopMoments?.tea?.active && (runtime.coopMoments.tea.popCup?.kind === "pass" || runtime.coopMoments.tea.pouring)) {
       interactCoopMoments(runtime.coopMoments, runtime.player, audio, {
         buzz, addShake, showWhisper, triggerMagicCleanse, onZoom: triggerCameraZoom, onHitstop: triggerHitstop,
         onMomentWin: () => { runtime.player.hearts = maxHeartsFor(runtime.stats); runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0); saveProgress(); },
@@ -4045,8 +4071,8 @@ window.addEventListener("keydown", (event) => {
       cycleStoneDuelType(runtime.stoneDuel, audio);
       return;
     }
-    const nearSkip = SKIP_SPOTS.find((sk) => Math.abs(runtime.player.x - sk.x) < 46);
-    if (!inBlockingScene && !runtime.indoor && nearSkip && runtime.coopMoments?.handHold?.active) {
+    const nearSkip = SKIP_SPOTS.find((sk) => sk.id === "sk-lotus" && Math.abs(runtime.player.x - sk.x) < 46);
+    if (!inBlockingScene && !runtime.indoor && !runtime.player.inWater && runtime.player.onGround && nearSkip && runtime.coopMoments?.handHold?.active) {
       runtime.player.vx = 0;
       runtime.player.facing = nearSkip.dir;
       runtime.coopMoments.handHold.active = false;
@@ -4644,6 +4670,68 @@ function physicsStep(rawDt) {
     return;
   }
 
+  // Animated Outerworld Step-In & Step-Out Cutscene framing all 6 Festival Chapters (zero jarring teleports!).
+  if (runtime.chapterTransition) {
+    const ct = runtime.chapterTransition;
+    ct.t += dt;
+    runtime.player.scaleX = 1;
+    runtime.player.scaleY = 1;
+    runtime.player.skidTimer = 0;
+    runtime.player.dashTimer = 0;
+    runtime.player.twirlTimer = 0;
+    const entry = getChapterSpec(ct.kind);
+    if (!entry) {
+      runtime.chapterTransition = null;
+      return;
+    }
+    if (ct.phase === "enter") {
+      const targetPx = ct.gateX - 8;
+      const dx = targetPx - runtime.player.x;
+      const stepPx = Math.sign(dx) * Math.min(Math.abs(dx), 68 * dt);
+      runtime.player.x += stepPx;
+      runtime.player.vx = dt > 0 ? stepPx / dt : 0;
+      runtime.player.y = groundYAt(runtime.player.x) ?? ct.gateY;
+      runtime.player.onGround = true;
+      runtime.player.facing = 1;
+      if (Math.abs(runtime.player.vx) > 4) {
+        runtime.player.animTime += dt;
+      }
+      const focusCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, ct.gateX - VIRTUAL_W * 0.46));
+      runtime.camX += (focusCam - runtime.camX) * Math.min(1, dt * 6.5);
+      if (ct.t >= ct.duration) {
+        runtime.player.vx = 0;
+        runtime.activeChapter = {
+          kind: entry.kind,
+          state: entry.create(ct.returnX, ct.returnY, ct.savedBeat),
+        };
+        runtime.chapterTransition = null;
+      }
+      return;
+    }
+    if (ct.phase === "exit") {
+      // Poppy & R. step smoothly out of the landmark onto solid valley ground with a clear eastbound cue!
+      const outTargetX = (ct.won ? entry.gate.exitX : ct.gateX) + (ct.won ? 14 : -10);
+      const dx = outTargetX - runtime.player.x;
+      const stepPx = Math.sign(dx) * Math.min(Math.abs(dx), 56 * dt);
+      runtime.player.x += stepPx;
+      runtime.player.vx = dt > 0 ? stepPx / dt : 0;
+      runtime.player.y = groundYAt(runtime.player.x) ?? entry.gate.exitY;
+      runtime.player.onGround = true;
+      runtime.player.facing = ct.won ? 1 : -1;
+      if (ct.won && ct.t > 0.45) {
+        ct.heroX += 64 * dt;
+        ct.heroWalking = true;
+      }
+      const focusCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
+      runtime.camX += (focusCam - runtime.camX) * Math.min(1, dt * 6.5);
+      if (ct.t >= ct.duration) {
+        runtime.player.vx = 0;
+        runtime.chapterTransition = null;
+      }
+      return;
+    }
+  }
+
   // Self-contained Lantern Festival Chapters (Kite Ridge, Cider Cart, Night Market, Fog Forest, Clocktower, Frozen Lake)!
   if (runtime.activeChapter) {
     const entry = getChapterSpec(runtime.activeChapter.kind);
@@ -4659,14 +4747,37 @@ function physicsStep(rawDt) {
         entry.step(chState, dt, keys, audio, makeChapterHelpers(entry.kind));
       }
       if (chState.exitDone) {
-        runtime.player.x = chState.won ? entry.gate.exitX : (chState.returnX ?? entry.gate.x);
-        runtime.player.y = chState.won ? entry.gate.exitY : (chState.returnY ?? entry.gate.y);
+        const CHAPTER_OUTRO_LINES = {
+          kite: "Two kites set the moonrise wind - Letter 02 is tucked by the stone post ahead!",
+          cart: "Not a drop of Granny Wen's cider lost! Let's stroll on through the orchard.",
+          market: "Wait till you see our wax-sealed lantern under the Wishing Tree ahead!",
+          fog: "Out of the silver mist together - Starlight Clocktower sits right up the ridge!",
+          tower: "Holding onto that summit wish till we reach the Wishing Tree east!",
+          ice: "Warm hands, zero thin ice left - only the shrine courtyard ahead!",
+        };
+        const outX = chState.won ? entry.gate.exitX : (chState.returnX ?? entry.gate.x);
+        const outY = groundYAt(outX) ?? (chState.won ? entry.gate.exitY : (chState.returnY ?? entry.gate.y));
+        runtime.player.x = outX;
+        runtime.player.y = outY;
         runtime.player.vx = 0;
         runtime.player.vy = 0;
         runtime.player.onGround = true;
         runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
-        runtime.doorFade = 0.54;
         runtime.activeChapter = null;
+        runtime.chapterTransition = {
+          phase: "exit",
+          kind: entry.kind,
+          won: Boolean(chState.won),
+          gateX: entry.gate.x,
+          gateY: entry.gate.y,
+          heroX: outX + 20,
+          heroWalking: false,
+          line: chState.won
+            ? (CHAPTER_OUTRO_LINES[entry.kind] || "That was awesome - let's keep walking east!")
+            : "Catching a breather right here whenever you want to jump back in!",
+          t: 0,
+          duration: 1.35,
+        };
         saveProgress();
         syncHeaderCounters();
       }
@@ -4678,13 +4789,24 @@ function physicsStep(rawDt) {
 
   // Playable 14 Bridging Story Cutscenes (BR-01 .. BR-14) framing every act handoff & mission!
   if (runtime.storyBridge) {
-    runtime.toastTimer = 0;
-    runtime.whisperTimer = 0;
-    document.getElementById("toast")?.classList.remove("on");
-    document.getElementById("whisperBar")?.classList.remove("on");
+    const bridgeWalkOffOnly = Boolean(runtime.storyBridge.exitingWalk);
+    if (!bridgeWalkOffOnly) {
+      // Always relax landing squash & dash/skid poses so Poppy stands crisp during cutscenes!
+      runtime.player.scaleX = 1;
+      runtime.player.scaleY = 1;
+      runtime.player.deathSpin = 0;
+      runtime.player.skidTimer = 0;
+      runtime.player.dashTimer = 0;
+      runtime.player.twirlTimer = 0;
+      runtime.toastTimer = 0;
+      runtime.whisperTimer = 0;
+      document.getElementById("toast")?.classList.remove("on");
+      document.getElementById("whisperBar")?.classList.remove("on");
+    }
     stepStoryBridge(runtime.storyBridge, dt, runtime.player, audio, {
       stats: runtime.stats,
       onPanCamera: (focusX) => {
+        if (bridgeWalkOffOnly) return;
         const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.45));
         runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 4.5);
       },
@@ -4698,7 +4820,9 @@ function physicsStep(rawDt) {
       runtime.storyBridge = null;
       saveProgress();
     }
-    return;
+    if (!bridgeWalkOffOnly) {
+      return;
+    }
   }
 
   // Outdoor Act V Monsoon Rain Dance Under the Shared Red Umbrella!
@@ -4757,9 +4881,16 @@ function physicsStep(rawDt) {
   if (runtime.craftScene) {
     const cs = runtime.craftScene;
     const p = runtime.player;
-    const side = cs.side ?? 1;
+    const side = cs.compX < p.x ? -1 : 1;
     p.vx = 0;
-    p.facing = side;
+    p.facing = cs.t < 10.0 ? side : 1;
+    p.scaleX = 1;
+    p.scaleY = 1;
+    p.deathSpin = 0;
+    p.skidTimer = 0;
+    p.dashTimer = 0;
+    p.twirlTimer = 0;
+    if (runtime.microAnim) runtime.microAnim.itemHoldTimer = 0;
     p.animTime += dt;
     p.exprTimer = Math.max(0, p.exprTimer - dt);
 
@@ -4796,6 +4927,7 @@ function physicsStep(rawDt) {
 
     cs.t += dt;
     cs.letterbox = Math.min(1, cs.t < 10.6 ? cs.letterbox + dt * 2.2 : cs.letterbox - dt * 2.6);
+    const prevCompX = cs.compX;
     const meetX = p.x + side * 34;
     if (cs.t < 1.8) {
       cs.compX += (meetX - cs.compX) * Math.min(1, dt * 3.4);
@@ -4804,6 +4936,9 @@ function physicsStep(rawDt) {
     } else {
       cs.compX += 72 * dt;
     }
+    const compSpeed = dt > 0 ? Math.abs(cs.compX - prevCompX) / dt : 0;
+    cs.compSpeed = compSpeed;
+    if (compSpeed > 4) cs.compWalkPhase = (cs.compWalkPhase || 0) + (compSpeed / 14) * dt;
     // Keep R. strictly at Poppy's exact standing elevation (never drops to lower grass beneath a ledge!).
     cs.compY = cs.groundY ?? p.y;
 
@@ -4856,6 +4991,9 @@ function physicsStep(rawDt) {
     runtime.player.exprTimer = Math.max(0, runtime.player.exprTimer - dt);
     runtime.player.pickupTimer = Math.max(0, runtime.player.pickupTimer - dt);
     runtime.player.animTime += dt;
+    const prevOpX = op.compX;
+    runtime.player.scaleX = 1;
+    runtime.player.scaleY = 1;
     if (op.phase === "enter") {
       op.compX = Math.max(198, op.compX - 66 * dt);
       if (op.compX <= 198.5) {
@@ -4895,6 +5033,9 @@ function physicsStep(rawDt) {
         finishOpeningConversation();
       }
     }
+    const opSpeed = dt > 0 ? Math.abs(op.compX - prevOpX) / dt : 0;
+    op.compSpeed = opSpeed;
+    if (opSpeed > 4) op.walkPhase = (op.walkPhase || 0) + (opSpeed / 14) * dt;
     for (const pt of runtime.petals) {
       pt.phase += dt * 1.6;
       pt.x += (pt.vx * 0.65 + Math.sin(pt.phase) * 7) * dt;
@@ -4994,8 +5135,15 @@ function physicsStep(rawDt) {
   // Rain intensity & 6-frame smooth opening/closing red lacquer umbrella animation across Act V Lotus Pond!
   const inRain = runtime.player.x >= RAIN_ZONE.x0 && runtime.player.x <= RAIN_ZONE.x1;
   runtime.rainAlpha += ((inRain ? 1 : 0) - runtime.rainAlpha) * Math.min(1, dt * 1.8);
+  if (!inRain && runtime.player.x > 8980 && runtime.rainAlpha < 0.06 && runtime.player.manualUmbrella) {
+    // Auto-fold manually summoned umbrella once entering dry Night Market / Ruins / Snow biomes!
+    runtime.player.manualUmbrella = false;
+  }
   const cRainCheck = runtime.cameos.find((cm) => cm.id === "c-rain");
-  const underHeroUmbrella = Boolean(cRainCheck?.active && cRainCheck.umbrellaProg > 0.2 && Math.abs(runtime.player.x - cRainCheck.curX) < 52);
+  const underHeroUmbrella = Boolean(cRainCheck?.active && cRainCheck.umbrellaProg > 0.2 && Math.abs(runtime.player.x - cRainCheck.curX) < 58);
+  if (underHeroUmbrella) {
+    runtime.player.wetness = Math.max(0, runtime.player.wetness - dt * 1.8);
+  }
   const wantUmbrella = (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella && !runtime.stoneDuel?.active;
   const rp = runtime.player;
   if (wantUmbrella && !rp.umbrellaOpen) {
@@ -5316,10 +5464,16 @@ function physicsStep(rawDt) {
       ? Math.min(1, (ls.letterbox || 0) + dt / 0.65)
       : Math.max(0, (ls.letterbox || 0) - dt / 0.65);
     runtime.player.vx = 0;
+    const prevLsX = ls.compX;
     const p = runtime.player;
+    p.scaleX = 1;
+    p.scaleY = 1;
     const side = ls.compX < p.x ? -1 : 1;
     const desiredHeroX = p.x + side * 42;
     ls.compX += (desiredHeroX - ls.compX) * (1 - Math.exp(-dt * 4.2));
+    const lsSpeed = dt > 0 ? Math.abs(ls.compX - prevLsX) / dt : 0;
+    ls.compSpeed = lsSpeed;
+    if (lsSpeed > 4) ls.walkPhase = (ls.walkPhase || 0) + (lsSpeed / 14) * dt;
     p.facing = ls.compX < p.x ? -1 : 1;
     for (let hi = ls.hearts.length - 1; hi >= 0; hi--) {
       const h = ls.hearts[hi];
@@ -7770,15 +7924,18 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
     targetCtx.drawImage(poppySheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
   }
   // Dynamic trailing scarf ribbon reacting calmly at rest and lively to sprint velocity & gusts!
-  const windPush = (runtime.gust?.state === "blast" ? 1 : 0) * 5 + Math.abs(p.vx) * 0.045;
-  const flutterSpeed = windPush < 0.15 ? 2.4 : 6.0 + windPush * 1.2;
-  const flutterAmp = windPush < 0.15 ? 0.55 : 1.0 + windPush * 0.25;
-  const flutter = Math.sin(runtime.time * flutterSpeed) * flutterAmp;
-  const tailLen = Math.min(13, 4 + Math.round(windPush));
-  const scarfStyle = runtime.stats.style?.scarf;
-  targetCtx.fillStyle = scarfStyle === "gold" ? PAL.goldGlow : scarfStyle === "teal" ? "#58a0c4" : scarfStyle === "lilac" ? "#c29ce0" : scarfStyle === "cream" ? "#fff4e2" : PAL.poppyRed;
-  targetCtx.fillRect(-10 - tailLen, -24 + Math.round(flutter * 0.5), tailLen, 2);
-  targetCtx.fillRect(-12 - tailLen, -23 + Math.round(flutter), 4, 2);
+  // Skip when interactExt is active because those frames already bake Poppy's trailing scarf!
+  if (!useExtMove) {
+    const windPush = (runtime.gust?.state === "blast" ? 1 : 0) * 5 + Math.abs(p.vx) * 0.045;
+    const flutterSpeed = windPush < 0.15 ? 2.4 : 6.0 + windPush * 1.2;
+    const flutterAmp = windPush < 0.15 ? 0.55 : 1.0 + windPush * 0.25;
+    const flutter = Math.sin(runtime.time * flutterSpeed) * flutterAmp;
+    const tailLen = Math.min(13, 4 + Math.round(windPush));
+    const scarfStyle = runtime.stats.style?.scarf;
+    targetCtx.fillStyle = scarfStyle === "gold" ? PAL.goldGlow : scarfStyle === "teal" ? "#58a0c4" : scarfStyle === "lilac" ? "#c29ce0" : scarfStyle === "cream" ? "#fff4e2" : PAL.poppyRed;
+    targetCtx.fillRect(-10 - tailLen, -24 + Math.round(flutter * 0.5), tailLen, 2);
+    targetCtx.fillRect(-12 - tailLen, -23 + Math.round(flutter), 4, 2);
+  }
   // Live ear flower / daisy crown / star clip / glowing lantern hairpin accessory!
   drawEarAccessory(targetCtx, runtime.stats.style?.accessory, p.crouch || bossScoopDip, runtime.time);
   // 8-Stage Festival Light glowing on Poppy's back satchel as she clears major setpieces!
@@ -7848,7 +8005,7 @@ function drawWaterBodies(camX) {
       reflHeroX = runtime.coopMoments.handHold.heroX;
       reflHeroY = runtime.coopMoments.handHold.heroY ?? runtime.player.y;
       reflFacing = runtime.coopMoments.handHold.heroFacing ?? runtime.player.facing;
-      reflCol = Math.abs(runtime.player.vx) > 10 ? (Math.floor(runtime.time * 6) % 2 === 0 ? 1 : 2) : 0;
+      reflCol = Math.abs(runtime.player.vx) > 6 ? (Math.floor((runtime.player.walkPhase || runtime.time * 4)) % 2 === 0 ? 1 : 2) : 0;
     } else if (runtime.stoneDuel?.active) {
       reflHeroX = runtime.stoneDuel.heroX;
       reflHeroY = runtime.stoneDuel.y ?? 208;
@@ -8250,7 +8407,8 @@ function render() {
     promptQueue.push({ worldX, worldY, label, priority, dist });
   };
   const flushWorldPrompt = () => {
-    if (!promptQueue.length || runtime.rainDance?.active || runtime.storyBridge || runtime.cutscene) { runtime.activePrompt = null; return; }
+    const bridgeBlocksPrompt = Boolean(runtime.storyBridge && !runtime.storyBridge.exitingWalk);
+    if (!promptQueue.length || runtime.rainDance?.active || runtime.chapterTransition || bridgeBlocksPrompt || runtime.cutscene) { runtime.activePrompt = null; return; }
     promptQueue.sort((a, b) => (b.priority - a.priority) || (a.dist - b.dist));
     const win = promptQueue[0];
     runtime.activePrompt = win;
@@ -8271,40 +8429,198 @@ function render() {
   drawTerrain(camX);
   drawMicroWorldUnderlay(ctx, runtime.microAnim, runtime, camX, runtime.time, VIRTUAL_W);
 
-  // Glowing Cedar & Paper-Lantern Chapter Gate Posts along the Valley!
+  // Bespoke 16-Bit Outerworld Chapter Landmarks (including the 148px Starlight Clocktower exterior!) + Waiting R.!
   for (const entry of CHAPTER_GATE_LIST) {
     const gx = Math.round(entry.gate.x - camX);
-    if (gx < -32 || gx > VIRTUAL_W + 32) continue;
+    if (gx < -96 || gx > VIRTUAL_W + 96) continue;
     const gy = entry.gate.y;
     const cleared = Boolean(
       (runtime.stats.memory?.beatsCleared?.[entry.kind] || 0) >= 3
       || runtime.stats.memory?.festivalLights?.includes(entry.kind)
       || (entry.kind === "market" && runtime.stats.memory?.festivalLights?.includes("market_lantern"))
       || (entry.kind === "fog" && runtime.stats.memory?.festivalLights?.includes("fog_reunion"))
+      || (entry.kind === "tower" && runtime.stats.memory?.festivalLights?.includes("clocktower"))
       || (entry.kind === "ice" && runtime.stats.memory?.festivalLights?.includes("ice_rescue"))
     );
-    ctx.fillStyle = PAL.inkDeep;
-    ctx.fillRect(gx - 13, gy - 38, 4, 38);
-    ctx.fillRect(gx + 9, gy - 38, 4, 38);
-    ctx.fillRect(gx - 16, gy - 42, 32, 5);
-    ctx.fillStyle = "#864f3b";
-    ctx.fillRect(gx - 12, gy - 37, 2, 36);
-    ctx.fillRect(gx + 10, gy - 37, 2, 36);
-    ctx.fillStyle = cleared ? PAL.goldGlow : "#d83e3b";
-    ctx.fillRect(gx - 15, gy - 41, 30, 3);
-    const sway = Math.round(Math.sin(runtime.time * 3.6 + entry.gate.x) * 1.5);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.26)";
-    ctx.beginPath(); ctx.arc(gx + sway, gy - 29, 9, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = PAL.inkDeep;
-    ctx.fillRect(gx - 3 + sway, gy - 33, 6, 8);
-    ctx.fillStyle = cleared ? "#f8bcc8" : PAL.goldGlow;
-    ctx.fillRect(gx - 2 + sway, gy - 32, 4, 6);
-    if (Math.abs(runtime.player.x - entry.gate.x) < 46) {
-      drawWorldPrompt(entry.gate.x, gy - 48, entry.gate.prompt, 4);
+    const sway = Math.round(Math.sin(runtime.time * 3.4 + entry.gate.x) * 1.5);
+
+    if (entry.kind === "tower") {
+      // FULL OUTERWORLD STARLIGHT CLOCKTOWER BUILDING (148px tall stone masonry, glowing clock dial, slate spire & arched oak door!)
+      ctx.save();
+      // Spire roof & brass weathervane finial
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 148);
+      ctx.lineTo(gx + 31, gy - 114);
+      ctx.lineTo(gx - 31, gy - 114);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#2b3252";
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 145);
+      ctx.lineTo(gx + 28, gy - 115);
+      ctx.lineTo(gx - 28, gy - 115);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#3f4a73";
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 145);
+      ctx.lineTo(gx, gy - 115);
+      ctx.lineTo(gx - 28, gy - 115);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 1, gy - 154, 2, 7);
+      ctx.fillRect(gx - 3, gy - 152, 6, 2);
+
+      // Stone tower shaft & belfry cornice
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 26, gy - 115, 52, 115);
+      ctx.fillRect(gx - 29, gy - 116, 58, 7);
+      ctx.fillStyle = "#4c4d66";
+      ctx.fillRect(gx - 24, gy - 113, 48, 113);
+      ctx.fillStyle = "#767691";
+      ctx.fillRect(gx - 27, gy - 115, 54, 5);
+      // Ashlar stone courses & corner quoins
+      ctx.fillStyle = "rgba(27, 18, 36, 0.38)";
+      for (let sy = gy - 104; sy < gy; sy += 12) {
+        ctx.fillRect(gx - 24, sy, 48, 1);
+      }
+      ctx.fillStyle = "#626480";
+      for (let qy = gy - 108; qy < gy - 8; qy += 16) {
+        ctx.fillRect(gx - 24, qy, 6, 8);
+        ctx.fillRect(gx + 18, qy + 8, 6, 8);
+      }
+      // Climbing ivy vine on west stone buttress
+      ctx.fillStyle = "#3f7a62";
+      for (let iy = gy - 76; iy < gy - 8; iy += 9) {
+        ctx.fillRect(gx - 21 + ((iy % 18 === 0) ? 2 : 0), iy, 5, 5);
+      }
+
+      // Illuminated golden stained-glass Clock Face at gy - 88 with live brass hands!
+      const dialGlow = ctx.createRadialGradient(gx, gy - 88, 2, gx, gy - 88, 22);
+      dialGlow.addColorStop(0, "rgba(250, 214, 114, 0.42)");
+      dialGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = dialGlow;
+      ctx.beginPath(); ctx.arc(gx, gy - 88, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.beginPath(); ctx.arc(gx, gy - 88, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff4e2";
+      ctx.beginPath(); ctx.arc(gx, gy - 88, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#d9a86c";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(gx, gy - 88, 11, 0, Math.PI * 2); ctx.stroke();
+      const minAng = -Math.PI * 0.5 + runtime.time * 0.35;
+      ctx.strokeStyle = PAL.inkDeep;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 88);
+      ctx.lineTo(gx + Math.cos(minAng) * 9, gy - 88 + Math.sin(minAng) * 9);
+      ctx.moveTo(gx, gy - 88);
+      ctx.lineTo(gx - 5, gy - 92);
+      ctx.stroke();
+
+      // Arched oak clocktower entrance doorway + warm flanking brass sconces
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 11, gy - 30, 22, 30);
+      ctx.beginPath(); ctx.arc(gx, gy - 30, 11, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = "#6e4236";
+      ctx.fillRect(gx - 9, gy - 29, 18, 29);
+      ctx.beginPath(); ctx.arc(gx, gy - 29, 9, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx, gy - 37, 1, 37);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 4, gy - 15, 2, 2);
+      ctx.fillRect(gx + 3, gy - 15, 2, 2);
+      for (const sOff of [-17, 15]) {
+        ctx.fillStyle = PAL.inkDeep;
+        ctx.fillRect(gx + sOff - 1, gy - 34, 5, 7);
+        ctx.fillStyle = PAL.goldGlow;
+        ctx.fillRect(gx + sOff, gy - 33, 3, 4);
+      }
+      ctx.restore();
+    } else if (entry.kind === "kite") {
+      // Windmill Ridge Kite Launch Stand: wicker basket with crimson/teal kites + fluttering festival windsock pole!
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 16, gy - 48, 4, 48);
+      ctx.fillStyle = "#864f3b";
+      ctx.fillRect(gx - 15, gy - 47, 2, 46);
+      // Fluttering coral-gold windsock
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 13, gy - 46, 17, 7);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(gx - 12, gy - 45, 9, 5);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 3, gy - 45 + (sway > 0 ? 1 : 0), 6, 4);
+      // Wicker kite basket & leaning crimson diamond kite
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 6, gy - 15, 16, 15);
+      ctx.fillStyle = "#c89442";
+      ctx.fillRect(gx - 5, gy - 14, 14, 13);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(gx - 2, gy - 23, 7, 9);
+      ctx.fillStyle = "#58a0c4";
+      ctx.fillRect(gx + 3, gy - 21, 6, 8);
+    } else if (entry.kind === "cart") {
+      // Granny Wen's Parked Hilltop Cider Cart heaped with red/gold apples & wooden spoked wheel!
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 20, gy - 22, 38, 14);
+      ctx.fillStyle = "#864f3b";
+      ctx.fillRect(gx - 18, gy - 20, 34, 11);
+      ctx.fillStyle = "#d9a86c";
+      ctx.fillRect(gx - 18, gy - 15, 34, 2);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(gx - 12, gy - 25, 6, 5);
+      ctx.fillRect(gx + 4, gy - 25, 6, 5);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 4, gy - 26, 6, 5);
+      // Spoked wheel on wooden chock
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.beginPath(); ctx.arc(gx - 8, gy - 7, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(gx + 10, gy - 7, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#c89442";
+      ctx.beginPath(); ctx.arc(gx - 8, gy - 7, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(gx + 10, gy - 7, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (entry.kind === "market" && imgs.marketArch) {
+      // Authentic Night Market Entrance Archway hung with glowing festival lanterns!
+      ctx.drawImage(imgs.marketArch, gx - 44, gy - 76, 88, 76);
+    } else if (entry.kind === "fog" && imgs.ruinArch) {
+      // Silver-Mist Ruin Sanctuary Archway with glowing beacon lantern!
+      ctx.drawImage(imgs.ruinArch, gx - 36, gy - 68, 72, 68);
+      ctx.fillStyle = "rgba(140, 224, 210, 0.24)";
+      ctx.beginPath(); ctx.arc(gx, gy - 26, 16, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Frozen Lake Skate Jetty / Fallback Cedar & Lantern Gate
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 15, gy - 42, 4, 42);
+      ctx.fillRect(gx + 11, gy - 42, 4, 42);
+      ctx.fillRect(gx - 18, gy - 46, 36, 5);
+      ctx.fillStyle = "#864f3b";
+      ctx.fillRect(gx - 14, gy - 41, 2, 40);
+      ctx.fillRect(gx + 12, gy - 41, 2, 40);
+      ctx.fillStyle = cleared ? PAL.goldGlow : "#58a0c4";
+      ctx.fillRect(gx - 17, gy - 45, 34, 3);
+      ctx.fillStyle = "rgba(201, 235, 242, 0.28)";
+      ctx.beginPath(); ctx.arc(gx + sway, gy - 31, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 3 + sway, gy - 35, 6, 8);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 2 + sway, gy - 34, 4, 6);
+    }
+
+    if (Math.abs(runtime.player.x - entry.gate.x) < 48) {
+      const promptY = entry.kind === "tower" ? gy - 54 : gy - 52;
+      drawWorldPrompt(entry.gate.x, promptY, entry.gate.prompt, 4);
     }
   }
-  if (!runtime.rainDance?.active && Math.abs(runtime.player.x - RAIN_DANCE_SPOT.x) < 48) {
-    drawWorldPrompt(RAIN_DANCE_SPOT.x, RAIN_DANCE_SPOT.y - 52, RAIN_DANCE_SPOT.prompt, 4);
+  const cRainSpot = runtime.cameos.find((cm) => cm.id === "c-rain");
+  if (
+    !runtime.rainDance?.active
+    && Math.abs(runtime.player.x - RAIN_DANCE_SPOT.x) < 52
+    && (!cRainSpot?.active || Math.abs(cRainSpot.curX - RAIN_DANCE_SPOT.x) < 58)
+  ) {
+    const promptX = cRainSpot?.active ? Math.round((RAIN_DANCE_SPOT.x + cRainSpot.curX) * 0.5) : RAIN_DANCE_SPOT.x;
+    drawWorldPrompt(promptX, RAIN_DANCE_SPOT.y - 68, RAIN_DANCE_SPOT.prompt, 4);
   }
 
   // Muddy bank patches (wet dark clay crust + sheen lip!).
@@ -9108,7 +9424,7 @@ function render() {
       ctx.fillRect(gx - 3 + sway, cg.y - 30, 7, 6);
       ctx.fillStyle = "#fad672";
       ctx.fillRect(gx - 2 + sway, cg.y - 29, 5, 4);
-      // Tiny fluttering east race pennant!
+      // Tiny fluttering east race pennant (visual landmark only - decluttered from nagging E RING RACE box!)
       ctx.fillStyle = "#f8bcc8";
       ctx.beginPath();
       ctx.moveTo(gx + 12, cg.y - 34);
@@ -9116,7 +9432,6 @@ function render() {
       ctx.lineTo(gx + 12, cg.y - 27);
       ctx.closePath();
       ctx.fill();
-      if (Math.abs(runtime.player.x - cg.x) < 52) drawWorldPrompt(cg.x, cg.y - 46, "E RING RACE", 2);
     }
   }
   if (runtime.activeGate) {
@@ -9337,7 +9652,11 @@ function render() {
     // Beat 3 Cheeky Meadow Ridge Crow clutching Note 01 in its talons (festivalActors Row 1 col 4..7)!
     if ((ne.stage || 1) === 2 && ne.crowState && ne.crowState !== "glide" && imgs.festivalActors) {
       const crowCol = ne.crowState === "caw" ? 6 : ne.crowState === "swoop" ? 7 : 4 + (Math.floor(runtime.time * 9) % 2);
-      ctx.drawImage(imgs.festivalActors, crowCol * 48, 1 * 48, 48, 48, nx - 24, ny - 34, 48, 48);
+      ctx.save();
+      ctx.translate(nx, ny - 10);
+      if ((ne.vx || 0) < 0) ctx.scale(-1, 1);
+      ctx.drawImage(imgs.festivalActors, crowCol * 48, 1 * 48, 48, 48, -24, -24, 48, 48);
+      ctx.restore();
     }
     // Crisp 3D-feel paper flip between cream front & red wax-seal back!
     ctx.save();
@@ -9350,16 +9669,8 @@ function render() {
     drawWorldPrompt(ne.x, ne.y - 20, ne.crowState === "caw" || ne.crowState === "swoop" ? "CAW! JUMP!" : (ne.teasesLeft > 0 ? "JUMP / SHIFT!" : "WAIT FOR CAW!"), 5);
   }
   const pxNow = runtime.player.x;
-  if (Math.abs(pxNow - WINDMILL_CRANK.x) < 48) drawWorldPrompt(WINDMILL_CRANK.x, WINDMILL_CRANK.y - 38, "E CRANK", 2);
-  if (Math.abs(pxNow - GRAFTED_TREE_SPOT.x) < 52) drawWorldPrompt(GRAFTED_TREE_SPOT.x, GRAFTED_TREE_SPOT.y - 54, "E SWITCH LEAF", 2);
-  if (Math.abs(pxNow - FIREFLY_DJ_SPOT.x) < 50 && !runtime.stats.memory.fireflyDjDone) drawWorldPrompt(FIREFLY_DJ_SPOT.x, FIREFLY_DJ_SPOT.y - 34, "E RELEASE", 2);
+  // Decluttered Valley Prompts: keep core story, cozy shops, keepsakes & animals clear while muting minor chore prompts!
   if (Math.abs(pxNow - SILENCE_CHOICE_SPOT.x) < 52 && !runtime.rainMoment && !runtime.stats.memory.choseSilenceHonest && !runtime.stats.secretsFound.has("rainy-bench")) drawWorldPrompt(SILENCE_CHOICE_SPOT.x, SILENCE_CHOICE_SPOT.y - 34, "E SIT", 2);
-  if (Number(runtime.stats.items.pond_calm || 0) < 3) {
-    for (const fr of runtime.frogs) {
-      if (fr.state === "sit" && Math.abs(pxNow - fr.x) < 58) drawWorldPrompt(fr.x, fr.y - 26, "E PET FROG", 3);
-    }
-  }
-  if (!runtime.lanternCarry.active && Math.abs(pxNow - LANTERN_CARRY_START.x) < 48) drawWorldPrompt(LANTERN_CARRY_START.x, LANTERN_CARRY_START.y - 44, "E CARRY LAMP", 2);
   if (Math.abs(pxNow - (runtime.cat.x + 22)) < 54 && (!runtime.cat.awake || !runtime.stats.bonusCatRead || (runtime.stats.teaBrewed && !runtime.stats.sidequestsDone.has("sq-tea")))) {
     drawWorldPrompt(runtime.cat.x + 22, runtime.cat.y - 52, "E PET", 2);
   }
@@ -9367,21 +9678,20 @@ function render() {
   for (const gm of GRAMOPHONES) if (Math.abs(pxNow - (gm.x + 16)) < 50) drawWorldPrompt(gm.x + 16, gm.y - 34, "E MUSIC", 1);
   for (const sg of SPYGLASSES) if (Math.abs(pxNow - (sg.x + 16)) < 50) drawWorldPrompt(sg.x + 16, sg.y - 34, "E LOOK", 2);
   for (const sp of SIGNPOSTS) if (Math.abs(pxNow - (sp.x + 16)) < 48) drawWorldPrompt(sp.x + 16, sp.y - 34, "E READ", 1);
-  for (const fj of FIREFLY_JARS) if (!runtime.stats.jarsOpen.has(fj.id) && !(runtime.dogBoss?.active && !runtime.dogBoss?.defeated) && Math.abs(pxNow - (fj.x + 16)) < 48) drawWorldPrompt(fj.x + 16, fj.y - 32, "E POP JAR", 1);
-  for (const ep of ECHO_PEDESTALS) if (!runtime.stats.pedestalsLit.has(ep.id) && Math.abs(pxNow - (ep.x + 16)) < 48) drawWorldPrompt(ep.x + 16, ep.y - 32, "E RING", 2);
-  // (Silent scenic moss cairns - zero busy E STACK STONE box blocking umbrellas.)
   for (const wl of WISHING_WELLS) if ((runtime.wellWishCount || 0) < 3 && Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
   for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP", 2);
-  for (const at of runtime.appleTrees) if (at.applesLeft > 0 && Math.abs(pxNow - (at.x + 48)) < 54) drawWorldPrompt(at.x + 48, at.y - 68, "E SHAKE", 1);
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
   for (const l of runtime.lanterns) if (!l.lit && !isAnyCoopMomentExclusive(runtime.coopMoments) && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT", 2);
   for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW", 3);
   if (runtime.stoneDuel?.active) {
     drawStoneDuel(ctx, runtime.stoneDuel, imgs, camX, runtime.time, drawPixelText, activeBubbles, PERSONAL_CONFIG.yourName || "R.");
   }
-  for (const sk of SKIP_SPOTS) if (!runtime.skipGame && !runtime.stoneDuel?.active && Math.abs(pxNow - sk.x) < 42) {
-    const lbl = runtime.coopMoments?.handHold?.active ? "Q SKIP STONE" : "E SKIP STONE";
-    drawWorldPrompt(sk.x, sk.y - 68, lbl, 1);
+  for (const sk of SKIP_SPOTS) {
+    if (sk.id !== "sk-lotus") continue;
+    if (!runtime.skipGame && !runtime.stoneDuel?.active && !runtime.player.inWater && runtime.player.onGround && Math.abs(pxNow - sk.x) < 44) {
+      const lbl = runtime.coopMoments?.handHold?.active ? "Q SKIP DUEL" : "E SKIP DUEL";
+      drawWorldPrompt(sk.x, sk.y - 68, lbl, 3);
+    }
   }
   if (pxNow >= FOREVER_PIER_X0 && pxNow <= FOREVER_PIER_X1) drawWorldPrompt(pxNow, runtime.player.y - 54, "E LANTERN", 1);
   // Secret I orbiting golden Cat-Lantern follower!
@@ -9586,7 +9896,8 @@ function render() {
   // Rare brief Companion NPC cameos (NEVER duplicate R. when any rescue, craft, cutscene, chapter, bridge, dance, or boss R. is on screen!).
   const exclusiveHeroScene = Boolean(
     runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment || runtime.letter12Scene
-    || runtime.chaseIntro || runtime.specialCutscene || runtime.activeChapter || runtime.rainDance?.active || runtime.storyBridge
+    || runtime.chaseIntro || runtime.specialCutscene || runtime.activeChapter || runtime.chapterTransition
+    || runtime.rainDance?.active || runtime.storyBridge
     || runtime.cutscene || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14500)
     || runtime.chickenCoop?.active
     || runtime.stoneDuel?.active
@@ -9602,14 +9913,26 @@ function render() {
       ? (Math.floor(c.walkPhase ?? runtime.time * 6) % 2 === 0 ? 1 : 2)
       : (COMPANION_FRAMES[c.pose] ?? 0);
     const cBreathY = !walking && Math.sin(runtime.time * Math.PI * 2 * 1.3 + cx * 0.04) > 0.6 ? -1 : 0;
+    const flinchHopY = (c.secretFlinchTimer || 0) > 0 ? -Math.round(Math.sin((c.secretFlinchTimer / 0.32) * Math.PI) * 4) : 0;
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, c.edgeFade ?? 1));
-    ctx.translate(cx, Math.round(c.curY ?? c.y) + cBreathY);
+    ctx.translate(cx, Math.round(c.curY ?? c.y) + cBreathY + flinchHopY);
     ctx.scale(c.facing < 0 ? -1 : 1, 1);
-    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
-    if (c.pose === "rain_umbrella" && !walking && imgs.umbrellaSheet && c.umbrellaProg > 0.04) {
+    if (c.hidingSecret && !walking && imgs.coupleDuet) {
+      // Draw R. visibly tucking the gold-cornered Festival Ticket behind his back with a cheeky blush!
+      const secretCol = Math.floor(runtime.time * 0.9) % 2;
+      ctx.drawImage(imgs.coupleDuet, secretCol * 64, 4 * 56, 64, 56, -32, -50, 64, 56);
+    } else {
+      ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    }
+    if (c.pose === "rain_umbrella" && imgs.umbrellaSheet && c.umbrellaProg > 0.04) {
       const cFrame = Math.min(5, Math.floor(c.umbrellaProg * 5.99));
-      ctx.drawImage(imgs.umbrellaSheet, cFrame * 48, 0, 48, 40, -15, -62, 48, 40);
+      // Lean the red umbrella canopy +11px forward toward Poppy whenever she shelters beside R.!
+      const shelterReach = !walking && Math.abs(runtime.player.x - c.curX) < 62 ? 11 : 0;
+      ctx.save();
+      if (shelterReach > 0) ctx.rotate(0.06);
+      ctx.drawImage(imgs.umbrellaSheet, cFrame * 48, 0, 48, 40, -15 + shelterReach, -62, 48, 40);
+      ctx.restore();
     }
     if (c.id === "c-ruins") {
       // Companion literally lifts a bright golden shrine lantern lighting the dark twilight ruins!
@@ -9619,6 +9942,9 @@ function render() {
       ctx.fillRect(13, -25, 6, 6);
     }
     ctx.restore();
+    if (c.hidingSecret && !walking && imgs.emotes) {
+      ctx.drawImage(imgs.emotes, 5 * 16, 0, 16, 16, cx + (c.facing < 0 ? -14 : 2), Math.round(c.curY ?? c.y) - 52 + flinchHopY, 16, 16);
+    }
     // Companion speaks right above his head via razor-sharp DOM #speechBubble (priority 1!).
     if (c.whisper && (c.edgeFade ?? 1) > 0.25 && cx > 8 && cx < VIRTUAL_W - 8) {
       activeBubbles.push({
@@ -9769,7 +10095,7 @@ function render() {
     const side = cs.side ?? 1;
     const facingTowardPoppy = cs.t > 10.0 ? 1 : (cs.t < 1.8 ? (cs.compX < p.x ? 1 : -1) : -side);
     const swayY = cs.t >= 4.3 && cs.t < 7.1 ? Math.round(Math.sin(cs.t * 2.4) * 1.4) : 0;
-    const fi = cs.t < 1.8 || cs.t > 10.0 ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.bouquet;
+    const fi = (cs.compSpeed || 0) > 4 ? (Math.floor(cs.compWalkPhase || 0) % 2 === 0 ? 1 : 2) : (cs.t >= 1.8 && cs.t <= 10.0 ? COMPANION_FRAMES.bouquet : 0);
     ctx.save();
     ctx.translate(cx, baseY + swayY);
     ctx.scale(facingTowardPoppy, 1);
@@ -9818,8 +10144,8 @@ function render() {
     };
 
     if (cs.t >= 1.8 && cs.t < 4.3) {
-      // Beat 2: Each of the 3 poppies rises one-by-one into a crisp glowing loom triangle!
-      const triPts = [[midX - 18, midY + 4], [midX + 18, midY + 4], [midX, midY - 18]];
+      // Beat 2: Each of the 3 poppies rises clearly ABOVE both heads into a glowing loom triangle!
+      const triPts = [[midX - 16, midY - 18], [midX + 16, midY - 18], [midX, midY - 34]];
       const popTimes = [1.9, 2.6, 3.3];
       for (let i = 0; i < 3; i++) {
         if (cs.t < popTimes[i]) continue;
@@ -9973,8 +10299,8 @@ function render() {
 
     const actSheet = imgs.companionAction || imgs.companion;
     const useAct = Boolean(imgs.companionAction);
-    const walking = ls.t < 0.9;
-    const fi = useAct ? (walking ? Math.floor(ls.t * 9) % 2 : ls.t >= 1.5 && ls.t < 4.4 ? 10 : 0) : 0;
+    const walking = (ls.compSpeed || 0) > 4;
+    const fi = useAct ? (walking ? Math.floor(ls.walkPhase || 0) % 2 : ls.t >= 1.5 && ls.t < 4.4 ? 10 : 0) : 0;
     ctx.save();
     ctx.translate(hx, gy);
     ctx.scale(hDir, 1);
@@ -10033,9 +10359,9 @@ function render() {
   if (runtime.opening) {
     const op = runtime.opening;
     const cx = Math.round(op.compX - camX);
-    const walking = op.phase === "enter" || op.phase === "exit";
+    const walking = (op.compSpeed || 0) > 4;
     const fi = walking
-      ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2)
+      ? (Math.floor(op.walkPhase || 0) % 2 === 0 ? 1 : 2)
       : (op.step === 2 ? COMPANION_FRAMES.bouquet : op.step === 1 ? COMPANION_FRAMES.nervous_rub : 0);
     ctx.save();
     ctx.translate(cx, 208);
@@ -10174,8 +10500,10 @@ function render() {
     ctx.restore();
   }
 
+  const bridgeOwnsPoppy = Boolean(runtime.storyBridge?.activeShot?.duetOwnsPoppy && imgs.coupleDuet);
   const hidePoppyForDuet = Boolean(
     runtime.rainDance?.active
+    || bridgeOwnsPoppy
     || (runtime.cutscene && runtime.cutscene.companionX <= runtime.player.x + 35 && runtime.cutscene.t >= 2.2 && imgs.coupleDuet)
   );
   if (!runtime.specialCutscene && !hidePoppyForDuet) drawPoppy(ctx, camX, true);
@@ -10252,6 +10580,30 @@ function render() {
       PERSONAL_CONFIG.herNickname || "Poppy",
       PERSONAL_CONFIG.yourName || "R."
     );
+  }
+
+  // Draw R. greeting/escorting Poppy at the outerworld landmark during animated Chapter Enter/Exit transitions!
+  if (runtime.chapterTransition && imgs.companion) {
+    const ct = runtime.chapterTransition;
+    const hx = Math.round((ct.heroX ?? ct.gateX + 18) - camX);
+    const hy = Math.round(groundYAt(ct.heroX ?? ct.gateX + 18) ?? ct.gateY);
+    const hWalk = Boolean(ct.heroWalking);
+    const hCol = hWalk ? 1 + (Math.floor(runtime.time * 6) % 2) : (ct.phase === "enter" ? 3 : 4);
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.scale(ct.heroWalking ? 1 : -1, 1);
+    ctx.drawImage(imgs.companion, hCol * 48, 0, 48, 48, -24, -42, 48, 48);
+    ctx.restore();
+    if (ct.line) {
+      activeBubbles.push({
+        name: PERSONAL_CONFIG.yourName || "R.",
+        text: ct.line,
+        screenX: hx,
+        headY: hy - 56,
+        dist: 0,
+        priority: -5,
+      });
+    }
   }
 
   // Expanding luminous pixel shock-rings (landings, umbrella pop, mushroom/lantern bounce, pickups)!
@@ -10729,13 +11081,25 @@ function render() {
     opLb * opLb * (3 - 2 * opLb),
     runtime.craftScene ? (runtime.craftScene.letterbox || 0) * 0.85 : 0,
     runtime.chaseIntro ? (runtime.chaseIntro.letterbox || 0) * 0.8 : 0,
-    runtime.noteEscape?.active ? (runtime.noteEscape.letterbox || 0) * 0.6 : 0
+    runtime.noteEscape?.active ? (runtime.noteEscape.letterbox || 0) * 0.6 : 0,
+    runtime.chapterTransition ? 0.78 : 0
   );
   if (cineBarRatio > 0.02) {
     const barH = Math.round(cineBarRatio * 18);
     ctx.fillStyle = PAL.inkDeep;
     ctx.fillRect(0, 0, VIRTUAL_W, barH);
     ctx.fillRect(0, VIRTUAL_H - barH, VIRTUAL_W, barH);
+  }
+  if (runtime.chapterTransition) {
+    const ct = runtime.chapterTransition;
+    const wipeAlpha =
+      ct.phase === "enter"
+        ? Math.max(0, Math.min(1, (ct.t - (ct.duration - 0.42)) / 0.42))
+        : Math.max(0, Math.min(1, 1 - ct.t / 0.48));
+    if (wipeAlpha > 0.01) {
+      ctx.fillStyle = `rgba(27, 18, 36, ${wipeAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+    }
   }
   // Flush ONLY the single highest-priority closest [E] prompt on top of world actors!
   flushWorldPrompt();
@@ -10791,7 +11155,7 @@ function render() {
         spaceLabel = "SPACE JUMP";
       }
     }
-    if (spaceLabel) {
+    if (spaceLabel && activeBubbles.length === 0) {
       const sx = Math.round(p.x - camX);
       const sy = Math.round(p.y - (p.umbrellaOpen ? 58 : 42) + Math.sin(runtime.time * 5.0) * 1.4);
       if (sx > 22 && sx < VIRTUAL_W - 22 && sy > 44) {

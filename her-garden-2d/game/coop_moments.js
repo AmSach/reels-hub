@@ -324,6 +324,10 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     tea.gustDir = 0;
     tea.gustTimer = 2.0;
     tea.passDone = false;
+    tea.pouring = false;
+    tea.pourGauge = 0.1;
+    tea.pourDir = 1;
+    tea.pourTimer = 0;
     tea.puddleCooldown = 0;
     tea.heroTripT = 0;
     tea.popCup = null;
@@ -333,6 +337,52 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     addRing(tea.rings, player.x, player.y - 20, 28, "#fad672");
     audio?.playBell?.(1);
     helpers?.showWhisper?.("Tea-Tray Relay! Balance [A/D], jump hot chai puddles [Space], catch passes [E]!", 3.8);
+    return true;
+  }
+  if (tea.active && tea.pouring) {
+    // Interactive Midway Hot-Chai Rim-Pour Timing Challenge!
+    tea.pouring = false;
+    const inGoldRim = tea.pourGauge >= 0.68 && tea.pourGauge <= 0.86;
+    if (inGoldRim) {
+      tea.cupsLeft = 3;
+      tea.tilt = 0;
+      tea.tiltVel = 0;
+      tea.starFlashT = 0.34;
+      addParticles(tea.bursts, TEA_RUN.midX, TEA_RUN.groundY - 26, 20, "#fad672", "confetti");
+      addRing(tea.rings, TEA_RUN.midX, TEA_RUN.groundY - 20, 34, "#fad672");
+      addHeart(tea.hearts, TEA_RUN.midX, TEA_RUN.groundY - 32, "#f8bcc8");
+      tea.popups.push({ x: TEA_RUN.midX, y: TEA_RUN.groundY - 42, text: "PERFECT RIM POUR!", color: "#fad672", life: 0 });
+      audio?.playMugClink?.();
+      audio?.playNoteRing?.(6);
+      helpers?.onHitstop?.(0.05);
+      tea.heroLine = "Cleanest chai pour in the valley! Watch Auntie Mei's goose ahead!";
+      tea.heroLineTimer = 2.6;
+    } else {
+      const overfilled = tea.pourGauge > 0.86;
+      tea.tilt = overfilled ? 0.52 : -0.44;
+      tea.tiltVel = overfilled ? 1.1 : -0.95;
+      for (let di = 0; di < 9; di++) {
+        tea.droplets.push({
+          x: TEA_RUN.midX,
+          y: TEA_RUN.groundY - 18,
+          vx: (Math.random() - 0.5) * 58,
+          vy: -36 - Math.random() * 28,
+          life: 0,
+        });
+      }
+      tea.popups.push({
+        x: TEA_RUN.midX,
+        y: TEA_RUN.groundY - 42,
+        text: overfilled ? "OVERFILL SPLASH!" : "SHORT POUR - STEADY!",
+        color: "#f26b4a",
+        life: 0,
+      });
+      audio?.playSplash?.();
+      helpers?.addShake?.(0.18, 2.0);
+      helpers?.buzz?.([22, 16]);
+      tea.heroLine = overfilled ? "Hot splash! Steady the tray [A/D] and keep moving!" : "Half-cup pour! Keep the tray level [A/D]!";
+      tea.heroLineTimer = 2.5;
+    }
     return true;
   }
   if (tea.active && tea.popCup) {
@@ -716,6 +766,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       if (player.x >= BRIDGE_RUN.x1 - 12) {
         br.active = false;
         br.done = true;
+        br.scarred = true;
         br.exitTimer = 0;
         br.heroMoving = false;
         br.heroDir = -1;
@@ -750,10 +801,15 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
     }
   } else if (br.done && Math.abs(player.x - 3534) > 260) {
-    // Repair bridge timber softly once Poppy leaves the valley so backtracking east/west never softlocks!
+    // Keep the canyon bridge visibly scarred, sagged & rope-lashed after collapse so the world remembers!
+    br.scarred = true;
     if (br.planks.some((pl) => pl.fallen)) {
-      br.planks = makeBridgePlanks();
-      br.ropeSnapped = false;
+      br.planks = makeBridgePlanks().map((pl, idx) => ({
+        ...pl,
+        dropY: (idx === 3 || idx === 6 || idx === 9) ? 4 : (idx === 4 || idx === 7 ? 2 : 0),
+        rot: (idx === 3 ? -0.14 : idx === 6 ? 0.12 : idx === 9 ? -0.1 : 0),
+        repaired: true,
+      }));
     }
   }
 
@@ -796,19 +852,46 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         tea.heroTrail.push({ x: tea.heroX, y: TEA_RUN.groundY, frame: Math.floor(performance.now() * 0.011) % 2, dir: tea.heroDir, life: 0, maxLife: 0.16 });
       }
 
-      // Stage 1 -> 2 Midway Checkpoint & Thermos Refill Flag at TEA_RUN.midX!
+      // Stage 1 -> 2 Midway Checkpoint & Interactive Hot-Chai Thermos Pour at TEA_RUN.midX!
       if (!tea.checkpointDone && player.x >= TEA_RUN.midX) {
         tea.checkpointDone = true;
         tea.stage = 2;
-        tea.cupsLeft = Math.min(3, tea.cupsLeft + 1);
-        tea.tilt *= 0.35;
+        tea.pouring = true;
+        tea.pourGauge = 0.08;
+        tea.pourDir = 1;
+        tea.pourTimer = 0;
+        player.vx = 0;
+        player.x = TEA_RUN.midX;
+        tea.tilt *= 0.4;
         tea.tiltVel = 0;
-        addParticles(tea.bursts, TEA_RUN.midX, TEA_RUN.groundY - 24, 18, "#fad672", "confetti");
-        addRing(tea.rings, TEA_RUN.midX, TEA_RUN.groundY - 18, 36, "#fad672");
-        tea.popups.push({ x: TEA_RUN.midX, y: TEA_RUN.groundY - 38, text: "STAGE 1/2 - REFILLED!", color: "#fad672", life: 0 });
-        audio?.playNoteRing?.(5);
-        tea.heroLine = "HALFWAY! Scene 2 crosswinds + my wild pass ahead - stay steady!";
-        tea.heroLineTimer = 2.8;
+        audio?.playBell?.(2);
+        tea.heroLine = "Hold up - thermos refill! Tap [E] right in the gold rim band!";
+        tea.heroLineTimer = 2.6;
+      }
+
+      if (tea.pouring) {
+        player.vx = 0;
+        player.x = TEA_RUN.midX;
+        tea.heroX += (TEA_RUN.midX + 26 - tea.heroX) * Math.min(1, dt * 10);
+        tea.heroDir = -1;
+        tea.heroVx = 0;
+        tea.pourTimer = (tea.pourTimer || 0) + dt;
+        tea.pourGauge += (tea.pourDir || 1) * dt * 1.68;
+        if (tea.pourGauge >= 1.0) {
+          tea.pourGauge = 1.0;
+          tea.pourDir = -1;
+        } else if (tea.pourGauge <= 0.06) {
+          tea.pourGauge = 0.06;
+          tea.pourDir = 1;
+        }
+        if (tea.pourTimer >= 2.6) {
+          // Anti-softlock overflow if unpressed for 2.6s
+          tea.pouring = false;
+          tea.tilt = 0.48;
+          audio?.playSplash?.();
+          tea.popups.push({ x: TEA_RUN.midX, y: TEA_RUN.groundY - 42, text: "THERMOS OVERFLOW!", color: "#f26b4a", life: 0 });
+        }
+        return;
       }
 
       // Real interactive breeze gusts pushing the tray needle left/right (stronger in Stage 2!).
@@ -826,11 +909,11 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         }
       }
 
-      // Real player-driven tray balance inertia: moving tilts tray, counter-tapping [A/D] or pausing steadies it!
-      const moveTorque = Math.max(-1, Math.min(1, player.vx / 118)) * 0.92;
-      const gustTorque = tea.gustDir * (tea.stage >= 2 ? 0.85 : 0.62);
-      const restoring = -tea.tilt * 2.1;
-      tea.tiltVel = (tea.tiltVel || 0) * Math.exp(-dt * 3.8) + (moveTorque + gustTorque + restoring) * dt * 1.45;
+      // Real player-driven tray balance inertia: responsive & tactile so counter-steering [A/D] matters!
+      const moveTorque = Math.max(-1, Math.min(1, player.vx / 112)) * 1.05;
+      const gustTorque = tea.gustDir * (tea.stage >= 2 ? 0.94 : 0.72);
+      const restoring = -tea.tilt * 1.82;
+      tea.tiltVel = (tea.tiltVel || 0) * Math.exp(-dt * 3.5) + (moveTorque + gustTorque + restoring) * dt * 1.56;
       tea.tilt = Math.max(-1.05, Math.min(1.05, tea.tilt + tea.tiltVel * dt));
       tea.heroTilt = Math.sin(performance.now() * 0.008) * 0.28 + (tea.heroTripT > 0 ? 0.45 : 0);
 
@@ -1403,22 +1486,30 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
       ctx.fillStyle = "#1b1224"; ctx.fillRect(px, BRIDGE_RUN.groundY - 47, 6, 7);
       ctx.fillStyle = "#fad672"; ctx.fillRect(px + 1, BRIDGE_RUN.groundY - 46, 4, 5);
     }
-    // Spinning cracked timber planks
-    for (const pl of br.planks) {
+    // Spinning cracked timber planks (stays visibly weathered & rope-lashed after collapse!)
+    for (let pi = 0; pi < br.planks.length; pi++) {
+      const pl = br.planks[pi];
       const shake = pl.crackT > 0 && !pl.fallen ? Math.round(Math.sin(time * 54) * 1.8) : 0;
       const cx = Math.round(pl.x + pl.w * 0.5 - camX) + shake;
-      const cy = Math.round(BRIDGE_RUN.groundY - 1 + pl.dropY);
+      const cy = Math.round(BRIDGE_RUN.groundY - 1 + pl.dropY + (br.scarred && !pl.fallen && !pl.repaired ? Math.sin((pi / br.planks.length) * Math.PI) * 3 : 0));
       ctx.save();
       ctx.translate(cx, cy);
-      if (pl.fallen) ctx.rotate(pl.rot);
+      if (pl.fallen || pl.repaired) ctx.rotate(pl.rot || 0);
       ctx.fillStyle = "#1b1224";
       ctx.fillRect(-pl.w * 0.5 - 1, -4, pl.w + 2, 8);
-      ctx.fillStyle = pl.crackT > 0 ? "#fad672" : pl.warnGlow ? "#e59638" : "#864f3b";
+      const scarredBoard = br.scarred && (pi === 3 || pi === 6 || pi === 9);
+      ctx.fillStyle = pl.crackT > 0 ? "#fad672" : pl.warnGlow ? "#e59638" : (scarredBoard ? "#63382e" : "#864f3b");
       ctx.fillRect(-pl.w * 0.5, -3, pl.w, 6);
-      ctx.fillStyle = "#c89442";
+      ctx.fillStyle = scarredBoard ? "#9e6b44" : "#c89442";
       ctx.fillRect(-pl.w * 0.5, -3, pl.w, 2);
       ctx.fillStyle = "#1b1224";
-      if (pl.crackT > 0.08) ctx.fillRect(-1, -3, 2, 6);
+      if (pl.crackT > 0.08 || scarredBoard) ctx.fillRect(-1, -3, 2, 6);
+      if (scarredBoard) {
+        // Emergency hemp-rope lashing holding cracked canyon planks together!
+        ctx.fillStyle = "#d9a86c";
+        ctx.fillRect(-pl.w * 0.5 + 2, -4, 2, 8);
+        ctx.fillRect(pl.w * 0.5 - 4, -4, 2, 8);
+      }
       ctx.restore();
     }
     if (!hideHero && !br.exited) {
@@ -1505,6 +1596,32 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
       ctx.fillStyle = "#fad672"; ctx.fillRect(mx - 9, TEA_RUN.groundY - 10, 5, 2);
       if (drawPixelText && tea.active) {
         drawPixelText(ctx, mx - 12, TEA_RUN.groundY - 43, tea.checkpointDone ? "OK" : "1/2", tea.checkpointDone ? "#8ce0d2" : "#fad672", "#1b1224");
+      }
+      if (tea.active && tea.pouring) {
+        // Live arcing amber chai stream + tight [0.68..0.86] gold rim-pour timing bar!
+        ctx.strokeStyle = "#e59638";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mx + 14, TEA_RUN.groundY - 26);
+        ctx.quadraticCurveTo(mx + 6, TEA_RUN.groundY - 34, mx + 1, TEA_RUN.groundY - 19);
+        ctx.stroke();
+
+        const barW = 64;
+        const barX = mx - 32;
+        const barY = TEA_RUN.groundY - 62;
+        ctx.fillStyle = "rgba(27, 18, 36, 0.94)";
+        ctx.fillRect(barX - 2, barY - 2, barW + 4, 10);
+        ctx.strokeStyle = "#fad672";
+        ctx.strokeRect(barX - 1.5, barY - 1.5, barW + 3, 9);
+        ctx.fillStyle = "#3a2328";
+        ctx.fillRect(barX, barY, barW, 6);
+        ctx.fillStyle = "#fad672";
+        ctx.fillRect(barX + Math.round(barW * 0.68), barY, Math.round(barW * 0.18), 6);
+        ctx.fillStyle = "#fff9ee";
+        ctx.fillRect(barX + Math.round((barW - 2) * (tea.pourGauge || 0)), barY - 2, 2, 10);
+        if (drawPixelText) {
+          drawPixelText(ctx, barX - 6, barY - 11, "E RIM POUR!", "#fad672", "#1b1224");
+        }
       }
     }
     // Floating golden Chai Macarons over each hot puddle (jump bonuses!)

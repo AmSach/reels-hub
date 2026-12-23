@@ -5,6 +5,8 @@
 //   - Poppy can step naturally instead of getting fought by velocity locks.
 //   - Once lit and released skyward, R. waves warmly with his destination line, then jogs calmly east off-screen.
 
+import { groundYAt, THORNS } from "./level.js";
+
 export const BOSS_ARENA = {
   x0: 12140,
   x1: 12660,
@@ -36,6 +38,10 @@ export function createPassiveBoss() {
     heroX: 12132,
     heroStartX: 12132,
     heroY: BOSS_ARENA.groundY,
+    heroVy: 0,
+    heroOnGround: true,
+    heroVx: 0,
+    heroWalkPhase: 0,
     heroEntryT: 0,
     heroArrived: false,
     heroDir: 1,
@@ -93,6 +99,11 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
     boss.heroDir = 1;
     boss.stepCd = 0.28;
     boss.exitT = 0;
+    // Fold Poppy's umbrella cleanly so no stray red umbrella floats inside snowy Act VII Ruins!
+    player.umbrellaOpen = false;
+    player.manualUmbrella = false;
+    player.umbrellaProg = 0;
+    player.umbrellaPhase = "closed";
     helpers.buzz?.([14, 18]);
     helpers.showWhisper?.("A shivering sky-lantern drifts overhead. Walk close & press [E] with R.!", 4.2);
     audio?.playBell?.(0);
@@ -102,29 +113,29 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
   boss.phaseTimer += dt;
   boss.hitFlash = Math.max(0, boss.hitFlash - dt * 2.4);
 
-  // R. jogs in smoothly along the stone terrace (feet grounded, zero mid-air freeze!).
+  const prevHeroX = boss.heroX ?? BOSS_ARENA.heroSpotX;
+  // R. jogs in smoothly along the stone terrace with real groundYAt + gravity physics (zero mid-air float!).
   if (!boss.heroArrived) {
     boss.heroEntryT += dt;
-    const u = Math.min(1, boss.heroEntryT / 0.6);
+    const u = Math.min(1, boss.heroEntryT / 0.72);
     const eased = 1 - Math.pow(1 - u, 3);
     const startX = boss.heroStartX ?? (BOSS_ARENA.heroSpotX - 84);
     boss.heroX = startX + (BOSS_ARENA.heroSpotX - startX) * eased;
-    boss.heroY = BOSS_ARENA.groundY;
     boss.heroDir = 1;
     if (u >= 1) {
       boss.heroX = BOSS_ARENA.heroSpotX;
-      boss.heroY = BOSS_ARENA.groundY;
       boss.heroArrived = true;
-      helpers.spawnDust?.(boss.heroX, BOSS_ARENA.groundY, 4, "#fad672");
+      helpers.spawnDust?.(boss.heroX, groundYAt(boss.heroX) ?? BOSS_ARENA.groundY, 4, "#fad672");
     }
   } else if (boss.phase < 5) {
     boss.heroX += (BOSS_ARENA.heroSpotX - boss.heroX) * Math.min(1, dt * 7.0);
-    boss.heroY = BOSS_ARENA.groundY;
     boss.heroDir = player.x >= boss.heroX ? 1 : -1;
   }
 
-  // Gently allow Poppy to walk up freely beside R. (never fight her A/D movement!).
   if (boss.phase === 1) {
+    player.umbrellaOpen = false;
+    player.manualUmbrella = false;
+    player.umbrellaProg = 0;
     const dxPoppy = BOSS_ARENA.poppySpotX - player.x;
     if (Math.abs(player.vx) < 12 && Math.abs(dxPoppy) > 3 && Math.abs(dxPoppy) <= 58) {
       player.x += Math.sign(dxPoppy) * Math.min(Math.abs(dxPoppy), 72 * dt);
@@ -169,14 +180,42 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
       boss.x += Math.sin(boss.calmedT * 2.2) * 7 * dt;
     }
     boss.heroDir = 1;
+    const prevGy = groundYAt(boss.heroX) ?? (boss.heroY ?? BOSS_ARENA.groundY);
     boss.heroX += 84 * dt;
-    boss.heroY = BOSS_ARENA.groundY;
-    if (Math.random() < 0.10) helpers.spawnDust?.(boss.heroX - 6, BOSS_ARENA.groundY, 1, "#fad672");
+    const nextGy = groundYAt(boss.heroX) ?? prevGy;
+    const nearThorn = THORNS.some((th) => Math.abs(boss.heroX - (th.x + (th.w || 24) * 0.5)) < 22);
+    // Hop naturally across the 12688 terrace step-down AND over red ruin thorns instead of floating!
+    if ((Math.abs(nextGy - prevGy) >= 6 || nearThorn) && (boss.heroOnGround ?? true)) {
+      boss.heroVy = nearThorn ? -168 : -118;
+      boss.heroOnGround = false;
+    }
+    if (Math.random() < 0.10 && (boss.heroOnGround ?? true)) helpers.spawnDust?.(boss.heroX - 6, boss.heroY, 1, "#fad672");
     const offRight = camX !== null ? (boss.heroX - camX > virtualW + 48) : (boss.heroX > Math.max(player.x + 360, BOSS_ARENA.x1 + 120));
     if (offRight || boss.exitT >= 6.4) {
       boss.active = false;
       boss.defeated = true;
     }
+  }
+
+  // Apply real vertical gravity & velocity-proportional stride phase every frame!
+  const floorY = groundYAt(boss.heroX) ?? BOSS_ARENA.groundY;
+  if ((boss.heroY ?? floorY) < floorY - 0.5 || !(boss.heroOnGround ?? true)) {
+    boss.heroVy = Math.min(340, (boss.heroVy || 0) + 580 * dt);
+    boss.heroY = (boss.heroY ?? floorY) + boss.heroVy * dt;
+    if (boss.heroY >= floorY) {
+      boss.heroY = floorY;
+      boss.heroVy = 0;
+      boss.heroOnGround = true;
+    }
+  } else {
+    boss.heroY = floorY;
+    boss.heroVy = 0;
+    boss.heroOnGround = true;
+  }
+  const speedPx = dt > 0 ? Math.abs(boss.heroX - prevHeroX) / dt : 0;
+  boss.heroVx = speedPx;
+  if (speedPx > 4.0) {
+    boss.heroWalkPhase = (boss.heroWalkPhase || 0) + (speedPx / 14.0) * dt;
   }
 }
 
@@ -269,20 +308,24 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
       ctx.save();
       ctx.translate(Math.round(rx + rShiver), ry);
       ctx.scale(boss.heroDir || 1, 1);
-      // Clean frame mapping from companion_sheet.png: 0=idle, 1/2=walk, 3=wave, 6=shy/nervous, 7=bouquet/warm.
       let rFrame = 0;
-      if (entering || exiting) {
-        rFrame = (Math.floor(time * 9) % 2 === 0) ? 1 : 2;
-      } else if (boss.phase === 4) {
-        rFrame = 3;
-      } else if (boss.step >= 2) {
+      const airborne = !(boss.heroOnGround ?? true);
+      const moving = (boss.heroVx || 0) > 4.0;
+      if (airborne && imgs.interactExt) {
+        ctx.drawImage(imgs.interactExt, 0, 3 * 48, 48, 48, -24, -42, 48, 48);
+        rFrame = -1;
+      } else if (moving) {
+        rFrame = (Math.floor(boss.heroWalkPhase || 0) % 2 === 0) ? 1 : 2;
+      } else if (boss.phase === 4 || boss.step >= 2) {
         rFrame = 3;
       } else if (boss.step === 1) {
         rFrame = 0;
       } else {
         rFrame = 6;
       }
-      ctx.drawImage(imgs.companion, rFrame * 48, 0, 48, 48, -24, -42, 48, 48);
+      if (rFrame >= 0) {
+        ctx.drawImage(imgs.companion, rFrame * 48, 0, 48, 48, -24, -42, 48, 48);
+      }
 
       // Soft warm glowing wick flame pulsing delicately between R. and Poppy (zero boxy blue square!).
       if (boss.phase === 1 && !entering) {

@@ -1170,14 +1170,14 @@ export function drawMicroCoupleOverlay(
     }
   }
 
-  // Step 10h: Sakura Petal-in-Hair Brush & Running Turn-Pivot Heel Dust (Section 9.2 #6, Section 9.3 #1).
+  // Step 10h: Sakura Petal-in-Hair Drift & Running Turn-Pivot Heel Dust (never double-draw over live actors!).
   if (micro.petalBrushActive > 0) {
+    const petalDriftY = Math.round((1 - Math.min(1, micro.petalBrushActive)) * 14);
+    const petalDriftX = Math.round(Math.sin(time * 6) * 2);
     ctx.fillStyle = MICRO_PALETTE.sakuraLit;
-    ctx.fillRect(playerScreenX - 2, playerScreenY - 38, 3, 2);
-    if (heroScreenX !== null && imgs?.coupleDuet && Math.abs(playerScreenX - heroScreenX) < 48) {
-      const brushCol = micro.petalBrushActive > 0.65 ? 2 : 3;
-      const midX = Math.round((playerScreenX + heroScreenX) * 0.5);
-      ctx.drawImage(imgs.coupleDuet, brushCol * 64, 4 * 56, 64, 56, midX - 32, playerScreenY - 50, 64, 56);
+    ctx.fillRect(playerScreenX - 2 + petalDriftX, playerScreenY - 38 + petalDriftY, 3, 2);
+    if (heroScreenX !== null && Math.abs(playerScreenX - heroScreenX) < 58 && imgs?.emotes) {
+      ctx.drawImage(imgs.emotes, 16, 0, 16, 16, Math.round((playerScreenX + heroScreenX) * 0.5) - 8, playerScreenY - 56, 16, 16);
     }
   }
   if (micro.turnPivotTimer > 0) {

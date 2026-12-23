@@ -24,6 +24,7 @@ import {
   drawActorBacklightRim,
   drawOutlinedEmote15x,
   drawFestivalBackLantern,
+  awardFestivalLight,
 } from "./photo_reel.js";
 
 export const TOWER_GATE = {
@@ -92,6 +93,33 @@ const WISH_OPTIONS = [
   },
 ];
 
+function findSupportingTowerLedge(x, y) {
+  // Step 1: Locate the exact static stone ledge supporting an actor at elevation y so R. NEVER floats off platform edges!
+  let best = null;
+  let bestDist = Infinity;
+  for (const ledge of STATIC_LEDGES) {
+    if (Math.abs(ledge.y - y) <= 12) {
+      const clampedX = Math.max(ledge.x, Math.min(ledge.x + ledge.w, x));
+      const dist = Math.abs(x - clampedX) + Math.abs(ledge.y - y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = ledge;
+      }
+    }
+  }
+  return best;
+}
+
+function clampHeroToTowerLedge(targetX, currentY) {
+  const ledge = findSupportingTowerLedge(targetX, currentY);
+  if (!ledge) return { x: Math.max(52, Math.min(428, targetX)), y: currentY };
+  const margin = Math.min(14, Math.floor(ledge.w * 0.25));
+  return {
+    x: Math.max(ledge.x + margin, Math.min(ledge.x + ledge.w - margin, targetX)),
+    y: ledge.y,
+  };
+}
+
 function checkpointForSavedBeat(beatIndex) {
   // Step 1: Map saved floor beat (1..4) onto grounded stone deck coordinates.
   if (beatIndex >= 4) return { x: 236, y: FLOOR4_BELFRY_DECK_Y, beat: 4 };
@@ -128,15 +156,22 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     pFacing: 1,
     pOnGround: true,
     pCrouch: false,
+    pWalkPhase: 0,
     jumpsLeft: 2,
     jumpLatch: false,
     ridingHand: false,
 
     hx: start.x - 24,
     hy: start.y,
+    hvx: 0,
     hFacing: 1,
+    hWalkPhase: 0,
     rope1Dropped: start.beat >= 2,
     rope2Dropped: start.beat >= 3,
+    rope1Unroll: start.beat >= 2 ? 1.0 : 0,
+    rope2Unroll: start.beat >= 3 ? 1.0 : 0,
+    pendingClimb: null, // null | { ropeId, ropeX, fromY, toY, duration }
+    ropeDropAnimTimer: 0,
     heroClimb: null, // null | { ropeX, fromY, toY, t, duration }
     boostAnimTimer: 0,
     highFiveTimer: 0,
@@ -153,9 +188,12 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     gustState: "calm", // "calm" | "telegraph" | "blowing"
     grippingIvy: false,
 
-    // Summit wrist-catch near-fail & meteor shower wish finale
-    finalePhase: "none", // "none" | "wrist_catch" | "wish_choice" | "stargaze"
+    // Summit wrist-catch near-fail, Great Festival Bell ring & meteor shower wish finale
+    finalePhase: "none", // "none" | "wrist_catch" | "bell_ring" | "wish_choice" | "stargaze"
     finaleTimer: 0,
+    bellRung: false,
+    bellSwingTimer: 0,
+    bellWaveRadius: 0,
     selectedWishIdx: 0,
     wishChosen: false,
     signatureTriggered: false,
@@ -236,7 +274,23 @@ function lockWishChoice(state, wishIdx, audio, helpers) {
 export function interactTowerChapter(state, audio, helpers) {
   if (!state || state.exiting) return false;
 
-  // Step 1: Summit balcony wish selection & exit handoff.
+  // Step 1: Summit balcony Great Festival Bell ring, wish selection & exit handoff.
+  if (state.finalePhase === "bell_ring") {
+    if (!state.bellRung) {
+      state.bellRung = true;
+      state.bellSwingTimer = 3.4;
+      state.bellWaveRadius = 6;
+      state.hitstopTimer = 0.065;
+      state.shakeTimer = 0.22;
+      audio?.playBell?.(5);
+      audio?.playVictorySwell?.();
+      spawnMeteorShower(state);
+      pushTowerSparks(state, 256, 92, 24, ["#fad672", "#fff4e2", "#f8bcc8"]);
+      state.poppyLine = "Look at all the village lanterns answering down in the valley!";
+      state.poppyLineTimer = 2.6;
+    }
+    return true;
+  }
   if (state.finalePhase === "wish_choice") {
     lockWishChoice(state, state.selectedWishIdx, audio, helpers);
     return true;
@@ -251,7 +305,7 @@ export function interactTowerChapter(state, audio, helpers) {
   if (
     Math.abs(state.px - 284) <= 34 &&
     Math.abs(state.py - 1076) <= 14 &&
-    Math.abs(state.hx - state.px) <= 44
+    Math.abs(state.hx - state.px) <= 48
   ) {
     state.pvy = -332;
     state.px = 286;
@@ -260,17 +314,23 @@ export function interactTowerChapter(state, audio, helpers) {
     state.hitstopTimer = 0.05;
     audio?.playUpdraftWhoosh?.();
     pushTowerSparks(state, state.px, state.py - 12, 14, ["#fad672", "#fff4e2", "#f8bcc8"]);
-    state.heroLine = "Up you go! Tap the rope spool [E] on top so I can climb up after you!";
+    state.heroLine = "Up you go! Unroll the hemp rope spool [E] on top so I can climb up after you!";
     state.heroLineTimer = 3.8;
     return true;
   }
 
-  // Rope Spool #1 at (x = 274, y = 972) -> R. climbs hand-over-hand on foot!
-  if (!state.rope1Dropped && Math.abs(state.px - 274) <= 36 && Math.abs(state.py - 972) <= 14) {
+  // Rope Spool #1 at (x = 274, y = 972) -> Poppy kneels to unroll rope downward, then R. climbs hand-over-hand!
+  if (!state.rope1Dropped && Math.abs(state.px - 274) <= 38 && Math.abs(state.py - 972) <= 14) {
     state.rope1Dropped = true;
-    state.heroClimb = { ropeX: 270, fromY: 1076, toY: 972, t: 0, duration: 1.05 };
+    state.rope1Unroll = 0.04;
+    state.ropeDropAnimTimer = 0.44;
+    state.pvx = 0;
+    state.pFacing = -1;
+    state.pendingClimb = { ropeId: 1, ropeX: 270, fromY: 1076, toY: 972, duration: 1.08 };
     audio?.playNoteRing?.(2);
-    pushTowerSparks(state, 270, 972, 10, ["#fad672", "#fff4e2"]);
+    pushTowerSparks(state, 270, 972, 12, ["#fad672", "#d9a86c", "#fff4e2"]);
+    state.poppyLine = "Catch the rope, R.!";
+    state.poppyLineTimer = 1.6;
     return true;
   }
 
@@ -287,17 +347,23 @@ export function interactTowerChapter(state, audio, helpers) {
     state.hitstopTimer = 0.05;
     audio?.playUpdraftWhoosh?.();
     pushTowerSparks(state, state.px, state.py - 12, 14, ["#fad672", "#fff4e2", "#f8bcc8"]);
-    state.heroLine = "Nice vault! Drop the brass chain rope [E] so I can join you by the clock face!";
+    state.heroLine = "Nice vault! Unlatch the brass rope spool [E] so I can climb up to the clock face!";
     state.heroLineTimer = 3.8;
     return true;
   }
 
-  // Rope Spool #2 at (x = 132, y = 636)
+  // Rope Spool #2 at (x = 132, y = 636) -> animated unroll + R. hand-over-hand climb!
   if (!state.rope2Dropped && Math.abs(state.px - 132) <= 38 && Math.abs(state.py - FLOOR3_CLOCK_DECK_Y) <= 14) {
     state.rope2Dropped = true;
-    state.heroClimb = { ropeX: 132, fromY: 744, toY: FLOOR3_CLOCK_DECK_Y, t: 0, duration: 1.05 };
+    state.rope2Unroll = 0.04;
+    state.ropeDropAnimTimer = 0.44;
+    state.pvx = 0;
+    state.pFacing = 1;
+    state.pendingClimb = { ropeId: 2, ropeX: 132, fromY: 744, toY: FLOOR3_CLOCK_DECK_Y, duration: 1.08 };
     audio?.playNoteRing?.(4);
-    pushTowerSparks(state, 132, FLOOR3_CLOCK_DECK_Y, 10, ["#fad672", "#fff4e2"]);
+    pushTowerSparks(state, 132, FLOOR3_CLOCK_DECK_Y, 12, ["#fad672", "#d9a86c", "#fff4e2"]);
+    state.poppyLine = "Rope's down - climb on up!";
+    state.poppyLineTimer = 1.6;
     return true;
   }
 
@@ -367,6 +433,31 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
 
   state.animTime += dt;
   if (state.boostAnimTimer > 0) state.boostAnimTimer = Math.max(0, state.boostAnimTimer - dt);
+  if (state.ropeDropAnimTimer > 0) state.ropeDropAnimTimer = Math.max(0, state.ropeDropAnimTimer - dt);
+  if (state.bellSwingTimer > 0) state.bellSwingTimer = Math.max(0, state.bellSwingTimer - dt);
+  if (state.bellWaveRadius > 0) {
+    state.bellWaveRadius += 190 * dt;
+    if (state.bellWaveRadius > 320) state.bellWaveRadius = 0;
+  }
+  if (state.rope1Dropped && state.rope1Unroll < 1) {
+    state.rope1Unroll = Math.min(1, (state.rope1Unroll || 0) + dt * 2.5);
+  }
+  if (state.rope2Dropped && state.rope2Unroll < 1) {
+    state.rope2Unroll = Math.min(1, (state.rope2Unroll || 0) + dt * 2.5);
+  }
+  if (state.pendingClimb) {
+    const unroll = state.pendingClimb.ropeId === 1 ? state.rope1Unroll : state.rope2Unroll;
+    if (unroll >= 0.92) {
+      state.heroClimb = {
+        ropeX: state.pendingClimb.ropeX,
+        fromY: state.pendingClimb.fromY,
+        toY: state.pendingClimb.toY,
+        t: 0,
+        duration: state.pendingClimb.duration,
+      };
+      state.pendingClimb = null;
+    }
+  }
   if (state.highFiveTimer > 0) state.highFiveTimer = Math.max(0, state.highFiveTimer - dt);
   if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   if (state.stageBannerTimer > 0) state.stageBannerTimer = Math.max(0, state.stageBannerTimer - dt);
@@ -388,6 +479,8 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (state.finalePhase !== "none") {
     state.finaleTimer += dt;
     state.hudProgress = 1.0;
+    state.hudTitle = "CLOCKTOWER - STARLIGHT SUMMIT";
+    state.stageBannerTimer = 0;
     const targetCamY = Math.max(0, BALCONY_SUMMIT_Y - 164);
     state.camY += (targetCamY - state.camY) * Math.min(1, dt * 5.0);
 
@@ -400,26 +493,39 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
 
     if (state.finalePhase === "wrist_catch") {
       if (state.finaleTimer >= 1.45) {
+        state.finalePhase = "bell_ring";
+        state.finaleTimer = 0;
+        state.bellRung = false;
+        state.px = 266;
+        state.py = BALCONY_SUMMIT_Y;
+        state.hx = 244;
+        state.hy = BALCONY_SUMMIT_Y;
+        state.heroLine = "We made the summit belfry! Pull the crimson bell rope [E] with me to wake the valley lanterns!";
+        state.heroLineTimer = 4.2;
+      }
+      return;
+    }
+
+    if (state.finalePhase === "bell_ring") {
+      if (!state.bellRung && (keys?.has?.("Space") || keys?.has?.("Enter") || state.finaleTimer >= 2.2)) {
+        interactTowerChapter(state, audio, helpers);
+      }
+      if (state.bellRung && state.finaleTimer >= 2.35) {
         state.finalePhase = "wish_choice";
         state.finaleTimer = 0;
-        state.px = 268;
-        state.py = BALCONY_SUMMIT_Y;
-        state.hx = 242;
-        state.hy = BALCONY_SUMMIT_Y;
-        spawnMeteorShower(state);
-
         if (!state.signatureTriggered) {
           state.signatureTriggered = true;
           const statsObj = helpers?.stats || state._localStats;
+          awardFestivalLight(statsObj, "clocktower");
           const effort = getEffortCelebrationLine(statsObj, "tower", "R.");
-          state.heroLine = `${effort.line} Look up - shooting stars over the whole valley! Make a wish quick!`;
+          state.heroLine = `${effort.line} Shooting stars right over the belfry - make a wish quick!`;
           state.heroLineTimer = 5.2;
           helpers?.onSignature?.({
             id: "clocktower",
             caption: "Above the whole valley.",
             focusX: 256,
-            focusY: 126,
-            festivalLightId: null,
+            focusY: 120,
+            festivalLightId: "clocktower",
             hardEarned: effort.hardEarned,
           });
         }
@@ -427,7 +533,16 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
       return;
     }
 
-    if (state.finalePhase === "wish_choice") {
+    if (state.finalePhase === "bell_ring" && !state.bellRung) {
+      const prompt = "E RING SUMMIT FESTIVAL BELL!";
+      const pw = prompt.length * 4 + 14;
+      const px = Math.round(240 - pw * 0.5);
+      ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
+      ctx.fillRect(px, 204, pw, 13);
+      ctx.strokeStyle = "#fad672";
+      ctx.strokeRect(px + 0.5, 204.5, pw - 1, 12);
+      drawPixelText(ctx, px + 7, 208, prompt, "#fad672", "#1b1224");
+    } else if (state.finalePhase === "wish_choice") {
       if (keys?.has?.("Digit1") || keys?.has?.("KeyA") || keys?.has?.("ArrowLeft")) {
         state.selectedWishIdx = 0;
       } else if (keys?.has?.("Digit2") || keys?.has?.("KeyD") || keys?.has?.("ArrowRight")) {
@@ -554,10 +669,13 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   state.grippingIvy = Boolean(crouchOrGripHeld && inIvyZone && state.pOnGround);
   state.pCrouch = state.grippingIvy;
 
-  const moveDir = (rightHeld ? 1 : 0) - (leftHeld ? 1 : 0);
+  const moveDir = state.ropeDropAnimTimer > 0 ? 0 : (rightHeld ? 1 : 0) - (leftHeld ? 1 : 0);
   if (moveDir !== 0 && !state.grippingIvy) state.pFacing = moveDir;
-  const targetVx = state.grippingIvy ? 0 : moveDir * 116;
+  const targetVx = state.grippingIvy || state.ropeDropAnimTimer > 0 ? 0 : moveDir * 116;
   state.pvx += (targetVx - state.pvx) * Math.min(1, dt * 12);
+  if (Math.abs(state.pvx) > 4 && state.pOnGround) {
+    state.pWalkPhase = (state.pWalkPhase || 0) + (Math.abs(state.pvx) / 14.0) * dt;
+  }
 
   // Belfry wind push if not gripping ivy!
   if (state.gustState === "blowing" && !state.grippingIvy) {
@@ -662,35 +780,60 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     return;
   }
 
-  // Step 6: R. Honest Co-Op Traversal (climbs ropes hand-over-hand, walks ledges, zero magical warping!).
+  // Step 6: R. Honest Grounded Co-Op Traversal (climbs ropes/ladders hand-over-hand, clamps strictly inside stone ledges, velocity-locked walk!).
+  const prevHx = state.hx;
   if (state.heroClimb) {
     state.heroClimb.t += dt;
     const u = Math.min(1, state.heroClimb.t / state.heroClimb.duration);
-    state.hx = state.heroClimb.ropeX;
+    state.hx = state.heroClimb.ropeX + Math.sin(u * Math.PI * 3) * 1.2;
     state.hy = state.heroClimb.fromY + (state.heroClimb.toY - state.heroClimb.fromY) * u;
+    state.hvx = 0;
     if (u >= 1) {
-      state.hy = state.heroClimb.toY;
+      const landed = clampHeroToTowerLedge(state.heroClimb.ropeX, state.heroClimb.toY);
+      state.hx = landed.x;
+      state.hy = landed.y;
       state.heroClimb = null;
-      state.highFiveTimer = 0.32;
+      state.highFiveTimer = 0.34;
       audio?.playHighFiveClap?.();
     }
   } else {
-    // Follow Poppy along whichever floor R. has physically climbed to!
-    let targetHx = state.px - 22 * state.pFacing;
-    let targetHy = state.hy;
+    // Check honest vertical ladder/step transitions between stone decks so R. NEVER floats across gaps or walls!
     if (!state.rope1Dropped && state.py < 1000) {
-      // R. waits below Ledge 1 waving up at the rope spool!
-      targetHx = 276;
-      targetHy = 1076;
-    } else if (state.rope1Dropped && !state.rope2Dropped && state.py < 660) {
-      targetHx = 120;
-      targetHy = 744;
-    } else {
-      targetHy = state.py;
+      // Wait on Ledge (204..320, y=1076) waving up at Rope Spool #1!
+      state.hy = 1076;
+    } else if (state.rope1Dropped && state.hy > 940 && state.py <= FLOOR2_DECK_Y + 8) {
+      // Step down/across onto Floor 2 Deck (y=910) once Poppy reaches Floor 2
+      const hop = clampHeroToTowerLedge(state.px - 24, FLOOR2_DECK_Y);
+      state.hy = hop.y;
+    } else if (state.beat >= 2 && state.hy > 780 && state.py <= 752) {
+      // Climb side clockwork iron rungs onto the Boost #2 ledge (y=744)
+      state.heroClimb = { ropeX: 96, fromY: state.hy, toY: 744, t: 0, duration: 0.78 };
+    } else if (state.rope2Dropped && state.hy > 420 && state.py <= FLOOR4_BELFRY_DECK_Y + 12) {
+      // Climb east belfry iron ladder up to Floor 4 Belfry Deck (y=368) once Poppy rides the Minute Hand up!
+      state.heroClimb = { ropeX: 382, fromY: state.hy, toY: FLOOR4_BELFRY_DECK_Y, t: 0, duration: 1.05 };
+    } else if (state.hy > 220 && state.py <= 218) {
+      // Climb upper belfry iron ladder to Summit Balcony (y=152) in time to catch Poppy's wrist!
+      state.heroClimb = { ropeX: 374, fromY: state.hy, toY: BALCONY_SUMMIT_Y, t: 0, duration: 0.86 };
+    } else if (state.pOnGround && !state.ridingHand && Math.abs(state.py - state.hy) <= 64) {
+      const sameFloorLedge = findSupportingTowerLedge(state.px, state.py);
+      if (sameFloorLedge && Math.abs(sameFloorLedge.y - state.hy) <= 64) {
+        state.hy = sameFloorLedge.y;
+      }
     }
-    state.hx += (targetHx - state.hx) * Math.min(1, dt * 5.2);
-    state.hy += (targetHy - state.hy) * Math.min(1, dt * 7.5);
-    state.hFacing = state.px >= state.hx ? 1 : -1;
+
+    let desiredHx = state.px - 26 * (state.pFacing || 1);
+    if (!state.rope1Dropped && state.py < 1000) desiredHx = 276;
+    else if (state.rope1Dropped && !state.rope2Dropped && state.py < 660) desiredHx = 120;
+    const clamped = clampHeroToTowerLedge(desiredHx, state.hy);
+    const dxHero = clamped.x - state.hx;
+    const maxStep = 104 * dt;
+    state.hx += Math.abs(dxHero) <= maxStep ? dxHero : Math.sign(dxHero) * maxStep;
+    state.hy = clamped.y;
+    state.hvx = dt > 0 ? (state.hx - prevHx) / dt : 0;
+    if (Math.abs(state.hvx) > 4) {
+      state.hWalkPhase = (state.hWalkPhase || 0) + (Math.abs(state.hvx) / 14.0) * dt;
+    }
+    state.hFacing = Math.abs(state.hvx) > 8 ? (state.hvx > 0 ? 1 : -1) : state.px >= state.hx ? 1 : -1;
   }
 
   // Step 7: Floor Progression & Summit Parapet Wrist-Catch Trigger!
@@ -813,6 +956,29 @@ export function drawTowerChapter(
 
   ctx.save();
   ctx.translate(sceneOffsetX, 0);
+
+  // Distant Valley Festival Lantern Panorama visible once near the open Summit Balcony!
+  if (camY < 260) {
+    const vistaAlpha = Math.max(0, Math.min(1, (260 - camY) / 180));
+    ctx.save();
+    for (let lIdx = 0; lIdx < 34; lIdx++) {
+      const lx = ((lIdx * 53 + 24) % 448) + 16;
+      const rise = ((time * (5 + (lIdx % 4) * 1.8) + lIdx * 17) % 118);
+      const ly = Math.round(232 - rise);
+      if (ly < 46) continue;
+      const flare = state.bellRung ? 1.35 : 0.85;
+      ctx.globalAlpha = vistaAlpha * Math.min(1, (rise / 24)) * Math.min(1, (ly - 42) / 36);
+      ctx.fillStyle = lIdx % 3 === 0 ? "rgba(248, 188, 200, 0.32)" : "rgba(250, 214, 114, 0.34)";
+      ctx.beginPath();
+      ctx.arc(lx, ly, (lIdx % 4 === 0 ? 5 : 3.5) * flare, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = lIdx % 3 === 0 ? "#f8bcc8" : "#fad672";
+      ctx.fillRect(lx - 1, ly - 1, lIdx % 4 === 0 ? 3 : 2, lIdx % 4 === 0 ? 4 : 3);
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(lx, ly, 1, 1);
+    }
+    ctx.restore();
+  }
 
   // Meteor shower streaks across the balcony sky!
   for (const m of state.meteors) {
@@ -960,17 +1126,84 @@ export function drawTowerChapter(
     }
   }
 
-  // Co-Op Stirrup Boost Chalk Marks & Rope Spools
+  // Summit Belfry Timber Arch & Great Hanging Brass Festival Bell at (256, 86)!
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(190, 56, 8, 96);
+  ctx.fillRect(314, 56, 8, 96);
+  ctx.fillRect(182, 48, 148, 10);
+  ctx.fillStyle = "#6e4236";
+  ctx.fillRect(192, 57, 4, 94);
+  ctx.fillRect(316, 57, 4, 94);
+  ctx.fillRect(184, 50, 144, 6);
+  // Decorative summit parapet iron balustrade
+  for (let railX = 192; railX <= 396; railX += 12) {
+    ctx.fillStyle = "#2c1b33";
+    ctx.fillRect(railX, BALCONY_SUMMIT_Y - 11, 2, 11);
+  }
+  ctx.fillStyle = "#864f3b";
+  ctx.fillRect(190, BALCONY_SUMMIT_Y - 12, 210, 2);
+
+  const bellSwing = state.bellSwingTimer > 0 ? Math.sin(time * 9.5) * 0.28 * (state.bellSwingTimer / 3.4) : Math.sin(time * 1.4) * 0.03;
+  ctx.save();
+  ctx.translate(256, 58);
+  ctx.rotate(bellSwing);
+  // Braided crimson pull-rope hanging down to balcony hand height
+  ctx.fillStyle = "#d83e3b";
+  ctx.fillRect(-1, 24, 2, 54);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(-2, 74, 4, 5);
+  // Outlined 16-bit Great Brass Summit Bell
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-11, 4, 22, 18);
+  ctx.fillRect(-14, 19, 28, 6);
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(-9, 6, 18, 15);
+  ctx.fillRect(-12, 20, 24, 4);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(-6, 7, 5, 13);
+  ctx.fillRect(-2, 23, 4, 4);
+  ctx.restore();
+
+  if (state.bellWaveRadius > 0) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(250, 214, 114, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(256, 82, state.bellWaveRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Co-Op Stirrup Boost Chalk Marks, Wooden Rope Spools & Animated Unrolling Hemp Ropes!
   ctx.fillStyle = "#fad672";
   ctx.fillRect(276, 1074, 18, 2);
   ctx.fillRect(104, 742, 18, 2);
+  // Physical wooden rope spools mounted on the upper ledges
+  for (const [spX, spY, dropped] of [[270, 972, state.rope1Dropped], [132, FLOOR3_CLOCK_DECK_Y, state.rope2Dropped]]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(spX - 5, spY - 7, 10, 7);
+    ctx.fillStyle = dropped ? "#864f3b" : "#d9a86c";
+    ctx.fillRect(spX - 4, spY - 6, 8, 5);
+  }
   if (state.rope1Dropped) {
+    const len1 = Math.round(104 * (state.rope1Unroll ?? 1));
+    const sway1 = state.rope1Unroll < 1 ? Math.round(Math.sin(time * 22) * 3) : state.heroClimb ? Math.round(Math.sin(time * 16) * 1.5) : 0;
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(268 + sway1, 972, 5, len1);
     ctx.fillStyle = "#d9a86c";
-    ctx.fillRect(269, 972, 3, 104);
+    ctx.fillRect(269 + sway1, 972, 3, len1);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(268 + sway1, 972 + Math.max(0, len1 - 4), 5, 4);
   }
   if (state.rope2Dropped) {
+    const len2 = Math.round(108 * (state.rope2Unroll ?? 1));
+    const sway2 = state.rope2Unroll < 1 ? Math.round(Math.sin(time * 22) * 3) : state.heroClimb ? Math.round(Math.sin(time * 16) * 1.5) : 0;
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(130 + sway2, FLOOR3_CLOCK_DECK_Y, 5, len2);
     ctx.fillStyle = "#d9a86c";
-    ctx.fillRect(131, FLOOR3_CLOCK_DECK_Y, 3, 108);
+    ctx.fillRect(131 + sway2, FLOOR3_CLOCK_DECK_Y, 3, len2);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(130 + sway2, FLOOR3_CLOCK_DECK_Y + Math.max(0, len2 - 4), 5, 4);
   }
 
   // Contextual world prompts right above Boost Marks & Rope Spools!
@@ -998,40 +1231,82 @@ export function drawTowerChapter(
     drawActorBacklightRim(ctx, 256, BALCONY_SUMMIT_Y, 1.1);
     ctx.drawImage(imgs.coupleDuet, 4 * 64, 3 * 56, 64, 56, 256 - 32, BALCONY_SUMMIT_Y - 50, 64, 56);
   } else {
-    // Draw R. (climbing rope, stirrup boost, high-five, or following!)
+    // Draw SINGLE-CHARACTER R. (hand-over-hand climb, solo stirrup boost heave, velocity-locked walk, or looking up at Poppy!)
     drawActorBacklightRim(ctx, Math.round(state.hx), Math.round(state.hy), 0.9);
     ctx.save();
-    ctx.translate(Math.round(state.hx), Math.round(state.hy));
-    if (state.hFacing < 0) ctx.scale(-1, 1);
-    if (state.heroClimb && imgs?.coupleDuet) {
-      ctx.drawImage(imgs.coupleDuet, 3 * 64, 3 * 56, 64, 56, -32, -50, 64, 56);
-    } else if (state.boostAnimTimer > 0 && imgs?.coupleDuet) {
-      const bCol = state.boostAnimTimer > 0.24 ? 0 : 1;
-      ctx.drawImage(imgs.coupleDuet, bCol * 64, 3 * 56, 64, 56, -32, -50, 64, 56);
-    } else if (state.highFiveTimer > 0 && imgs?.interactExt) {
-      ctx.drawImage(imgs.interactExt, 9 * 48, 3 * 48, 48, 48, -24, -42, 48, 48);
-    } else if (imgs?.companion) {
-      ctx.drawImage(imgs.companion, 0, 0, 48, 48, -24, -42, 48, 48);
+    const heroWalking = Math.abs(state.hvx || 0) > 4;
+    const heroBreathY = !heroWalking && !state.heroClimb && Math.sin(time * 2.4) > 0.65 ? -1 : 0;
+    ctx.translate(Math.round(state.hx), Math.round(state.hy) + heroBreathY);
+    if (state.heroClimb) {
+      // Hand-over-hand alternating climb frames using single-character R. sheet (NEVER a 2-character coupleDuet cell!)
+      const climbFlip = Math.floor(time * 9) % 2 === 0 ? 1 : -1;
+      ctx.scale(climbFlip, 1);
+      if (imgs?.companionAction) {
+        const cCol = Math.floor(time * 9) % 2 === 0 ? 8 : 9;
+        ctx.drawImage(imgs.companionAction, cCol * 48, 0, 48, 48, -24, -42, 48, 48);
+      } else if (imgs?.companion) {
+        ctx.drawImage(imgs.companion, 2 * 48, 0, 48, 48, -24, -42, 48, 48);
+      }
+    } else {
+      if (state.hFacing < 0) ctx.scale(-1, 1);
+      if (state.boostAnimTimer > 0) {
+        // Solo R. crouch -> upward stirrup heave + golden boost wind-arc (eliminates duplicate Poppy clone!)
+        if (imgs?.companionAction) {
+          const bCol = state.boostAnimTimer > 0.24 ? 3 : 9;
+          ctx.drawImage(imgs.companionAction, bCol * 48, 0, 48, 48, -24, -42, 48, 48);
+        } else if (imgs?.companion) {
+          ctx.drawImage(imgs.companion, 3 * 48, 0, 48, 48, -24, -42, 48, 48);
+        }
+        ctx.strokeStyle = "#fad672";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(8, -26, 14, Math.PI * 0.85, Math.PI * 1.65);
+        ctx.stroke();
+      } else if (state.highFiveTimer > 0 && imgs?.interactExt) {
+        ctx.drawImage(imgs.interactExt, 9 * 48, 3 * 48, 48, 48, -24, -42, 48, 48);
+      } else if (!heroWalking && state.py < state.hy - 34 && imgs?.interactExt) {
+        // Shading brow looking fondly up at Poppy climbing above him!
+        ctx.drawImage(imgs.interactExt, 3 * 48, 3 * 48, 48, 48, -24, -42, 48, 48);
+      } else if (imgs?.companion) {
+        const hCol = heroWalking
+          ? 1 + (Math.floor(state.hWalkPhase || 0) % 2)
+          : state.finalePhase === "bell_ring"
+            ? 3
+            : Math.sin(time * 1.6) > 0.72
+              ? 4
+              : 0;
+        ctx.drawImage(imgs.companion, hCol * 48, 0, 48, 48, -24, -42, 48, 48);
+      }
     }
     ctx.restore();
 
-    // Draw Poppy
+    // Draw Poppy (with animated kneeling rope-unroll, somersault, ivy grip, and velocity-proportional walk!)
     drawActorBacklightRim(ctx, Math.round(state.px), Math.round(state.py), 0.95);
     const poppySheet = styledPoppyImg || imgs?.poppy;
     ctx.save();
     ctx.translate(Math.round(state.px), Math.round(state.py));
     if (state.pFacing < 0) ctx.scale(-1, 1);
-    if (state.highFiveTimer > 0 && imgs?.interactExt) {
+    if (state.ropeDropAnimTimer > 0 && imgs?.interactExt) {
+      // Kneel & unlatch/toss the coiled hemp rope down to R.!
+      ctx.drawImage(imgs.interactExt, 0, 1 * 48, 48, 48, -24, -42, 48, 48);
+    } else if (state.highFiveTimer > 0 && imgs?.interactExt) {
       ctx.drawImage(imgs.interactExt, 9 * 48, 2 * 48, 48, 48, -24, -42, 48, 48);
     } else if (!state.pOnGround && state.jumpsLeft === 0 && imgs?.interactExt) {
       const somCol = 4 + (Math.floor(time * 10) % 3);
       ctx.drawImage(imgs.interactExt, somCol * 48, 0, 48, 48, -24, -42, 48, 48);
     } else if (poppySheet) {
-      const pRow = state.grippingIvy ? 4 : !state.pOnGround ? 2 : Math.abs(state.pvx) > 12 ? 1 : 0;
-      const pCol = state.grippingIvy ? 0 : Math.floor(time * 6) % 3;
+      const poppyMoving = Math.abs(state.pvx) > 10 && state.pOnGround;
+      const pRow = state.grippingIvy ? 4 : !state.pOnGround ? 2 : poppyMoving ? 1 : 0;
+      const pCol = state.grippingIvy
+        ? 0
+        : !state.pOnGround
+          ? (state.pvy < 0 ? 1 : 2)
+          : poppyMoving
+            ? Math.floor(state.pWalkPhase || 0) % 6
+            : Math.floor(time * 2) % 3;
       ctx.drawImage(poppySheet, pCol * 48, pRow * 48, 48, 48, -24, -42, 48, 48);
     }
-    drawFestivalBackLantern(ctx, lightCount, state.grippingIvy, time);
+    drawFestivalBackLantern(ctx, lightCount, state.grippingIvy || state.ropeDropAnimTimer > 0, time);
     ctx.restore();
   }
 
@@ -1065,7 +1340,16 @@ export function drawTowerChapter(
 
     drawPixelText(ctx, 10, 11, "ESC BREATHER", "#f2d6cc", "#1b1224");
 
-    if (state.finalePhase === "wish_choice") {
+    if (state.finalePhase === "bell_ring" && !state.bellRung) {
+      const prompt = "E RING SUMMIT FESTIVAL BELL!";
+      const pw = prompt.length * 4 + 14;
+      const px = Math.round(240 - pw * 0.5);
+      ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
+      ctx.fillRect(px, 204, pw, 13);
+      ctx.strokeStyle = "#fad672";
+      ctx.strokeRect(px + 0.5, 204.5, pw - 1, 12);
+      drawPixelText(ctx, px + 7, 208, prompt, "#fad672", "#1b1224");
+    } else if (state.finalePhase === "wish_choice") {
       ctx.fillStyle = "rgba(27, 18, 36, 0.94)";
       ctx.fillRect(72, 188, 336, 52);
       ctx.strokeStyle = "#fad672";

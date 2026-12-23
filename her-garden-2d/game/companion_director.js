@@ -9,12 +9,67 @@
 //     cleanly off-screen before retiring from that stop.
 
 export const COMPANION_STAY_ZONES = {
-  "c-meadow": { minX: 980, maxX: 1840, follow: true, minGap: 36, maxOffsetFromAnchor: 580, sendOff: "Go on ahead to the Windmill Ridge - I'll catch up!" },
-  "c-gust":   { minX: 2710, maxX: 3060, follow: false, minGap: 34, maxOffsetFromAnchor: 160, sendOff: "Mind the waterfall gorge ahead - see you at the canyon bridge!" },
-  "c-bamboo": { minX: 5430, maxX: 6120, follow: true, minGap: 36, maxOffsetFromAnchor: 520, sendOff: "Ring all 3 bells! I'll check the trail further east." },
-  "c-rain":   { minX: 7968, maxX: 8320, follow: false, minGap: 32, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
-  "c-ruins":  { minX: 12720, maxX: 13260, follow: true, minGap: 34, maxOffsetFromAnchor: 340, sendOff: "Govind's hens broke loose right ahead - coming right with you!" },
+  "c-meadow": { minX: 980, maxX: 1840, follow: true, minGap: 42, maxOffsetFromAnchor: 580, sendOff: "Go on ahead to the Windmill Ridge - I'll catch up!" },
+  "c-gust":   { minX: 2710, maxX: 3060, follow: false, minGap: 42, maxOffsetFromAnchor: 160, sendOff: "Mind the waterfall gorge ahead - see you at the canyon bridge!" },
+  "c-bamboo": { minX: 5430, maxX: 6120, follow: true, minGap: 42, maxOffsetFromAnchor: 520, sendOff: "Ring all 3 bells! I'll check the trail further east." },
+  "c-rain":   { minX: 7968, maxX: 8320, follow: false, minGap: 36, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
+  "c-ruins":  { minX: 12720, maxX: 13260, follow: true, minGap: 42, maxOffsetFromAnchor: 340, sendOff: "Govind's hens broke loose right ahead - coming right with you!" },
 };
+
+export function stepActorGroundPhysics(actor, targetX, maxSpeed, dt, groundYAtFn, minX = -Infinity, maxX = Infinity) {
+  // Step 1: Shared single-source-of-truth 16-bit companion ground & step-hop physics!
+  // Guarantees R. NEVER floats over terrace drops/thorns/gaps and walk frames scale strictly with actual px/s speed.
+  const prevX = actor.x ?? 0;
+  const clampedTarget = Math.max(minX, Math.min(maxX, targetX));
+  const dx = clampedTarget - prevX;
+  let nextX = prevX;
+
+  if (Math.abs(dx) > 1.0) {
+    const dir = dx >= 0 ? 1 : -1;
+    const candX = prevX + dir * Math.min(Math.abs(dx), maxSpeed * dt);
+    const candGy = groundYAtFn(candX);
+    const lookAheadGy = groundYAtFn(candX + dir * 9);
+    const curGy = groundYAtFn(prevX) ?? (actor.y ?? 208);
+    // Only advance onto valid ground whose step height is traversable (<= 26px terrace step).
+    if (candGy !== null && lookAheadGy !== null && Math.abs(candGy - curGy) <= 26) {
+      nextX = candX;
+      actor.facing = dir;
+      // Trigger a natural parabolic hop whenever stepping up/down a >= 6px stone/grass terrace!
+      if (Math.abs(candGy - curGy) >= 6 && (actor.onGround ?? true)) {
+        actor.vy = -138;
+        actor.onGround = false;
+      }
+    }
+  }
+
+  actor.x = nextX;
+  const actualVx = dt > 0 ? (actor.x - prevX) / dt : 0;
+  actor.vx = actualVx;
+  const absSpeed = Math.abs(actualVx);
+  actor.isWalking = absSpeed > 4.0;
+  if (actor.isWalking) {
+    actor.walkPhase = (actor.walkPhase || 0) + (absSpeed / 14.0) * dt;
+  }
+
+  // Vertical gravity & ground snap (zero mid-air floating!).
+  const floorY = groundYAtFn(actor.x);
+  if (floorY !== null) {
+    if ((actor.y ?? floorY) < floorY - 1 || !(actor.onGround ?? true)) {
+      actor.vy = Math.min(320, (actor.vy || 0) + 580 * dt);
+      actor.y = (actor.y ?? floorY) + actor.vy * dt;
+      if (actor.y >= floorY) {
+        actor.y = floorY;
+        actor.vy = 0;
+        actor.onGround = true;
+      }
+    } else {
+      actor.y = floorY;
+      actor.vy = 0;
+      actor.onGround = true;
+    }
+  }
+  return actor;
+}
 
 export function createCompanionState() {
   return {
@@ -37,6 +92,10 @@ export function isPlayerInsideStayZone(cameoId, playerX) {
 
 export function computeCameoSpawnX(cameo, playerX, camX, virtualW, groundYAtFn) {
   // Never spawn c-ruins directly over Govind's red barn door!
+  if (cameo.id === "c-rain") {
+    // R. is already sheltering under the Wisteria Lotus Willow with his red umbrella open!
+    return cameo.x;
+  }
   if (cameo.id === "c-ruins") {
     const leftEdge = Math.round(camX - 24);
     if (groundYAtFn(leftEdge) !== null && Math.abs(groundYAtFn(leftEdge) - cameo.y) <= 22 && leftEdge < cameo.x) {
@@ -70,15 +129,37 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
   const recordSpeed = () => {
     const speedPx = dt > 0 ? Math.abs(c.curX - prevX) / dt : 0;
     c.curVx = speedPx;
-    if (c.isWalking && speedPx > 2) {
-      const walkFps = Math.max(2.6, Math.min(9.6, speedPx * 0.088));
-      c.walkPhase = (c.walkPhase || 0) + dt * walkFps;
+    c.isWalking = speedPx > 4.0;
+    if (c.isWalking) {
+      c.walkPhase = (c.walkPhase || 0) + (speedPx / 14.0) * dt;
+    }
+    // Real vertical gravity + terrace hop so cameos NEVER float off 192->208 steps!
+    const floorGy = groundYAtFn(c.curX);
+    if (floorGy !== null) {
+      const curY = c.curY ?? floorGy;
+      if (Math.abs(floorGy - curY) >= 6 && (c.onGround ?? true)) {
+        c.vy = -132;
+        c.onGround = false;
+      }
+      if (curY < floorGy - 0.5 || !(c.onGround ?? true)) {
+        c.vy = Math.min(320, (c.vy || 0) + 580 * dt);
+        c.curY = curY + c.vy * dt;
+        if (c.curY >= floorGy) {
+          c.curY = floorGy;
+          c.vy = 0;
+          c.onGround = true;
+        }
+      } else {
+        c.curY = floorGy;
+        c.vy = 0;
+        c.onGround = true;
+      }
     }
   };
 
-  // Umbrella opens smoothly while greeting or sheltering on the Lotus island.
-  if (c.pose === "rain_umbrella" && (c.phase === "meet" || c.phase === "stay")) {
-    c.umbrellaProg = Math.min(1, (c.umbrellaProg || 0) + dt / 0.44);
+  // Umbrella opens smoothly as soon as R. is out in the Lotus rain (even while stepping into position).
+  if (c.pose === "rain_umbrella" && c.phase !== "exit") {
+    c.umbrellaProg = Math.min(1, (c.umbrellaProg || 0) + dt / 0.36);
   } else if (c.phase === "exit") {
     c.umbrellaProg = Math.max(0, (c.umbrellaProg || 0) - dt / 0.3);
   }
@@ -142,11 +223,37 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
           }
         }
       }
+      // Gentle personal-space adjustment:
+      // - Under shared rain umbrella (c-rain): step IN to 22px so the red umbrella genuinely shelters Poppy!
+      // - Elsewhere: keep >= 36px clean separation so R. never overshoots or clips Poppy.
+      const rawDist = Math.abs(p.x - c.curX);
+      if (c.pose === "rain_umbrella" && rawDist > 23 && rawDist < 68) {
+        const towardDir = p.x >= c.curX ? 1 : -1;
+        const shelterCand = c.curX + towardDir * Math.min(rawDist - 22, 48 * dt);
+        const shelterGy = groundYAtFn(shelterCand);
+        if (shelterGy !== null && Math.abs(shelterGy - (c.curY ?? c.y)) <= 22) {
+          c.curX = shelterCand;
+        }
+      } else if (c.pose !== "rain_umbrella" && rawDist < 36) {
+        const backDir = c.curX >= p.x ? 1 : -1;
+        const nudgeCand = c.curX + backDir * Math.min(36 - rawDist, 54 * dt);
+        const nudgeGy = groundYAtFn(nudgeCand);
+        const edgeOk = groundYAtFn(nudgeCand + backDir * 8);
+        if (nudgeGy !== null && edgeOk !== null && Math.abs(nudgeGy - (c.curY ?? c.y)) <= 22) {
+          c.curX = nudgeCand;
+          c.curY = (c.curY ?? nudgeGy) + (nudgeGy - (c.curY ?? nudgeGy)) * Math.min(1, dt * 12);
+        }
+      }
       if (!c.isWalking) {
         c.facing = p.x < c.curX ? -1 : 1;
         // R.'s Running Behind-the-Back Festival Ticket Secret when Poppy steps close!
         const closeDist = Math.abs(p.x - c.curX);
-        c.hidingSecret = closeDist < 46 && c.pose !== "rain_umbrella";
+        c.secretFlinchTimer = Math.max(0, (c.secretFlinchTimer || 0) - dt);
+        const wasHiding = Boolean(c.hidingSecret);
+        c.hidingSecret = closeDist < 54 && c.pose !== "rain_umbrella";
+        if (c.hidingSecret && !wasHiding) {
+          c.secretFlinchTimer = 0.32;
+        }
         if (c.hidingSecret && !c.secretTeased) {
           c.secretTeased = true;
           const secretLines = {
