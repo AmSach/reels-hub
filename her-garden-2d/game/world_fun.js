@@ -101,5 +101,5 @@ export const CHIME_GATES = [
 export const KITE_RIBBONS = [
   { id: "kr-cliff", baseX: 2560, baseY: 136, spanX: 64, spanY: 22, label: "Cliffside Kite Ribbon" },
   { id: "kr-orchard", baseX: 4610, baseY: 128, spanX: 58, spanY: 20, label: "Orchard Kite Ribbon" },
-  { id: "kr-pier", baseX: 14210, baseY: 126, spanX: 70, spanY: 24, label: "Starlight Kite Ribbon" },
+  { id: "kr-pier", baseX: 14210, baseY: 90, spanX: 70, spanY: 20, label: "Starlight Kite Ribbon" },
 ];

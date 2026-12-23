@@ -15,7 +15,7 @@ export const INDOOR_STATIONS = [
   { id: "vinyl", x: 198, label: "E MUSIC" },
   { id: "tea", x: 264, label: "E TEA" },
   { id: "book", x: 326, label: "E JOURNAL" },
-  { id: "cat", x: 388, label: "E PET" },
+  { id: "cat", x: 370, label: "E PET" },
 ];
 
 export const ROOM_FLOOR_Y = 204;
@@ -80,7 +80,7 @@ export function triggerIndoorCatPet(room, hintText) {
       maxLife: 1.0,
       color: i % 2 === 0 ? "#f8bcc8" : "#fad672",
       size: 2,
-      anchorX: 386,
+      anchorX: 370,
     });
   }
 }
@@ -114,7 +114,7 @@ export function stepIndoorRoom(room, dt, keys) {
   const dir = (moveR ? 1 : 0) - (moveL ? 1 : 0);
   room.vx = dir * 108;
   if (dir !== 0) room.facing = dir;
-  room.x = Math.max(58, Math.min(422, room.x + room.vx * dt));
+  room.x = Math.max(58, Math.min(364, room.x + room.vx * dt));
 }
 
 export function nearestIndoorStation(room) {
@@ -129,7 +129,9 @@ export function nearestIndoorStation(room) {
 
 export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, drawPixelText, styledPoppySheet, drawEarAccFn, keepsakes = null) {
   const time = runtime.time;
-  const offX = Math.round((virtualW - 480) * 0.5);
+  const offX = virtualW < 480
+    ? Math.max(virtualW - 458, Math.min(-22, Math.round(virtualW * 0.5 - room.x)))
+    : Math.round((virtualW - 480) * 0.5);
   const shX = room.shake > 0 ? Math.round((Math.random() - 0.5) * 4 * (room.shake / 0.34)) : 0;
   const shY = room.shake > 0 ? Math.round((Math.random() - 0.5) * 3 * (room.shake / 0.34)) : 0;
 
@@ -202,13 +204,13 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     }
   }
 
-  // Keepsake Photo & Memory Pin-Board (x=166..226, y=58..122, between left window & oak bookshelf!).
+  // Keepsake Photo & Memory Pin-Board (x=166..226, y=58..130, between left window & oak bookshelf!).
   ctx.fillStyle = "#3a221d";
-  ctx.fillRect(166, 58, 60, 64);
+  ctx.fillRect(166, 58, 60, 72);
   ctx.fillStyle = "#c89442";
-  ctx.fillRect(168, 60, 56, 60);
+  ctx.fillRect(168, 60, 56, 68);
   ctx.fillStyle = "#8a5a42";
-  ctx.fillRect(170, 62, 52, 56);
+  ctx.fillRect(170, 62, 52, 64);
   // Subtle cork grain speckles so the board looks handmade and tactile.
   ctx.fillStyle = "#a06d52";
   for (let gi = 0; gi < 16; gi++) {
@@ -291,7 +293,7 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   }
   // Tiny live badge count pinned below the Polaroids when anything is collected!
   const memCountText = `${foundSet.size}/12  ${polSet.size}/4`;
-  drawPixelText(ctx, 174, 110, memCountText, "#fff4e2", "#3a221d");
+  drawPixelText(ctx, 174, 117, memCountText, "#fff4e2", "#3a221d");
 
   // Front wooden Door back outside.
   ctx.fillStyle = "#3a221d";
@@ -330,16 +332,22 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     }
   }
 
-  // Indoor Vinyl Record Player Cabinet (+ drifting gold music notes!).
+  // Indoor Vinyl Record Player Cabinet (+ drifting gold music notes & live track banner!).
   ctx.fillStyle = "#3a221d";
   ctx.fillRect(180, 174, 36, 30);
   ctx.fillStyle = "#864f3b";
   ctx.fillRect(182, 176, 32, 26);
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(186, 170, 24, 5);
-  ctx.fillStyle = "#fad672";
-  ctx.fillRect(190, 169 + Math.round(Math.sin(time * 8) * 0.5), 14, 1);
-  if (imgs.worldProps) ctx.drawImage(imgs.worldProps, 64, 0, 32, 32, 182, 144, 32, 32);
+  if (imgs.worldProps) ctx.drawImage(imgs.worldProps, 64, 0, 32, 32, 182, 143, 32, 32);
+  if ((runtime.gramoBannerTimer || 0) > 0 && runtime.gramoBanner) {
+    const bw = runtime.gramoBanner.length * 4 + 8;
+    const bx = Math.round(198 - bw * 0.5);
+    ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+    ctx.fillRect(bx, 128, bw, 9);
+    ctx.strokeStyle = "#fad672";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, 128.5, bw - 1, 8);
+    drawPixelText(ctx, bx + 4, 130, runtime.gramoBanner, "#fad672", "#1b1224");
+  }
   if (runtime.stats.musicModeIdx > 0 || room.musicNoteTimer > 0) {
     for (let ni = 0; ni < 2; ni++) {
       const ny = Math.round(142 - ((time * 18 + ni * 16) % 28));
@@ -439,37 +447,37 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
     const awake = room.catHappy > 0;
     const bounce = awake ? Math.round(Math.abs(Math.sin(time * 10)) * 3) : 0;
     const cf = awake ? (Math.floor(time * 6) % 2 === 0 ? 2 : 3) : (Math.floor(time * 1.4) % 2);
-    ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, 366, ROOM_FLOOR_Y - 36 - bounce, 40, 40);
+    ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, 350, ROOM_FLOOR_Y - 38 - bounce, 40, 40);
     if (!awake) {
-      drawPixelText(ctx, 384, ROOM_FLOOR_Y - 40 - Math.round(Math.sin(time * 2) * 2), "ZZZ", "#fce4bc", "#2c1b33");
+      drawPixelText(ctx, 368, ROOM_FLOOR_Y - 42 - Math.round(Math.sin(time * 2) * 2), "ZZZ", "#fce4bc", "#2c1b33");
     } else {
       ctx.fillStyle = "#d83e3b";
-      const hy = ROOM_FLOOR_Y - 44 - Math.round((2.6 - room.catHappy) * 5) % 14;
-      ctx.fillRect(384, hy, 2, 2);
-      ctx.fillRect(388, hy, 2, 2);
-      ctx.fillRect(383, hy + 1, 8, 2);
-      ctx.fillRect(384, hy + 3, 6, 1);
-      ctx.fillRect(385, hy + 4, 4, 1);
+      const hy = ROOM_FLOOR_Y - 46 - Math.round((2.6 - room.catHappy) * 5) % 14;
+      ctx.fillRect(368, hy, 2, 2);
+      ctx.fillRect(372, hy, 2, 2);
+      ctx.fillRect(367, hy + 1, 8, 2);
+      ctx.fillRect(368, hy + 3, 6, 1);
+      ctx.fillRect(369, hy + 4, 4, 1);
     }
   }
 
-  // Slowly swinging warm pendant paper lamps lighting left mirror & center tea counter.
+  // Slowly swinging warm pendant paper lamps clear of both windows & bookshelf.
   for (let li = 0; li < 2; li++) {
-    const lx = li === 0 ? 112 : 264;
+    const lx = li === 0 ? 98 : 311;
     const sway = Math.round(Math.sin(time * 1.5 + li * 1.4));
     const breath = 0.23 + 0.04 * Math.sin(time * 2.2 + li);
     ctx.fillStyle = "#2c1b33";
-    ctx.fillRect(lx, 36, 2, 13);
-    ctx.fillRect(lx + sway, 49, 2, 13);
-    const gr = ctx.createRadialGradient(lx + sway + 1, 68, 4, lx + sway + 1, 68, 76);
+    ctx.fillRect(lx, 36, 2, 8);
+    ctx.fillRect(lx + sway, 44, 2, 8);
+    const gr = ctx.createRadialGradient(lx + sway + 1, 58, 4, lx + sway + 1, 58, 74);
     gr.addColorStop(0, `rgba(250, 214, 114, ${breath.toFixed(2)})`);
     gr.addColorStop(1, "rgba(250, 214, 114, 0)");
     ctx.fillStyle = gr;
-    ctx.fillRect(lx - 76 + sway, 30, 152, 174);
+    ctx.fillRect(lx - 76 + sway, 24, 152, 174);
     ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(lx - 5 + sway, 62, 12, 10);
+    ctx.fillRect(lx - 5 + sway, 52, 12, 10);
     ctx.fillStyle = "#fad672";
-    ctx.fillRect(lx - 4 + sway, 63, 10, 8);
+    ctx.fillRect(lx - 4 + sway, 53, 10, 8);
   }
 
   // Golden radial aura blooming around Poppy during her magical tea sip!
@@ -518,7 +526,7 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
   // Floating magical feedback popup (+HEART & WARM! / PURR~) right over Poppy/cat!
   if (room.magicPopup) {
     const lbl = room.magicPopup.text;
-    const px = Math.round((lbl === "PURR~" ? 386 : room.x) - (lbl.length * 4) / 2);
+    const px = Math.round((lbl === "PURR~" ? 370 : room.x) - (lbl.length * 4) / 2);
     const py = Math.round(room.magicPopup.y);
     drawPixelText(ctx, px, py, lbl, "#fad672", "#1b1224");
   }

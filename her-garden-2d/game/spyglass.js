@@ -194,7 +194,7 @@ function buildPixelMemoryCanvas(mem) {
 }
 
 function applyMemoryFeatherMask(mctx) {
-  // Soft oval edge dissolve so the memory blends seamlessly into the distant sky horizon.
+  // Soft oval edge dissolve so the memory blends gently into the distant sky horizon.
   mctx.save();
   mctx.globalCompositeOperation = "destination-in";
   const mask = mctx.createRadialGradient(MEMORY_W * 0.5, MEMORY_H * 0.5, 6, MEMORY_W * 0.5, MEMORY_H * 0.5, MEMORY_W * 0.52);

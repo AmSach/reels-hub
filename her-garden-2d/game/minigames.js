@@ -32,7 +32,7 @@ export const POINT_COMMENTS = [
   { x: 6692, y: 162, r: 32, who: "R.", text: "Quiet zone ahead. Walk softly on moss and listen." },
   { x: 9480, y: 142, r: 42, who: "R.", text: "Look up at the clock tower. Always five minutes late." },
   { x: 10312, y: 182, r: 34, who: "R.", text: "Seriously, hold look on that spyglass toward the ridge." },
-  { x: 13680, y: 152, r: 48, who: "R.", text: "The Wishing Tree. Walk under it whenever you are ready." },
+  { x: 13868, y: 152, r: 48, who: "R.", text: "The Wishing Tree. Walk under it whenever you are ready." },
 ];
 
 export const WHISPER_SECRETS = [

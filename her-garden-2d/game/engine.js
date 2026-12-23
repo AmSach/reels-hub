@@ -955,6 +955,10 @@ function saveProgress() {
         ripplesCount: runtime.stats.ripplesCount,
         windCalls: runtime.stats.windCalls,
         openingSeen: runtime.stats.openingSeen,
+        bellsRung: runtime.bells.filter((b) => b.rung).map((b) => b.id),
+        choices: runtime.stats.choices || {},
+        finaleShown: Boolean(runtime.stats.finaleShown),
+        finaleDismissed: Boolean(runtime.stats.finaleDismissed),
         memory: runtime.stats.memory,
       })
     );
@@ -1008,6 +1012,13 @@ function loadProgress() {
     runtime.stats.ripplesCount = Number(d.ripplesCount || 0);
     runtime.stats.windCalls = Number(d.windCalls || 0);
     runtime.stats.openingSeen = Boolean(d.openingSeen);
+    runtime.stats.choices = d.choices && typeof d.choices === "object" ? { ...d.choices } : {};
+    runtime.stats.finaleShown = Boolean(d.finaleShown);
+    runtime.stats.finaleDismissed = Boolean(d.finaleDismissed);
+    if (Array.isArray(d.bellsRung)) {
+      const rungSet = new Set(d.bellsRung);
+      for (const b of runtime.bells) if (rungSet.has(b.id)) b.rung = true;
+    }
     runtime.stats.memory = hydrateMemory(d.memory);
     for (const l of runtime.lanterns) l.lit = runtime.stats.litLanternIds.has(l.id);
     runtime.player.hearts = maxHeartsFor(runtime.stats);
@@ -1581,12 +1592,12 @@ function renderClimaxStage(stage) {
     return b;
   };
 
-  // Shrink helper: scales button font/padding down gently so flexbox stays dead-center!
+  // Shrink helper: scales button font/padding down gently while staying readable on phones!
   const applyShrinkStyle = (btn, clicks) => {
-    const fontSize = Math.max(7.4, 12 - clicks * 1.15);
-    const padY = Math.max(2, 7 - clicks * 1.2);
-    const padX = Math.max(6, 14 - clicks * 2.0);
-    const opacity = Math.max(0.45, 1 - clicks * 0.13);
+    const fontSize = Math.max(10.0, 12 - clicks * 0.5);
+    const padY = Math.max(3, 7 - clicks * 1.0);
+    const padX = Math.max(8, 14 - clicks * 1.5);
+    const opacity = Math.max(0.55, 1 - clicks * 0.10);
     btn.style.fontSize = `${fontSize.toFixed(1)}px`;
     btn.style.padding = `${padY.toFixed(1)}px ${padX.toFixed(1)}px`;
     btn.style.opacity = `${opacity.toFixed(2)}`;
@@ -1957,7 +1968,9 @@ function resetWalk(withOpening = true) {
   runtime.meta.restartCount = (runtime.meta.restartCount || 0) + 1;
   runtime.meta.lastFootprint = { x: Math.max(196, Math.min(276, runtime.player.x)), y: 208 };
   saveMetaState(runtime.meta);
-  localStorage.removeItem(SAVE_KEY);
+  try { localStorage.removeItem(SAVE_KEY); } catch (_err) { /* ignore storage restrictions */ }
+  keys.clear();
+  clearAllTouchButtons();
   runtime.stats = makeDefaultStats();
   runtime.pacing = createPacingDirector();
   runtime.lanternCarry = createLanternCarry();
@@ -2021,12 +2034,19 @@ function resetWalk(withOpening = true) {
   runtime.ringComboTimer = 0;
   runtime.indoor = null;
   document.getElementById("styleDrawer") && (document.getElementById("styleDrawer").hidden = true);
-  ["speechBubble", "chaseHud", "stealthHud", "miniCard"].forEach((id) => {
+  ["speechBubble", "chaseHud", "stealthHud", "miniCard", "openingBar", "lanternBar", "sceneCaption", "goalTracker", "titleOverlay"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
   });
+  runtime.titleOpen = false;
   document.getElementById("toast")?.classList.remove("on");
   document.getElementById("whisperBar")?.classList.remove("on");
+  runtime.whisperTimer = 0;
+  runtime.toastTimer = 0;
+  runtime.miniCardTimer = 0;
+  runtime.miniCardAction = null;
+  runtime.gramoBanner = "";
+  runtime.gramoBannerTimer = 0;
   runtime.styleOpen = false;
   runtime.lockNoticeCd = 0;
   runtime.rainCrouchTimer = 0;
@@ -2058,6 +2078,7 @@ function resetWalk(withOpening = true) {
   runtime.seasonTint = [255, 232, 200, 0.03];
   runtime.seasonWeights = { spring: 1, autumn: 0, monsoon: 0, winter: 0 };
   document.getElementById("seasonCard")?.classList.remove("on");
+  audio.resetMood?.();
   audio.setRainLevel(0);
   runtime.camX = 0;
   runtime.skyLanterns = [];
@@ -2407,13 +2428,18 @@ function handleInteract(worldX = null, worldY = null) {
     return;
   }
   if (runtime.modalOpen) {
-    if (!document.getElementById("polaroidModal").hidden && document.getElementById("polaroidModal").classList.contains("open")) {
+    const toyEl = document.getElementById("toyModal");
+    if (toyEl && toyEl.classList.contains("open")) {
+      const closeBtn = toyEl.querySelector(".toy-close-btn");
+      if (closeBtn) closeBtn.click();
+      else { toyEl.classList.remove("open"); runtime.modalOpen = false; }
+    } else if (!document.getElementById("polaroidModal").hidden && document.getElementById("polaroidModal").classList.contains("open")) {
       closePolaroidModal();
     } else if (runtime.activeLetterId) {
       closeLetterModal();
     } else if (document.getElementById("letterModal").classList.contains("open")) {
       closeLetterModal();
-    } else {
+    } else if (document.getElementById("finaleModal").classList.contains("open")) {
       closeFinale(true);
     }
     return;
@@ -3154,9 +3180,8 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
   const startCompX = liveHero ? liveHero.x : (meetX + actualSide * 116);
   const startCompY = liveHero ? liveHero.y : safe.y;
   const continuous = Boolean(liveHero);
-  // Real loseable boss round: losing all hearts vs Barkus triggers R.'s rescue AND resets Barkus to 14/14!
+  // Defer resetting Barkus until the rescue animation finishes so he stays put behind R. mid-cutscene!
   const lostToDog = reason === "dog" && runtime.dogBoss?.active && !runtime.dogBoss?.defeated;
-  if (lostToDog) resetDogBossRound(runtime.dogBoss);
   const fallLine = "Gotcha! Hold tight - never letting you drop down there.";
   const dogRetryLine = "Close call! He caught his nerve back - let's take him from the top!";
   runtime.rescueCount = (runtime.rescueCount || 0) + 1;
@@ -3170,6 +3195,7 @@ function startDeathSequence(reason = "thorns", _fullReset = false) {
     t: 0,
     reason,
     isFall,
+    lostToDog,
     continuous,
     heroOwner: liveHero ? liveHero.owner : null,
     startCompX,
@@ -3387,6 +3413,9 @@ function updateDeathSequence(dt) {
       else if (ds.heroOwner === "coop" && runtime.chickenCoop) runtime.chickenCoop.heroX = ds.compX;
       else if (ds.heroOwner === "craft" && runtime.craftScene) runtime.craftScene.compX = ds.compX;
     }
+    if (ds.lostToDog && runtime.dogBoss && !runtime.dogBoss.defeated) {
+      resetDogBossRound(runtime.dogBoss);
+    }
     runtime.deathSeq = null;
   }
 }
@@ -3394,14 +3423,16 @@ function updateDeathSequence(dt) {
 function damageFromHazard(sourceX, reason = "thorns") {
   const p = runtime.player;
   if (runtime.deathSeq) return;
-  if (reason !== "fall" && (
-    p.invulnTimer > 0
-    || runtime.opening
+  if (
+    runtime.opening
     || runtime.craftScene
     || runtime.rainMoment
     || runtime.modalOpen
+    || runtime.specialCutscene
+    || runtime.letter12Scene
     || (runtime.boss?.active && runtime.boss.phase === 1)
-  )) return;
+  ) return;
+  if (reason !== "fall" && p.invulnTimer > 0) return;
 
   runtime.stats.thornHits += reason === "thorns" ? 1 : 0;
   p.hearts = Math.max(0, p.hearts - 1);
@@ -3495,9 +3526,18 @@ window.addEventListener("keydown", (event) => {
     if (code === "Enter" || code === "Space") {
       event.preventDefault();
       dismissTitleOverlay();
+    } else if (code === "KeyM") {
+      toggleMute();
+    } else if (code === "KeyC") {
+      toggleCrt();
     }
     return;
   }
+  const inBlockingScene = Boolean(
+    runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.cutscene
+    || runtime.specialCutscene || runtime.craftScene || runtime.chaseIntro
+    || runtime.letter12Scene || runtime.deathSeq || runtime.spyglassView
+  );
   keys.add(code);
   if (code === "Space" || code === "KeyW" || code === "ArrowUp" || code === "Enter") {
     if (runtime.skipGame) {
@@ -3514,20 +3554,11 @@ window.addEventListener("keydown", (event) => {
     }
     if (runtime.opening) {
       event.preventDefault();
-      advanceOpeningConversation();
+      if (!event.repeat) advanceOpeningConversation();
       return;
-    }
-    if (code === "Enter") return;
-    if (!runtime.modalOpen && !runtime.indoor && (code === "Space" || code === "KeyW" || code === "ArrowUp")) {
-      runtime.hasJumpedOnce = true;
     }
     if (runtime.craftScene && runtime.craftScene.t > 2.0) {
       runtime.craftScene.t = 19.0;
-      return;
-    }
-    if (runtime.skipGame && !event.repeat) {
-      // Allow ESC to exit skipping aim mode cleanly.
-      runtime.skipGame = null;
       return;
     }
     if (runtime.spyglassView && !runtime.spyglassView.closing) {
@@ -3542,6 +3573,10 @@ window.addEventListener("keydown", (event) => {
     if (runtime.cutscene && !runtime.modalOpen) {
       runtime.cutscene.t = 99;
       return;
+    }
+    if (code === "Enter") return;
+    if (!runtime.modalOpen && !runtime.indoor && (code === "Space" || code === "KeyW" || code === "ArrowUp")) {
+      runtime.hasJumpedOnce = true;
     }
     if (runtime.coopMoments?.tea?.active && runtime.coopMoments.tea.popCup) {
       interactCoopMoments(runtime.coopMoments, runtime.player, audio, {
@@ -3592,16 +3627,16 @@ window.addEventListener("keydown", (event) => {
       }
     }
   } else if (code === "ShiftLeft" || code === "ShiftRight") {
-    if (!runtime.modalOpen && !runtime.drawerOpen && !runtime.cutscene) triggerPetalDash();
+    if (!inBlockingScene) triggerPetalDash();
   } else if (code === "KeyU") {
-    if (runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.indoor || runtime.cutscene || runtime.specialCutscene) return;
+    if (inBlockingScene || runtime.indoor) return;
     if (runtime.stats.secretsFound.has("rainy-bench")) {
       runtime.player.manualUmbrella = !runtime.player.manualUmbrella;
       showToast(runtime.player.manualUmbrella ? "Red umbrella popped open!" : "Umbrella folded away.", 1.6);
     } else {
       showToast("Find Secret II (crouch under Act V rain willow) to summon anytime!", 2.4);
     }
-  } else if ((code === "KeyS" || code === "ArrowDown") && !runtime.modalOpen && !runtime.drawerOpen && !runtime.cutscene) {
+  } else if ((code === "KeyS" || code === "ArrowDown") && !inBlockingScene) {
     if (runtime.skipGame) {
       runtime.skipGame.manualAngle = true;
       runtime.skipGame.angleDeg = Math.max(7, runtime.skipGame.angleDeg - 3.5);
@@ -3622,7 +3657,7 @@ window.addEventListener("keydown", (event) => {
       spawnDust(p.x - p.facing * 6, p.y, 4, p.surface === "mud" ? "#5d3b2b" : PAL.creamPaper);
     }
   } else if (code === "KeyF") {
-    if (runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !event.repeat) {
+    if (!inBlockingScene && runtime.dogBoss && runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !event.repeat) {
       if (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady) {
         runtime.dogBoss.charging = true;
         runtime.dogBoss.chargeTime = 0;
@@ -3631,22 +3666,24 @@ window.addEventListener("keydown", (event) => {
       }
     }
   } else if (code === "KeyG") {
-    if (runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.indoor || runtime.cutscene || runtime.specialCutscene) return;
+    if (inBlockingScene || runtime.indoor) return;
     triggerGuidingWind();
   } else if (code === "KeyQ") {
-    if (runtime.modalOpen || runtime.drawerOpen || runtime.opening || runtime.indoor || runtime.cutscene || runtime.specialCutscene || !runtime.player.umbrellaOpen) return;
+    if (inBlockingScene || runtime.indoor || !runtime.player.umbrellaOpen) return;
     runtime.umbrellaTilt = Math.max(-0.65, (runtime.umbrellaTilt || 0) - 0.25);
     showToast("Umbrella tilted left", 0.9);
   } else if (code === "KeyE") {
     if (runtime.opening) {
-      advanceOpeningConversation();
+      if (!event.repeat) advanceOpeningConversation();
       return;
     }
+    if (inBlockingScene && !runtime.modalOpen && !runtime.specialCutscene && !runtime.craftScene && !runtime.cutscene && !runtime.spyglassView) return;
     if (runtime.player.x > 7350 && runtime.player.x < 8950 && runtime.player.umbrellaOpen) {
       runtime.umbrellaTilt = Math.min(0.65, (runtime.umbrellaTilt || 0) + 0.25);
     }
     handleInteract();
   } else if (code === "KeyJ") {
+    if (runtime.opening || runtime.cutscene || runtime.specialCutscene || runtime.craftScene || runtime.letter12Scene || runtime.deathSeq) return;
     toggleDrawer();
   } else if (code === "KeyT") {
     cycleTimeOfDay();
@@ -3731,6 +3768,7 @@ canvas.addEventListener("pointerup", (event) => {
 
 canvas.addEventListener("click", (event) => {
   audio.unlock();
+  if (runtime.titleOpen || runtime.opening || runtime.letter12Scene || runtime.deathSeq) return;
   const rect = canvas.getBoundingClientRect();
   const vx = ((event.clientX - rect.left) / rect.width) * VIRTUAL_W;
   const vy = ((event.clientY - rect.top) / rect.height) * VIRTUAL_H;
@@ -3820,11 +3858,10 @@ function clearAllTouchButtons() {
 }
 function releaseTouchPointer(btn, code, pointerId) {
   const ptrSet = activeTouchCodes.get(code);
-  if (ptrSet) {
-    ptrSet.delete(pointerId);
-    if (ptrSet.size > 0) return;
-    activeTouchCodes.delete(code);
-  }
+  if (!ptrSet || !ptrSet.has(pointerId)) return;
+  ptrSet.delete(pointerId);
+  if (ptrSet.size > 0) return;
+  activeTouchCodes.delete(code);
   btn.classList.remove("is-down");
   window.dispatchEvent(new KeyboardEvent("keyup", { code, cancelable: true }));
 }
@@ -3999,9 +4036,28 @@ function physicsStep(dt) {
     }
   }
 
+  runtime.gramoBannerTimer = Math.max(0, (runtime.gramoBannerTimer || 0) - dt);
+  runtime.gramoNoteTimer = Math.max(0, (runtime.gramoNoteTimer || 0) - dt);
   const musicMood = MUSIC_BOX_MOODS[runtime.stats.musicModeIdx]?.id || "auto";
   const activeMusic = musicMood === "auto" ? biomeAt(runtime.player.x).music : musicMood;
-  audio.tickAmbience(dt, activeMusic, runtime.modalOpen, musicMood);
+  const duckRain = Boolean(runtime.indoor || runtime.titleOpen || runtime.specialCutscene || runtime.opening);
+  audio.tickAmbience(dt, activeMusic, runtime.modalOpen, musicMood, duckRain);
+
+  // Keep particles & expanding rings animated smoothly across cutscenes and hitstop (single tick!).
+  for (let i = runtime.dust.length - 1; i >= 0; i--) {
+    const d = runtime.dust[i];
+    if (!d) { runtime.dust.splice(i, 1); continue; }
+    d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt;
+    d.vy += (d.kind === "spark" ? 18 : d.kind === "drop" ? 110 : 38) * dt;
+    d.vx *= d.kind === "puff" ? Math.pow(0.25, dt) : 1;
+    if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
+  }
+  for (let i = runtime.rings.length - 1; i >= 0; i--) {
+    const r = runtime.rings[i];
+    if (!r) { runtime.rings.splice(i, 1); continue; }
+    r.life += dt;
+    if (r.life >= r.maxLife) runtime.rings.splice(i, 1);
+  }
 
   if (runtime.hitstop > 0) {
     runtime.hitstop -= dt;
@@ -4010,18 +4066,6 @@ function physicsStep(dt) {
 
   if (runtime.deathSeq) {
     updateDeathSequence(dt);
-    for (let i = runtime.dust.length - 1; i >= 0; i--) {
-      const d = runtime.dust[i];
-      if (!d) { runtime.dust.splice(i, 1); continue; }
-      d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 45 * dt;
-      if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
-    }
-    for (let i = runtime.rings.length - 1; i >= 0; i--) {
-      const r = runtime.rings[i];
-      if (!r) { runtime.rings.splice(i, 1); continue; }
-      r.life += dt;
-      if (r.life >= r.maxLife) runtime.rings.splice(i, 1);
-    }
     return;
   }
   if (runtime.bandaidTimer > 0) runtime.bandaidTimer = Math.max(0, runtime.bandaidTimer - dt);
@@ -4151,19 +4195,6 @@ function physicsStep(dt) {
       cs.letterSent = true;
       audio.playLetterOpen();
       spawnBurstPetals(p.x + 12 - runtime.camX, p.y - 22, 14);
-    }
-    // Keep weaving sparkles, rings & floating popups animating live during craftScene!
-    for (let i = runtime.dust.length - 1; i >= 0; i--) {
-      const d = runtime.dust[i];
-      if (!d) { runtime.dust.splice(i, 1); continue; }
-      d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += (d.kind === "spark" ? 18 : 38) * dt;
-      if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
-    }
-    for (let i = runtime.rings.length - 1; i >= 0; i--) {
-      const r = runtime.rings[i];
-      if (!r) { runtime.rings.splice(i, 1); continue; }
-      r.life += dt;
-      if (r.life >= r.maxLife) runtime.rings.splice(i, 1);
     }
     if (cs.t >= 11.4 || cs.t >= 19.0) {
       if (!runtime.stats.style) runtime.stats.style = { ...DEFAULT_STYLE };
@@ -4595,7 +4626,9 @@ function physicsStep(dt) {
       onHandFinalLetter12: (hx, hy) => {
         if (!runtime.modalOpen && LETTERS[11]) {
           startLetter12Handoff(hx, hy);
+          return true;
         }
+        return false;
       },
     });
   }
@@ -4669,7 +4702,7 @@ function physicsStep(dt) {
         runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 28.0);
         saveProgress();
       },
-    });
+    }, runtime.camX, VIRTUAL_W);
   }
   if (runtime.zoomTimer > 0) {
     runtime.zoomTimer = Math.max(0, runtime.zoomTimer - dt);
@@ -4683,7 +4716,7 @@ function physicsStep(dt) {
     showToast,
     spawnRing,
     spawnDust,
-  });
+  }, runtime.camX, VIRTUAL_W);
   if (runtime.spyglassView) {
     const panLeft = keys.has("KeyA") || keys.has("ArrowLeft");
     const panRight = keys.has("KeyD") || keys.has("ArrowRight");
@@ -5068,7 +5101,7 @@ function physicsStep(dt) {
     else p.vx -= Math.sign(p.vx) * drag;
 
     // Auto dry-off twirl spray when Poppy exits water very wet and rests on dry land!
-    if (p.onGround && !p.inWater && p.wetness > 0.65 && Math.abs(p.vx) < 6 && !p.crouch && !p.modalOpen) {
+    if (p.onGround && !p.inWater && p.wetness > 0.65 && Math.abs(p.vx) < 6 && !p.crouch && !runtime.modalOpen) {
       p.dryIdleTimer += dt;
       if (p.dryIdleTimer > 0.65) {
         p.dryIdleTimer = 0;
@@ -5118,7 +5151,7 @@ function physicsStep(dt) {
   }
 
   // Idle charm + butterflies landing gently on Poppy's bow after standing still 2.8s!
-  if (p.onGround && Math.abs(p.vx) < 4 && !p.modalOpen && !p.crouch && !p.expr && p.idleTime > 4.2) {
+  if (p.onGround && Math.abs(p.vx) < 4 && !runtime.modalOpen && !p.crouch && !p.expr && p.idleTime > 4.2) {
     const cyc = Math.floor(runtime.time) % 3;
     if (cyc === 0) setPoppyMood("wave", 6, 1.5);
     else if (cyc === 1) setPoppyMood("yawn", 5, 1.3);
@@ -5715,7 +5748,10 @@ function physicsStep(dt) {
       }
       if (c.curX - runtime.camX > VIRTUAL_W + 72 || c.curX - runtime.camX < -72) {
         c.active = false;
-        c.done = true;
+        // Keep gift cameos eligible until Poppy actually receives their required charm!
+        if (!c.giftItem || runtime.stats.items[c.giftItem]) {
+          c.done = true;
+        }
       }
     }
   }
@@ -5987,7 +6023,7 @@ function physicsStep(dt) {
     runtime.lastSeasonId = targetSeason.id;
     triggerSeasonTransition(targetSeason, false);
   }
-  if (p.x >= SHRINE_FINALE_X && !runtime.stats.finaleShown && !runtime.stats.finaleDismissed && !runtime.modalOpen) {
+  if (p.x >= SHRINE_FINALE_X && runtime.dogBoss?.defeated && !runtime.stats.finaleShown && !runtime.stats.finaleDismissed && !runtime.modalOpen) {
     startEndingCutscene();
   }
 
@@ -6423,22 +6459,6 @@ function physicsStep(dt) {
     if (!sw) { runtime.swooshes.splice(i, 1); continue; }
     sw.life += dt;
     if (sw.life >= sw.maxLife) runtime.swooshes.splice(i, 1);
-  }
-  for (let i = runtime.rings.length - 1; i >= 0; i--) {
-    const rg = runtime.rings[i];
-    if (!rg) { runtime.rings.splice(i, 1); continue; }
-    rg.life += dt;
-    if (rg.life >= rg.maxLife) runtime.rings.splice(i, 1);
-  }
-  for (let i = runtime.dust.length - 1; i >= 0; i--) {
-    const d = runtime.dust[i];
-    if (!d) { runtime.dust.splice(i, 1); continue; }
-    d.life += dt;
-    d.x += d.vx * dt;
-    d.y += d.vy * dt;
-    d.vy += (d.kind === "spark" ? 18 : d.kind === "drop" ? 110 : 38) * dt;
-    d.vx *= d.kind === "puff" ? Math.pow(0.25, dt) : 1;
-    if (d.life >= d.maxLife) runtime.dust.splice(i, 1);
   }
   for (let i = runtime.ripples.length - 1; i >= 0; i--) {
     const rp = runtime.ripples[i];
@@ -7110,10 +7130,14 @@ function render() {
       if (runtime.indoor.catBubble) {
         document.getElementById("speechName").textContent = "Fireplace Cat";
         document.getElementById("speechText").textContent = runtime.indoor.catBubble.text;
-        const offX = (VIRTUAL_W - 480) * 0.5;
-        const pctX = Math.max(18, Math.min(82, ((offX + 386) / VIRTUAL_W) * 100));
+        const offX = VIRTUAL_W < 480
+          ? Math.max(VIRTUAL_W - 458, Math.min(-22, Math.round(VIRTUAL_W * 0.5 - runtime.indoor.x)))
+          : (VIRTUAL_W - 480) * 0.5;
+        const pctX = Math.max(18, Math.min(82, ((offX + 370) / VIRTUAL_W) * 100));
         sb.style.left = `${pctX.toFixed(1)}%`;
         sb.style.top = "52%";
+        const keyEl = document.getElementById("speechKey");
+        if (keyEl) keyEl.hidden = true;
         sb.hidden = false;
       } else {
         sb.hidden = true;
@@ -8109,7 +8133,7 @@ function render() {
     PERSONAL_CONFIG.yourName || "R.",
     runtime.player,
     drawPixelText,
-    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 13675))
+    Boolean(runtime.deathSeq || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 14020))
   );
   drawChickenCoop(ctx, runtime.chickenCoop, imgs, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, activeBubbles, PERSONAL_CONFIG.yourName || "R.", runtime.player, drawPixelText, Boolean(runtime.deathSeq));
   drawCoopMoments(
@@ -8126,7 +8150,7 @@ function render() {
     drawPixelText,
     Boolean(runtime.deathSeq || runtime.cutscene),
     Boolean(runtime.stats.memory?.rBandaid),
-    Boolean(runtime.chickenCoop?.active && !runtime.chickenCoop?.heroExited && runtime.player.x <= 12755 && !runtime.coopMoments?.lantern?.active)
+    Boolean(runtime.chickenCoop?.active && runtime.chickenCoop.phase !== "idle" && !runtime.chickenCoop?.heroExited && runtime.player.x <= 12755 && !runtime.coopMoments?.lantern?.active)
   );
   // Visible held snowball right in Poppy's mitten during Barkus fight so the player sees her weapon!
   if (runtime.dogBoss?.active && !runtime.dogBoss.defeated && runtime.dogBoss.dogState !== "ambush" && !runtime.dogBoss.charging && runtime.dogBoss.scoopAnim <= 0 && (runtime.dogBoss.ammo > 0 || runtime.dogBoss.megaReady)) {
@@ -8393,15 +8417,16 @@ function render() {
   // Rare brief Companion NPC cameos (NEVER duplicate R. when any rescue, craft, cutscene, or boss R. is on screen!).
   const exclusiveHeroScene = Boolean(
     runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.rainMoment || runtime.letter12Scene
-    || runtime.cutscene || runtime.dogBoss?.active || runtime.dogBoss?.defeated
+    || runtime.chaseIntro || runtime.specialCutscene
+    || runtime.cutscene || runtime.dogBoss?.active || (runtime.dogBoss?.defeated && runtime.player.x > 13200)
     || runtime.chickenCoop?.active
     || isAnyCoopMomentExclusive(runtime.coopMoments)
     || (runtime.boss?.active && !runtime.boss?.defeated)
   );
   for (const c of runtime.cameos) {
     if (!c.active || exclusiveHeroScene) continue;
-    // Never respawn the static Lotus Rain cameo after Poppy already shared the bench moment once!
-    if (c.id === "c-rain" && (runtime.stats.memory.choseSilenceHonest || runtime.stats.secretsFound.has("rainy-bench"))) continue;
+    // Never hide c-rain until Poppy actually owns the umbrella_charm needed for Note 07!
+    if (c.id === "c-rain" && runtime.stats.items?.umbrella_charm && (runtime.stats.memory.choseSilenceHonest || runtime.stats.secretsFound.has("rainy-bench"))) continue;
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
     const walking = c.phase === "enter" || (c.phase === "exit" && (c.edgeFade ?? 1) >= 0.99);
@@ -9388,6 +9413,17 @@ function render() {
   }
   // Flush ONLY the single highest-priority closest [E] prompt on top of world actors!
   flushWorldPrompt();
+  // Hide virtual touch controls during blocking cutscenes/modals so they never overlap buttons.
+  const tcEl = document.getElementById("touchControls");
+  if (tcEl) {
+    const hideTouch = Boolean(
+      runtime.titleOpen || runtime.opening || runtime.cutscene || runtime.specialCutscene
+      || runtime.craftScene || runtime.chaseIntro || runtime.letter12Scene || runtime.modalOpen
+      || runtime.drawerOpen || runtime.deathSeq || runtime.spyglassView || runtime.coopMoments?.lantern?.active
+      || (runtime.boss?.active && runtime.boss.phase === 1)
+    );
+    tcEl.classList.toggle("is-hidden", hideTouch);
+  }
   // Explicit eye-level [SPACE] movement cues (NEVER steals runtime.activePrompt from [E] props!).
   if (
     !runtime.activePrompt &&
@@ -9396,6 +9432,9 @@ function render() {
     !runtime.specialCutscene &&
     !runtime.craftScene &&
     !runtime.chaseIntro &&
+    !runtime.letter12Scene &&
+    !runtime.rainMoment &&
+    !runtime.drawerOpen &&
     !runtime.noteEscape &&
     !runtime.indoor &&
     !runtime.spyglassView &&
@@ -9428,7 +9467,7 @@ function render() {
     if (spaceLabel) {
       const sx = Math.round(p.x - camX);
       const sy = Math.round(p.y - (p.umbrellaOpen ? 58 : 42) + Math.sin(runtime.time * 5.0) * 1.4);
-      if (sx > 22 && sx < VIRTUAL_W - 22 && sy > 24) {
+      if (sx > 22 && sx < VIRTUAL_W - 22 && sy > 44) {
         const sw = spaceLabel.length * 4 + 10;
         ctx.fillStyle = "rgba(28, 18, 38, 0.90)";
         ctx.fillRect(Math.round(sx - sw / 2), sy - 9, sw, 9);

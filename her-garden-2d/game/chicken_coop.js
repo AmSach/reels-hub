@@ -14,16 +14,16 @@ export const COOP_ARENA = {
   x0: 12376,
   x1: 12700,
   groundY: 208,
-  barnX: 12380,
-  keeperX: 12456,
-  poppyCoopX: 12420,
-  heroCoopX: 12654,
-  leftPlayX: 12484,
+  barnX: 12344,
+  keeperX: 12424,
+  poppyCoopX: 12462,
+  heroCoopX: 12668,
+  leftPlayX: 12500,
   rightPlayX: 12628,
   hayBales: [
-    { x: 12492, w: 32, h: 18 },
-    { x: 12554, w: 32, h: 18 },
-    { x: 12612, w: 32, h: 18 },
+    { x: 12510, w: 32, h: 18 },
+    { x: 12558, w: 32, h: 18 },
+    { x: 12590, w: 32, h: 18 },
   ],
   roundDuration: 46.0,
 };
@@ -174,7 +174,9 @@ function addShockRing(coop, x, y, maxR, color = "#fad672") {
 }
 
 function scatterFlockEvenly(coop, originX) {
-  const escaped = coop.chickens.filter((ch) => ch.state === "penned_hero" || ch.state === "free" || ch.state === "held_hero");
+  const escaped = coop.chickens.filter(
+    (ch) => ch.state === "penned_hero" || ch.state === "free" || ch.state === "held_hero" || ch.state === "held_poppy"
+  );
   const span = COOP_ARENA.rightPlayX - COOP_ARENA.leftPlayX - 10;
   escaped.forEach((ch, idx) => {
     const u = escaped.length <= 1 ? 0.5 : idx / (escaped.length - 1);
@@ -225,15 +227,16 @@ export function startCoopRace(coop, audio, helpers, fromMishap = false) {
   coop.heroCarryId = null;
   coop.heroCarrySlipChecked = false;
   coop.heroScore = 0;
-  coop.poppyScore = fromMishap ? Math.max(0, coop.poppyScore) : 0;
+  // Reset both scores fairly on retry/mishap so neither side keeps stale points.
+  coop.poppyScore = 0;
   // On retry straight out of a mishap, keep R. running continuously where he stands!
   if (!fromMishap) {
-    coop.heroX = 12594;
+    if (!coop.heroExited) coop.heroX = 12594;
+    else coop.heroX = 12668;
     coop.heroDelay = 0.45;
     coop.chickens = spawnFlockForRound(coop.attempt);
   } else {
     coop.heroDelay = 0;
-    // Keep any already-penned Poppy birds scored, refresh only if none remain free!
     const remaining = coop.chickens.filter((c) => c.state === "free").length;
     if (remaining < 3) {
       coop.chickens = spawnFlockForRound(coop.attempt);
@@ -344,6 +347,14 @@ function finishRound(coop, audio, helpers) {
   if (coop.poppyScore > coop.heroScore) {
     coop.phase = "won";
     coop.won = true;
+    coop.poppyCarryId = null;
+    coop.heroCarryId = null;
+    for (const ch of coop.chickens) {
+      if (ch.state === "held_poppy" || ch.state === "held_hero") {
+        ch.state = "free";
+        ch.y = COOP_ARENA.groundY;
+      }
+    }
     coop.heroLine = "Okay, fair win! Meet me east by Mirror Lake for lanterns!";
     coop.heroLineTimer = 2.8;
     coop.wonT = 0;
@@ -549,7 +560,26 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
   }
 
   const nearYard = player.x > COOP_ARENA.x0 - 160 && player.x < COOP_ARENA.x1 + 36;
-  if (!nearYard && coop.phase === "idle") return;
+  const farFromYard = player.x < COOP_ARENA.x0 - 120 || player.x > COOP_ARENA.x1 + 120;
+  if (!nearYard && coop.phase === "idle") {
+    coop.active = false;
+    return;
+  }
+  if (farFromYard && (coop.phase === "play" || coop.phase === "mishap")) {
+    coop.active = false;
+    coop.phase = "idle";
+    coop.poppyCarryId = null;
+    coop.heroCarryId = null;
+    coop.poppyScore = 0;
+    coop.heroScore = 0;
+    coop.heroX = 12594;
+    coop.heroMoving = false;
+    coop.heroState = "idle";
+    coop.heroLine = "";
+    coop.heroLineTimer = 0;
+    coop.chickens = spawnFlockForRound(coop.attempt);
+    return;
+  }
 
   if (coop.phase === "idle" && nearYard) {
     coop.active = true;

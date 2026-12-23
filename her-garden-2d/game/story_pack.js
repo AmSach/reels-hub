@@ -147,7 +147,7 @@ export function biomeAt(x) {
   return BIOMES.find((b) => x >= b.x0 && x < b.x1) || BIOMES[BIOMES.length - 1];
 }
 
-// 12-part connected love story (Acts I-VI: GAEE sugar-powder spark -> 4 awesome months -> rain walk -> honest promise -> Wishing Tree).
+// 12-part connected love story (Acts I-VIII: GAEE sugar-powder spark -> 4 awesome months -> rain walk -> honest promise -> Wishing Tree).
 export const LETTERS = [
   {
     id: "before-sunrise",

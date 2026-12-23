@@ -35,9 +35,11 @@ export function createPassiveBoss() {
     hitFlash: 0,
     calmedT: 0,
     heroX: 11732,
+    heroStartX: 11732,
     heroY: BOSS_ARENA.groundY,
     heroEntryT: 0,
     heroArrived: false,
+    stepCd: 0,
     heroTrail: [],
     sparks: [],
   };
@@ -59,8 +61,9 @@ function addLanternSparks(boss, x, y, count, color) {
   }
 }
 
-export function stepPassiveBoss(boss, dt, player, audio, helpers) {
+export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, virtualW = 640) {
   if (!boss || boss.defeated) return;
+  boss.stepCd = Math.max(0, (boss.stepCd || 0) - dt);
 
   for (let i = boss.sparks.length - 1; i >= 0; i--) {
     const sp = boss.sparks[i];
@@ -85,9 +88,11 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
     boss.x = BOSS_ARENA.centerX;
     boss.y = 148;
     boss.heroX = Math.max(11760, player.x - 120);
+    boss.heroStartX = boss.heroX;
     boss.heroY = BOSS_ARENA.groundY;
     boss.heroEntryT = 0;
     boss.heroArrived = false;
+    boss.stepCd = 0.55;
     boss.heroTrail = [];
     helpers.buzz?.([16, 22]);
     helpers.showWhisper?.("A shivering sky-lantern drifts overhead. Warm and release it with R.!", 4.0);
@@ -103,7 +108,7 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
     boss.heroEntryT += dt;
     const u = Math.min(1, boss.heroEntryT / 0.85);
     const eased = 1 - Math.pow(1 - u, 3);
-    const startX = Math.max(11760, BOSS_ARENA.heroSpotX - 110);
+    const startX = boss.heroStartX ?? Math.max(11760, BOSS_ARENA.heroSpotX - 110);
     boss.heroX = startX + (BOSS_ARENA.heroSpotX - startX) * eased;
     boss.heroY = BOSS_ARENA.groundY - Math.sin(u * Math.PI) * 28;
     if (u < 0.75 && Math.random() < 0.5) {
@@ -164,7 +169,8 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
       boss.heroTrail.push({ x: boss.heroX, y: boss.heroY, frame: Math.floor(boss.exitT * 12) % 2, life: 0, maxLife: 0.24 });
     }
     if (Math.random() < 0.22) helpers.spawnDust?.(boss.heroX - 6, BOSS_ARENA.groundY, 1, "#fad672");
-    if (boss.heroX > Math.max(player.x + 290, BOSS_ARENA.x1 + 80) || boss.exitT >= 3.6) {
+    const offRight = camX !== null ? (boss.heroX - camX > virtualW + 48) : (boss.heroX > Math.max(player.x + 360, BOSS_ARENA.x1 + 140));
+    if (offRight || boss.exitT >= 5.2) {
       boss.active = false;
       boss.defeated = true;
     }
@@ -173,7 +179,8 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers) {
 
 export function comfortPassiveBoss(boss, player, audio, helpers) {
   if (!boss || boss.defeated || !boss.active || boss.phase !== 1) return false;
-  if (!boss.heroArrived) boss.heroArrived = true;
+  if (!boss.heroArrived || (boss.stepCd || 0) > 0) return false;
+  boss.stepCd = 0.55;
   if (boss.step === 0) {
     boss.step = 1;
     boss.warmth = 1;
@@ -233,7 +240,7 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
     const rWorldX = boss.heroX ?? BOSS_ARENA.heroSpotX;
     const rx = Math.round(rWorldX - camX);
     const ry = Math.round(boss.heroY ?? BOSS_ARENA.groundY);
-    const rWarmed = boss.step >= 1 || boss.phase === 4;
+    const rWarmed = boss.step >= 1 || boss.phase >= 4;
     const entering = !boss.heroArrived;
     const rShiver = (!entering && boss.step === 0) ? (Math.floor(time * 22) % 2 === 0 ? -1 : 1) : 0;
     const actSheet = imgs?.companionAction || imgs?.companion;
@@ -274,10 +281,11 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
           ctx.fillRect(11, -24, 5, 5);
         }
         if (hasRBandaid) {
+          const isWaving = boss.phase === 4;
           ctx.fillStyle = "#f2c6a0";
-          ctx.fillRect(3, -25, 5, 3);
+          ctx.fillRect(isWaving ? 5 : 4, isWaving ? -15 : -10, 4, 2);
           ctx.fillStyle = "#d83e3b";
-          ctx.fillRect(5, -24, 1, 1);
+          ctx.fillRect(isWaving ? 6 : 5, isWaving ? -14 : -9, 1, 1);
         }
         ctx.restore();
       }

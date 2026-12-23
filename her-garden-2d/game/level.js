@@ -97,7 +97,7 @@ export const STATIC_PLATFORMS = [
   // Glasshouse conservatory balcony
   { x: 9440, y: 162, w: 64, style: "moss" },
   { x: 9660, y: 138, w: 64, style: "moss" },
-  { x: 10380, y: 150, w: 64, style: "moss" },
+  { x: 10296, y: 150, w: 64, style: "moss" },
   // Twilight Ruins
   { x: 11252, y: 152, w: 64, style: "moss" }, // Letter 09
   { x: 11548, y: 168, w: 48, style: "moss" },
@@ -159,8 +159,7 @@ export const MUSHROOMS = [
   { x: 8164, y: 179 },
   { x: 9596, y: 195 },
   { x: 11092, y: 195 },
-  { x: 11856, y: 179 },
-  { x: 12804, y: 195 },
+  { x: 11792, y: 179 },
 ];
 
 export const THORNS = [
@@ -176,8 +175,6 @@ export const THORNS = [
   { x: 8832, y: 192, count: 2 },
   { x: 10964, y: 192, count: 2 },
   { x: 11364, y: 192, count: 2 },
-  { x: 12160, y: 176, count: 2 },
-  { x: 12724, y: 192, count: 2 },
 ];
 
 // 10 Stone Lantern Checkpoints across 8 biomes!
@@ -191,7 +188,7 @@ export const LANTERNS = [
   { id: "l-lotus-2", x: 8072, y: 192, lit: false },
   { id: "l-glass-1", x: 9072, y: 208, lit: false },
   { id: "l-ruins-1", x: 10860, y: 208, lit: false },
-  { id: "l-shrine-1", x: 12872, y: 208, lit: false },
+  { id: "l-shrine-1", x: 12900, y: 208, lit: false },
 ];
 
 // Rich signature scenic landmarks spanning all 30 screens!
@@ -205,7 +202,7 @@ export const LANDMARKS = [
   // Cliffside
   { type: "windmill", x: 1888, y: 192 },
   { type: "ruin_arch", x: 2772, y: 192 },
-  { type: "windmill", x: 3404, y: 192 },
+  { type: "windmill", x: 3364, y: 192 },
   // Amber Orchard (NEW!)
   { type: "apple_tree", x: 3748, y: 192 },
   { type: "apple_tree", x: 4008, y: 192 },
@@ -233,10 +230,10 @@ export const LANDMARKS = [
   // Twilight Ruins
   { type: "ruin_arch", x: 11004, y: 208 },
   { type: "ruin_arch", x: 11212, y: 208 },
-  { type: "ruin_arch", x: 11960, y: 192 },
+  { type: "ruin_arch", x: 12078, y: 192 },
   { type: "sakura", x: 12316, y: 208 },
   // Moonlit Wishing Shrine & Forever Pier
-  { type: "shrine_arch", x: 13448, y: 192 },
+  { type: "shrine_arch", x: 13392, y: 192 },
   { type: "wishing_tree", x: 13788, y: 192 },
 ];
 
@@ -266,13 +263,12 @@ export const SCATTER = [
   // Glasshouse Terrace
   [9032, 208, "flower", 2], [9168, 208, "flower", 0], [9392, 208, "bench", 0], [9548, 208, "petals", 0],
   [9620, 208, "flower", 3], [9848, 208, "reed", 0], [9980, 212, "lotus", 0], [10068, 212, "lotus", 0],
-  [10184, 192, "reed", 0], [10336, 192, "nightflower", 0], [10744, 192, "pinwheel", 0], [10688, 192, "petals", 1],
+  [10184, 192, "reed", 0], [10336, 192, "nightflower", 0], [10744, 192, "pinwheel", 0], [10762, 192, "petals", 1],
   // Twilight Ruins
   [10912, 208, "nightflower", 0], [11136, 208, "nightflower", 1], [11324, 208, "nightflower", 0],
   [11748, 192, "nightflower", 1], [11884, 192, "nightflower", 0], [12204, 192, "nightflower", 1],
-  [12396, 208, "petals", 0],
   // Moonlit Shrine & Forever Pier
-  [12648, 208, "nightflower", 0], [12812, 208, "nightflower", 1], [13068, 212, "lotus", 0],
+  [12648, 208, "nightflower", 0], [12764, 208, "nightflower", 1], [13068, 212, "lotus", 0],
   [13424, 192, "nightflower", 0], [13536, 192, "petals", 0], [13640, 192, "petals", 1],
   [13748, 192, "petals", 0], [13860, 192, "nightflower", 1], [13968, 192, "pier_lamp", 0],
   [14048, 192, "bench", 0], [14128, 192, "pier_lamp", 0], [14288, 192, "pier_lamp", 0],
@@ -291,11 +287,11 @@ export const INITIAL_BUNNIES = [
   { x: 9604, y: 208, homeX: 9604, dir: 1 },
   { x: 10612, y: 192, homeX: 10612, dir: -1 },
   { x: 12352, y: 208, homeX: 12352, dir: -1 },
-  { x: 14164, y: 192, homeX: 14164, dir: -1 },
+  { x: 14012, y: 192, homeX: 14012, dir: -1 },
 ];
 
-// Wishing Tree Prom-posal / Proposal cutscene trigger (separate from Forever Pier & 100%!).
-export const SHRINE_FINALE_X = 13680;
+// Wishing Tree Prom-posal / Proposal cutscene trigger (strictly past Barkus arena 13410..13750!).
+export const SHRINE_FINALE_X = 13840;
 export const FOREVER_PIER_X0 = 13940;
 export const FOREVER_PIER_X1 = 14380;
 
@@ -349,7 +345,7 @@ export const COMPANION_CAMEOS = [
   { id: "c-gust", triggerX: 2690, x: 2772, y: 192, duration: 6.2, pose: "crouch", exitDir: 1, whisper: "Wind gets silly up here - tuck down by the stone wall with me till it calms." },
   { id: "c-bamboo", triggerX: 5460, x: 5584, y: 208, duration: 5.8, pose: "wave", exitDir: 1, whisper: "Quiet out here, right? Tap those three wind-bells whenever you want to hear the valley wake up." },
   { id: "c-rain", triggerX: 7970, x: 8080, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Made sure you wouldn't get soaked. Keep this umbrella charm - no rush at all." },
-  { id: "c-ruins", triggerX: 12360, x: 12464, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the end of the walk. Kept a wishing ribbon for you - take your time." },
+  { id: "c-ruins", triggerX: 12240, x: 12332, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the end of the walk. Kept a wishing ribbon for you - take your time." },
 ];
 
 export const ROUTE_ZONES = [
@@ -404,9 +400,9 @@ export const PERCHED_BIRDS = [
   { id: "pb-torii2", x: 5946, y: 128, color: "gold" },
   { id: "pb-glass", x: 9304, y: 104, color: "sakura" },
   { id: "pb-arch1", x: 11032, y: 130, color: "blue" },
-  { id: "pb-arch2", x: 11988, y: 114, color: "sakura" },
-  { id: "pb-shrine", x: 13476, y: 102, color: "gold" },
-  { id: "pb-pier", x: 14136, y: 162, color: "blue" },
+  { id: "pb-arch2", x: 12106, y: 123, color: "sakura" },
+  { id: "pb-shrine", x: 13420, y: 102, color: "gold" },
+  { id: "pb-pier", x: 14144, y: 169, color: "blue" },
 ];
 
 export function mudZoneAt(x, y) {

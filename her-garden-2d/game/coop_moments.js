@@ -15,7 +15,7 @@ export const BRIDGE_RUN = {
   x1: 3576,
   groundY: 192,
   plankCount: 8,
-  waitHeroX: 3402,
+  waitHeroX: 3418,
 };
 
 export const TEA_RUN = {
@@ -81,6 +81,9 @@ export function createCoopMoments() {
       catching: false,
       catchTriggered: false,
       catchT: 0,
+      catchFromX: 3478,
+      catchFromY: BRIDGE_RUN.groundY,
+      catchHeroFromX: 3482,
       ropeSnapped: false,
       landBurstDone: false,
       heroX: BRIDGE_RUN.waitHeroX,
@@ -122,11 +125,9 @@ export function createCoopMoments() {
       active: false,
       done: false,
       launched: 0,
-      perfects: 0,
-      ringU: 0,
-      ringDir: 1,
       tossAnimT: 0,
-      heroX: LANTERN_TOSS.spotX - 24,
+      heroX: LANTERN_TOSS.spotX - 38,
+      poppyTargetX: LANTERN_TOSS.spotX + 20,
       heroLine: "",
       heroLineTimer: 0,
       seqT: 0,
@@ -223,7 +224,7 @@ export function interactCoopMoments(cm, player, audio, helpers) {
   const hh = cm.handHold;
   if (hh && !cm.bridge.active && !cm.tea.active && !cm.lantern.active) {
     const inShore = cm.lantern.done && player.x >= 12752 && player.x <= 12934 && Math.abs(player.y - 208) < 24;
-    const inPier = player.x >= 13680 && player.x <= 14350 && Math.abs(player.y - 192) < 24;
+    const inPier = player.x >= 14020 && player.x <= 14350 && Math.abs(player.y - 192) < 24;
     if (hh.active && Math.abs(player.x - hh.heroX) < 62) {
       hh.active = false;
       hh.line = "Okay, right here whenever you want to hold hands again.";
@@ -235,7 +236,7 @@ export function interactCoopMoments(cm, player, audio, helpers) {
       hh.active = true;
       hh.zone = inPier ? "pier" : "shore";
       hh.heroY = inPier ? 192 : 208;
-      hh.heroX = keepHeroClearOfPoppy(player.x - 30, player.x, 30, inPier ? 13656 : 12756, inPier ? 14340 : 12930);
+      hh.heroX = keepHeroClearOfPoppy(hh.heroX, player.x, 30, inPier ? 13960 : 12756, inPier ? 14340 : 12930);
       hh.line = inPier ? "Walk the pier with me? Zero rushing tonight." : "Come on, walk to the Shrine together.";
       hh.lineTimer = 3.2;
       addHeart(hh.hearts, (player.x + hh.heroX) * 0.5, hh.heroY - 26, "#f8bcc8");
@@ -254,7 +255,6 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     tea.tilt = 0;
     tea.popCup = null;
     tea.popCd = 1.4;
-    tea.heroX = player.x + 24;
     tea.heroLine = "Hold [A/D] steady & tap [E/Space] if a cup jumps!";
     tea.heroLineTimer = 3.0;
     addRing(tea.rings, player.x, player.y - 20, 28, "#fad672");
@@ -295,8 +295,7 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     lt.wishStamped = false;
     lt.launched = 0;
     lt.tossAnimT = 0;
-    lt.heroX = LANTERN_TOSS.spotX - 24;
-    player.x = LANTERN_TOSS.spotX + 20;
+    lt.poppyTargetX = LANTERN_TOSS.spotX + 20;
     player.vx = 0;
     // Face Poppy warmly toward R. across the lantern between them!
     player.facing = -1;
@@ -348,7 +347,7 @@ function triggerLanternReleaseTogether(lt, player, audio, helpers) {
   lt.heroLineTimer = 3.2;
 }
 
-export function stepCoopMoments(cm, dt, player, audio, helpers) {
+export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, virtualW = 640) {
   if (!cm) return;
 
   // === 0. SYNCED HAND-HOLDING STROLLS (Mirror Lake shore & Wishing Tree / Forever Pier) ===
@@ -359,10 +358,27 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
     const inShore = cm.lantern.done && player.x >= 12748 && player.x <= 12940 && Math.abs(player.y - 208) < 26;
     const inPier = player.x >= 14020 && player.x <= 14360 && Math.abs(player.y - 192) < 26;
     if (!hh.active) {
-      if (inPier) { hh.zone = "pier"; hh.heroY = 192; hh.heroX = keepHeroClearOfPoppy(14116, player.x, 36, 14030, 14330); }
-      else if (inShore) { hh.zone = "shore"; hh.heroY = 208; hh.heroX = keepHeroClearOfPoppy(12800, player.x, 36, 12756, 12926); }
+      if (inPier) {
+        if (hh.zone !== "pier") {
+          hh.zone = "pier";
+          hh.heroY = 192;
+          hh.heroX = keepHeroClearOfPoppy(14212, player.x, 36, 14030, 14330);
+        } else {
+          const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, 14030, 14330);
+          hh.heroX += (desired - hh.heroX) * Math.min(1, dt * 6.0);
+        }
+      } else if (inShore) {
+        if (hh.zone !== "shore") {
+          hh.zone = "shore";
+          hh.heroY = 208;
+          hh.heroX = keepHeroClearOfPoppy(12800, player.x, 36, 12756, 12926);
+        } else {
+          const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, 12756, 12926);
+          hh.heroX += (desired - hh.heroX) * Math.min(1, dt * 6.0);
+        }
+      }
     } else {
-      const bounds = hh.zone === "pier" ? [13656, 14348, 192] : [12756, 12936, 208];
+      const bounds = hh.zone === "pier" ? [13960, 14348, 192] : [12756, 12936, 208];
       if (player.x < bounds[0] - 20 || player.x > bounds[1] + 20 || Math.abs(player.y - bounds[2]) > 34) {
         hh.active = false;
       } else {
@@ -421,19 +437,29 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
     helpers?.addShake?.(0.18, 2.0);
   }
   if (br.active) {
-    if (br.catching) {
+    if (player.x < BRIDGE_RUN.x0 - 96) {
+      br.active = false;
+      br.heroX = BRIDGE_RUN.waitHeroX;
+      br.heroY = BRIDGE_RUN.groundY;
+      br.planks = makeBridgePlanks();
+      br.ropeSnapped = false;
+      br.catchTriggered = false;
+      br.catching = false;
+      br.heroLine = "";
+      br.heroLineTimer = 0;
+    } else if (br.catching) {
       br.catchT += dt;
       const u = Math.min(1, br.catchT / 0.92);
       const ease = u * u * (3 - 2 * u);
       const prevHX = br.heroX;
-      player.x = 3478 + (3520 - 3478) * ease;
+      player.x = (br.catchFromX ?? 3478) + (3520 - (br.catchFromX ?? 3478)) * ease;
       const dip = u < 0.25 ? Math.sin((u / 0.25) * Math.PI) * 14 : 0;
       const arc = u >= 0.2 ? -Math.sin(((u - 0.2) / 0.8) * Math.PI) * 24 : 0;
-      player.y = BRIDGE_RUN.groundY + dip + arc;
+      player.y = (br.catchFromY ?? BRIDGE_RUN.groundY) + dip + arc;
       player.vx = 0;
       player.vy = 0;
       player.onGround = u >= 1;
-      br.heroX = 3482 + (3552 - 3482) * ease;
+      br.heroX = (br.catchHeroFromX ?? 3482) + (3552 - (br.catchHeroFromX ?? 3482)) * ease;
       br.heroY = BRIDGE_RUN.groundY - Math.sin(u * Math.PI) * 12;
       if (Math.abs(br.heroX - prevHX) > 0.3 && Math.random() < 0.65) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: u < 0.45 ? 8 : 9, dir: 1, life: 0, maxLife: 0.22 });
@@ -481,6 +507,9 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
         br.catching = true;
         br.ropeSnapped = true;
         br.catchT = 0;
+        br.catchFromX = player.x;
+        br.catchFromY = player.y;
+        br.catchHeroFromX = br.heroX;
         br.heroLine = "GOTCHA! Hold my hand - not dropping you today!";
         br.heroLineTimer = 2.8;
         addParticles(br.bursts, player.x, player.y - 16, 18, "#f8bcc8", "spark");
@@ -517,7 +546,8 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
       if (Math.abs(br.heroX - prevHX) > 0.8 && Math.random() < 0.45) {
         br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: Math.floor(br.exitTimer * 12) % 2, dir: 1, life: 0, maxLife: 0.22 });
       }
-      if (br.heroX > player.x + 300 || br.exitTimer >= 4.8) br.exited = true;
+      const offRight = camX !== null ? (br.heroX - camX > virtualW + 48) : (br.heroX > player.x + 420);
+      if (offRight || br.exitTimer >= 5.6) br.exited = true;
     }
   }
 
@@ -531,6 +561,16 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
     if (dr.life >= 0.55) tea.droplets.splice(i, 1);
   }
   if (tea.active) {
+    if (player.x < TEA_RUN.x0 - 96) {
+      tea.active = false;
+      tea.popCup = null;
+      tea.heroX = TEA_RUN.waitHeroX;
+      tea.heroLine = "";
+      tea.heroLineTimer = 0;
+      tea.cupsLeft = 3;
+      tea.cupsCaught = 0;
+      tea.tilt = 0;
+    } else {
     const prevHX = tea.heroX;
     const targetHeroX = Math.min(TEA_RUN.x1 + 16, player.x + 38);
     tea.heroDir = targetHeroX >= tea.heroX ? 1 : -1;
@@ -541,7 +581,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
     tea.tilt += (Math.sin(performance.now() * 0.0046) * 0.52 - player.vx * 0.0022 - tea.tilt) * Math.min(1, dt * 4.2);
     tea.heroTilt = Math.sin(performance.now() * 0.0085) * 0.36;
     if (Math.random() < 0.24) {
-      tea.droplets.push({ x: tea.heroX + tea.heroDir * 12, y: TEA_RUN.groundY - 26, vx: -tea.heroDir * (14 + Math.random() * 18), vy: -18 - Math.random() * 18, life: 0 });
+      tea.droplets.push({ x: tea.heroX + tea.heroDir * 12, y: TEA_RUN.groundY - 18, vx: -tea.heroDir * (14 + Math.random() * 18), vy: -18 - Math.random() * 18, life: 0 });
     }
     tea.heroBanterCd -= dt;
     if (tea.heroBanterCd <= 0 && !tea.popCup) {
@@ -594,6 +634,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
       helpers?.triggerMagicCleanse?.(player.x, player.y, "TEA SERVED!", true);
       helpers?.onMomentWin?.("tea");
     }
+    }
   } else if (tea.done && !tea.exited) {
     // R. waves goodbye with a clear destination cue, then dashes east off-screen (zero vanish!).
     tea.exitTimer = (tea.exitTimer || 0) + dt;
@@ -604,8 +645,12 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
       if (Math.abs(tea.heroX - prevHX) > 0.8 && Math.random() < 0.45) {
         tea.heroTrail.push({ x: tea.heroX, y: TEA_RUN.groundY, frame: Math.floor(tea.exitTimer * 12) % 2, dir: 1, life: 0, maxLife: 0.22 });
       }
-      if (tea.heroX > player.x + 300 || tea.exitTimer >= 5.0) tea.exited = true;
+      const offRight = camX !== null ? (tea.heroX - camX > virtualW + 48) : (tea.heroX > player.x + 440);
+      if (offRight || tea.exitTimer >= 5.8) tea.exited = true;
     }
+  } else if (!tea.active && !tea.done && Math.abs(player.x - tea.heroX) < 120) {
+    const desired = keepHeroClearOfPoppy(TEA_RUN.waitHeroX, player.x, 34, 10396, 10520);
+    tea.heroX += (desired - tea.heroX) * Math.min(1, dt * 8.0);
   }
 
   // === 3. RHYTHM LANTERN TOSS ===
@@ -635,6 +680,8 @@ export function stepCoopMoments(cm, dt, player, audio, helpers) {
   if (lt.active) {
     player.vx = 0;
     player.facing = -1;
+    lt.heroX += ((LANTERN_TOSS.spotX - 24) - lt.heroX) * Math.min(1, dt * 6.0);
+    player.x += ((lt.poppyTargetX ?? LANTERN_TOSS.spotX + 20) - player.x) * Math.min(1, dt * 6.0);
     lt.seqT = (lt.seqT || 0) + dt;
     // Stage 0 -> 1: ignite lantern wick -> wish stamp silk ribbons!
     if (lt.stage === 0 && lt.seqT >= 2.2) {
@@ -833,12 +880,14 @@ function drawSharedEffects(ctx, obj, camX, drawPixelText) {
   }
 }
 
-function drawRBandaidIfEarned(ctx, hasRBandaid) {
+function drawRBandaidIfEarned(ctx, hasRBandaid, frameIdx = 0) {
   if (!hasRBandaid) return;
+  const xOff = frameIdx === 12 ? 4 : (frameIdx === 11 || frameIdx === 13) ? 6 : 5;
+  const yOff = frameIdx === 12 ? -10 : -15;
   ctx.fillStyle = "#f2c6a0";
-  ctx.fillRect(3, -25, 5, 3);
+  ctx.fillRect(xOff, yOff, 4, 2);
   ctx.fillStyle = "#d83e3b";
-  ctx.fillRect(5, -24, 1, 1);
+  ctx.fillRect(xOff + 1, yOff + 1, 1, 1);
 }
 
 export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPrompt, activeBubbles, heroName, player, drawPixelText, hideHero = false, hasRBandaid = false, hideLanternWaitHero = false) {
@@ -880,7 +929,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.translate(hx, hy);
         ctx.scale(hh.active ? hh.heroDir : (player.x >= hh.heroX ? 1 : -1), 1);
         ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
-        drawRBandaidIfEarned(ctx, hasRBandaid);
+        drawRBandaidIfEarned(ctx, hasRBandaid, fi);
         ctx.restore();
       }
       if (!hh.active && Math.abs(player.x - hh.heroX) < 62) {
@@ -951,7 +1000,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
       if (pl.crackT > 0.08) ctx.fillRect(-1, -3, 2, 6);
       ctx.restore();
     }
-    if (!hideHero && (!br.done || Math.abs(player.x - br.heroX) < 120)) {
+    if (!hideHero && !br.exited) {
       if (actSheet) {
         for (const tr of br.heroTrail) {
           ctx.save();
@@ -979,7 +1028,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.save();
         ctx.translate(hx, hy);
         ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
-        drawRBandaidIfEarned(ctx, hasRBandaid);
+        drawRBandaidIfEarned(ctx, hasRBandaid, fi);
         ctx.restore();
       }
       if (!br.active && !br.done && Math.abs(player.x - br.heroX) < 76) {
@@ -1024,7 +1073,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.translate(hx, TEA_RUN.groundY + bob);
         ctx.scale(tea.heroDir, 1);
         ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
-        drawRBandaidIfEarned(ctx, hasRBandaid);
+        drawRBandaidIfEarned(ctx, hasRBandaid, fi);
         // Outstretched coat arm reaching forward so the brass tray rests clearly in front of R.'s chest (zero face overlap!).
         ctx.fillStyle = "#1b1224"; ctx.fillRect(4, -18, 12, 5);
         ctx.fillStyle = "#3f7a85"; ctx.fillRect(5, -17, 10, 3);
@@ -1033,8 +1082,8 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         // Comic sky-blue sweat-drop flying off frantic R.'s forehead (clear of eyes/tray!).
         if (tea.active) {
           const swY = Math.round(-36 + Math.sin(time * 14) * 2.5);
-          ctx.fillStyle = "#1b1224"; ctx.fillRect(-13, swY - 1, 4, 6);
-          ctx.fillStyle = "#c9ebf2"; ctx.fillRect(-12, swY, 2, 4);
+          ctx.fillStyle = "#1b1224"; ctx.fillRect(9, swY - 1, 4, 6);
+          ctx.fillStyle = "#c9ebf2"; ctx.fillRect(10, swY, 2, 4);
         }
         ctx.restore();
       }
@@ -1099,14 +1148,11 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     drawSharedEffects(ctx, tea, camX, drawPixelText);
   }
 
-  // 3) Rhythm Lantern Toss Together w/ swaying silk tassels, water reflections & starburst timing ring!
+  // 3) Cinematic Mirror Lake Lantern Release Together + drifting lake lanterns visible across Mirror Lake!
   const lt = cm.lantern;
   const ltCenter = Math.round(LANTERN_TOSS.spotX - camX);
   if (ltCenter > -280 && ltCenter < virtualW + 520) {
-    if (!tea.active && !tea.done && Math.abs(player.x - tea.heroX) < 120) {
-    tea.heroX = keepHeroClearOfPoppy(TEA_RUN.waitHeroX, player.x, 34, 10396, 10520);
-  }
-  if (!lt.done && !hideHero && !hideLanternWaitHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
+    if (!lt.done && !hideHero && !hideLanternWaitHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
       const hx = Math.round(lt.heroX - camX);
       const fi = lt.tossAnimT > 0.25 ? 3 : lt.tossAnimT > 0 ? 10 : lt.active ? 7 : lt.done ? 10 : 0;
       const heaveY = lt.tossAnimT > 0.15 ? -3 : 0;
@@ -1114,7 +1160,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.save();
         ctx.translate(hx, LANTERN_TOSS.groundY + heaveY);
         ctx.drawImage(actSheet, (useAct ? fi : 0) * 48, 0, 48, 48, -24, -42, 48, 48);
-        drawRBandaidIfEarned(ctx, hasRBandaid);
+        drawRBandaidIfEarned(ctx, hasRBandaid, fi);
         ctx.restore();
       }
       if (!lt.active && !lt.done && Math.abs(player.x - LANTERN_TOSS.spotX) < 64) {
@@ -1187,26 +1233,27 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         }
       }
     }
-    for (const fl of lt.floatingLanterns) {
-      // Shimmering vertical water reflection across Starlight Mirror Lake!
-      if (fl.x >= 12944 && fl.x <= 13392) {
-        const rx = Math.round(fl.x - camX + Math.sin(fl.ph) * 4);
-        ctx.fillStyle = fl.gold ? "rgba(250, 214, 114, 0.24)" : "rgba(248, 188, 200, 0.20)";
-        for (let wy = 216; wy <= 238; wy += 4) {
-          const rw = Math.max(2, 8 - Math.round((wy - 216) * 0.2));
-          ctx.fillRect(rx - rw * 0.5 + Math.round(Math.sin(time * 5 + wy) * 1.5), wy, rw, 2);
-        }
-      }
-      // Rising curved golden arc spark trail
-      for (let ti = 0; ti < fl.trail.length; ti++) {
-        const tp = fl.trail[ti];
-        ctx.globalAlpha = ((ti + 1) / fl.trail.length) * 0.45;
-        ctx.fillStyle = fl.gold ? "#fad672" : "#f8bcc8";
-        ctx.fillRect(Math.round(tp.x - camX) - 1, Math.round(tp.y) - 1, 2, 2);
-      }
-      ctx.globalAlpha = 1;
-      drawOutlinedLantern(ctx, Math.round(fl.x - camX + Math.sin(fl.ph) * 4), Math.round(fl.y + Math.cos(fl.ph * 1.3) * 2), time, fl.ph, fl.gold, 1.0);
-    }
     drawSharedEffects(ctx, lt, camX, drawPixelText);
+  }
+  for (const fl of lt.floatingLanterns) {
+    const flx = Math.round(fl.x - camX + Math.sin(fl.ph) * 4);
+    if (flx < -40 || flx > virtualW + 40) continue;
+    // Shimmering vertical water reflection across Starlight Mirror Lake!
+    if (fl.x >= 12944 && fl.x <= 13392) {
+      ctx.fillStyle = fl.gold ? "rgba(250, 214, 114, 0.24)" : "rgba(248, 188, 200, 0.20)";
+      for (let wy = 216; wy <= 238; wy += 4) {
+        const rw = Math.max(2, 8 - Math.round((wy - 216) * 0.2));
+        ctx.fillRect(flx - rw * 0.5 + Math.round(Math.sin(time * 5 + wy) * 1.5), wy, rw, 2);
+      }
+    }
+    // Rising curved golden arc spark trail
+    for (let ti = 0; ti < fl.trail.length; ti++) {
+      const tp = fl.trail[ti];
+      ctx.globalAlpha = ((ti + 1) / fl.trail.length) * 0.45;
+      ctx.fillStyle = fl.gold ? "#fad672" : "#f8bcc8";
+      ctx.fillRect(Math.round(tp.x - camX) - 1, Math.round(tp.y) - 1, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+    drawOutlinedLantern(ctx, flx, Math.round(fl.y + Math.cos(fl.ph * 1.3) * 2), time, fl.ph, fl.gold, 1.0);
   }
 }

@@ -56,7 +56,8 @@ export function evalLetterTask(letter, stats, runtime) {
     case "stars_or_letters": {
       const stars = stats.memoryIds ? stats.memoryIds.size : 0;
       const lettersFound = stats.foundIds ? stats.foundIds.size : 0;
-      const unlocked = stars >= t.need || lettersFound >= 8;
+      const dogCleared = Boolean(runtime?.dogBoss?.defeated);
+      const unlocked = dogCleared || stars >= t.need || lettersFound >= 8;
       return {
         unlocked,
         cur: Math.min(t.need, stars),
@@ -135,7 +136,7 @@ export function createSpecialCutscene(kind, runtime) {
       { from: 5.6, to: 8.1, title: "Cosmetic Reward Unlocked", text: "Press [U] anytime to pop open the red lacquer umbrella anywhere in the valley!" },
     ];
     for (let i = 0; i < 24; i++) {
-      base.particles.push({ x: (runtime.player.x - 160) + i * 16, y: 204 - (i % 3) * 4, phase: i * 0.5 });
+      base.particles.push({ x: (runtime.player.x - 160) + i * 16, y: (i * 23) % 240, vy: 150 + (i % 4) * 28, phase: i * 0.5 });
     }
   } else if (kind === "starlight-echo") {
     base.banner = "SECRET III - FOUR CANDID STOPS";
@@ -396,12 +397,13 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       if (imgs.villagers) {
         const vf = Math.floor(sc.t * 4) % 2;
         // Dadi, Maya, Kabir, Jiya, Dev, Raju waving across both sides!
+        const sxScale = virtualW / 480;
         const cast = [
-          { dx: -176, row: 0, col: 0, flip: false },
-          { dx: -144, row: 0, col: 1, flip: false },
-          { dx: 112, row: 0, col: 3, flip: true },
-          { dx: 144, row: 1, col: 1, flip: true },
-          { dx: 176, row: 1, col: 0, flip: true },
+          { dx: Math.round(-176 * sxScale), row: 0, col: 0, flip: false },
+          { dx: Math.round(-144 * sxScale), row: 0, col: 1, flip: false },
+          { dx: Math.round(112 * sxScale), row: 0, col: 3, flip: true },
+          { dx: Math.round(144 * sxScale), row: 1, col: 1, flip: true },
+          { dx: Math.round(176 * sxScale), row: 1, col: 0, flip: true },
         ];
         for (const member of cast) {
           ctx.save();

@@ -83,8 +83,8 @@ const TRACK_PROFILES = {
     fifthGain: 0.024,
     voice: "rhodes",
     pattern: [0, null, 2, 1, null, 3, 4, 2, null, 1, 0, null],
-    rainBed: 0.58,
-    octaveShift: 0.5,
+    rainBed: 0.42,
+    octaveShift: 1,
     graceChance: 0.25,
   },
   shrine: {
@@ -131,6 +131,8 @@ export class GardenAudio {
     this.baseRainTarget = 0;
     this.activeMoodId = "auto";
     this.breezeGain = null;
+    this._pendingUnlockCbs = [];
+    this._duckRain = false;
   }
 
   _buildHallImpulse(ctx, seconds = 2.6) {
@@ -166,20 +168,20 @@ export class GardenAudio {
         masterLP.Q.value = 0.55;
 
         const limiter = ctx.createDynamicsCompressor();
-        limiter.threshold.value = -16;
-        limiter.knee.value = 18;
-        limiter.ratio.value = 3.5;
+        limiter.threshold.value = -2;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 20;
 
         const masterGain = ctx.createGain();
-        masterGain.gain.value = 0.92;
+        masterGain.gain.value = 0.78;
         masterLP.connect(limiter);
         limiter.connect(masterGain);
         masterGain.connect(ctx.destination);
         this.masterGain = masterGain;
 
-        // Dedicated soft music bus (dry 72% + lush stereo hall reverb 46%).
+        // Dedicated soft music bus (dry + warm stereo hall reverb).
         const musicBus = ctx.createGain();
-        musicBus.gain.value = 0.95;
+        musicBus.gain.value = 0.92;
         const dryGain = ctx.createGain();
         dryGain.gain.value = 0.62;
         musicBus.connect(dryGain);
@@ -189,7 +191,7 @@ export class GardenAudio {
         const convolver = ctx.createConvolver();
         convolver.buffer = this._buildHallImpulse(ctx, 2.7);
         const reverbReturn = ctx.createGain();
-        reverbReturn.gain.value = 0.48;
+        reverbReturn.gain.value = 0.36;
         const reverbLP = ctx.createBiquadFilter();
         reverbLP.type = "lowpass";
         reverbLP.frequency.value = 1850;
@@ -248,7 +250,11 @@ export class GardenAudio {
         this.rainGain = rGain;
       }
       if (this.ctx.state === "suspended") {
-        this.ctx.resume();
+        this.ctx.resume().then(() => {
+          if (this.ctx?.state !== "running") return;
+          const queued = this._pendingUnlockCbs.splice(0, this._pendingUnlockCbs.length);
+          for (const cb of queued) cb();
+        }).catch(() => {});
       }
       return true;
     } catch (_err) {
@@ -256,10 +262,40 @@ export class GardenAudio {
     }
   }
 
+  _runWhenRunning(cb) {
+    if (!this.ctx) return;
+    if (this.ctx.state === "running") {
+      cb();
+      return;
+    }
+    this._pendingUnlockCbs = [cb];
+    if (this.ctx.state === "suspended") {
+      this.ctx.resume().then(() => {
+        if (this.ctx?.state !== "running") return;
+        const queued = this._pendingUnlockCbs.splice(0, this._pendingUnlockCbs.length);
+        for (const fn of queued) fn();
+      }).catch(() => {});
+    }
+  }
+
+  resetMood() {
+    this.activeMoodId = "auto";
+    this.baseRainTarget = 0;
+    this.rainTarget = 0;
+    this._duckRain = false;
+    this._pendingUnlockCbs = [];
+    if (this.rainGain && this.ctx) {
+      this.rainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15);
+    }
+    if (this.breezeGain && this.ctx) {
+      this.breezeGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+    }
+  }
+
   setMuted(flag) {
     this.muted = Boolean(flag);
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.92, this.ctx.currentTime, 0.08);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.78, this.ctx.currentTime, 0.08);
     }
   }
 
@@ -484,18 +520,20 @@ export class GardenAudio {
 
   setRainLevel(level) {
     this.baseRainTarget = Math.max(0, Math.min(1, level));
-    const profileRain = TRACK_PROFILES[this.activeMoodId]?.rainBed || 0;
-    this.rainTarget = this.muted ? 0 : Math.max(this.baseRainTarget, profileRain) * 0.068;
+    const profileRain = this._duckRain ? 0 : (TRACK_PROFILES[this.activeMoodId]?.rainBed || 0);
+    const baseRain = this._duckRain ? 0 : this.baseRainTarget;
+    this.rainTarget = this.muted ? 0 : Math.max(baseRain, profileRain) * 0.068;
     if (this.rainGain && this.ctx && this.ctx.state === "running") {
       this.rainGain.gain.setTargetAtTime(this.rainTarget, this.ctx.currentTime, 0.35);
     }
   }
 
-  tickAmbience(dt, musicKey, paused, explicitMoodId = "auto") {
+  tickAmbience(dt, musicKey, paused, explicitMoodId = "auto", duckRain = false) {
     if (!this.ctx || this.ctx.state !== "running") return;
     this.activeMoodId = explicitMoodId || "auto";
+    this._duckRain = Boolean(duckRain);
     const profile = explicitMoodId !== "auto" ? TRACK_PROFILES[explicitMoodId] : null;
-    const desiredRain = Math.max(this.baseRainTarget, profile?.rainBed || 0);
+    const desiredRain = this._duckRain ? 0 : Math.max(this.baseRainTarget, profile?.rainBed || 0);
     const targetRain = this.muted ? 0 : desiredRain * 0.068;
     if (this.rainGain) this.rainGain.gain.setTargetAtTime(targetRain, this.ctx.currentTime, 0.35);
     if (this.breezeGain) {
@@ -561,40 +599,40 @@ export class GardenAudio {
   }
 
   playGramophoneSwitch(musicKey = "meadow", explicitMoodId = "auto") {
-    // Unlock audio FIRST so clicking Gramophone or Vinyl works even on the very first gesture!
+    // Unlock audio FIRST and queue the intro riff if AudioContext is still resuming!
     this.unlock();
     if (this.muted || !this.ctx) return;
-    if (this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
-    }
     const mood = explicitMoodId || "auto";
     this.activeMoodId = mood;
     const profile = mood !== "auto" ? TRACK_PROFILES[mood] : null;
     const key = BIOME_PROGRESSIONS[musicKey] ? musicKey : "meadow";
     const chord = BIOME_PROGRESSIONS[key][0];
     this.lastMusicKey = key;
-    this.chordIdx = 0;
+    this.chordIdx = 1;
     this.stepIdx = 0;
-    this.padTimer = profile ? profile.padSec : 4.6;
+    this.padTimer = profile ? Math.max(3.6, profile.padSec - 0.7) : 4.1;
     this.musicTimer = 0.65;
-    if (this.rainGain) {
-      const targetRain = Math.max(this.baseRainTarget, profile?.rainBed || 0) * 0.068;
-      this.rainGain.gain.setTargetAtTime(targetRain, this.ctx.currentTime, 0.25);
-    }
-    // Immediate 5-note signature intro riff in the new track's voice!
-    this._warmPad(chord.pad, 4.4, 0.036);
-    const riffNotes = mood === "lotus"
-      ? [0, 2, 1, 3, 4]
-      : mood === "shrine"
-        ? [0, 4, 2, 4, 5]
-        : [0, 2, 3, 4, 2];
-    const octMul = profile ? profile.octaveShift : 1;
-    const riffStep = mood === "lotus" ? 0.13 : mood === "shrine" ? 0.095 : 0.105;
-    for (let i = 0; i < riffNotes.length; i++) {
-      const rawHz = chord.melody[riffNotes[i] % chord.melody.length] * octMul;
-      const hz = rawHz > 1650 ? rawHz * 0.5 : (rawHz < 220 ? rawHz * 2 : rawHz);
-      this._playMoodVoice(profile ? profile.voice : "felt", hz, 2.2, 0.068, i * riffStep);
-    }
+    this._runWhenRunning(() => {
+      if (this.muted || !this.ctx) return;
+      if (this.rainGain) {
+        const targetRain = this._duckRain ? 0 : Math.max(this.baseRainTarget, profile?.rainBed || 0) * 0.068;
+        this.rainGain.gain.setTargetAtTime(targetRain, this.ctx.currentTime, 0.25);
+      }
+      // Immediate 5-note signature intro riff in the new track's voice!
+      this._warmPad(chord.pad, 4.4, 0.036);
+      const riffNotes = mood === "lotus"
+        ? [0, 2, 1, 3, 4]
+        : mood === "shrine"
+          ? [0, 4, 2, 4, 5]
+          : [0, 2, 3, 4, 2];
+      const octMul = profile ? profile.octaveShift : 1;
+      const riffStep = mood === "lotus" ? 0.13 : mood === "shrine" ? 0.095 : 0.105;
+      for (let i = 0; i < riffNotes.length; i++) {
+        const rawHz = chord.melody[riffNotes[i] % chord.melody.length] * octMul;
+        const hz = rawHz > 1650 ? rawHz * 0.5 : (rawHz < 220 ? rawHz * 2 : rawHz);
+        this._playMoodVoice(profile ? profile.voice : "felt", hz, 2.2, 0.068, i * riffStep);
+      }
+    });
   }
 
   playJump() {

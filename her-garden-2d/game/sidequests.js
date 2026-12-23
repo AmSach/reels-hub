@@ -79,8 +79,8 @@ export const SIDEQUEST_PICKUPS = [
   { id: "mt-3", kind: "mint", x: 7106, y: 178, label: "Firefly Mint 3/3" },
   // Golden Wish Ribbons (Act VI + VII + VIII)
   { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Wish Ribbon 1/3" },
-  { id: "wr-2", kind: "ribbon", x: 11912, y: 176, label: "Wish Ribbon 2/3" },
-  { id: "wr-3", kind: "ribbon", x: 14036, y: 174, label: "Wish Ribbon 3/3" },
+  { id: "wr-2", kind: "ribbon", x: 11944, y: 114, label: "Wish Ribbon 2/3" },
+  { id: "wr-3", kind: "ribbon", x: 14036, y: 184, label: "Wish Ribbon 3/3" },
 ];
 
 // Shakeable golden orchard apple trees (press E or jump-bump near trunk to drop ripe apples!).
@@ -125,7 +125,7 @@ export const MUSIC_BOX_MOODS = [
 ];
 export const GRAMOPHONES = [
   { id: "gm-glass", x: 9324, y: 208 },
-  { id: "gm-pier", x: 14092, y: 192 },
+  { id: "gm-pier", x: 14086, y: 192 },
 ];
 
 // Firefly Mason Jars (press E to pop open and release a golden swirl!).
@@ -139,7 +139,7 @@ export const FIREFLY_JARS = [
 // 4 Brass Ruin Echo Pedestals (ringing all 4 completes Sidequest IV!).
 export const ECHO_PEDESTALS = [
   { id: "ep-1", x: 9796, y: 208, note: 0 },
-  { id: "ep-2", x: 10680, y: 192, note: 1 },
+  { id: "ep-2", x: 10716, y: 192, note: 1 },
   { id: "ep-3", x: 11124, y: 208, note: 2 },
   { id: "ep-4", x: 12212, y: 192, note: 3 },
 ];
@@ -149,7 +149,7 @@ export const STONE_CAIRNS = [
   { id: "cn-1", x: 696, y: 208 },
   { id: "cn-2", x: 4050, y: 192 },
   { id: "cn-3", x: 7440, y: 208 },
-  { id: "cn-4", x: 12824, y: 208 },
+  { id: "cn-4", x: 12776, y: 208 },
 ];
 
 // Hand-crafted wooden milepost signboards teasing secrets & directions!
@@ -234,6 +234,6 @@ export const LANTERN_STRINGS = [
   { x0: 6692, y0: 136, x1: 6904, y1: 132, count: 6 },
   { x0: 9248, y0: 138, x1: 9524, y1: 138, count: 7 },
   { x0: 10228, y0: 122, x1: 10574, y1: 126, count: 8 },
-  { x0: 13462, y0: 124, x1: 13820, y1: 124, count: 9 },
-  { x0: 13984, y0: 172, x1: 14304, y1: 172, count: 8 },
+  { x0: 13406, y0: 108, x1: 13820, y1: 124, count: 9 },
+  { x0: 13984, y0: 134, x1: 14304, y1: 134, count: 8 },
 ];
