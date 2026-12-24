@@ -306,10 +306,15 @@ export function drawIndoorRoom(ctx, room, runtime, imgs, virtualW, virtualH, dra
       ctx.fillRect(px + 1, py + 1, 7, 8);
     }
   }
-  // Tiny live badge count + clear [J] shortcut cue pinned below the Polaroids!
+  // Tiny live badge count inside bottom cork + crisp [CLICK/J] pill tucked cleanly below the oak frame!
   const memCountText = `${foundSet.size}/12 ${polSet.size}/4`;
-  drawPixelText(ctx, 171, 113, memCountText, "#fff4e2", "#3a221d");
-  drawPixelText(ctx, 178, 121, "CLICK/J", "#fad672", "#3a221d");
+  drawPixelText(ctx, 174, 112, memCountText, "#fff4e2", "#3a221d");
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(178, 125, 36, 9);
+  ctx.fillStyle = "#c89442";
+  ctx.fillRect(178, 125, 36, 1);
+  ctx.fillRect(178, 133, 36, 1);
+  drawPixelText(ctx, 182, 127, "CLICK/J", "#fad672", "#1b1224");
 
   // Front wooden Door back outside.
   ctx.fillStyle = "#3a221d";
