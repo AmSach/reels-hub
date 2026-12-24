@@ -1437,7 +1437,7 @@ export function drawMarketChapter(
 
   // Real painted market_arch.png grand festival arches at West Entrance (48) and East Finale (1812)!
   const stallsLitCount = countCompletedStalls(state);
-  for (const [archWorldX, isEast] of [[48, false], [1812, true]]) {
+  for (const [archWorldX, isEast] of [[48, false], [900, true]]) {
     const ax = Math.round(archWorldX - camX);
     if (ax < -96 || ax > virtualW + 96) continue;
     if (imgs?.marketArch) {

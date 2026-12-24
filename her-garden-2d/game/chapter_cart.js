@@ -579,7 +579,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   const targetSpeed = (state.beat === 1 ? 142 : state.beat === 2 ? 152 : 164) * launchRamp * turboMult;
   const speedFactor = guidance.shouldAssist ? 0.88 : 1.0;
   state.scrollSpeed += (targetSpeed * speedFactor - state.scrollSpeed) * Math.min(1, dt * 3.8);
-  state.trackX += state.scrollSpeed * dt;
+  state.trackX = Math.min(TRACK_TOTAL_LENGTH, state.trackX + state.scrollSpeed * dt);
   state.wheelAngle += (state.scrollSpeed * dt) / 9.0;
   state.hudProgress = Math.max(0, Math.min(1, state.trackX / TRACK_TOTAL_LENGTH));
   if (state.turboTimer > 0 && Math.random() < 0.55) {
@@ -912,28 +912,30 @@ export function drawCartChapter(
     ctx.fillRect(sx + 2, BASE_GROUND_Y - 20, 4, 20);
   }
 
-  // Step 2: Draw Orchard Turf & Dirt Track using REAL tiles_world.png Row 0 + ground_strata.png!
+  // Step 2: Draw Orchard Turf & Dirt Track flush beneath the cart wheels (ZERO sunk wheels underground!).
   const worldToScreenX = (wx) => Math.round(140 + (wx - state.trackX));
   const roadOff = -(((Math.round(state.trackX) % 16) + 16) % 16);
   for (let rx = roadOff - 80; rx < 560; rx += 16) {
     const tx = Math.floor((rx + state.trackX) / 16);
     const col = 1 + (Math.abs(tx * 7) % 6);
     if (imgs?.tiles) {
-      ctx.drawImage(imgs.tiles, col * 16, 0, 16, 16, rx, BASE_GROUND_Y - 4, 16, 16);
+      ctx.drawImage(imgs.tiles, col * 16, 0, 16, 16, rx, BASE_GROUND_Y, 16, 16);
     } else {
       ctx.fillStyle = "#47783e";
-      ctx.fillRect(rx, BASE_GROUND_Y - 4, 16, 16);
+      ctx.fillRect(rx, BASE_GROUND_Y, 16, 16);
     }
     if (imgs?.groundStrata) {
       const subX = (((tx % 16) + 16) % 16) * 16;
-      ctx.drawImage(imgs.groundStrata, subX, 0, 16, 64, rx, BASE_GROUND_Y + 12, 16, 64);
+      ctx.drawImage(imgs.groundStrata, subX, 0, 16, 64, rx, BASE_GROUND_Y + 16, 16, 64);
     } else {
       ctx.fillStyle = "#704832";
-      ctx.fillRect(rx, BASE_GROUND_Y + 12, 16, 64);
+      ctx.fillRect(rx, BASE_GROUND_Y + 16, 16, 64);
     }
   }
-  ctx.fillStyle = "rgba(184, 132, 92, 0.55)";
-  ctx.fillRect(-80, BASE_GROUND_Y + 2, 640, 6);
+  ctx.fillStyle = "rgba(184, 132, 92, 0.72)";
+  ctx.fillRect(-80, BASE_GROUND_Y, 640, 5);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-80, BASE_GROUND_Y + 5, 640, 1);
 
   // Draw Stage 2 Fork Puzzles: Wooden Signpost (crooked if wind-spun!) + TRUE White Ground-Chalk Arrow!
   for (const fork of FORK_PUZZLES) {
@@ -1153,7 +1155,7 @@ export function drawCartChapter(
         ctx.fillRect(osx + 7, beamY - 4, 4, 4);
       }
       if (drawPixelText) {
-        drawPixelText(ctx, osx - 14, beamY - 21, "DUCK [S]", "#fad672", "#1b1224");
+        drawPixelText(ctx, osx - 16, beamY - 26, "DUCK [S]", "#fad672", "#1b1224");
       }
     } else if (obs.kind === "trestle_gap") {
       // Deep canyon gap under the broken cider-mill trestle + glowing yellow launch ramp!
@@ -1173,15 +1175,16 @@ export function drawCartChapter(
     }
   }
 
-  // Stage 4 Granny Wen & Golden Hay Buffer at end of track!
+  // Stage 4 Granny Wen & Golden Hay Buffer parked cleanly right of the cart (ZERO overlap with Poppy!).
   const finishSx = worldToScreenX(TRACK_TOTAL_LENGTH);
   if (finishSx < 540) {
+    const hayX = Math.max(138 + 38, finishSx + 30);
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(finishSx + 30, BASE_GROUND_Y - 24, 46, 24);
+    ctx.fillRect(hayX, BASE_GROUND_Y - 24, 46, 24);
     ctx.fillStyle = "#fad672";
-    ctx.fillRect(finishSx + 32, BASE_GROUND_Y - 22, 42, 20);
+    ctx.fillRect(hayX + 2, BASE_GROUND_Y - 22, 42, 20);
     if (imgs?.villagers) {
-      ctx.drawImage(imgs.villagers, 0, 0, 48, 48, finishSx + 74, BASE_GROUND_Y - 42, 48, 48);
+      ctx.drawImage(imgs.villagers, 0, 0, 48, 48, Math.max(138 + 74, finishSx + 74), BASE_GROUND_Y - 42, 48, 48);
     }
   }
 
@@ -1201,8 +1204,31 @@ export function drawCartChapter(
   const cartCenterX = 138;
   const hurtJoltY = state.hurtTimer > 0 ? Math.round(Math.sin(time * 38) * 2) : 0;
   const wheelGroundY = Math.round(state.py + state.cartOffsetY + hurtJoltY);
-  const cartBaseY = Math.round(wheelGroundY + (state.suspOffset || 0));
-  const cartRot = state.tiltGauge * 0.24 + (state.hurtTimer > 0 ? Math.sin(time * 32) * 0.09 : 0) + (!state.cartOnGround ? -0.09 : 0);
+  const clampedSusp = Math.max(-3, Math.min(3, Math.round(state.suspOffset || 0)));
+  const cartBaseY = wheelGroundY + clampedSusp;
+  const cartRot = Math.max(-0.18, Math.min(0.18, state.tiltGauge * 0.18 + (state.hurtTimer > 0 ? Math.sin(time * 32) * 0.06 : 0) + (!state.cartOnGround ? -0.07 : 0)));
+
+  // Soft contact shadow planted flat on the dirt track beneath both spinning wheels!
+  const airLift = Math.max(0, -state.cartOffsetY);
+  const shadowW = Math.max(24, 58 - Math.round(airLift * 0.55));
+  ctx.fillStyle = "rgba(27, 18, 36, 0.34)";
+  ctx.fillRect(cartCenterX - Math.round(shadowW * 0.5), Math.round(state.py) - 1, shadowW, 4);
+
+  // Solid steel/timber axle chassis bars linking both wheel hubs continuously into the cart bed (ZERO gap!).
+  const wheelHubY = wheelGroundY - 6;
+  ctx.strokeStyle = "#1b1224";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cartCenterX - 18, wheelHubY);
+  ctx.lineTo(cartCenterX - 16, cartBaseY - 14);
+  ctx.moveTo(cartCenterX + 18, wheelHubY);
+  ctx.lineTo(cartCenterX + 16, cartBaseY - 14);
+  ctx.moveTo(cartCenterX - 18, wheelHubY);
+  ctx.lineTo(cartCenterX + 18, wheelHubY);
+  ctx.stroke();
+  ctx.strokeStyle = "#864f3b";
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
   ctx.save();
   ctx.translate(cartCenterX, cartBaseY - 10);
@@ -1213,19 +1239,19 @@ export function drawCartChapter(
 
   drawActorBacklightRim(ctx, 0, 10, 0.85);
 
-  // Cider barrels & red/gold apples inside the cart bed
+  // Cider barrels & red/gold apples inside the cart bed (bottom overlaps wheel axle frame cleanly!)
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-30, -24, 60, 18);
+  ctx.fillRect(-30, -21, 60, 19);
   ctx.fillStyle = "#864f3b";
-  ctx.fillRect(-28, -22, 56, 15);
+  ctx.fillRect(-28, -19, 56, 15);
   ctx.fillStyle = "#d9a86c";
-  ctx.fillRect(-28, -16, 56, 2);
+  ctx.fillRect(-28, -13, 56, 2);
   // Apples heaped in front crate
   ctx.fillStyle = "#d83e3b";
-  ctx.fillRect(6, -27, 6, 5);
-  ctx.fillRect(16, -26, 6, 5);
+  ctx.fillRect(6, -24, 6, 5);
+  ctx.fillRect(16, -23, 6, 5);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(11, -28, 6, 5);
+  ctx.fillRect(11, -25, 6, 5);
 
   const lightCount = Array.isArray(state._localStats?.memory?.festivalLights)
     ? state._localStats.memory.festivalLights.length
@@ -1286,10 +1312,10 @@ export function drawCartChapter(
   drawSpokedWheel(ctx, cartCenterX - 18, wheelGroundY - 6, 8, state.wheelAngle);
   drawSpokedWheel(ctx, cartCenterX + 18, wheelGroundY - 6, 8, state.wheelAngle);
 
-  // Floating combo / apple pickup popups
+  // Floating combo / apple pickup popups lifted cleanly above rider heads
   if (drawPixelText && Array.isArray(state.floatingTexts)) {
     for (const ft of state.floatingTexts) {
-      drawPixelText(ctx, Math.round(ft.x - ft.text.length * 2), Math.round(ft.y), ft.text, ft.color, "#1b1224");
+      drawPixelText(ctx, Math.round(ft.x - ft.text.length * 2), Math.round(Math.min(ft.y, cartBaseY - 70)), ft.text, ft.color, "#1b1224");
     }
   }
 

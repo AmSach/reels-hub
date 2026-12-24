@@ -53,7 +53,7 @@ export const WORLD_GATES = [
   },
   {
     id: "gate-ruins",
-    x: 11184,
+    x: 11198,
     y: 192,
     title: "TWILIGHT ARCH",
     hint: "R.'s note: Wake both Glasshouse echo chimes or share tea with the sleepy cat first.",
@@ -138,24 +138,24 @@ export const FIREFLY_JARS = [
 
 // 4 Brass Ruin Echo Pedestals (ringing all 4 completes Sidequest IV!).
 export const ECHO_PEDESTALS = [
-  { id: "ep-1", x: 9796, y: 208, note: 0 },
-  { id: "ep-2", x: 11164, y: 192, note: 1 },
-  { id: "ep-3", x: 11524, y: 208, note: 2 },
+  { id: "ep-1", x: 9696, y: 208, note: 0 },
+  { id: "ep-2", x: 11160, y: 192, note: 1 },
+  { id: "ep-3", x: 11592, y: 208, note: 2 },
   { id: "ep-4", x: 12612, y: 192, note: 3 },
 ];
 
 // Stackable Zen Stone Cairns along ponds & ridges (separated cleanly from water skip spots!).
 export const STONE_CAIRNS = [
   { id: "cn-1", x: 696, y: 208 },
-  { id: "cn-2", x: 4050, y: 192 },
+  { id: "cn-2", x: 4106, y: 192 },
   { id: "cn-3", x: 7440, y: 208 },
-  { id: "cn-4", x: 14076, y: 208 },
+  { id: "cn-4", x: 13948, y: 208 },
 ];
 
 // Hand-crafted wooden milepost signboards teasing secrets & directions!
 export const SIGNPOSTS = [
-  { x: 208, y: 208, text: "East: Poppy Brook & Aqueduct. Press [G] for wind, [J] for Journal & Sidequests." },
-  { x: 3668, y: 192, text: "Amber Orchard ahead! Press [E] beside golden trees to shake apples down." },
+  { x: 268, y: 208, text: "East: Poppy Brook & Aqueduct. Press [G] for wind, [J] for Journal & Sidequests." },
+  { x: 3672, y: 192, text: "Amber Orchard ahead! Press [E] beside golden trees to shake apples down." },
   { x: 5424, y: 208, text: "Bamboo Grove: 3 iron wind-bells hang overhead. Ring all 3 to wake the swarm." },
   { x: 7220, y: 208, text: "Lotus Pond: Rainstorm ahead. Try [E] near water edges to skip stones." },
   { x: 9032, y: 208, text: "Firefly Glasshouse: Release jars, tune the gramophone, check the spyglass." },

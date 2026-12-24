@@ -774,9 +774,9 @@ export function faceActorsEachOther(actorA, actorB) {
 function isThornNear(thorns, probeX, curY) {
   if (!Array.isArray(thorns)) return false;
   for (const thorn of thorns) {
-    const thornW = Math.max(20, (thorn.count || 2) * 14);
+    const thornW = Math.max(24, (thorn.count || 2) * 16);
     const center = thorn.x + thornW * 0.5;
-    if (Math.abs(probeX - center) < thornW * 0.5 + 11 && Math.abs((thorn.y ?? curY) - curY) < 28) {
+    if (Math.abs(probeX - center) < thornW * 0.5 + 20 && Math.abs((thorn.y ?? curY) - curY) < 32) {
       return true;
     }
   }
@@ -856,10 +856,18 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   // Gentle leash ONLY if Poppy fast-travels across the whole map (> 540px away via debug/warp/chapter exit)
   const rawDistToPlayer = Math.abs(player.x - entity.x);
   if (rawDistToPlayer > 540) {
-    const behindX = player.x - (player.facing >= 0 ? 1 : -1) * 44;
-    const spawnGy = groundYAtFn(behindX);
+    let spawnX = player.x - (player.facing >= 0 ? 1 : -1) * 44;
+    let spawnGy = groundYAtFn(spawnX);
+    if (spawnGy === null) {
+      for (let off = 16; off <= 280; off += 12) {
+        const leftGy = groundYAtFn(player.x - off);
+        if (leftGy !== null) { spawnX = player.x - off; spawnGy = leftGy; break; }
+        const rightGy = groundYAtFn(player.x + off);
+        if (rightGy !== null) { spawnX = player.x + off; spawnGy = rightGy; break; }
+      }
+    }
     if (spawnGy !== null) {
-      entity.x = behindX;
+      entity.x = spawnX;
       entity.y = spawnGy;
       entity.vx = 0;
       entity.vy = 0;
@@ -885,9 +893,17 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   const curGy = groundYAtFn(entity.x) ?? entity.y;
   const aheadGy = groundYAtFn(aheadX);
 
-  if (entity.onGround && distToGoal > 12 && entity.jumpCooldown <= 0) {
-    // A) Vault cleanly over approaching red thorns/spikes!
-    if (isThornNear(thorns, entity.x + moveDir * 24, curGy)) {
+  if (entity.onGround && entity.jumpCooldown <= 0) {
+    // A0) Active underfoot thorn escape so R. NEVER stands or stops inside red spikes!
+    if (isThornNear(thorns, entity.x, curGy)) {
+      const escapeDir = entity.x >= player.x ? 1 : -1;
+      entity.vy = -212;
+      entity.vx = escapeDir * 124;
+      entity.onGround = false;
+      entity.jumpCooldown = 0.36;
+      entity.aiState = "vault";
+      onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
+    } else if (distToGoal > 12 && isThornNear(thorns, entity.x + moveDir * 24, curGy)) {
       entity.vy = -224;
       entity.vx = moveDir * Math.max(122, Math.abs(targetVx));
       entity.onGround = false;
@@ -954,14 +970,26 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     entity.vy = Math.min(320, entity.vy + 540 * stepDt);
     entity.y += entity.vy * stepDt;
     if (entity.y > 236) {
-      // Safety net back onto nearest bank (never drops silently out of the world!)
-      const safeX = groundYAtFn(player.x) !== null ? player.x - 24 : entity.x - moveDir * 24;
-      const safeGy = groundYAtFn(safeX) ?? 192;
-      entity.x = safeX;
-      entity.y = safeGy;
-      entity.vy = 0;
-      entity.vx = 0;
-      entity.onGround = true;
+      // Safety net back onto nearest REAL dry bank (never snaps to mid-air y=192 over wide water!).
+      let safeX = entity.x;
+      let safeGy = groundYAtFn(player.x);
+      if (safeGy !== null) {
+        safeX = player.x;
+      } else {
+        for (let off = 16; off <= 360; off += 12) {
+          const leftGy = groundYAtFn(entity.x - off);
+          if (leftGy !== null) { safeX = entity.x - off; safeGy = leftGy; break; }
+          const rightGy = groundYAtFn(entity.x + off);
+          if (rightGy !== null) { safeX = entity.x + off; safeGy = rightGy; break; }
+        }
+      }
+      if (safeGy !== null) {
+        entity.x = safeX;
+        entity.y = safeGy;
+        entity.vy = 0;
+        entity.vx = 0;
+        entity.onGround = true;
+      }
     }
   }
 

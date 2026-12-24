@@ -7233,8 +7233,17 @@ function physicsStep(rawDt) {
   }
   if (!companionBusyElsewhere && runtime.companionEntity) {
     if (!runtime.companionEntity.active && runtime.player.x > 580) {
-      const startX = Math.max(540, runtime.player.x - 42);
-      adoptCompanionAt(runtime.companionEntity, startX, groundYAt(startX) ?? runtime.player.y, 1);
+      let startX = Math.max(540, runtime.player.x - 42);
+      let startGy = groundYAt(startX);
+      if (startGy === null) {
+        for (let off = 16; off <= 360; off += 12) {
+          const leftGy = groundYAt(Math.max(540, runtime.player.x - off));
+          if (leftGy !== null) { startX = Math.max(540, runtime.player.x - off); startGy = leftGy; break; }
+          const rightGy = groundYAt(runtime.player.x + off);
+          if (rightGy !== null) { startX = runtime.player.x + off; startGy = rightGy; break; }
+        }
+      }
+      adoptCompanionAt(runtime.companionEntity, startX, startGy ?? runtime.player.y, 1);
     }
     if (runtime.companionEntity.active) {
       stepCompanionEntity(
@@ -7457,11 +7466,11 @@ function physicsStep(rawDt) {
       k.timer -= dt;
       if (k.timer <= 0) {
         k.active = true; k.x = k.homeX + (Math.random() - 0.5) * k.span; k.dir = Math.random() < 0.5 ? 1 : -1;
-        k.y = k.surfaceY + 2; k.vy = -88 - Math.random() * 24;
+        k.y = k.surfaceY + 2; k.vy = -66 - Math.random() * 14;
         spawnSplash(k.x, k.surfaceY, 4);
       }
     } else {
-      k.x += k.dir * 32 * dt; k.vy += 190 * dt; k.y += k.vy * dt;
+      k.x += k.dir * 32 * dt; k.vy += 215 * dt; k.y += k.vy * dt;
       if (k.y > k.surfaceY + 8) { k.active = false; k.timer = 2.4 + Math.random() * 3.0; spawnSplash(k.x, k.surfaceY, 5); }
     }
   }
@@ -7722,23 +7731,17 @@ function drawBackdrop(targetCtx, camX) {
   const bladeFrame = Math.floor(runtime.windmillPhase || 0) % 8;
   const gustStrength = runtime.gust?.strength || 0;
   const treeSwayAmp = 1.0 + gustStrength * 2.4;
-  // Slice canopy into 3 gentle multi-phase horizontal breeze bands while keeping the trunk planted.
-  const drawSwayingTree = (img, dx, dy, swayAmp, seed, trunkRatio = 0.28) => {
+  // Smooth unbroken base-pivoted wind sway (NEVER shears bamboo/trunks into floating horizontal slices!).
+  const drawSwayingTree = (img, dx, dy, swayAmp, seed, _trunkRatio = 0.28) => {
     if (!img) return;
     const w = img.width;
     const h = img.height;
-    const trunkH = Math.round(h * trunkRatio);
-    const crownH = h - trunkH;
-    targetCtx.drawImage(img, 0, crownH, w, trunkH, Math.round(dx), Math.round(dy + crownH), w, trunkH);
-    const bands = 3;
-    for (let bi = 0; bi < bands; bi++) {
-      const y0 = Math.round((crownH * bi) / bands);
-      const y1 = Math.round((crownH * (bi + 1)) / bands);
-      const bh = Math.max(1, y1 - y0);
-      const weight = 1 - bi * 0.28;
-      const shift = Math.round(Math.sin(runtime.time * (1.35 + bi * 0.25) + seed + bi * 0.85) * swayAmp * weight);
-      targetCtx.drawImage(img, 0, y0, w, bh, Math.round(dx) + shift, Math.round(dy + y0), w, bh);
-    }
+    const skewX = Math.sin(runtime.time * 1.45 + seed) * Math.min(0.06, swayAmp * 0.018);
+    targetCtx.save();
+    targetCtx.translate(Math.round(dx + w * 0.5), Math.round(dy + h));
+    targetCtx.transform(1, 0, skewX, 1, 0, 0);
+    targetCtx.drawImage(img, Math.round(-w * 0.5), -h);
+    targetCtx.restore();
   };
   for (const lm of LANDMARKS) {
     const sx = lm.x - camX;
@@ -8182,9 +8185,10 @@ function drawWaterBodies(camX) {
 }
 
 function drawTerrain(camX) {
+  const intCamX = Math.round(camX);
   for (let si = 0; si < TERRAIN_SPANS.length; si++) {
     const span = TERRAIN_SPANS[si];
-    if (span.x1 - camX < -16 || span.x0 - camX > VIRTUAL_W + 16) continue;
+    if (span.x1 - intCamX < -16 || span.x0 - intCamX > VIRTUAL_W + 16) continue;
     const prevSpan = si > 0 && Math.abs(TERRAIN_SPANS[si - 1].x1 - span.x0) <= 4 ? TERRAIN_SPANS[si - 1] : null;
     const nextSpan = si + 1 < TERRAIN_SPANS.length && Math.abs(TERRAIN_SPANS[si + 1].x0 - span.x1) <= 4 ? TERRAIN_SPANS[si + 1] : null;
     const biome = BIOMES.find((b) => b.id === span.biome) || BIOMES[0];
@@ -8192,7 +8196,7 @@ function drawTerrain(camX) {
     const strataImg = isDarkRock ? imgs.groundStrataStone : imgs.groundStrata;
 
     for (let wx = span.x0; wx < span.x1; wx += TILE) {
-      const sx = wx - camX;
+      const sx = wx - intCamX;
       if (sx < -16 || sx > VIRTUAL_W) continue;
       const isLeft = wx === span.x0;
       const isRight = wx + TILE >= span.x1;
@@ -9357,7 +9361,11 @@ function render() {
     if (!k.active) continue;
     const kx = Math.round(k.x - camX);
     if (kx >= -24 && kx <= VIRTUAL_W + 24) {
-      ctx.save(); ctx.translate(kx, Math.round(k.y)); if (k.dir < 0) ctx.scale(-1, 1);
+      const arcAngle = Math.max(-0.95, Math.min(0.95, Math.atan2(k.vy, 34)));
+      ctx.save();
+      ctx.translate(kx, Math.round(k.y));
+      if (k.dir < 0) ctx.scale(-1, 1);
+      ctx.rotate(arcAngle);
       ctx.drawImage(imgs.koi, (Math.floor(runtime.time * 12) % 4) * 16, 0, 16, 16, -8, -8, 16, 16);
       ctx.restore();
     }
@@ -9726,7 +9734,7 @@ function render() {
   for (const wl of WISHING_WELLS) if ((runtime.wellWishCount || 0) < 3 && Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
   for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP", 2);
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
-  for (const l of runtime.lanterns) if (!l.lit && !isAnyCoopMomentExclusive(runtime.coopMoments) && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 44, "E LIGHT", 2);
+  for (const l of runtime.lanterns) if (!l.lit && !isAnyCoopMomentExclusive(runtime.coopMoments) && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 54, "E LIGHT", 2);
   for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW", 3);
   if (runtime.stoneDuel?.active) {
     drawStoneDuel(ctx, runtime.stoneDuel, imgs, camX, runtime.time, drawPixelText, activeBubbles, PERSONAL_CONFIG.yourName || "R.");
@@ -10860,18 +10868,22 @@ function render() {
     }
   }
 
-  // Subtle flat-2D atmospheric foreground grass tufts reacting dynamically to crouch-peek & sprint speed!
+  // Subtle flat-2D atmospheric foreground grass tufts reacting dynamically to crouch-peek & sprint speed (hidden during storyBridge letterbox bars!).
+  if (!runtime.storyBridge) {
   const fgBiome = biomeAt(runtime.player.x).id;
-  // Crop strictly the bottom 80px grass tufts from phase0 foreground strip (zero floating top wisteria!).
-  if ((fgBiome === "lotus" || fgBiome === "glasshouse") && imgs.foreground?.width) {
+  // Crop strictly the bottom 30px grass tufts from phase0 foreground strip (never clips giant blobs over pond water!).
+  if ((fgBiome === "lotus" || fgBiome === "glasshouse") && imgs.foreground?.width && !waterZoneAt(runtime.player.x)) {
     const fw = imgs.foreground.width;
     const fh = imgs.foreground.height;
-    const cropH = Math.min(80, fh);
+    const cropH = Math.min(30, fh);
     const sxRaw = camX * 1.28 + (runtime.parallaxDrift || 0) * 1.6;
     const offset = -(((Math.round(sxRaw) % fw) + fw) % fw);
+    ctx.save();
+    ctx.globalAlpha = 0.78;
     for (let x = offset; x < VIRTUAL_W; x += fw) {
       ctx.drawImage(imgs.foreground, 0, fh - cropH, fw, cropH, x, VIRTUAL_H - cropH, fw, cropH);
     }
+    ctx.restore();
   }
   const fgScroll = camX * (1.22 + (runtime.sprintCam || 0) * 0.22) + (runtime.parallaxDrift || 0) * 1.85;
   const fgRise = Math.round((runtime.crouchCam || 0) * 7 - (runtime.sprintCam || 0) * 2);
@@ -10897,6 +10909,7 @@ function render() {
     }
   }
   ctx.restore();
+  }
 
   // Crisp subtle horizontal breeze streaks at full sprint / Petal Dash speed!
   if ((runtime.sprintCam || 0) > 0.62) {
@@ -10935,9 +10948,12 @@ function render() {
       if (document.body?.dataset?.dualMonitor === "1" && clampedX > stageW * 0.48 - halfW && clampedX < stageW * 0.52 + halfW) {
         clampedX = rawX < stageW * 0.5 ? Math.max(halfW + 10, stageW * 0.48 - halfW - 8) : Math.min(stageW - halfW - 10, stageW * 0.52 + halfW + 8);
       }
-      const pctY = Math.max(22, Math.min(72, (pick.headY / VIRTUAL_H) * 100));
+      const stageH = bubbleEl.parentElement?.clientHeight || 270;
+      const bubbleH = bubbleEl.getBoundingClientRect().height || 66;
+      const rawY = (pick.headY / VIRTUAL_H) * stageH;
+      const clampedY = Math.max(bubbleH + 14, Math.min(stageH - 28, rawY));
       bubbleEl.style.left = `${clampedX.toFixed(1)}px`;
-      bubbleEl.style.top = `${pctY.toFixed(1)}%`;
+      bubbleEl.style.top = `${clampedY.toFixed(1)}px`;
     } else {
       const keyEl = document.getElementById("speechKey");
       if (keyEl) keyEl.hidden = true;

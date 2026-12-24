@@ -80,7 +80,7 @@ export const VILLAGERS = [
   {
     id: "v-dadi",
     name: "Dadi",
-    row: 0, col: 0, x: 4764, y: 208, patrol: 0,
+    row: 0, col: 0, x: 4796, y: 208, patrol: 0,
     lines: [
       "He practiced waving at that mailbox like he had an exam. Still messed it up.",
       "Twelve paper notes? Kids these days really do anything to avoid sending a text.",
@@ -108,7 +108,7 @@ export const VILLAGERS = [
   {
     id: "v-kiran",
     name: "Kiran",
-    row: 0, col: 3, x: 4966, y: 208, patrol: 0,
+    row: 0, col: 3, x: 5008, y: 208, patrol: 0,
     lines: [
       "Someone told me the sugar-powder guy asked a stranger about roommate warfare and never stopped talking since.",
       "Wait, is that the canteen-stall girl? You actually defended that tin-roof stand?",
@@ -117,7 +117,7 @@ export const VILLAGERS = [
   {
     id: "v-om",
     name: "Om",
-    row: 1, col: 2, x: 5024, y: 208, patrol: 24, speed: 16,
+    row: 1, col: 2, x: 5038, y: 208, patrol: 24, speed: 16,
     lines: [
       "Two sparrows stole my biscuit right off the Cider Cart. Respect the hustle.",
       "Whole street keeps betting whether Dev asks Jiya out before winter.",
@@ -281,7 +281,7 @@ export const VILLAGERS = [
   {
     id: "v-nisha",
     name: "Nisha",
-    row: 0, col: 0, x: 9788, y: 208, patrol: 0,
+    row: 0, col: 0, x: 9802, y: 208, patrol: 0,
     lines: [
       "Night Market curtain arch is right east! Your guy already paid the stall keepers.",
       "Keep walking east. The snow clears up right before the Wishing Tree.",
@@ -292,7 +292,7 @@ export const VILLAGERS = [
   {
     id: "v-granny-wen",
     name: "Granny Wen",
-    row: 0, col: 0, x: 4310, y: 192, patrol: 0,
+    row: 0, col: 0, x: 4328, y: 192, patrol: 0,
     lines: [
       "My festival cider cart slipped its wooden chock up on Orchard Hill! Thank goodness you two steered it down.",
       "Every Lantern Festival starts with one warm spiced mug shared between two cold hands.",
@@ -312,7 +312,7 @@ export const VILLAGERS = [
   {
     id: "v-elder-hsu",
     name: "Elder Hsu",
-    row: 1, col: 3, x: 11062, y: 192, patrol: 0,
+    row: 1, col: 3, x: 11036, y: 192, patrol: 0,
     lines: [
       "Still piping hot! We bless your satchel lantern for tonight's Wishing Tree release.",
       "Careful ahead on the Ruin Trail - thick silver mountain fog just rolled across the cedars.",

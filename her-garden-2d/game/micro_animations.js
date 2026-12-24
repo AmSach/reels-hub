@@ -1100,7 +1100,8 @@ export function drawMicroCoupleOverlay(
   }
 
   // Step 10e: Curious 6-Firefly Couple Figure-Eight Halo when < 54px apart (Section 9.2 #8).
-  if (micro.orbitBlend > 0.05 && heroScreenX !== null && heroScreenY !== null) {
+  const sceneQuiet = Boolean(runtime.storyBridge || runtime.craftScene || runtime.opening || runtime.cutscene || runtime.rainDance?.active);
+  if (!sceneQuiet && micro.orbitBlend > 0.05 && heroScreenX !== null && heroScreenY !== null) {
     const midScreenX = (playerScreenX + heroScreenX) * 0.5;
     const midScreenY = Math.min(playerScreenY, heroScreenY) - 22;
     ctx.save();
@@ -1130,36 +1131,32 @@ export function drawMicroCoupleOverlay(
     ctx.fillRect(dx, dy, 2, 1);
   }
 
-  // Step 10g: Caught-Looking 2px Blush / Sweat-Drop / 1.5x Outlined Heart Giggle Chain (Section 9.2 #1 & Law 7).
-  if (heroScreenX !== null && heroScreenY !== null) {
+  // Step 10g: Caught-Looking 2px Blush / Sweat-Drop / crisp 16x16 Emote Giggle Chain (zero solid white box!).
+  if (!sceneQuiet && heroScreenX !== null && heroScreenY !== null) {
     if (micro.peekState === "peeking") {
       const cheekDir = player.x >= hero.x ? 1 : -1;
       ctx.fillStyle = MICRO_PALETTE.sakuraLit;
       ctx.fillRect(heroScreenX + cheekDir * 4, heroScreenY - 31, 2, 1);
     } else if (micro.peekState === "caught") {
-      const emoteY = heroScreenY - 58;
+      const emoteY = heroScreenY - 62;
       if (imgs?.emotes) {
-        ctx.fillStyle = MICRO_PALETTE.cloudLit;
-        ctx.fillRect(heroScreenX - 13, emoteY - 1, 26, 26);
-        ctx.drawImage(imgs.emotes, 5 * 16, 0, 16, 16, heroScreenX - 12, emoteY, 24, 24);
+        ctx.drawImage(imgs.emotes, 5 * 16, 0, 16, 16, heroScreenX - 8, emoteY, 16, 16);
       } else {
         ctx.fillStyle = MICRO_PALETTE.waterFoam;
         ctx.fillRect(heroScreenX + 7, heroScreenY - 40, 3, 5);
       }
     } else if (micro.peekState === "giggle") {
-      const bob = Math.round(Math.abs(Math.sin(time * 7)) * 4);
+      const bob = Math.round(Math.abs(Math.sin(time * 7)) * 3);
       const actors = [
-        { sx: playerScreenX, sy: playerScreenY - 58 - bob, col: 0 },
-        { sx: heroScreenX, sy: heroScreenY - 58 - bob, col: 1 },
+        { sx: playerScreenX, sy: playerScreenY - 60 - bob, col: 0 },
+        { sx: heroScreenX, sy: heroScreenY - 60 - bob, col: 1 },
       ];
       for (const actor of actors) {
         if (imgs?.emotes) {
-          ctx.fillStyle = "rgba(255, 244, 226, 0.85)";
-          ctx.fillRect(actor.sx - 9, actor.sy + 3, 18, 18);
-          ctx.drawImage(imgs.emotes, actor.col * 16, 0, 16, 16, actor.sx - 12, actor.sy, 24, 24);
+          ctx.drawImage(imgs.emotes, actor.col * 16, 0, 16, 16, actor.sx - 8, actor.sy, 16, 16);
         } else {
           ctx.fillStyle = MICRO_PALETTE.poppyRed;
-          ctx.fillRect(actor.sx - 3, actor.sy + 8, 7, 6);
+          ctx.fillRect(actor.sx - 3, actor.sy + 4, 7, 6);
         }
       }
     }
@@ -1171,7 +1168,7 @@ export function drawMicroCoupleOverlay(
   }
 
   // Step 10h: Sakura Petal-in-Hair Drift & Running Turn-Pivot Heel Dust (never double-draw over live actors!).
-  if (micro.petalBrushActive > 0) {
+  if (!sceneQuiet && micro.petalBrushActive > 0) {
     const petalDriftY = Math.round((1 - Math.min(1, micro.petalBrushActive)) * 14);
     const petalDriftX = Math.round(Math.sin(time * 6) * 2);
     ctx.fillStyle = MICRO_PALETTE.sakuraLit;

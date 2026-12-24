@@ -117,6 +117,19 @@ export function drawFestivalBackLantern(targetCtx, lightCount, crouch, time) {
   targetCtx.arc(lx + 2, ly + 3, glowR, 0, Math.PI * 2);
   targetCtx.fill();
 
+  // Crisp dark leather satchel strap anchoring lantern to Poppy's shoulder (never floats detached!).
+  const strapAnchorX = -3;
+  const strapAnchorY = crouch ? -22 : -27;
+  targetCtx.strokeStyle = "#1b1224";
+  targetCtx.lineWidth = 2;
+  targetCtx.beginPath();
+  targetCtx.moveTo(strapAnchorX, strapAnchorY);
+  targetCtx.lineTo(lx + 2, ly - 1);
+  targetCtx.stroke();
+  targetCtx.strokeStyle = "#864f3b";
+  targetCtx.lineWidth = 1;
+  targetCtx.stroke();
+
   // Crisp 5x7 iron-and-glass lantern body with 1px #1b1224 outline
   targetCtx.fillStyle = "#1b1224";
   targetCtx.fillRect(lx, ly - 1, 5, 1);

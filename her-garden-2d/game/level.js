@@ -184,13 +184,13 @@ export const LANTERNS = [
   { id: "l-meadow-1", x: 656, y: 208, lit: true },
   { id: "l-cliff-1", x: 1852, y: 192, lit: false },
   { id: "l-cliff-2", x: 2746, y: 192, lit: false },
-  { id: "l-orchard-1", x: 3708, y: 192, lit: false },
+  { id: "l-orchard-1", x: 3724, y: 192, lit: false },
   { id: "l-bamboo-1", x: 5460, y: 208, lit: false },
   { id: "l-lotus-1", x: 7248, y: 208, lit: false },
-  { id: "l-lotus-2", x: 8004, y: 192, lit: false },
+  { id: "l-lotus-2", x: 8248, y: 192, lit: false },
   { id: "l-glass-1", x: 9072, y: 208, lit: false },
   { id: "l-ruins-1", x: 11260, y: 208, lit: false },
-  { id: "l-shrine-1", x: 14200, y: 208, lit: false },
+  { id: "l-shrine-1", x: 14008, y: 208, lit: false },
 ];
 
 // Rich signature scenic landmarks spanning all 30 screens!
@@ -263,7 +263,7 @@ export const SCATTER = [
   [5428, 208, "reed", 0], [5632, 208, "bench", 0], [6100, 208, "reed", 0], [6544, 192, "reed", 0],
   [6828, 192, "petals", 0], [7128, 192, "flower", 3],
   // Lotus Pond
-  [7428, 208, "reed", 0], [7604, 212, "lotus", 0], [7816, 212, "lotus", 0], [7984, 212, "lotus", 0],
+  [7428, 208, "reed", 0], [7604, 212, "lotus", 0], [7816, 212, "lotus", 0], [7936, 212, "lotus", 0],
   [8136, 192, "bench", 0], [8356, 212, "lotus", 0], [8560, 212, "lotus", 0], [8736, 212, "lotus", 0],
   [8916, 208, "petals", 1],
   // Glasshouse Terrace
@@ -289,7 +289,7 @@ export const INITIAL_BUNNIES = [
   { x: 3912, y: 192, homeX: 3912, dir: 1 },
   { x: 5080, y: 208, homeX: 5080, dir: -1 },
   { x: 6764, y: 192, homeX: 6764, dir: -1 },
-  { x: 8176, y: 192, homeX: 8176, dir: 1 },
+  { x: 8184, y: 192, homeX: 8184, dir: 1 },
   { x: 9604, y: 208, homeX: 9604, dir: 1 },
   { x: 10612, y: 192, homeX: 10612, dir: -1 },
   { x: 13152, y: 208, homeX: 13152, dir: -1 },
@@ -369,7 +369,7 @@ export const MUD_ZONES = [
   { x0: 360, x1: 414, y: 208 },
   { x0: 626, x1: 650, y: 208 },
   { x0: 2248, x1: 2380, y: 208 },
-  { x0: 4326, x1: 4380, y: 192 },
+  { x0: 4354, x1: 4384, y: 192 },
   { x0: 6056, x1: 6124, y: 208 },
   { x0: 7448, x1: 7516, y: 208 },
   { x0: 8008, x1: 8058, y: 192 },
@@ -408,7 +408,7 @@ export const PERCHED_BIRDS = [
   { id: "pb-glass", x: 9304, y: 104, color: "sakura" },
   { id: "pb-arch1", x: 11432, y: 130, color: "blue" },
   { id: "pb-arch2", x: 12506, y: 123, color: "sakura" },
-  { id: "pb-shrine", x: 15220, y: 102, color: "gold" },
+  { id: "pb-shrine", x: 14732, y: 108, color: "gold" },
   { id: "pb-pier", x: 16544, y: 169, color: "blue" },
 ];
 

@@ -203,7 +203,7 @@ export const STORY_BRIDGES = [
     title: "CLIFF BREATHER & CINNAMON WIND",
     minX: 3662,
     maxX: 3768,
-    heroX: 3698,
+    heroX: 3682,
     heroY: 192,
     heroFacing: -1,
     propKind: "cinnamon_breeze",
@@ -1609,15 +1609,15 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   if (propKind === "firefly_street_ignite") {
     // Ghibli-grade Bamboo Lane Ignition: sagging dark cord + 7 multi-ribbed crimson/gold/peach paper lanterns
     // lighting in a cascading domino wave with iron caps, swaying silk tassels, golden ground/water glow pools & firefly heart!
-    const cordY = heroScreenY - 76;
-    const cordStartX = heroScreenX - 96;
-    const cordEndX = heroScreenX + 128;
-    // Sagging lantern cord
+    const cordY = heroScreenY - 96;
+    const cordStartX = heroScreenX - 118;
+    const cordEndX = heroScreenX + 86;
+    // Sagging lantern cord framed high over the open twilight bamboo sky (never hidden by house roof!)
     ctx.strokeStyle = "#1b1224";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(cordStartX, cordY);
-    ctx.quadraticCurveTo(heroScreenX + 16, cordY + 18, cordEndX, cordY - 2);
+    ctx.quadraticCurveTo(heroScreenX - 16, cordY + 14, cordEndX, cordY - 2);
     ctx.stroke();
 
     // 7 handcrafted multi-ribbed paper lanterns cascading left -> right!
@@ -1636,9 +1636,9 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       const sag = Math.round(Math.sin(u * Math.PI) * 10);
       const sway = Math.round(Math.sin(time * 2.4 + lampIndex * 1.1) * 1.8);
       const ly = cordY + sag + 8;
-      const igniteAt = 1.6 + lampIndex * 0.52;
+      const igniteAt = 0.35 + lampIndex * 0.38;
       const isLit = elapsed >= igniteAt;
-      const ignitePop = isLit ? Math.max(0, 1 - (elapsed - igniteAt) * 2.2) : 0;
+      const ignitePop = isLit ? Math.max(0, 1 - (elapsed - igniteAt) * 2.0) : 0;
       const pal = lanternColors[lampIndex % lanternColors.length];
 
       // Hanging twine
@@ -1646,10 +1646,10 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       ctx.fillRect(lx, cordY + sag, 1, 6);
 
       if (isLit) {
-        const glowR = 24 + ignitePop * 18 + Math.sin(time * 4 + lampIndex) * 2;
+        const glowR = 26 + ignitePop * 20 + Math.sin(time * 4 + lampIndex) * 2;
         const glow = ctx.createRadialGradient(lx + sway, ly + 6, 2, lx + sway, ly + 6, glowR);
-        glow.addColorStop(0, "rgba(255, 244, 226, 0.65)");
-        glow.addColorStop(0.45, "rgba(250, 214, 114, 0.30)");
+        glow.addColorStop(0, "rgba(255, 244, 226, 0.72)");
+        glow.addColorStop(0.45, "rgba(250, 214, 114, 0.36)");
         glow.addColorStop(1, "rgba(250, 214, 114, 0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
@@ -1675,19 +1675,22 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
         ctx.fillRect(lx + sway - 24, heroScreenY - 12, 48, 28);
       }
 
-      // Iron top cap & outlined ribbed paper globe
+      // Iron top cap & outlined ribbed paper globe (warm pre-ember tint before ignition so zero dead black boxes!)
       const gx = lx + sway;
       ctx.fillStyle = "#1b1224";
       ctx.fillRect(gx - 4, ly - 1, 9, 2);
       ctx.fillRect(gx - 6, ly + 1, 13, 12);
       ctx.fillRect(gx - 4, ly + 13, 9, 2);
-      ctx.fillStyle = isLit ? pal[0] : "#2b283c";
+      ctx.fillStyle = isLit ? pal[0] : "#5c4048";
       ctx.fillRect(gx - 5, ly + 2, 11, 10);
-      ctx.fillStyle = isLit ? pal[1] : "#3a384e";
+      ctx.fillStyle = isLit ? pal[1] : "#7a585c";
       ctx.fillRect(gx - 4, ly + 3, 9, 8);
       if (isLit) {
         ctx.fillStyle = pal[2];
         ctx.fillRect(gx - 2, ly + 4, 5, 6);
+      } else {
+        ctx.fillStyle = "#e59638";
+        ctx.fillRect(gx - 1, ly + 6, 3, 2);
       }
       // Subtle horizontal paper ribs
       ctx.fillStyle = "rgba(27, 18, 36, 0.35)";
@@ -1702,7 +1705,7 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
     }
 
     // Travelling golden spark comet racing down the cord lighting lanterns 1 -> 7!
-    const cometU = (elapsed - 1.3) / (7 * 0.52);
+    const cometU = (elapsed - 0.15) / (7 * 0.38);
     if (cometU >= 0 && cometU <= 1.05) {
       const clampedU = Math.max(0, Math.min(1, cometU));
       const comX = Math.round(cordStartX + (cordEndX - cordStartX) * clampedU);
@@ -1741,8 +1744,10 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       ctx.moveTo(pfx, pfy);
       ctx.lineTo(fx, fy);
       ctx.stroke();
+      ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
+      ctx.fillRect(fx - 2, fy - 2, 7, 7);
       ctx.fillStyle = index % 4 === 0 ? "#fff4e2" : index % 3 === 0 ? BRIDGE_PALETTE.sakuraLit : BRIDGE_PALETTE.goldGlow;
-      ctx.fillRect(fx, fy, index % 4 === 0 ? 3 : 2, index % 4 === 0 ? 3 : 2);
+      ctx.fillRect(fx, fy, 3, 3);
     }
 
     // Gentle upward festival petal cascade once the final lantern catches glow!
