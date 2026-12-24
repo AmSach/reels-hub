@@ -619,9 +619,9 @@ export function stepChickenCoop(coop, dt, player, audio, helpers) {
       coop.heroMoving = false;
       return;
     }
-    // Linger warmly beside Poppy until she actually decides to head east toward Mirror Lake!
+    // Linger warmly beside Poppy until she actually decides to head east toward Mirror Lake (never walk off on a timer!).
     const poppyLeaving = player.x > Math.max(13540, coop.heroX + 96);
-    if (!poppyLeaving && coop.wonT < 14.0) {
+    if (!poppyLeaving) {
       coop.heroMoving = false;
       coop.heroDir = player.x >= coop.heroX ? 1 : -1;
       if (coop.wonT > 2.2) {

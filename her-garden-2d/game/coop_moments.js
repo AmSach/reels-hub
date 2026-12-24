@@ -34,7 +34,7 @@ export const TEA_PUDDLES = [
 ];
 
 export const HANDHOLD_ZONES = {
-  shore: { minX: 13840, maxX: 14240, anchorMin: 13856, anchorMax: 14222, y: 208 },
+  shore: { minX: 13840, maxX: 14240, anchorMin: 13856, anchorMax: 14208, y: 208 },
   pier:  { minX: 16140, maxX: 16768, anchorMin: 16154, anchorMax: 16748, y: 192 },
 };
 
@@ -275,7 +275,7 @@ export function isAnyCoopMomentShowingHero(cm, player) {
   const px = Number(player.x || 0);
   const py = Number(player.y || 192);
   const br = cm.bridge;
-  if (br && !br.exited && (br.active || (!br.done && px >= 2860 && px <= BRIDGE_RUN.x1 + 260) || (br.done && Math.abs(px - br.heroX) < 340) || (px >= 2860 && px <= BRIDGE_RUN.x1 + 320))) {
+  if (br && !br.exited && (br.active || (!br.done && px >= 2860 && px <= BRIDGE_RUN.x1 + 160) || (br.done && Math.abs(px - br.heroX) < 180) || (px >= 2860 && px <= BRIDGE_RUN.x1 + 170))) {
     return { x: br.heroX, y: br.heroY ?? BRIDGE_RUN.groundY, dir: br.heroDir ?? 1, owner: "bridge" };
   }
   const tea = cm.tea;
@@ -1610,7 +1610,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
         ctx.restore();
       }
       if (!br.active && !br.done && Math.abs(player.x - br.heroX) < 76) {
-        drawWorldPrompt(br.heroX, br.heroY - 60, "BRIDGE RUN ->", 3);
+        drawWorldPrompt(br.heroX, br.heroY - 60, "E BRIDGE RUN", 3);
       }
       if (activeBubbles && br.heroLine && br.heroLineTimer > 0) {
         activeBubbles.push({ name: heroName || "R.", text: br.heroLine, screenX: hx, headY: br.heroY - 60, dist: 0, priority: -2 });

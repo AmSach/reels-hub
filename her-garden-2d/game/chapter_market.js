@@ -807,7 +807,7 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
     state.pvx = dir * 106;
     if (dir !== 0) {
       state.pFacing = dir;
-      state.walkPhase += dt * 7.2;
+      state.walkPhase += (Math.abs(state.pvx) / 14.0) * dt;
     }
     state.px = Math.max(24, Math.min(880, state.px + state.pvx * dt));
 
@@ -1155,7 +1155,13 @@ function drawGoldfishOverlay(ctx, state, virtualW, time, drawPixelText) {
 
   if (drawPixelText) {
     const stateLabel = game.lanternDimmed ? "LAMP DIM - SCOOP KOI! SPACE" : "LAMP BRIGHT - WAIT FOR DIM...";
-    drawPixelText(ctx, tubX + 16, tubY - 13, stateLabel, game.lanternDimmed ? "#fad672" : "#fff4e2", "#1b1224");
+    const lblW = stateLabel.length * 4 + 12;
+    const lblX = Math.round(tubX + (tubW - lblW) * 0.5);
+    ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+    ctx.fillRect(lblX, tubY - 16, lblW, 11);
+    ctx.strokeStyle = game.lanternDimmed ? "#fad672" : "#8ca3d1";
+    ctx.strokeRect(lblX + 0.5, tubY - 15.5, lblW - 1, 10);
+    drawPixelText(ctx, lblX + 6, tubY - 13, stateLabel, game.lanternDimmed ? "#fad672" : "#fff4e2", "#1b1224");
     drawPixelText(ctx, tubX + 4, tubY + tubH + 10, "PAPER", "#fff4e2", "#1b1224");
     drawPixelText(ctx, tubX + 108, tubY + tubH + 10, `KOI ${game.fishCaught}/3`, "#fad672", "#1b1224");
   }

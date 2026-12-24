@@ -1144,6 +1144,11 @@ export function drawCartChapter(
         ctx.fillRect(osx - 16, beamY + 1, 3, 5 + pennWave * 0.4);
         ctx.fillRect(osx + 13, beamY + 1, 3, 5 - pennWave * 0.4);
       } else {
+        // Real thick brown orchard limb extending off to the right edge so the bough NEVER looks like a floating brick!
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(osx + 14, beamY - 6, 40, 6);
+        ctx.fillStyle = "#6e4730";
+        ctx.fillRect(osx + 14, beamY - 5, 38, 4);
         ctx.fillStyle = "#1b1224";
         ctx.fillRect(osx - 25, beamY - 11, 50, 12);
         ctx.fillStyle = "#47783e";
@@ -1315,7 +1320,7 @@ export function drawCartChapter(
   // Floating combo / apple pickup popups lifted cleanly above rider heads
   if (drawPixelText && Array.isArray(state.floatingTexts)) {
     for (const ft of state.floatingTexts) {
-      drawPixelText(ctx, Math.round(ft.x - ft.text.length * 2), Math.round(Math.min(ft.y, cartBaseY - 70)), ft.text, ft.color, "#1b1224");
+      drawPixelText(ctx, Math.round(ft.x - ft.text.length * 2), Math.round(Math.min(ft.y, cartBaseY - 82)), ft.text, ft.color, "#1b1224");
     }
   }
 

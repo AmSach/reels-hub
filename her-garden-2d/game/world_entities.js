@@ -283,10 +283,10 @@ export function drawKiteEntity(ctx, kite, imgs, camX, time) {
     ctx.fillRect(spoolScreenX - 3, spoolScreenY - 12, 6, 2);
   }
 
-  // Step 2: Draw slack-curved catenary silk tether string connecting kite cleanly to its grounded post!
-  const midX = (spoolScreenX + kiteScreenX) * 0.5 - 8;
-  const midY = (spoolScreenY - 12 + kiteScreenY) * 0.5 + 16;
-  ctx.strokeStyle = kite.kind === "teal" ? "rgba(201, 235, 242, 0.72)" : "rgba(255, 244, 226, 0.78)";
+  // Step 2: Draw subtle slack-curved catenary silk tether string connecting kite cleanly to its grounded post!
+  const midX = (spoolScreenX + kiteScreenX) * 0.5 - 6;
+  const midY = (spoolScreenY - 12 + kiteScreenY) * 0.5 + 14;
+  ctx.strokeStyle = kite.kind === "teal" ? "rgba(201, 235, 242, 0.48)" : "rgba(255, 244, 226, 0.52)";
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(spoolScreenX, spoolScreenY - 12);
@@ -711,13 +711,32 @@ export function stepFrogBrain(frog, pad, dt, player, time) {
 // instead of popping in/out as isolated cameos or marching off-screen!
 
 const MISSION_WAIT_ANCHORS = [
-  { id: "kite", gateX: 2360, waitX: 2394, triggerRange: 170, line: "Right here by the kite launch - tap [E] whenever you want to fly!" },
-  { id: "cart", gateX: 3890, waitX: 3918, triggerRange: 190, line: "Granny Wen's cider cart is ready! Tap [E] and we ride together!" },
-  { id: "market", gateX: 9848, waitX: 9878, triggerRange: 165, line: "Lantern Market archway is open - ready when you are!" },
-  { id: "fog", gateX: 11528, waitX: 11556, triggerRange: 160, line: "Stay close to my lantern glow through the silver mist!" },
-  { id: "tower", gateX: 12724, waitX: 12752, triggerRange: 165, line: "Starlight Clocktower ahead - let's climb for the meteor wish!" },
-  { id: "ice", gateX: 14174, waitX: 14202, triggerRange: 165, line: "Mirror Ice Lake shines ahead - grab my hand for the crossing!" },
+  { id: "kite", gateX: 2360, waitX: 2332, triggerRange: 170, line: "Right here by the kite launch - tap [E] whenever you want to fly!" },
+  { id: "cart", gateX: 3890, waitX: 3862, triggerRange: 190, line: "Granny Wen's cider cart is ready! Tap [E] and we ride together!" },
+  { id: "market", gateX: 9848, waitX: 9818, triggerRange: 165, line: "Lantern Market archway is open - ready when you are!" },
+  { id: "fog", gateX: 11528, waitX: 11496, triggerRange: 160, line: "Stay close to my lantern glow through the silver mist!" },
+  { id: "tower", gateX: 12724, waitX: 12694, triggerRange: 165, line: "Starlight Clocktower ahead - let's climb for the meteor wish!" },
+  { id: "ice", gateX: 14174, waitX: 14138, triggerRange: 165, line: "Mirror Ice Lake shines ahead - grab my hand for the crossing!" },
 ];
+
+function clampSafeGroundStep(prevX, nextX, groundYAtFn, edgePad = 14) {
+  // Step 1: Hard physical lip clamp so a grounded companion NEVER slides off a cliff or into water!
+  if (nextX === prevX) return { x: prevX, blocked: false };
+  const dir = nextX > prevX ? 1 : -1;
+  const maxStep = Math.abs(nextX - prevX);
+  let lastSafe = prevX;
+  for (let d = 2; d <= maxStep; d += 2) {
+    const probe = prevX + dir * d;
+    if (groundYAtFn(probe) === null || groundYAtFn(probe + dir * edgePad) === null) {
+      return { x: lastSafe, blocked: true };
+    }
+    lastSafe = probe;
+  }
+  if (groundYAtFn(nextX) === null || groundYAtFn(nextX + dir * edgePad) === null) {
+    return { x: lastSafe, blocked: true };
+  }
+  return { x: nextX, blocked: false };
+}
 
 export function createCompanionEntity(startX = 256, startY = 208) {
   return {
@@ -842,7 +861,11 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     }
   }
   if (chosenAnchor) {
-    goalX = chosenAnchor.waitX;
+    // Only walk toward the safe wait anchor if Poppy isn't already standing right beside the gate!
+    // Keeps R. warmly beside her instead of randomly walking off to a hardcoded coordinate.
+    if (Math.abs(player.x - chosenAnchor.gateX) > 72) {
+      goalX = chosenAnchor.waitX;
+    }
     if (entity.activeAnchorId !== chosenAnchor.id) {
       entity.activeAnchorId = chosenAnchor.id;
       entity.waitLine = chosenAnchor.line;
@@ -894,16 +917,19 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   const aheadGy = groundYAtFn(aheadX);
 
   if (entity.onGround && entity.jumpCooldown <= 0) {
-    // A0) Active underfoot thorn escape so R. NEVER stands or stops inside red spikes!
+    // A0) Active underfoot thorn escape ONLY if landing side is solid ground (never vault off a cliff!).
     if (isThornNear(thorns, entity.x, curGy)) {
-      const escapeDir = entity.x >= player.x ? 1 : -1;
-      entity.vy = -212;
-      entity.vx = escapeDir * 124;
-      entity.onGround = false;
-      entity.jumpCooldown = 0.36;
-      entity.aiState = "vault";
-      onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
-    } else if (distToGoal > 12 && isThornNear(thorns, entity.x + moveDir * 24, curGy)) {
+      let escapeDir = entity.x >= player.x ? 1 : -1;
+      if (groundYAtFn(entity.x + escapeDir * 36) === null) escapeDir = -escapeDir;
+      if (groundYAtFn(entity.x + escapeDir * 24) !== null) {
+        entity.vy = -212;
+        entity.vx = escapeDir * 124;
+        entity.onGround = false;
+        entity.jumpCooldown = 0.36;
+        entity.aiState = "vault";
+        onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
+      }
+    } else if (distToGoal > 12 && isThornNear(thorns, entity.x + moveDir * 24, curGy) && groundYAtFn(entity.x + moveDir * 44) !== null) {
       entity.vy = -224;
       entity.vx = moveDir * Math.max(122, Math.abs(targetVx));
       entity.onGround = false;
@@ -911,8 +937,9 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       entity.aiState = "vault";
       onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
     } else if (aheadGy === null) {
-      // B) Real water/chasm gap ahead -> leap if reachable (<= 132px), otherwise pause safely at edge waving!
-      const landing = findJumpableLandingX(entity.x, moveDir, 132, groundYAtFn, curGy);
+      // B) Real water/chasm gap ahead -> leap ONLY if Poppy actually crossed AND landing is reachable (<= 128px)!
+      const playerBeyondEdge = moveDir > 0 ? player.x > entity.x + 28 : player.x < entity.x - 28;
+      const landing = playerBeyondEdge ? findJumpableLandingX(entity.x, moveDir, 128, groundYAtFn, curGy) : null;
       if (landing) {
         entity.vy = landing.gap > 88 ? -258 : -224;
         entity.vx = moveDir * Math.min(168, Math.max(126, landing.gap * 1.45));
@@ -922,7 +949,7 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
         onDustFn?.(entity.x, entity.y, 5, "#f7ecd8");
       } else {
         targetVx = 0;
-        entity.vx *= 0.45;
+        entity.vx = 0;
         entity.waitingAtEdge = true;
         entity.aiState = "wave_edge";
         entity.facing = player.x >= entity.x ? 1 : -1;
@@ -937,11 +964,23 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     }
   }
 
-  // Smooth horizontal acceleration & real airborne carry
+  // Smooth horizontal acceleration & real airborne carry with HARD ground edge clamp!
   const accel = entity.onGround ? 9.5 : 3.2;
   entity.vx += (targetVx - entity.vx) * Math.min(1, stepDt * accel);
   if (Math.abs(entity.vx) < 2.2 && targetVx === 0) entity.vx = 0;
-  entity.x = Math.max(36, Math.min(16764, entity.x + entity.vx * stepDt));
+  const rawNextX = Math.max(36, Math.min(16764, entity.x + entity.vx * stepDt));
+  if (entity.onGround) {
+    const safeMove = clampSafeGroundStep(entity.x, rawNextX, groundYAtFn, 14);
+    entity.x = safeMove.x;
+    if (safeMove.blocked) {
+      entity.vx = 0;
+      entity.waitingAtEdge = true;
+      entity.aiState = "wave_edge";
+      entity.facing = player.x >= entity.x ? 1 : -1;
+    }
+  } else {
+    entity.x = rawNextX;
+  }
 
   // Real vertical gravity + crisp landing squash & dust!
   const floorGy = groundYAtFn(entity.x);

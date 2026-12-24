@@ -293,7 +293,7 @@ export const INITIAL_BUNNIES = [
   { x: 9604, y: 208, homeX: 9604, dir: 1 },
   { x: 10612, y: 192, homeX: 10612, dir: -1 },
   { x: 13152, y: 208, homeX: 13152, dir: -1 },
-  { x: 16412, y: 192, homeX: 16412, dir: -1 },
+  { x: 16640, y: 192, homeX: 16640, dir: -1 },
 ];
 
 // Wishing Tree Prom-posal / Proposal cutscene trigger (strictly past Barkus arena 15210..15550!).
@@ -336,7 +336,7 @@ export const RAIN_ZONE = { x0: 7216, x1: 8980 };
 export const POLAROID_PICKUPS = [
   { id: "p1", x: 1280, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "A keepsake frame waiting for our very first snapshot together.", fileHint: "" },
   { id: "p2", x: 4128, y: 116, title: "PHOTO 02 - GOLDEN ORCHARD", caption: "A keepsake frame waiting for an easy afternoon outdoors.", fileHint: "" },
-  { id: "p3", x: 8152, y: 192, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
+  { id: "p3", x: 8152, y: 176, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
   { id: "p4", x: 12242, y: 176, title: "PHOTO 04 - ALMOST THERE", caption: "One quiet keepsake frame right before the Wishing Tree.", fileHint: "" },
 ];
 

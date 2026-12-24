@@ -451,6 +451,10 @@ const FONT_3X5 = {
   ".": ["...", "...", "...", "...", ".#."],
   "?": ["##.", "..#", ".#.", "...", ".#."],
   "!": [".#.", ".#.", ".#.", "...", ".#."],
+  "[": [".##", ".#.", ".#.", ".#.", ".##"],
+  "]": ["##.", ".#.", ".#.", ".#.", "##."],
+  ">": ["#..", ".#.", "..#", ".#.", "#.."],
+  "<": ["..#", ".#.", "#..", ".#.", "..#"],
   " ": ["...", "...", "...", "...", "..."],
 };
 
@@ -796,8 +800,8 @@ const runtime = {
   companionEntity: createCompanionEntity(256, 208), // continuous valley-wide player-style teammate R.!
   windField: createWindField(220),
   ridgeKites: [
-    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2334, anchorY: 208, lineLength: 132, startX: 2374, startY: 82 }),
-    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2394, anchorY: 208, lineLength: 122, startX: 2434, startY: 96 }),
+    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2406, anchorY: 208, lineLength: 132, startX: 2450, startY: 82 }),
+    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2420, anchorY: 208, lineLength: 122, startX: 2472, startY: 96 }),
   ],
   titleOpen: false,
   meta: loadMetaState(),
@@ -2286,8 +2290,8 @@ function resetWalk(withOpening = true) {
   runtime.companionEntity = createCompanionEntity(256, 208);
   runtime.windField = createWindField(220);
   runtime.ridgeKites = [
-    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2334, anchorY: 208, lineLength: 132, startX: 2374, startY: 82 }),
-    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2394, anchorY: 208, lineLength: 122, startX: 2434, startY: 96 }),
+    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2406, anchorY: 208, lineLength: 132, startX: 2450, startY: 82 }),
+    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2420, anchorY: 208, lineLength: 122, startX: 2472, startY: 96 }),
   ];
   runtime.specialCutscene = null;
   runtime.activeChapter = null;
@@ -7189,8 +7193,8 @@ function physicsStep(rawDt) {
     const prevHostX = oh.x;
     if (oh.phase !== "exit") {
       oh.facing = runtime.player.x >= oh.x ? 1 : -1;
-      if (runtime.player.x > 520) {
-        // Only walk smoothly off-screen east once Poppy is well past Poppy Brook chasing/reading Note 01!
+      if (runtime.player.x > 360) {
+        // Hand seamlessly to persistent companionEntity BEFORE Poppy Brook so R. NEVER glides across water!
         oh.phase = "exit";
       } else if (runtime.player.x > 290 && oh.lineTimer <= 0 && oh.waveTimer <= 0) {
         oh.waveTimer = 2.4;
@@ -7198,12 +7202,15 @@ function physicsStep(rawDt) {
         oh.lineTimer = 2.8;
       }
     } else {
-      oh.facing = 1;
-      oh.x += 72 * dt;
-      if (oh.x - runtime.camX > VIRTUAL_W + 64 || oh.x > 640 || runtime.player.x > 620) {
-        // Hand seamlessly into our persistent valley-wide player-style companion entity so R. leaps spikes & travels with Poppy!
-        adoptCompanionAt(runtime.companionEntity, oh.x, groundYAt(oh.x) ?? oh.y, 1);
+      const nextHostX = oh.x + 72 * dt;
+      const hitWaterEdge = groundYAt(nextHostX) === null || groundYAt(nextHostX + 12) === null;
+      if (hitWaterEdge || runtime.player.x > 400 || oh.x > 398) {
+        const handoffX = hitWaterEdge ? oh.x : Math.min(398, oh.x);
+        adoptCompanionAt(runtime.companionEntity, handoffX, groundYAt(handoffX) ?? oh.y, 1);
         oh.active = false;
+      } else {
+        oh.facing = 1;
+        oh.x = nextHostX;
       }
     }
     const hostFloor = groundYAt(oh.x);
@@ -9301,7 +9308,7 @@ function render() {
     ctx.fillStyle = PAL.cloudLit;
     ctx.fillRect(cx - 2, cy - 2, 4, 4);
     if (cx > 22 && cx < VIRTUAL_W - 22) {
-      drawWorldPrompt(runtime.chase.x, runtime.chase.y - 24, "CATCH SWARM ->", 6);
+      drawWorldPrompt(runtime.chase.x, runtime.chase.y - 24, "CATCH SWARM", 6);
     } else if (runtime.chase.active) {
       const edgeRight = cx >= VIRTUAL_W - 22;
       const distM = Math.max(1, Math.round(Math.abs(runtime.chase.x - runtime.player.x) / 16));

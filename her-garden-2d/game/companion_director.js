@@ -10,8 +10,8 @@
 
 export const COMPANION_STAY_ZONES = {
   "c-meadow": { minX: 980, maxX: 1840, follow: true, minGap: 42, maxOffsetFromAnchor: 580, sendOff: "Go on ahead to the Windmill Ridge - I'll catch up!" },
-  "c-bamboo": { minX: 5430, maxX: 6120, follow: true, minGap: 42, maxOffsetFromAnchor: 520, sendOff: "Ring all 3 bells! I'll check the trail further east." },
-  "c-rain":   { minX: 7968, maxX: 8320, follow: false, minGap: 24, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
+  "c-bamboo": { minX: 5430, maxX: 6088, follow: true, minGap: 42, maxOffsetFromAnchor: 520, sendOff: "Ring all 3 bells! I'll check the trail further east." },
+  "c-rain":   { minX: 7990, maxX: 8296, follow: false, minGap: 24, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
   "c-ruins":  { minX: 12720, maxX: 13260, follow: true, minGap: 42, maxOffsetFromAnchor: 340, sendOff: "Govind's hens broke loose right ahead - coming right with you!" },
 };
 

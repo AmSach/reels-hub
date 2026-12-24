@@ -1119,11 +1119,11 @@ export function drawKiteChapter(
   ctx.quadraticCurveTo(heroMidX, heroMidY, state.heroKiteX, state.heroKiteY + 5);
   ctx.stroke();
 
-  // Poppy's crimson kite string
-  const poppyMidX = (poppyHandX + state.poppyKiteX) * 0.5;
-  const poppyMidY = (poppyHandY + state.poppyKiteY) * 0.5 + 10 - (state.tugSmearTimer > 0 ? 5 : 0);
-  ctx.strokeStyle = state.stringCrossed ? "#fad672" : "#fff4e2";
-  ctx.lineWidth = 1.2;
+  // Poppy's crimson kite string arcs clearly overhead when standing left of R. (never slices across R.'s face/chest!)
+  const poppyMidX = (poppyHandX + state.poppyKiteX) * 0.5 - 12;
+  const poppyMidY = (poppyHandY + state.poppyKiteY) * 0.5 - 14 - (state.tugSmearTimer > 0 ? 5 : 0);
+  ctx.strokeStyle = state.stringCrossed ? "#fad672" : "rgba(255, 244, 226, 0.72)";
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(poppyHandX, poppyHandY);
   ctx.quadraticCurveTo(poppyMidX, poppyMidY, state.poppyKiteX, state.poppyKiteY + 5);
@@ -1313,7 +1313,8 @@ export function drawKiteChapter(
     ctx.fillRect(barX + 8, 20, Math.round((barW - 16) * (state.hudProgress || 0)), 3);
 
     drawPixelText(ctx, 10, 11, "ESC BREATHER", "#f2d6cc", "#1b1224");
-    drawPixelText(ctx, 10, 256, "[W/SPACE] CLIMB  [S] DIVE  [A/D] TRIM  [E] TUG", "#fff4e2", "#1b1224");
+    const ctrlText = "[W/SPACE] CLIMB  [S] DIVE  [A/D] TRIM  [E] TUG";
+    drawPixelText(ctx, Math.round(240 - ctrlText.length * 2), 256, ctrlText, "#fff4e2", "#1b1224");
 
     if (state.stageBannerTimer > 0 && state.stageBanner) {
       const bw = state.stageBanner.length * 4 + 16;

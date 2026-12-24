@@ -340,7 +340,7 @@ function stepReunionSequence(state, dt, audio, helpers, herName, yourName) {
     if (state.px < meetX - 6) {
       state.pvx = 96;
       state.px = Math.min(meetX - 6, state.px + state.pvx * dt);
-      state.walkPhase += dt * 8.5;
+      state.walkPhase += (Math.abs(state.pvx) / 14.0) * dt;
     } else {
       state.pvx = 0;
     }
@@ -470,7 +470,7 @@ function stepReunionSequence(state, dt, audio, helpers, herName, yourName) {
   state.hvx = 76;
   state.px += state.pvx * dt;
   state.hx += state.hvx * dt;
-  state.walkPhase += dt * 6.4;
+  state.walkPhase += (Math.abs(state.pvx) / 14.0) * dt;
 
   if (elapsed >= 13.55 && !state.exiting) {
     state.won = true;
@@ -491,7 +491,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
     if (state.reunionStarted && state.reunionStage === 6) {
       state.px += 72 * clampedDt;
       state.hx += 72 * clampedDt;
-      state.walkPhase += clampedDt * 6.0;
+      state.walkPhase += (72 / 14.0) * clampedDt;
     }
     if (state.fade >= 1) {
       state.exitDone = true;
