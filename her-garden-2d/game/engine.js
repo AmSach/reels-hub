@@ -1227,6 +1227,7 @@ function loadProgress() {
 // Step 5: Clean UI overlays (zero quiz pills inside envelopes!).
 function showWhisper(text, duration = 4.2) {
   if (runtime.activeGate || runtime.chase.active || (runtime.dogBoss?.active && !runtime.dogBoss?.defeated)) return;
+  if (runtime.seasonCardTimer > 0) return;
   runtime.whisperTimer = duration;
   const el = document.getElementById("whisperBar");
   el.textContent = text;
@@ -1273,6 +1274,8 @@ function triggerMagicCleanse(worldX, worldY, labelText = "+HEART & CLEAN!", refi
 
 function triggerSeasonTransition(season, silent = false) {
   runtime.seasonCardTimer = 3.1;
+  runtime.whisperTimer = 0;
+  document.getElementById("whisperBar")?.classList.remove("on");
   runtime.seasonSweep = { t: 0, maxT: 1.35, seasonId: season.id, idx: season.idx };
   const eyeEl = document.getElementById("seasonEyebrow");
   const ttlEl = document.getElementById("seasonTitle");
@@ -9756,7 +9759,9 @@ function render() {
     ctx.scale(flip, 1 + (1 - flip) * 0.14);
     ctx.drawImage(imgs.envelope, -10, -8);
     ctx.restore();
-    drawWorldPrompt(ne.x, ne.y - 20, ne.crowState === "caw" || ne.crowState === "swoop" ? "CAW! JUMP!" : (ne.teasesLeft > 0 ? "JUMP / SHIFT!" : "WAIT FOR CAW!"), 5);
+    if (ne.t > 0.65 && !(runtime.openingHost?.active && runtime.openingHost.lineTimer > 0 && Math.abs(ne.x - runtime.openingHost.x) < 110)) {
+      drawWorldPrompt(ne.x, ne.y - 20, ne.crowState === "caw" || ne.crowState === "swoop" ? "CAW! JUMP!" : (ne.teasesLeft > 0 ? "JUMP / SHIFT!" : "WAIT FOR CAW!"), 5);
+    }
   }
   const pxNow = runtime.player.x;
   // Decluttered Valley Prompts: keep core story, cozy shops, keepsakes & animals clear while muting minor chore prompts!
@@ -10651,6 +10656,7 @@ function render() {
   const activeBridgeShot = runtime.storyBridge?.activeShot || runtime.storyBridge?.shots?.[0] || null;
   const bridgeOwnsPoppy = Boolean(activeBridgeShot?.duetOwnsPoppy && imgs.coupleDuet);
   const bridgeHidesPoppyUmbrella = Boolean(runtime.storyBridge?.propKind === "red_umbrella_open");
+  const poppyNearlyStill = Math.abs(runtime.player?.vx || 0) < 28;
   const microOwnsPoppy = Boolean(
     !runtime.storyBridge
     && !runtime.craftScene
@@ -10658,7 +10664,7 @@ function render() {
     && !runtime.cutscene
     && !runtime.rainDance?.active
     && imgs.interactExt
-    && ((runtime.microAnim?.itemHoldTimer || 0) > 0 || (runtime.microAnim?.highFiveTimer || 0) > 0)
+    && (((runtime.microAnim?.itemHoldTimer || 0) > 0 && poppyNearlyStill) || (runtime.microAnim?.highFiveTimer || 0) > 0)
   );
   const hidePoppyForDuet = Boolean(
     runtime.rainDance?.active

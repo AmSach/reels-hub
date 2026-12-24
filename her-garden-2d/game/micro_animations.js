@@ -1266,16 +1266,26 @@ export function drawMicroCoupleOverlay(
     }
     ctx.restore();
 
-    if (imgs?.interactExt) {
+    const poppyNearlyStill = Math.abs(runtime?.player?.vx || 0) < 28;
+    if (imgs?.interactExt && poppyNearlyStill) {
       const poseCol = holdProgress < 0.22 ? 0 : 1;
       ctx.drawImage(imgs.interactExt, poseCol * 48, 1 * 48, 48, 48, playerScreenX - 24, playerScreenY - 42, 48, 48);
     }
     drawOverheadItemIcon(ctx, micro.itemHoldKind, iconCenterX, iconCenterY);
 
-    if (micro.itemHoldLabel && typeof drawPixelText === "function") {
+    const nearbyBubble = Array.isArray(runtime?.villagerStates)
+      && runtime.villagerStates.some((vs) => vs.bubbleTimer > 0 && Math.abs((vs.curX ?? -9999) - (runtime?.player?.x ?? 0)) < 120);
+    if (micro.itemHoldLabel && !nearbyBubble && typeof drawPixelText === "function") {
       const labelText = micro.itemHoldLabel.toUpperCase();
+      const labelW = labelText.length * 4 + 6;
       const labelX = Math.round(iconCenterX - (labelText.length * 4) * 0.5);
-      drawPixelText(ctx, labelX, iconCenterY - 16, labelText, MICRO_PALETTE.goldGlow, MICRO_PALETTE.inkDeep);
+      const labelY = iconCenterY - 17;
+      ctx.fillStyle = "rgba(27, 18, 36, 0.88)";
+      ctx.fillRect(labelX - 3, labelY - 2, labelW, 9);
+      ctx.strokeStyle = MICRO_PALETTE.goldGlow;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(labelX - 2.5, labelY - 1.5, labelW - 1, 8);
+      drawPixelText(ctx, labelX, labelY, labelText, MICRO_PALETTE.goldGlow, MICRO_PALETTE.inkDeep);
     }
   }
 

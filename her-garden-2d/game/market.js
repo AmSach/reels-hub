@@ -154,7 +154,7 @@ export const VILLAGERS = [
   {
     id: "v-anita",
     name: "Anita",
-    row: 0, col: 2, x: 5288, y: 208, patrol: 0,
+    row: 0, col: 3, x: 5288, y: 208, patrol: 0,
     lines: [
       "Heard someone ate soggy canteen snacks and still smiled. Wild dedication.",
       "I only gossip on Tuesdays. Okay fine, and also right now.",

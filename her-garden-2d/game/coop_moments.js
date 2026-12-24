@@ -686,7 +686,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
   stepEffects(br, dt, 180);
   if (!br.done && !br.active && player.x >= BRIDGE_RUN.x0 - 8 && player.x <= BRIDGE_RUN.x1 - 30) {
     br.active = true;
-    br.heroX = Math.max(BRIDGE_RUN.x0 - 12, Math.min(player.x - 12, br.heroX));
+    br.heroX = Math.max(BRIDGE_RUN.x0 + 8, Math.min(BRIDGE_RUN.x1 - 60, player.x - 16));
     br.heroLine = "Run with me! Those planks sound sketchy!";
     br.heroLineTimer = 2.8;
     audio?.playBridgeCrack?.();

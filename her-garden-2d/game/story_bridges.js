@@ -476,7 +476,7 @@ export const STORY_BRIDGES = [
         to: 3.2,
         focusX: 8012,
         heroX0: 8044,
-        heroX1: 8022,
+        heroX1: 8028,
         heroFacing: -1,
         heroFrame: 5,
         sfx: "umbrella",
@@ -1761,9 +1761,14 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   }
 
   if (propKind === "red_umbrella_open") {
-    // Red lacquer umbrella canopy shielding Poppy & R. with silver raindrop splashes off the rim.
+    // Red lacquer umbrella canopy raised above Poppy & R. with dark ink handle connecting to R.'s hand!
     const canopyX = heroScreenX - 10;
-    const canopyY = heroScreenY - 40;
+    const canopyY = heroScreenY - 48;
+    // Wooden handle shaft anchored solidly down into R.'s hand so umbrella never floats over their eyes!
+    ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
+    ctx.fillRect(heroScreenX - 3, canopyY + 12, 3, 24);
+    ctx.fillStyle = BRIDGE_PALETTE.woodMid;
+    ctx.fillRect(heroScreenX - 2, canopyY + 12, 1, 22);
     if (imgs?.umbrellaSheet) {
       const openFrame = Math.min(5, Math.floor(Math.min(1, elapsed / 0.55) * 5));
       ctx.drawImage(imgs.umbrellaSheet, openFrame * 48, 0, 48, 40, canopyX - 24, canopyY - 12, 48, 40);

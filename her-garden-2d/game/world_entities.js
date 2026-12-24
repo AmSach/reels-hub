@@ -351,7 +351,8 @@ export function drawKiteEntity(ctx, kite, imgs, camX, time) {
 
 // === NATURAL WIND-BLOWN PAPER LETTER + AUTONOMOUS CROW ENTITY ===
 
-export function createWindLetterEntity(startX, startY) {
+export function createWindLetterEntity(startXRaw, startY) {
+  const startX = Math.max(206, startXRaw);
   return {
     active: true,
     caughtOpenTimer: 0,
