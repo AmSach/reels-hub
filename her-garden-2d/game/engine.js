@@ -2217,7 +2217,7 @@ function computeNextGoalText() {
   if (x < 11200 && !runtime.coopMoments?.tea?.done) return "Goal: Visit Night Market [E] & Auntie Mei's Tea Relay";
   if (x < 13600 && !runtime.chickenCoop?.won) return "Goal: Cross Mist Trail [E], warm Sky-Lantern & Barn Hens";
   if (x < 15150 && !runtime.dogBoss?.defeated) return "Goal: Cross Frozen Mirror Lake [E] toward the Shrine";
-  if (!runtime.dogBoss?.defeated) return "Goal: Win back R.'s satchel from Barkus!";
+  if (!runtime.dogBoss?.defeated && x < 16000) return "Goal: Win back R.'s satchel from Barkus!";
   if (!st.finaleShown) return "Goal: Meet R. under the Moonlit Wishing Tree";
   return "Goal: Stroll Forever Pier hand-in-hand";
 }

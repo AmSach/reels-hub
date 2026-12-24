@@ -686,7 +686,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
   stepEffects(br, dt, 180);
   if (!br.done && !br.active && player.x >= BRIDGE_RUN.x0 - 8 && player.x <= BRIDGE_RUN.x1 - 30) {
     br.active = true;
-    br.heroX = Math.max(BRIDGE_RUN.x0, player.x - 16);
+    br.heroX = Math.max(BRIDGE_RUN.x0 - 12, Math.min(player.x - 12, br.heroX));
     br.heroLine = "Run with me! Those planks sound sketchy!";
     br.heroLineTimer = 2.8;
     audio?.playBridgeCrack?.();
@@ -834,9 +834,9 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     }
     br.heroY = BRIDGE_RUN.groundY;
     // Hand straight over to the persistent valley companion once Poppy moves onward (no blind walk-off!).
-    if (player.x > BRIDGE_RUN.x1 + 90 || br.exitTimer >= 4.0) {
+    if (player.x > BRIDGE_RUN.x1 + 90) {
       br.exited = true;
-    } else if (br.exitTimer > 2.8 && br.heroLineTimer <= 0) {
+    } else if (br.exitTimer > 4.2 && br.heroLineTimer <= 0) {
       br.heroLine = "Still catching my breath too... walk east whenever you're ready.";
       br.heroLineTimer = 3.2;
     }
@@ -1113,7 +1113,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         tea.gustDir = 0;
         tea.tilt = 0;
         tea.heroDir = -1;
-        tea.heroLine = `Perfect pour! ${tea.cupsLeft}/3 intact! Heading east to warm the Ruins lantern - meet me there!`;
+        tea.heroLine = `All intact! ${tea.cupsLeft}/3 warm cups for the Elders - let's walk east together.`;
         tea.heroLineTimer = 3.0;
         addParticles(tea.bursts, TEA_RUN.x1, TEA_RUN.groundY - 26, 28, "#fad672", "confetti");
         addHeart(tea.hearts, TEA_RUN.x1 - 8, TEA_RUN.groundY - 34, "#f8bcc8");
@@ -1130,7 +1130,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     // R. lingers warmly beside the Tea Table until Poppy walks east (no sudden stopwatch run-off!).
     tea.exitTimer = (tea.exitTimer || 0) + dt;
     const poppyMovingOn = player.x > TEA_RUN.x1 + 110;
-    if (poppyMovingOn || tea.exitTimer >= 16.0) {
+    if (poppyMovingOn) {
       tea.heroDir = 1;
       tea.heroX += 84 * dt;
       const offRight = camX !== null ? (tea.heroX - camX > virtualW + 48) : (tea.heroX > player.x + 420);

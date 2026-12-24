@@ -845,6 +845,14 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     entity.side = -1;
   }
   let goalX = player.x + entity.side * 38;
+  // Never pin R. right against a cliff/water lip behind Poppy: flip calmly to the open dry side!
+  if (groundYAtFn(goalX) === null) {
+    const openSideX = player.x - entity.side * 38;
+    if (groundYAtFn(openSideX) !== null && !isThornNear(thorns, openSideX, player.y)) {
+      goalX = openSideX;
+      entity.side = -entity.side;
+    }
+  }
   // Never stand directly inside or touching red thorns: shift cleanly onto safe grass away from spikes!
   if (isThornNear(thorns, goalX, player.y)) {
     const flippedX = player.x - entity.side * 38;
@@ -871,14 +879,20 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       entity.waitLine = chosenAnchor.line;
       entity.waitLineTimer = 4.2;
     }
+    // Hide redundant "tap [E]" bubble once Poppy stands right beside the yellow [E] gate sign so she can read it cleanly!
+    if (Math.abs(player.x - chosenAnchor.gateX) <= 50) {
+      entity.waitLineTimer = 0;
+    }
   } else {
     entity.activeAnchorId = null;
     if (entity.waitLineTimer <= 0) entity.waitLine = "";
   }
 
-  // Gentle leash ONLY if Poppy fast-travels across the whole map (> 540px away via debug/warp/chapter exit)
+  // Only use the cross-pond fade catch-up when Poppy stands cleanly ON dry land after crossing a water gap (> 540px).
+  // Prevents catching up mid-jump over open water!
   const rawDistToPlayer = Math.abs(player.x - entity.x);
-  if (rawDistToPlayer > 540) {
+  const playerIsDry = groundYAtFn(player.x) !== null;
+  if (rawDistToPlayer > 540 && playerIsDry) {
     let spawnX = player.x - (player.facing >= 0 ? 1 : -1) * 44;
     let spawnGy = groundYAtFn(spawnX);
     if (spawnGy === null) {
@@ -895,8 +909,10 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       entity.vx = 0;
       entity.vy = 0;
       entity.onGround = true;
+      entity.alphaFade = 0.0;
     }
   }
+  entity.alphaFade = Math.min(1, (entity.alphaFade ?? 1) + stepDt * 3.0);
 
   const dx = goalX - entity.x;
   const distToGoal = Math.abs(dx);
@@ -937,7 +953,8 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       entity.aiState = "vault";
       onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
     } else if (aheadGy === null) {
-      // B) Real water/chasm gap ahead -> leap ONLY if Poppy actually crossed AND landing is reachable (<= 128px)!
+      // B) Real water/chasm gap ahead -> wait smoothly on the bank while Poppy crosses wide ponds!
+      //    Never blindly teleport off a bank OR leap into uncrossable open water.
       const playerBeyondEdge = moveDir > 0 ? player.x > entity.x + 28 : player.x < entity.x - 28;
       const landing = playerBeyondEdge ? findJumpableLandingX(entity.x, moveDir, 128, groundYAtFn, curGy) : null;
       if (landing) {
@@ -1061,6 +1078,7 @@ export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, act
   // Soft shrinking shadow on the ground beneath jump arcs
   const airH = entity.onGround ? 0 : 12;
   ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, entity.alphaFade ?? 1));
   ctx.fillStyle = "rgba(27, 18, 36, 0.28)";
   ctx.fillRect(screenX - Math.max(5, 9 - Math.round(airH * 0.25)), drawY - 1, Math.max(10, 18 - Math.round(airH * 0.5)), 3);
 

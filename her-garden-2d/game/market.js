@@ -1,5 +1,5 @@
 // Proper Lively Village Square, Lantern Lane & Evening Glasshouse Plaza!
-// 3 bustling village districts woven into our 14400px valley:
+// 3 bustling village districts woven into our 16800px valley:
 //   1) Orchard Village Square (x=4700..5360): 3 village houses, bazaar arch, 3 stalls, 10 lively townsfolk!
 //   2) Bamboo Lantern Lane (x=6680..7120): teahouse, lantern shop, 6 neighbors!
 //   3) Glasshouse Evening Market (x=9108..9820): arch, bakery house, chai stall, 6 neighbors!
@@ -74,13 +74,13 @@ export const BUNTING_STRINGS = [
   { x0: 9568, y0: 140, x1: 9818, y1: 142, count: 10 },
 ];
 
-// 22 lively villagers (6 patrol gently across cobblestone lanes so every plaza feels truly alive!).
+// 26 lively villagers (patrol bounds verified >= 36px clear so neighbors never overlap!).
 export const VILLAGERS = [
   // === 1. ORCHARD VILLAGE SQUARE (x=4700..5360, 10 people!) ===
   {
     id: "v-dadi",
     name: "Dadi",
-    row: 0, col: 0, x: 4796, y: 208, patrol: 0,
+    row: 0, col: 0, x: 4778, y: 208, patrol: 0,
     lines: [
       "He practiced waving at that mailbox like he had an exam. Still messed it up.",
       "Twelve paper notes? Kids these days really do anything to avoid sending a text.",
@@ -90,7 +90,7 @@ export const VILLAGERS = [
   {
     id: "v-mira",
     name: "Mira",
-    row: 0, col: 1, x: 4828, y: 208, patrol: 26, speed: 18,
+    row: 0, col: 1, x: 4834, y: 208, patrol: 18, speed: 18,
     lines: [
       "He stood outside the florist twenty minutes staring at two identical ribbons.",
       "Morning! Bread's fresh if Kabir didn't burn the corner tray again.",
@@ -99,7 +99,7 @@ export const VILLAGERS = [
   {
     id: "v-arjun",
     name: "Arjun",
-    row: 1, col: 0, x: 4892, y: 208, patrol: 34, speed: 20,
+    row: 1, col: 0, x: 4908, y: 208, patrol: 20, speed: 20,
     lines: [
       "Honestly just came for the spicy chai. Stumbled into town gossip for free.",
       "See the baker waving at every passerby? He wants us to buy the stale buns.",
@@ -108,7 +108,7 @@ export const VILLAGERS = [
   {
     id: "v-kiran",
     name: "Kiran",
-    row: 0, col: 3, x: 5008, y: 208, patrol: 0,
+    row: 0, col: 3, x: 4988, y: 208, patrol: 0,
     lines: [
       "Someone told me the sugar-powder guy asked a stranger about roommate warfare and never stopped talking since.",
       "Wait, is that the canteen-stall girl? You actually defended that tin-roof stand?",
@@ -117,7 +117,7 @@ export const VILLAGERS = [
   {
     id: "v-om",
     name: "Om",
-    row: 1, col: 2, x: 5038, y: 208, patrol: 24, speed: 16,
+    row: 1, col: 2, x: 5042, y: 208, patrol: 16, speed: 16,
     lines: [
       "Two sparrows stole my biscuit right off the Cider Cart. Respect the hustle.",
       "Whole street keeps betting whether Dev asks Jiya out before winter.",
@@ -126,7 +126,7 @@ export const VILLAGERS = [
   {
     id: "v-maya",
     name: "Maya",
-    row: 0, col: 1, x: 5112, y: 208, patrol: 0,
+    row: 0, col: 1, x: 5106, y: 208, patrol: 0,
     lines: [
       "He bought poppy ribbon twice because he shoved the first roll down his sleeve.",
       "Asked if sugar powder ruins silk ribbons. Sold him the washable kind so he stops scheming.",
@@ -136,7 +136,7 @@ export const VILLAGERS = [
   {
     id: "v-neha",
     name: "Neha",
-    row: 0, col: 0, x: 5164, y: 208, patrol: 28, speed: 17,
+    row: 0, col: 0, x: 5162, y: 208, patrol: 18, speed: 17,
     lines: [
       "I swear this village smells like warm sugar and terrible secrets.",
       "Tell your guy his handwriting looks like a doctor rushing lunch.",
@@ -145,7 +145,7 @@ export const VILLAGERS = [
   {
     id: "v-rohan",
     name: "Rohan",
-    row: 1, col: 1, x: 5228, y: 208, patrol: 22, speed: 15, isMusician: true,
+    row: 1, col: 1, x: 5232, y: 208, patrol: 16, speed: 15, isMusician: true,
     lines: [
       "Tip jar is currently two buttons and one suspiciously shiny peanut.",
       "Playing fast so nobody notices I forgot the bridge to this song.",
@@ -154,7 +154,7 @@ export const VILLAGERS = [
   {
     id: "v-anita",
     name: "Anita",
-    row: 0, col: 2, x: 5276, y: 208, patrol: 0,
+    row: 0, col: 2, x: 5288, y: 208, patrol: 0,
     lines: [
       "Heard someone ate soggy canteen snacks and still smiled. Wild dedication.",
       "I only gossip on Tuesdays. Okay fine, and also right now.",
@@ -163,7 +163,7 @@ export const VILLAGERS = [
   {
     id: "v-kabir",
     name: "Kabir",
-    row: 0, col: 2, x: 5336, y: 208, patrol: 0,
+    row: 0, col: 2, x: 5340, y: 208, patrol: 0,
     lines: [
       "He asked for powdered sugar strictly 'for a friend's closet.' I told him to go home.",
       "Stick to normal bread, kid. And maybe stop rehearsing speeches at my oven.",
@@ -175,7 +175,7 @@ export const VILLAGERS = [
   {
     id: "v-sanjay",
     name: "Sanjay",
-    row: 1, col: 0, x: 6754, y: 192, patrol: 18, speed: 16,
+    row: 1, col: 0, x: 6732, y: 192, patrol: 14, speed: 16,
     lines: [
       "Green tea here costs five bucks and fixes half your bad mood.",
       "Watch your step, the giant cat sleeps like a parked bus when it's cold.",
@@ -184,7 +184,7 @@ export const VILLAGERS = [
   {
     id: "v-uncle",
     name: "Uncle",
-    row: 1, col: 3, x: 6782, y: 192, patrol: 0,
+    row: 1, col: 3, x: 6786, y: 192, patrol: 0,
     lines: [
       "Two pairs of idiots turning my quiet lane into a weekend soap opera.",
       "The sugar-powder strategist and the fiddler are basically competing for who blushes louder.",
@@ -194,7 +194,7 @@ export const VILLAGERS = [
   {
     id: "v-leela",
     name: "Leela",
-    row: 0, col: 0, x: 6846, y: 192, patrol: 20, speed: 15,
+    row: 0, col: 0, x: 6852, y: 192, patrol: 20, speed: 15,
     lines: [
       "Jiya hangs that yellow lantern every single time she runs out of excuses.",
       "Dev always sprints past my gate pretending he wasn't waiting at the corner.",

@@ -102,7 +102,7 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     damagePopupTimer: 0,
 
     // Dialogue & top HUD fields
-    heroLine: "Festival tradition - first kites up on Windmill Ridge set the wind for moonrise. Keep our strings from crossing!",
+    heroLine: "First kites up set the wind for moonrise - keep our strings from crossing!",
     heroLineTimer: 5.2,
     poppyLine: "",
     poppyLineTimer: 0,
