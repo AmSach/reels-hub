@@ -1264,7 +1264,7 @@ function drawRingTossOverlay(ctx, state, virtualW, drawPixelText) {
   if (drawPixelText) {
     const rtLbl = `A/D AIM BOTTLE ${rg.aimBottleIdx + 1} - SPACE TOSS`;
     const rw = rtLbl.length * 4 + 12;
-    const rx = Math.round(px + (pw - rw) * 0.5);
+    const rx = Math.round(px + (panelW - rw) * 0.5);
     ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
     ctx.fillRect(rx, py - 14, rw, 11);
     ctx.strokeStyle = "#fad672";

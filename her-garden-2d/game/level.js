@@ -350,7 +350,7 @@ export const TASK_ITEMS = [
 
 // Companion NPC stops (persistent valley R. handles travel, spike-vaulting & mission-gate waiting; c-rain shelters Poppy under the Lotus willow!).
 export const COMPANION_CAMEOS = [
-  { id: "c-rain", triggerX: 7920, x: 8068, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Made sure you wouldn't get soaked. Keep this umbrella charm - no rush at all." },
+  { id: "c-rain", triggerX: 7920, x: 8078, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Made sure you wouldn't get soaked. Keep this umbrella charm - no rush at all." },
   { id: "c-ruins", triggerX: 12760, x: 12936, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the end of the walk. Kept a wishing ribbon for you - take your time." },
 ];
 

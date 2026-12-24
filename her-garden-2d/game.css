@@ -702,15 +702,14 @@ body {
   transform: translateX(-50%);
   z-index: 25;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 10px;
   max-width: calc(100vw - 20px);
   padding: 5px 14px;
   background: rgba(27, 18, 36, 0.86);
   border: 1px solid rgba(201, 156, 174, 0.35);
-  border-radius: 16px;
+  border-radius: 999px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11px;
   color: #f2d6cc;
@@ -1485,6 +1484,15 @@ kbd {
 }
 
 /* Portrait phones: stack topbar, toast & whisper cleanly so zero banners overlap! */
+@media (max-width: 1180px) {
+  .bottombar {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 10px;
+    border-radius: 14px;
+  }
+}
+
 @media (max-width: 640px) {
   .topbar {
     flex-wrap: wrap;

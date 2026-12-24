@@ -1149,6 +1149,7 @@ function saveProgress() {
         choices: runtime.stats.choices || {},
         finaleShown: Boolean(runtime.stats.finaleShown),
         finaleDismissed: Boolean(runtime.stats.finaleDismissed),
+        dogDefeated: Boolean(runtime.dogBoss?.defeated || runtime.stats.memory?.barkusBefriended),
         memory: runtime.stats.memory,
       })
     );
@@ -1218,6 +1219,11 @@ function loadProgress() {
       runtime.cat.awake = true;
       runtime.cat.x = GIANT_CAT.wokeX;
       for (const b of runtime.bells) b.rung = true;
+    }
+    if (d.dogDefeated || runtime.stats.memory?.barkusBefriended) {
+      runtime.dogBoss.defeated = true;
+      runtime.dogBoss.active = false;
+      runtime.dogBoss.dogState = "befriended";
     }
   } catch (_err) {
     // Ignore corrupt saves.
@@ -2041,9 +2047,20 @@ function startEndingCutscene() {
   runtime.callbackDone = false;
   runtime.askNoClicks = 0;
   runtime.askRoast = "";
+  runtime.storyBridge = null;
+  runtime.signBubble = null;
   const liveEndHero = getLiveHeroPosition(runtime.player.x, 520);
-  const compStart = liveEndHero ? liveEndHero.x : Math.max(runtime.player.x + 114, 16200);
-  runtime.cutscene = { t: 0, companionX: compStart, shownModal: false, letterbox: 0 };
+  const compStart = liveEndHero ? liveEndHero.x : Math.max(runtime.player.x + 114, 16260);
+  runtime.cutscene = {
+    t: 0,
+    kneelT: 0,
+    arrived: false,
+    zoomTriggered: false,
+    companionX: compStart,
+    companionFacing: compStart >= runtime.player.x ? -1 : 1,
+    shownModal: false,
+    letterbox: 0,
+  };
   runtime.whisperTimer = 0;
   runtime.toastTimer = 0;
   document.getElementById("whisperBar").classList.remove("on");
@@ -2068,9 +2085,8 @@ function openFinale() {
   // Start with the single un-spoiled Elevator hold music inside-joke warm-up before the real ask!
   if (runtime.stats.answer === "yes") {
     renderClimaxStage("yes");
-  } else if (!runtime.callbackDone) {
-    renderClimaxStage("callback");
   } else {
+    runtime.callbackDone = true;
     renderClimaxStage("ask");
   }
   document.getElementById("finaleModal").classList.add("open");
@@ -4837,7 +4853,8 @@ function physicsStep(rawDt) {
     }
     if (ct.phase === "exit") {
       // Poppy & R. step smoothly out of the landmark onto solid valley ground with a clear eastbound cue!
-      const outTargetX = (ct.won ? entry.gate.exitX : ct.gateX) + (ct.won ? 14 : -10);
+      const rawOutTarget = (ct.won ? entry.gate.exitX : ct.gateX) + (ct.won ? 14 : -10);
+      const outTargetX = groundYAt(rawOutTarget) !== null ? rawOutTarget : (ct.won ? entry.gate.exitX : ct.gateX);
       const dx = outTargetX - runtime.player.x;
       const stepPx = Math.sign(dx) * Math.min(Math.abs(dx), 56 * dt);
       runtime.player.x += stepPx;
@@ -4846,14 +4863,22 @@ function physicsStep(rawDt) {
       runtime.player.onGround = true;
       runtime.player.facing = ct.won ? 1 : -1;
       if (ct.won && ct.t > 0.45) {
-        ct.heroX += 64 * dt;
-        ct.heroWalking = true;
+        const nextHeroX = ct.heroX + 64 * dt;
+        if (groundYAt(nextHeroX) !== null && groundYAt(nextHeroX + 14) !== null) {
+          ct.heroX = nextHeroX;
+          ct.heroWalking = true;
+        } else {
+          ct.heroWalking = false;
+        }
       }
       const focusCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
       runtime.camX += (focusCam - runtime.camX) * Math.min(1, dt * 6.5);
       if (ct.t >= ct.duration) {
         runtime.player.vx = 0;
-        const handoffX = outTargetX + (ct.won ? 28 : -24);
+        const rawHandoffX = outTargetX + (ct.won ? 28 : -24);
+        const handoffX = (groundYAt(rawHandoffX) !== null && groundYAt(rawHandoffX + 14) !== null)
+          ? rawHandoffX
+          : (groundYAt(outTargetX - 24) !== null ? outTargetX - 24 : outTargetX);
         const handoffY = groundYAt(handoffX) ?? runtime.player.y;
         adoptCompanionAt(runtime.companionEntity, handoffX, handoffY, ct.won ? 1 : -1);
         runtime.chapterTransition = null;
@@ -4878,7 +4903,7 @@ function physicsStep(rawDt) {
       }
       if (chState.exitDone) {
         const CHAPTER_OUTRO_LINES = {
-          kite: "Two kites set the moonrise wind - Letter 02 is tucked by the stone post ahead!",
+          kite: "Two kites set the moonrise wind - let's head east toward the canyon bridge!",
           cart: "Not a drop of Granny Wen's cider lost! Let's stroll on through the orchard.",
           market: "Wait till you see our wax-sealed lantern under the Wishing Tree ahead!",
           fog: "Out of the silver mist together - Starlight Clocktower sits right up the ridge!",
@@ -4894,13 +4919,16 @@ function physicsStep(rawDt) {
         runtime.player.onGround = true;
         runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
         runtime.activeChapter = null;
+        const safeExitHeroX = (groundYAt(outX + 20) !== null && groundYAt(outX + 34) !== null)
+          ? outX + 20
+          : (groundYAt(outX - 24) !== null ? outX - 24 : outX);
         runtime.chapterTransition = {
           phase: "exit",
           kind: entry.kind,
           won: Boolean(chState.won),
           gateX: entry.gate.x,
           gateY: entry.gate.y,
-          heroX: outX + 20,
+          heroX: safeExitHeroX,
           heroWalking: false,
           line: chState.won
             ? (CHAPTER_OUTRO_LINES[entry.kind] || "That was awesome - let's keep walking east!")
@@ -5228,15 +5256,34 @@ function physicsStep(rawDt) {
     } else {
       p.y = shrineY; p.vy = 0; p.onGround = true;
     }
-    if (cs.companionX > p.x + 34) {
-      cs.companionX = Math.max(p.x + 34, cs.companionX - 46 * dt);
+    const targetHeroX = p.x + 34;
+    if (!cs.arrived) {
+      if (Math.abs(cs.companionX - targetHeroX) <= 1.5) {
+        cs.companionX = targetHeroX;
+        cs.companionFacing = -1;
+        cs.arrived = true;
+      } else if (cs.companionX < targetHeroX) {
+        cs.companionFacing = 1;
+        cs.companionX = Math.min(targetHeroX, cs.companionX + 68 * dt);
+      } else {
+        cs.companionFacing = -1;
+        cs.companionX = Math.max(targetHeroX, cs.companionX - 54 * dt);
+      }
     }
-    if (cs.t > 2.2 && (!p.expr || p.expr === "surprised")) {
+    if (cs.arrived) {
+      cs.kneelT += dt;
+      if (cs.kneelT >= 2.2 && !cs.zoomTriggered) {
+        cs.zoomTriggered = true;
+        triggerCameraZoom(0.065, 3.8, (p.x + cs.companionX) * 0.5, p.y - 26);
+        spawnBurstPetals(((p.x + cs.companionX) * 0.5) - runtime.camX, p.y - 34, 14);
+      }
+    }
+    if (cs.arrived && cs.kneelT > 0.4 && (!p.expr || p.expr === "surprised")) {
       setPoppyMood("blush", 0, 4.0);
     }
     const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, SHRINE_FINALE_X - VIRTUAL_W * 0.45));
     runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * 3.0));
-    if (cs.t >= 6.8 && !cs.shownModal) {
+    if (cs.arrived && cs.kneelT >= 5.6 && !cs.shownModal) {
       cs.shownModal = true;
       openFinale();
     }
@@ -7106,7 +7153,7 @@ function physicsStep(rawDt) {
     runtime.lastSeasonId = targetSeason.id;
     triggerSeasonTransition(targetSeason, false);
   }
-  if (p.x >= SHRINE_FINALE_X && runtime.dogBoss?.defeated && !runtime.stats.finaleShown && !runtime.stats.finaleDismissed && !runtime.modalOpen) {
+  if (p.x >= SHRINE_FINALE_X && (runtime.dogBoss?.defeated || runtime.stats.memory?.barkusBefriended) && !runtime.stats.finaleShown && !runtime.stats.finaleDismissed && !runtime.modalOpen) {
     startEndingCutscene();
   }
 
@@ -10589,23 +10636,24 @@ function render() {
   if (runtime.cutscene) {
     const cs = runtime.cutscene;
     const cx = Math.round(cs.companionX - camX);
-    const walking = cs.companionX > runtime.player.x + 35;
+    const walking = !cs.arrived;
     drawActorBacklightRim(ctx, cx, 192, 1.15);
-    if (!walking && cs.t >= 2.2 && imgs.coupleDuet) {
+    if (cs.arrived && cs.kneelT >= 0.4 && imgs.coupleDuet) {
       let kneelCol = 4;
       if (runtime.stats.answer === "yes") {
         kneelCol = (runtime.time % 1.6) < 0.8 ? 8 : 9;
-      } else if (cs.t < 2.9) {
+      } else if (cs.kneelT < 1.9) {
         kneelCol = 4; // Deep breath, hand over heart
-      } else if (cs.t < 3.6) {
+      } else if (cs.kneelT < 2.8) {
         kneelCol = 5; // Smooth drop onto one knee
-      } else if (cs.t < 4.5) {
+      } else if (cs.kneelT < 4.2) {
         kneelCol = 6; // One-knee Promposal Offer lifting glowing Festival Ticket & wildflower bouquet!
       } else {
         kneelCol = 7; // Hopeful upward gaze hold
       }
+      const duetMidX = Math.round(((runtime.player.x + cs.companionX) * 0.5) - camX);
       ctx.save();
-      ctx.translate(cx - 12, 192);
+      ctx.translate(duetMidX, 192);
       ctx.drawImage(imgs.coupleDuet, kneelCol * 64, 4 * 56, 64, 56, -32, -50, 64, 56);
       ctx.restore();
     } else {
@@ -10613,7 +10661,7 @@ function render() {
       const fi = walking ? (Math.floor(runtime.time * 7) % 2 === 0 ? 1 : 2) : COMPANION_FRAMES.nervous_rub;
       ctx.save();
       ctx.translate(cx, 192 + csBreathY);
-      ctx.scale(-1, 1);
+      ctx.scale(cs.companionFacing ?? -1, 1);
       ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
       if (runtime.stats.memory?.rBandaid) {
         ctx.fillStyle = "#f2c6a0";
@@ -10622,6 +10670,21 @@ function render() {
         ctx.fillRect(5, -24, 1, 1);
       }
       ctx.restore();
+    }
+    if (cs.arrived && !runtime.modalOpen && runtime.stats.answer !== "yes" && Array.isArray(activeBubbles)) {
+      const line = cs.kneelT < 2.1
+        ? "Everything went off-script tonight... and I wouldn't trade a second of it."
+        : cs.kneelT < 4.3
+          ? "I built this whole valley just so I could ask you properly, right under the tree."
+          : "Take your time. Ready?";
+      activeBubbles.push({
+        name: PERSONAL_CONFIG.yourName || "R.",
+        text: line,
+        screenX: Math.round(((runtime.player.x + cs.companionX) * 0.5) - camX) + 8,
+        headY: 132,
+        dist: 0,
+        priority: -4,
+      });
     }
   }
 
@@ -10670,7 +10733,7 @@ function render() {
     runtime.rainDance?.active
     || bridgeOwnsPoppy
     || microOwnsPoppy
-    || (runtime.cutscene && runtime.cutscene.companionX <= runtime.player.x + 35 && runtime.cutscene.t >= 2.2 && imgs.coupleDuet)
+    || (runtime.cutscene && runtime.cutscene.arrived && runtime.cutscene.kneelT >= 0.4 && imgs.coupleDuet)
   );
   if (!runtime.specialCutscene && !hidePoppyForDuet) drawPoppy(ctx, camX, true, !bridgeHidesPoppyUmbrella);
 
