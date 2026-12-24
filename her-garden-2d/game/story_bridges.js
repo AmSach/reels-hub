@@ -203,7 +203,7 @@ export const STORY_BRIDGES = [
     title: "CLIFF BREATHER & CINNAMON WIND",
     minX: 3662,
     maxX: 3768,
-    heroX: 3682,
+    heroX: 3692,
     heroY: 192,
     heroFacing: -1,
     propKind: "cinnamon_breeze",
@@ -213,9 +213,9 @@ export const STORY_BRIDGES = [
       {
         from: 0.0,
         to: 3.3,
-        focusX: 3696,
-        heroX0: 3698,
-        heroX1: 3698,
+        focusX: 3694,
+        heroX0: 3692,
+        heroX1: 3692,
         heroFacing: -1,
         heroFrame: 6,
         duetCell: [3, 4],
@@ -226,9 +226,9 @@ export const STORY_BRIDGES = [
       {
         from: 3.3,
         to: 6.5,
-        focusX: 3704,
-        heroX0: 3698,
-        heroX1: 3698,
+        focusX: 3698,
+        heroX0: 3692,
+        heroX1: 3692,
         heroFacing: -1,
         heroFrame: 0,
         duetCell: [3, 4],
@@ -239,9 +239,9 @@ export const STORY_BRIDGES = [
       {
         from: 6.5,
         to: 9.6,
-        focusX: 3716,
+        focusX: 3710,
         heroX0: 3686,
-        heroX1: 3698,
+        heroX1: 3694,
         heroFacing: 1,
         heroFrame: 3,
         sfx: "wind",
@@ -1499,16 +1499,12 @@ function ensureBridgeKites(bridgeState) {
 }
 
 // Step 7: Draw handcrafted 16-bit bridge props so every transition tells its story visually even without text.
-function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, camX, time, virtualW, virtualH) {
+function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, camX, time, virtualW, virtualH, poppyScreenX = null) {
   const propKind = bridgeState.propKind;
   const elapsed = bridgeState.t;
 
   if (propKind === "valley_overlook_kites") {
-    // Real autonomous 16-bit physics kites anchored to grounded wooden spool posts on Windmill Ridge!
-    ensureBridgeKites(bridgeState);
-    for (const kite of bridgeState.kites) {
-      drawKiteEntity(ctx, kite, imgs, camX, time);
-    }
+    // Kites are drawn behind characters in step 8b.5 so strings never cross faces!
     return;
   }
 
@@ -1725,7 +1721,9 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
 
     // 36 sweeping fireflies with curved motion trails rising from bamboo into a grand overhead heart!
     const riseBlend = Math.min(1, elapsed / 2.6);
-    const heartCenterX = heroScreenX + 16;
+    const heartCenterX = Number.isFinite(poppyScreenX)
+      ? Math.round((heroScreenX + poppyScreenX) * 0.5)
+      : heroScreenX + 16;
     const heartCenterY = Math.round(heroScreenY - 22 - riseBlend * 30);
     const heartBeatScale = (0.72 + riseBlend * 0.72) * (1 + Math.sin(time * 4.8) * 0.08);
     for (let index = 0; index < 36; index++) {
@@ -2019,7 +2017,8 @@ export function drawStoryBridge(
   drawPixelText,
   activeBubbles,
   herName = "Poppy",
-  yourName = "R."
+  yourName = "R.",
+  poppyScreenX = null
 ) {
   if (!ctx || !bridgeState || bridgeState.done) return;
 
@@ -2047,6 +2046,14 @@ export function drawStoryBridge(
     backlight.addColorStop(1, "rgba(250, 214, 114, 0)");
     ctx.fillStyle = backlight;
     ctx.fillRect(heroScreenX - 36, heroScreenY - 56, 72, 68);
+  }
+
+  // Step 8b.5: Draw Windmill Ridge kites BEHIND R. and Poppy so silk strings never cut across faces!
+  if (bridgeState.propKind === "valley_overlook_kites") {
+    ensureBridgeKites(bridgeState);
+    for (const kite of bridgeState.kites) {
+      drawKiteEntity(ctx, kite, imgs, camX, time);
+    }
   }
 
   // Step 8c: Draw R. on solid ground (fading into the rolling silver fog wall during BR-08!).
@@ -2084,7 +2091,7 @@ export function drawStoryBridge(
   }
 
   // Step 8d: Render story-specific physical props (cider mug, dark->lit lanterns, hidden gold card, fog wall, pink firework).
-  drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, camX, time, virtualW, virtualH);
+  drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, camX, time, virtualW, virtualH, poppyScreenX);
 
   // Step 8e: Eased 14px top and bottom letterbox bars + polite [E / SPACE] SKIP prompt after 2.2s.
   const barHeight = Math.round(letterboxRatio * 14);

@@ -717,7 +717,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
           state.turboTimer = Math.max(state.turboTimer || 0, ap.gold ? 1.55 : 0.85);
           state.floatingTexts.push({
             x: 150,
-            y: Math.min(cartRiderY - 28, state.py - 62),
+            y: Math.min(cartRiderY - 38, state.py - 74),
             text: ap.gold ? "+2 GOLD!" : "+1 APPLE",
             color: ap.gold ? "#fad672" : "#f8bcc8",
             life: 0,
@@ -919,23 +919,23 @@ export function drawCartChapter(
     const tx = Math.floor((rx + state.trackX) / 16);
     const col = 1 + (Math.abs(tx * 7) % 6);
     if (imgs?.tiles) {
-      ctx.drawImage(imgs.tiles, col * 16, 0, 16, 16, rx, BASE_GROUND_Y, 16, 16);
+      ctx.drawImage(imgs.tiles, col * 16, 0, 16, 16, rx, BASE_GROUND_Y + 2, 16, 16);
     } else {
       ctx.fillStyle = "#47783e";
-      ctx.fillRect(rx, BASE_GROUND_Y, 16, 16);
+      ctx.fillRect(rx, BASE_GROUND_Y + 2, 16, 16);
     }
     if (imgs?.groundStrata) {
       const subX = (((tx % 16) + 16) % 16) * 16;
-      ctx.drawImage(imgs.groundStrata, subX, 0, 16, 64, rx, BASE_GROUND_Y + 16, 16, 64);
+      ctx.drawImage(imgs.groundStrata, subX, 0, 16, 64, rx, BASE_GROUND_Y + 18, 16, 64);
     } else {
       ctx.fillStyle = "#704832";
-      ctx.fillRect(rx, BASE_GROUND_Y + 16, 16, 64);
+      ctx.fillRect(rx, BASE_GROUND_Y + 18, 16, 64);
     }
   }
   ctx.fillStyle = "rgba(184, 132, 92, 0.72)";
-  ctx.fillRect(-80, BASE_GROUND_Y, 640, 5);
+  ctx.fillRect(-80, BASE_GROUND_Y + 1, 640, 5);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-80, BASE_GROUND_Y + 5, 640, 1);
+  ctx.fillRect(-80, BASE_GROUND_Y + 6, 640, 1);
 
   // Draw Stage 2 Fork Puzzles: Wooden Signpost (crooked if wind-spun!) + TRUE White Ground-Chalk Arrow!
   for (const fork of FORK_PUZZLES) {

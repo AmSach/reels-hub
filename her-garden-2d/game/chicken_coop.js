@@ -414,7 +414,7 @@ function stepHeroChasingAI(coop, dt, audio) {
   if (coop.heroDelay > 0) {
     coop.heroMoving = true;
     coop.heroDir = -1;
-    coop.heroX -= 28 * dt;
+    coop.heroX = Math.max(COOP_ARENA.x0 + 18, Math.min(COOP_ARENA.x1 - 18, coop.heroX - 28 * dt));
     return;
   }
 

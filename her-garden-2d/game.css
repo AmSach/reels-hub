@@ -166,7 +166,7 @@ body {
 
 .whisper-bar {
   position: absolute;
-  top: 44px;
+  top: 48px;
   left: 50%;
   max-width: min(560px, 78%);
   padding: 6px 14px;
@@ -248,10 +248,11 @@ body {
 
 .toast {
   position: absolute;
-  top: 14px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 11px;
+  padding: 3px 10px;
+  line-height: 1.25;
   border-radius: 2px;
   background: rgba(24, 15, 34, 0.9);
   border: 1px solid rgba(250, 214, 114, 0.45);

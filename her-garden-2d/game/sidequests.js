@@ -79,8 +79,8 @@ export const SIDEQUEST_PICKUPS = [
   { id: "mt-3", kind: "mint", x: 7106, y: 178, label: "Firefly Mint 3/3", noteLine: "Margin doodle: Brought one red umbrella just in case it pours at Lotus Pond." },
   // Golden Wish Ribbons (Act VI + VII + VIII)
   { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Festival Ribbon 1/3", noteLine: "Ribbon tag: Saved a lantern for us to paint together at the Night Market." },
-  { id: "wr-2", kind: "ribbon", x: 12344, y: 114, label: "Festival Ribbon 2/3", noteLine: "Ribbon tag: Ask me about my clocktower wish once we reach the tree." },
-  { id: "wr-3", kind: "ribbon", x: 16436, y: 184, label: "Festival Ribbon 3/3", noteLine: "Ribbon tag: Made it all the way to Forever Pier. Proud of you." },
+  { id: "wr-2", kind: "ribbon", x: 12468, y: 114, label: "Festival Ribbon 2/3", noteLine: "Ribbon tag: Ask me about my clocktower wish once we reach the tree." },
+  { id: "wr-3", kind: "ribbon", x: 16608, y: 184, label: "Festival Ribbon 3/3", noteLine: "Ribbon tag: Made it all the way to Forever Pier. Proud of you." },
 ];
 
 // Shakeable golden orchard apple trees (press E or jump-bump near trunk to drop ripe apples!).
@@ -125,7 +125,7 @@ export const MUSIC_BOX_MOODS = [
 ];
 export const GRAMOPHONES = [
   { id: "gm-glass", x: 9324, y: 208 },
-  { id: "gm-pier", x: 16486, y: 192 },
+  { id: "gm-pier", x: 16492, y: 192 },
 ];
 
 // Firefly Mason Jars (press E to pop open and release a golden swirl!).

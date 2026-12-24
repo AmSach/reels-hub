@@ -455,6 +455,7 @@ const FONT_3X5 = {
   "]": ["##.", ".#.", ".#.", ".#.", "##."],
   ">": ["#..", ".#.", "..#", ".#.", "#.."],
   "<": ["..#", ".#.", "#..", ".#.", "..#"],
+  "+": ["...", ".#.", "###", ".#.", "..."],
   " ": ["...", "...", "...", "...", "..."],
 };
 
@@ -5063,8 +5064,9 @@ function physicsStep(rawDt) {
     const prevCompX = cs.compX;
     const meetX = p.x + side * 34;
     if (cs.t < 1.8) {
-      cs.compX += (meetX - cs.compX) * Math.min(1, dt * 3.4);
-    } else {
+      const nextCompX = cs.compX + (meetX - cs.compX) * Math.min(1, dt * 3.4);
+      if (groundYAt(nextCompX) !== null) cs.compX = nextCompX;
+    } else if (groundYAt(meetX) !== null) {
       cs.compX = meetX;
     }
     const compSpeed = dt > 0 ? Math.abs(cs.compX - prevCompX) / dt : 0;
@@ -5599,7 +5601,8 @@ function physicsStep(rawDt) {
     p.scaleY = 1;
     const side = ls.compX < p.x ? -1 : 1;
     const desiredHeroX = p.x + side * 42;
-    ls.compX += (desiredHeroX - ls.compX) * (1 - Math.exp(-dt * 4.2));
+    const nextLsX = ls.compX + (desiredHeroX - ls.compX) * (1 - Math.exp(-dt * 4.2));
+    if (groundYAt(nextLsX) !== null) ls.compX = nextLsX;
     const lsSpeed = dt > 0 ? Math.abs(ls.compX - prevLsX) / dt : 0;
     ls.compSpeed = lsSpeed;
     if (lsSpeed > 4) ls.walkPhase = (ls.walkPhase || 0) + (lsSpeed / 14) * dt;
@@ -7601,8 +7604,9 @@ function physicsStep(rawDt) {
 function drawWrapped(targetCtx, img, scrollPx, y = 0) {
   const w = img.width;
   const offset = ((Math.round(scrollPx) % w) + w) % w;
-  targetCtx.drawImage(img, -offset, y);
-  if (w - offset < VIRTUAL_W) targetCtx.drawImage(img, w - offset, y);
+  for (let x = -offset; x < VIRTUAL_W; x += w) {
+    targetCtx.drawImage(img, x, y);
+  }
 }
 
 function drawBlendedSky(targetCtx, centerX) {
@@ -8043,6 +8047,32 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
 
 function drawWaterBodies(camX) {
   let anyVisible = false;
+  // Deep indigo-to-silver misty gorge backdrop inside the non-water Twilight Ruin Chasm (11856..12128)!
+  const ruinChasmL = Math.round(11856 - camX);
+  const ruinChasmR = Math.round(12128 - camX);
+  if (ruinChasmR > 0 && ruinChasmL < VIRTUAL_W) {
+    const cx0 = Math.max(0, ruinChasmL);
+    const cx1 = Math.min(VIRTUAL_W, ruinChasmR);
+    const abyssGrad = ctx.createLinearGradient(0, 200, 0, VIRTUAL_H);
+    abyssGrad.addColorStop(0, "rgba(25, 33, 60, 0)");
+    abyssGrad.addColorStop(0.35, "rgba(25, 33, 60, 0.72)");
+    abyssGrad.addColorStop(1, "rgba(116, 134, 178, 0.62)");
+    ctx.fillStyle = abyssGrad;
+    ctx.fillRect(cx0, 200, cx1 - cx0, VIRTUAL_H - 200);
+    for (let mi = 0; mi < 3; mi++) {
+      const mx = Math.round(ruinChasmL + ((mi * 88 + runtime.time * (6 + mi * 2)) % 240));
+      const my = Math.round(230 + (mi % 2) * 14 + Math.sin(runtime.time * 1.2 + mi) * 3);
+      ctx.fillStyle = "rgba(201, 235, 242, 0.16)";
+      ctx.fillRect(mx, my, 42, 7);
+      ctx.fillRect(mx + 8, my - 3, 24, 3);
+    }
+    for (const [edgeX, side] of [[ruinChasmL - 4, -1], [ruinChasmR - 6, 1]]) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(edgeX, 204, 10, 68);
+      ctx.fillStyle = "#3a3d56";
+      ctx.fillRect(edgeX + (side < 0 ? 1 : 2), 204, 7, 68);
+    }
+  }
   for (const wz of WATER_ZONES) {
     if (wz.x1 - camX > 0 && wz.x0 - camX < VIRTUAL_W) { anyVisible = true; break; }
   }
@@ -9594,8 +9624,8 @@ function render() {
     ctx.fillStyle = "#fad672";
     ctx.fillRect(blX - 2, 199, 4, 4);
   }
-  // Act VIII Persistent Keepsake Callback: grown blossoming Act II Sapling at x=16580 (clear of bench & gramophone!).
-  const sapX = Math.round(16580 - camX);
+  // Act VIII Persistent Keepsake Callback: grown blossoming Act II Sapling at x=16668 (clear of hand-hold lane & mirror!).
+  const sapX = Math.round(16668 - camX);
   if (sapX > -40 && sapX < VIRTUAL_W + 40) {
     const gm = runtime.stats.memory?.graftMode || 0;
     const leafDark = gm === 1 ? "#c7688a" : gm === 2 ? "#7aa4cc" : "#c05d30";
@@ -9913,6 +9943,11 @@ function render() {
     const vs = runtime.villagerStates[vi];
     const vx = Math.round(vs.curX - camX);
     if (vx < -48 || vx > VIRTUAL_W + 48) continue;
+    // Never let a background villager photobomb either R. or Poppy during a story bridge cutscene!
+    if (
+      runtime.storyBridge
+      && (Math.abs(vs.curX - runtime.storyBridge.heroX) < 46 || Math.abs(vs.curX - runtime.player.x) < 46)
+    ) continue;
     const talking = vs.bubbleTimer > 0;
     const bob = vs.walking ? Math.round(Math.abs(Math.sin(runtime.time * 7 + vi)) * -2) : 0;
     const idleWave = Math.sin(runtime.time * 0.9 + vi * 2.3) > 0.55;
@@ -10703,7 +10738,8 @@ function render() {
       drawPixelText,
       activeBubbles,
       PERSONAL_CONFIG.herNickname || "Poppy",
-      PERSONAL_CONFIG.yourName || "R."
+      PERSONAL_CONFIG.yourName || "R.",
+      Math.round(runtime.player.x - camX)
     );
   }
 

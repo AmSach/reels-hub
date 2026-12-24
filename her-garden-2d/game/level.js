@@ -82,9 +82,9 @@ export const STATIC_PLATFORMS = [
   { x: 2070, y: 156, w: 48, style: "moss" },
   { x: 2146, y: 130, w: 48, style: "moss" },
   { x: 2214, y: 122, w: 64, style: "moss" }, // Letter 03
-  { x: 2796, y: 152, w: 48, style: "moss" },
+  { x: 2852, y: 150, w: 48, style: "moss" },
   // Orchard high apple canopy perches
-  { x: 3890, y: 154, w: 64, style: "moss" },
+  { x: 4096, y: 154, w: 64, style: "moss" },
   { x: 4160, y: 142, w: 48, style: "moss" },
   { x: 4996, y: 164, w: 64, style: "moss" },
   // Bamboo
@@ -158,7 +158,6 @@ export const MUSHROOMS = [
   { x: 5560, y: 195 },
   { x: 6724, y: 179 },
   { x: 8104, y: 179 },
-  { x: 8192, y: 179 },
   { x: 9596, y: 195 },
   { x: 11492, y: 195 },
   { x: 12192, y: 179 },
@@ -184,7 +183,7 @@ export const LANTERNS = [
   { id: "l-meadow-1", x: 656, y: 208, lit: true },
   { id: "l-cliff-1", x: 1852, y: 192, lit: false },
   { id: "l-cliff-2", x: 2746, y: 192, lit: false },
-  { id: "l-orchard-1", x: 3724, y: 192, lit: false },
+  { id: "l-orchard-1", x: 3738, y: 192, lit: false },
   { id: "l-bamboo-1", x: 5460, y: 208, lit: false },
   { id: "l-lotus-1", x: 7248, y: 208, lit: false },
   { id: "l-lotus-2", x: 8248, y: 192, lit: false },
@@ -277,7 +276,7 @@ export const SCATTER = [
   [13448, 208, "nightflower", 0], [14064, 208, "nightflower", 1], [14368, 212, "lotus", 0],
   [14764, 192, "nightflower", 0], [14848, 192, "bench", 0], [15024, 192, "petals", 1], [15224, 192, "nightflower", 0], [15652, 192, "petals", 0], [15836, 192, "bench", 0], [16024, 192, "petals", 1], [15336, 192, "petals", 0], [15440, 192, "petals", 1],
   [15548, 192, "petals", 0], [16260, 192, "nightflower", 1], [16368, 192, "pier_lamp", 0],
-  [16448, 192, "bench", 0], [16528, 192, "pier_lamp", 0], [16688, 192, "pier_lamp", 0],
+  [16418, 192, "bench", 0], [16548, 192, "pier_lamp", 0], [16688, 192, "pier_lamp", 0],
   [16748, 192, "flower", 2],
 ];
 
@@ -293,7 +292,7 @@ export const INITIAL_BUNNIES = [
   { x: 9604, y: 208, homeX: 9604, dir: 1 },
   { x: 10612, y: 192, homeX: 10612, dir: -1 },
   { x: 13152, y: 208, homeX: 13152, dir: -1 },
-  { x: 16640, y: 192, homeX: 16640, dir: -1 },
+  { x: 16628, y: 192, homeX: 16628, dir: -1 },
 ];
 
 // Wishing Tree Prom-posal / Proposal cutscene trigger (strictly past Barkus arena 15210..15550!).
@@ -336,8 +335,8 @@ export const RAIN_ZONE = { x0: 7216, x1: 8980 };
 export const POLAROID_PICKUPS = [
   { id: "p1", x: 1280, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "A keepsake frame waiting for our very first snapshot together.", fileHint: "" },
   { id: "p2", x: 4128, y: 116, title: "PHOTO 02 - GOLDEN ORCHARD", caption: "A keepsake frame waiting for an easy afternoon outdoors.", fileHint: "" },
-  { id: "p3", x: 8152, y: 176, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
-  { id: "p4", x: 12242, y: 176, title: "PHOTO 04 - ALMOST THERE", caption: "One quiet keepsake frame right before the Wishing Tree.", fileHint: "" },
+  { id: "p3", x: 8198, y: 176, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
+  { id: "p4", x: 12164, y: 176, title: "PHOTO 04 - ALMOST THERE", caption: "One quiet keepsake frame right before the Wishing Tree.", fileHint: "" },
 ];
 
 // Collectible Task Items for core Letters 02 & 10 (wide-open clear spots, zero prop overlap!).
@@ -409,7 +408,7 @@ export const PERCHED_BIRDS = [
   { id: "pb-arch1", x: 11432, y: 130, color: "blue" },
   { id: "pb-arch2", x: 12506, y: 123, color: "sakura" },
   { id: "pb-shrine", x: 14732, y: 108, color: "gold" },
-  { id: "pb-pier", x: 16544, y: 169, color: "blue" },
+  { id: "pb-pier", x: 16564, y: 169, color: "blue" },
 ];
 
 export function mudZoneAt(x, y) {

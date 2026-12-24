@@ -283,10 +283,10 @@ export function drawKiteEntity(ctx, kite, imgs, camX, time) {
     ctx.fillRect(spoolScreenX - 3, spoolScreenY - 12, 6, 2);
   }
 
-  // Step 2: Draw subtle slack-curved catenary silk tether string connecting kite cleanly to its grounded post!
-  const midX = (spoolScreenX + kiteScreenX) * 0.5 - 6;
-  const midY = (spoolScreenY - 12 + kiteScreenY) * 0.5 + 14;
-  ctx.strokeStyle = kite.kind === "teal" ? "rgba(201, 235, 242, 0.48)" : "rgba(255, 244, 226, 0.52)";
+  // Step 2: Draw subtle sky-bowed silk tether string connecting kite cleanly behind characters to its grounded post!
+  const midX = (spoolScreenX + kiteScreenX) * 0.5 - 4;
+  const midY = (spoolScreenY - 12 + kiteScreenY) * 0.5 - 10;
+  ctx.strokeStyle = kite.kind === "teal" ? "rgba(201, 235, 242, 0.30)" : "rgba(255, 244, 226, 0.34)";
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(spoolScreenX, spoolScreenY - 12);
@@ -795,7 +795,7 @@ function isThornNear(thorns, probeX, curY) {
   for (const thorn of thorns) {
     const thornW = Math.max(24, (thorn.count || 2) * 16);
     const center = thorn.x + thornW * 0.5;
-    if (Math.abs(probeX - center) < thornW * 0.5 + 20 && Math.abs((thorn.y ?? curY) - curY) < 32) {
+    if (Math.abs(probeX - center) < thornW * 0.5 + 26 && Math.abs((thorn.y ?? curY) - curY) < 32) {
       return true;
     }
   }
