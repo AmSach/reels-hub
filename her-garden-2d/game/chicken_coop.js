@@ -933,7 +933,7 @@ export function drawChickenCoop(ctx, coop, imgs, camX, time, virtualW, drawWorld
         name: heroName || "R.",
         text: coop.heroLine,
         screenX: hx,
-        headY: COOP_ARENA.groundY - 62,
+        headY: COOP_ARENA.groundY - 78,
         dist: 0,
         priority: -2,
       });

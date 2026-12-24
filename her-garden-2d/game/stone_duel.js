@@ -424,13 +424,14 @@ export function drawStoneDuel(ctx, duel, imgs, camX, time, drawPixelText, active
     drawPixelText(ctx, gx + 4, py + 11, "[SPACE] THROW!", "#fad672", "#1b1224");
   }
 
-  // Alternating R. banter bubble overhead
+  // Alternating R. banter bubble lifted clear above the stone timing bar during Poppy's aim turn!
   if (activeBubbles && duel.heroLine && duel.heroLineTimer > 0) {
+    const aimClearLift = duel.phase === "poppy_aim" ? 86 : 58;
     activeBubbles.push({
       name: heroName || "R.",
       text: duel.heroLine,
-      screenX: hx,
-      headY: hy - 58,
+      screenX: duel.phase === "poppy_aim" ? hx - 14 : hx,
+      headY: hy - aimClearLift,
       dist: 0,
       priority: -3,
     });

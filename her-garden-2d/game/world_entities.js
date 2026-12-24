@@ -1114,7 +1114,7 @@ export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, act
   }
   ctx.restore();
 
-  if (entity.waitLine && entity.waitLineTimer > 0 && Array.isArray(activeBubbles) && screenX > 16 && screenX < virtualW - 16) {
+  if (entity.waitLine && entity.waitLineTimer > 0 && Array.isArray(activeBubbles) && screenX > 64 && screenX < virtualW - 64) {
     activeBubbles.push({
       name: yourName || "R.",
       text: entity.waitLine,
