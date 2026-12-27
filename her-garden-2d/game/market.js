@@ -145,7 +145,7 @@ export const VILLAGERS = [
     row: 0, col: 0, x: 9798, y: 208, patrol: 0,
     lines: [
       "Night Market's right through the arch. He came by before dusk and covered the stalls ahead.",
-      "Take your time in there - painted lanterns drift up toward the ridge later tonight.",
+      "No rush in there. Whatever lantern you paint drifts up over the ridge tonight.",
     ],
   },
 ];

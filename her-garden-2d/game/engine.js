@@ -190,6 +190,7 @@ import {
   drawSignatureOverlay,
   triggerSignatureMoment,
 } from "./photo_reel.js";
+import { POLAROID_SLOTS_CONFIG } from "./photo_slots_config.js";
 import {
   createMicroAnimState,
   drawMicroCoupleOverlay,
@@ -1779,7 +1780,14 @@ function openStationeryModal({ id, meta, salutation, paragraphs, postscript, sig
   if (bookmarkable) {
     bmBtn.textContent = runtime.stats.bookmarkedIds.has(id) ? "Kept in journal" : "Keep this letter";
   }
-  document.getElementById("letterModal").classList.add("open");
+  const modalEl = document.getElementById("letterModal");
+  const sheetEl = modalEl?.querySelector(".letter-sheet");
+  if (sheetEl) {
+    sheetEl.classList.remove("unfolding");
+    void sheetEl.offsetWidth;
+    sheetEl.classList.add("unfolding");
+  }
+  modalEl.classList.add("open");
 }
 
 function collectLetterQuietly(letter) {
@@ -1859,7 +1867,8 @@ function openPolaroid(slot) {
   buzz(16);
   setPoppyMood("sparkle", 2, 1.8);
   saveProgress();
-  document.getElementById("polaroidImg").src = "./assets/world/photo_placeholder.png";
+  const slotCfg = POLAROID_SLOTS_CONFIG[slot.id] || {};
+  document.getElementById("polaroidImg").src = slotCfg.customSrc || "./assets/world/photo_placeholder.png";
   const imgEl = document.getElementById("polaroidImg");
   imgEl.onerror = () => {
     imgEl.onerror = null;

@@ -2139,3 +2139,34 @@ body[data-dual-monitor="1"] .modal-backdrop {
 body[data-dual-monitor="1"] .letter-sheet {
   max-width: min(540px, 42vw);
 }
+
+
+/* 0.4s tactile wax-seal crack & paper-unfold letter modal animation */
+.letter-sheet.unfolding {
+  animation: letterUnfold 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes letterUnfold {
+  0% { opacity: 0.25; transform: scaleY(0.88) translateY(8px); }
+  100% { opacity: 1; transform: scaleY(1) translateY(0); }
+}
+.letter-wax-seal {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f26b4a, #d83e3b 65%, #7a1d1d);
+  border: 2px solid #fad672;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.letter-sheet.unfolding .letter-wax-seal {
+  animation: waxSealPop 400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes waxSealPop {
+  0% { transform: scale(1.15) rotate(-8deg); opacity: 1; }
+  60% { transform: scale(1.32) rotate(6deg); opacity: 0.9; }
+  100% { transform: scale(0.92) rotate(0deg); opacity: 0; }
+}

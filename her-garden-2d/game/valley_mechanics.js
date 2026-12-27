@@ -1,32 +1,32 @@
 // Working Mechanical & Physical Intricacies Across All 8 Valley Biomes
 // + Button-Driven Forever Pier Barkus Animations (on-model barkus_pier_sheet.png).
-// Every mechanism is 100% non-blocking: either passive/reactive physics on contact
-// OR an optional 1-press [E]/[F]/[Q]/[Shift] shortcut, speed boost, or playful trick.
+// Every prop uses cozy 48x48 pixel art from valley_mechanics_sheet.png on collision-free
+// coordinates with zero legacy fillRect/arc double-draws.
 
 export const MAILBOX_POS = { x: 134, y: 208 };
-export const BROOK_SLUICE_POS = { x: 404, y: 208, dryStoneX: 528 };
-export const AQUEDUCT_WHEEL_POS = { x: 2156, y: 208 };
+export const BROOK_SLUICE_POS = { x: 390, y: 208, dryStoneX: 528 };
+export const WINDMILL_VANE_POS = { x: 2196, y: 208 };
 export const WINDMILL_UPDRAFT_ZONE = { x: 2206, w: 42, topY: 108, baseY: 208 };
-export const CIDER_PRESS_POS = { x: 4842, y: 208 };
-export const SHISHI_ODOSHI_POS = { x: 6612, y: 192 };
+export const CIDER_PRESS_POS = { x: 4192, y: 192 };
+export const SHISHI_ODOSHI_POS = { x: 6656, y: 192 };
 export const BAMBOO_CHIME_SPOTS = [
   { id: "chime-1", x: 5552, y: 136 },
   { id: "chime-2", x: 5888, y: 136 },
   { id: "chime-3", x: 6948, y: 120 },
 ];
-export const LOTUS_SPOUT_POS = { x: 7978, y: 192, dropX: 7954, waterY: 214 };
-export const GLASSHOUSE_VENT_POS = { x: 9608, y: 208 };
-export const GLASSHOUSE_THERMAL_ZONE = { x: 9670, w: 44, topY: 106, baseY: 208 };
-export const RUIN_MOAT_LEVER_POS = { x: 11842, y: 208 };
+export const LOTUS_SPOUT_POS = { x: 7976, y: 192, dropX: 7960, waterY: 214 };
+export const GLASSHOUSE_VENT_POS = { x: 9416, y: 208 };
+export const GLASSHOUSE_THERMAL_ZONE = { x: 9404, w: 42, topY: 112, baseY: 208 };
+export const RUIN_MOAT_LEVER_POS = { x: 11846, y: 208 };
 export const RUIN_MOAT_PILLARS = [
   { id: "mp-1", x: 11912, w: 28, minPedestals: 1 },
   { id: "mp-2", x: 11992, w: 28, minPedestals: 2 },
   { id: "mp-3", x: 12052, w: 28, minPedestals: 3 },
 ];
-export const PIER_BARKUS_HOME_X = 16382;
-export const PIER_BRAZIER_POS = { x: 16412, y: 192 };
-export const PIER_CLOCK_POS = { x: 16456, y: 192 };
-export const PIER_LANTERN_POST_POS = { x: 16356, y: 192 };
+export const PIER_BARKUS_HOME_X = 16392;
+export const PIER_BRAZIER_POS = { x: 16466, y: 192 };
+export const PIER_CLOCK_POS = { x: 16526, y: 192 };
+export const PIER_LANTERN_POST_POS = { x: 16580, y: 192 };
 
 const INK_DARK = "#1b1224";
 const GOLD_BRIGHT = "#fad672";
@@ -44,11 +44,8 @@ export function createValleyMechanicsState() {
     mailboxFlagAngle: 0,
     mailboxFlagVel: 0,
     weathervaneAngle: 0,
-    aqueductAngle: 0,
-    wellWinchAngle: 0,
     wellBucketOffset: 0,
     wellSplashTimer: 0,
-    ciderPressAngle: 0,
     ciderFillLevel: 0,
     shishiFill: 0.25,
     shishiTipAngle: 0,
@@ -69,19 +66,16 @@ export function createValleyMechanicsState() {
     moatLeverPulled: false,
     moatPillarHeights: [0, 0, 0],
     brazierLit: true,
-    brazierEmberTimer: 0,
     pierBarkus: {
       x: PIER_BARKUS_HOME_X,
       y: 192,
       facing: 1,
-      mode: "idle", // idle | hop_spin | belly_rub | macaron_catch | sleep | fetch_out | fetch_return | whistle_bow | zoomies
+      mode: "idle",
       timer: 0,
       trickIndex: 0,
       jumpY: 0,
       stickX: 16490,
       stickY: 189,
-      macaronT: 0,
-      particles: [],
     },
   };
 }
@@ -135,7 +129,6 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
   if (!mech || !runtime) return false;
   const player = runtime.player;
 
-  // Step 1: Act I Brook Sluice Hand-Wheel (lowers water & exposes dry shortcut stone).
   if (allow("E SLUICE") && Math.abs(rx - BROOK_SLUICE_POS.x) < 38 && Math.abs(ry - (BROOK_SLUICE_POS.y - 14)) < 42) {
     mech.sluiceOpen = !mech.sluiceOpen;
     audio?.playStoneClack?.(mech.sluiceOpen ? 0 : 1);
@@ -144,9 +137,7 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     return true;
   }
 
-  // Step 2: Act III Wooden Screw Cider Press (fills carboy & grants brisk 35s walk-speed boost).
   if (allow("E PRESS") && Math.abs(rx - CIDER_PRESS_POS.x) < 40 && Math.abs(ry - (CIDER_PRESS_POS.y - 14)) < 42) {
-    mech.ciderPressAngle += Math.PI * 1.5;
     mech.ciderFillLevel = Math.min(1, mech.ciderFillLevel + 0.5);
     runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 35.0);
     if (helpers?.maxHeartsFor) player.hearts = helpers.maxHeartsFor(runtime.stats);
@@ -156,9 +147,7 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     return true;
   }
 
-  // Step 3: Act III Wishing Well Bucket Rinse (available even after 3/3 coin wishes).
   if (allow("E BUCKET") && (runtime.wellWishCount || 0) >= 3 && Math.abs(rx - 4256) < 54 && Math.abs(ry - 172) < 44) {
-    mech.wellWinchAngle += Math.PI * 2;
     mech.wellBucketOffset = 1.0;
     mech.wellSplashTimer = 0.65;
     player.dirt = 0;
@@ -169,13 +158,11 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     return true;
   }
 
-  // Step 4: Act IV Bamboo Shishi-odoshi gentle nudge.
   if (allow("E TIP") && Math.abs(rx - SHISHI_ODOSHI_POS.x) < 36 && Math.abs(ry - (SHISHI_ODOSHI_POS.y - 12)) < 38) {
     mech.shishiFill = 1.0;
     return true;
   }
 
-  // Step 5: Act VI Brass Conservatory Roof-Vent Wheel (opens roof louvers & releases rising thermal).
   if (allow("E VENT") && Math.abs(rx - GLASSHOUSE_VENT_POS.x) < 40 && Math.abs(ry - (GLASSHOUSE_VENT_POS.y - 14)) < 42) {
     mech.ventOpen = !mech.ventOpen;
     audio?.playStoneClack?.(mech.ventOpen ? 1 : 2);
@@ -184,7 +171,6 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     return true;
   }
 
-  // Step 6: Act VII Ruin Moat Counterweight Lever (raises all 3 moat stepping blocks immediately).
   if (allow("E RAISE") && Math.abs(rx - RUIN_MOAT_LEVER_POS.x) < 40 && Math.abs(ry - (RUIN_MOAT_LEVER_POS.y - 14)) < 42) {
     mech.moatLeverPulled = !mech.moatLeverPulled;
     audio?.playStoneClack?.(0);
@@ -193,7 +179,6 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     return true;
   }
 
-  // Step 7: Act VIII Forever Pier Barkus 4-trick [E] cycle (hop_spin -> belly_rub -> macaron_catch -> sleep).
   const barkus = mech.pierBarkus;
   if (allow("E PLAY") && runtime.stats?.memory?.barkusBefriended && player.x >= 16340 && Math.abs(rx - barkus.x) < 40 && Math.abs(ry - 180) < 42) {
     const tricks = ["hop_spin", "belly_rub", "macaron_catch", "sleep"];
@@ -207,7 +192,6 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     return true;
   }
 
-  // Step 8: Act VIII Forever Pier Brazier toggle.
   if (allow("E WARM") && Math.abs(rx - PIER_BRAZIER_POS.x) < 34 && Math.abs(ry - (PIER_BRAZIER_POS.y - 12)) < 38) {
     mech.brazierLit = !mech.brazierLit;
     audio?.playLantern?.(mech.brazierLit);
@@ -220,30 +204,16 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
 
 export function drawValleyMechanicsPrompts(pxNow, mech, runtime, drawWorldPrompt) {
   if (!mech || !runtime || !drawWorldPrompt) return;
-  if (Math.abs(pxNow - BROOK_SLUICE_POS.x) < 36) {
-    drawWorldPrompt(BROOK_SLUICE_POS.x, BROOK_SLUICE_POS.y - 34, "E SLUICE", 3);
-  }
-  if (Math.abs(pxNow - 4256) < 48 && (runtime.wellWishCount || 0) >= 3) {
-    drawWorldPrompt(4256, 146, "E BUCKET", 3);
-  }
-  if (Math.abs(pxNow - CIDER_PRESS_POS.x) < 38) {
-    drawWorldPrompt(CIDER_PRESS_POS.x, CIDER_PRESS_POS.y - 38, "E PRESS", 3);
-  }
-  if (Math.abs(pxNow - SHISHI_ODOSHI_POS.x) < 34) {
-    drawWorldPrompt(SHISHI_ODOSHI_POS.x, SHISHI_ODOSHI_POS.y - 28, "E TIP", 3);
-  }
-  if (Math.abs(pxNow - GLASSHOUSE_VENT_POS.x) < 38) {
-    drawWorldPrompt(GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y - 34, "E VENT", 3);
-  }
-  if (Math.abs(pxNow - RUIN_MOAT_LEVER_POS.x) < 38) {
-    drawWorldPrompt(RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y - 30, "E RAISE", 3);
-  }
+  if (Math.abs(pxNow - BROOK_SLUICE_POS.x) < 36) drawWorldPrompt(BROOK_SLUICE_POS.x, BROOK_SLUICE_POS.y - 34, "E SLUICE", 3);
+  if (Math.abs(pxNow - 4256) < 48 && (runtime.wellWishCount || 0) >= 3) drawWorldPrompt(4256, 146, "E BUCKET", 3);
+  if (Math.abs(pxNow - CIDER_PRESS_POS.x) < 38) drawWorldPrompt(CIDER_PRESS_POS.x, CIDER_PRESS_POS.y - 38, "E PRESS", 3);
+  if (Math.abs(pxNow - SHISHI_ODOSHI_POS.x) < 34) drawWorldPrompt(SHISHI_ODOSHI_POS.x, SHISHI_ODOSHI_POS.y - 28, "E TIP", 3);
+  if (Math.abs(pxNow - GLASSHOUSE_VENT_POS.x) < 38) drawWorldPrompt(GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y - 34, "E VENT", 3);
+  if (Math.abs(pxNow - RUIN_MOAT_LEVER_POS.x) < 38) drawWorldPrompt(RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y - 30, "E RAISE", 3);
   if (runtime.stats?.memory?.barkusBefriended && pxNow >= 16340 && Math.abs(pxNow - mech.pierBarkus.x) < 38) {
     drawWorldPrompt(mech.pierBarkus.x, 150, "E PLAY", 3);
   }
-  if (Math.abs(pxNow - PIER_BRAZIER_POS.x) < 32) {
-    drawWorldPrompt(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 28, "E WARM", 2);
-  }
+  if (Math.abs(pxNow - PIER_BRAZIER_POS.x) < 32) drawWorldPrompt(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 28, "E WARM", 2);
 }
 
 export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
@@ -257,16 +227,12 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
 
   const hasTrailNotes = (runtime.stats?.pickedSideIds?.size || 0) > 0 || runtime.stats?.sidequestsDone?.has("sq-postcards");
   const targetFlagAngle = hasTrailNotes ? -Math.PI * 0.48 : 0;
-  // Exact formula: damped spring angular acceleration = stiffness * error - damping * vel
   const flagAccel = (targetFlagAngle - mech.mailboxFlagAngle) * 42 - mech.mailboxFlagVel * 7.5;
   mech.mailboxFlagVel += flagAccel * dt;
   mech.mailboxFlagAngle += mech.mailboxFlagVel * dt;
   mech.weathervaneAngle = Math.sin(runtime.time * 1.4) * 0.25 + gustStrength * 0.65;
 
-  // Step 2: Act II Aqueduct Waterwheel & Raft Weight-Dip damping.
-  const wheelSpeed = 1.6 + gustStrength * 1.8 + (runtime.stats?.memory?.windmillCranked ? 1.4 : 0);
-  mech.aqueductAngle = (mech.aqueductAngle + dt * wheelSpeed) % (Math.PI * 2);
-
+  // Step 2: Act II Raft Weight-Dip damping.
   for (const platform of runtime.moving || []) {
     const riding = player.onGround && player.ridingId === platform.id;
     const targetDip = riding ? 3.2 : 0;
@@ -282,9 +248,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
   mech.catEarTwitchTimer = Math.max(0, mech.catEarTwitchTimer - dt);
   if (!mech.shishiTipping) {
     mech.shishiFill += dt * 0.22;
-    if (mech.shishiFill >= 1.0) {
-      mech.shishiTipping = true;
-    }
+    if (mech.shishiFill >= 1.0) mech.shishiTipping = true;
   } else {
     mech.shishiTipAngle += dt * 3.8;
     if (mech.shishiTipAngle >= 0.68) {
@@ -318,7 +282,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
     if (Math.random() < dt * 11) {
       mech.spoutDrops.push({
         x: LOTUS_SPOUT_POS.dropX + (Math.random() - 0.5) * 3,
-        y: LOTUS_SPOUT_POS.y - 26,
+        y: LOTUS_SPOUT_POS.y - 16,
         vy: 55 + Math.random() * 25,
       });
     }
@@ -346,8 +310,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
     mech.moatPillarHeights[idx] += (targetHeight - mech.moatPillarHeights[idx]) * Math.min(1, dt * 3.8);
   }
 
-  // Step 8: Act VIII Brazier ember clock & Forever Pier Barkus state machine.
-  mech.brazierEmberTimer += dt;
+  // Step 8: Forever Pier Barkus state machine.
   const barkus = mech.pierBarkus;
   if (runtime.stats?.memory?.barkusBefriended && player.x >= 16340) {
     barkus.timer += dt;
@@ -403,192 +366,59 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
 }
 
 export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs) {
-  const sheet = imgs?.valleyMechanicsSheet;
-  const drawCell = (col, row, wx, wy) => {
-    if (!sheet) return false;
-    const sx = Math.round(wx - camX - 28);
-    if (sx < -64 || sx > virtualW + 64) return true;
-    ctx.drawImage(sheet, col * 56, row * 64, 56, 64, sx, Math.round(wy - 62), 56, 64);
-    return true;
-  };
   if (!mech || !runtime) return;
   const time = runtime.time || 0;
+  const sheet = imgs?.valleyMechanicsSheet;
+  const drawCell = (col, row, wx, wy) => {
+    if (!sheet) return;
+    const sx = Math.round(wx - camX - 24);
+    if (sx < -56 || sx > virtualW + 56) return;
+    ctx.drawImage(sheet, col * 48, row * 48, 48, 48, sx, Math.round(wy - 46), 48, 48);
+  };
 
-  // 1) Act I Mailbox Spring Tin Flag & Copper Weathervane (x=134) + Brook Sluice (x=404)
-  const mailX = Math.round(MAILBOX_POS.x - camX);
-  if (mailX > -40 && mailX < virtualW + 40) {
-    // Copper weathervane atop mailbox post
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(mailX + 12, MAILBOX_POS.y - 38, 2, 10);
-    ctx.save();
-    ctx.translate(mailX + 13, MAILBOX_POS.y - 38);
-    ctx.rotate(mech.weathervaneAngle * 0.45);
-    ctx.fillStyle = GOLD_WARM;
-    ctx.fillRect(-5, -1, 10, 2);
-    ctx.fillStyle = GOLD_BRIGHT;
-    ctx.fillRect(3, -2, 3, 4);
-    ctx.restore();
-    // Spring-loaded red tin flag
-    ctx.save();
-    ctx.translate(mailX + 20, MAILBOX_POS.y - 18);
-    ctx.rotate(mech.mailboxFlagAngle);
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(-1, -9, 3, 9);
-    ctx.fillStyle = POPPY_RED;
-    ctx.fillRect(0, -9, 5, 4);
-    ctx.restore();
-  }
-
+  // Act I: Brook Sluice (col 0) + Rounded Mossy Cobble (x=528)
   drawCell(0, mech.sluiceOpen ? 1 : 0, BROOK_SLUICE_POS.x, BROOK_SLUICE_POS.y);
-  const sluiceX = Math.round(BROOK_SLUICE_POS.x - camX);
-  if (sluiceX > -60 && sluiceX < virtualW + 60) {
-    const groundY = BROOK_SLUICE_POS.y;
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(sluiceX - 5, groundY - 26, 10, 26);
-    ctx.fillStyle = "#6c4834";
-    ctx.fillRect(sluiceX - 4, groundY - 25, 8, 25);
-    ctx.save();
-    ctx.translate(sluiceX, groundY - 18);
-    ctx.rotate(mech.sluiceAnim * Math.PI * 2);
-    ctx.strokeStyle = INK_DARK;
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "#b87a4a";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = GOLD_WARM;
-    ctx.fillRect(-6, -1, 12, 2);
-    ctx.fillRect(-1, -6, 2, 12);
-    ctx.restore();
-    if (mech.sluiceAnim > 0.15) {
-      ctx.fillStyle = WATER_FOAM;
-      ctx.fillRect(sluiceX + 12, groundY + 4, 4, 5);
-    }
-  }
   if (mech.sluiceAnim > 0.25) {
     const stoneX = Math.round(BROOK_SLUICE_POS.dryStoneX - camX);
     if (stoneX > -24 && stoneX < virtualW + 24) {
-      const stoneY = Math.round(216 - mech.sluiceAnim * 7);
-      ctx.fillStyle = INK_DARK;
-      ctx.fillRect(stoneX - 2, stoneY - 1, 20, 10);
-      ctx.fillStyle = "#6e7496";
-      ctx.fillRect(stoneX - 1, stoneY, 18, 8);
-      ctx.fillStyle = "#5c9e64";
-      ctx.fillRect(stoneX, stoneY, 16, 2);
-    }
-  }
-
-  // 2) Act II Aqueduct Overshot Waterwheel (x=1946) & Windmill Updraft Column
-  drawCell(1, Math.floor((runtime.time || 0) * 6) % 2, AQUEDUCT_WHEEL_POS.x, AQUEDUCT_WHEEL_POS.y);
-  const wheelX = Math.round(AQUEDUCT_WHEEL_POS.x - camX);
-  if (wheelX > -80 && wheelX < virtualW + 80) {
-    const wheelY = AQUEDUCT_WHEEL_POS.y - 22;
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(wheelX - 18, wheelY - 18, 36, 40);
-    ctx.fillStyle = "#484a66";
-    ctx.fillRect(wheelX - 17, wheelY - 17, 34, 39);
-    ctx.save();
-    ctx.translate(wheelX, wheelY);
-    ctx.rotate(mech.aqueductAngle);
-    ctx.strokeStyle = INK_DARK;
-    ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "#8a5a3a";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke();
-    for (let spoke = 0; spoke < 4; spoke++) {
-      ctx.rotate(Math.PI * 0.25);
-      ctx.fillStyle = "#6c4834";
-      ctx.fillRect(-14, -1, 28, 2);
-    }
-    ctx.restore();
-    // Falling water droplets off wheel paddles
-    for (let di = 0; di < 3; di++) {
-      const dropY = Math.round(wheelY + 8 + ((time * 38 + di * 9) % 16));
-      ctx.fillStyle = WATER_FOAM;
-      ctx.fillRect(wheelX - 6 + di * 6, dropY, 2, 2);
-    }
-  }
-  if (runtime.stats?.memory?.windmillCranked) {
-    const draftX = Math.round(WINDMILL_UPDRAFT_ZONE.x - camX);
-    if (draftX > -60 && draftX < virtualW + 60) {
-      for (let idx = 0; idx < 7; idx++) {
-        const prog = (time * 1.4 + idx * 0.14) % 1;
-        const streakX = draftX + 6 + ((idx * 11) % 30);
-        const streakY = Math.round(WINDMILL_UPDRAFT_ZONE.baseY - prog * 96);
-        ctx.fillStyle = "rgba(255, 244, 226, 0.52)";
-        ctx.fillRect(streakX, streakY, 1, 7);
+      const stoneY = Math.round(215 - mech.sluiceAnim * 6);
+      if (imgs?.worldProps) {
+        ctx.drawImage(imgs.worldProps, 5 * 32, 32, 32, 32, stoneX - 8, stoneY - 22, 32, 32);
       }
     }
   }
 
-  // 3) Act III Wishing Well Bucket & Splash (x=4236) + Wooden Screw Cider Press (x=4876)
-  const wellX = Math.round(4256 - camX);
-  if (wellX > -48 && wellX < virtualW + 48) {
-    const bucketY = Math.round(176 - mech.wellBucketOffset * 12);
-    ctx.fillStyle = "#8a5a3a";
-    ctx.fillRect(wellX - 1, 160, 2, bucketY - 160);
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(wellX - 5, bucketY, 10, 8);
-    ctx.fillStyle = "#b87a4a";
-    ctx.fillRect(wellX - 4, bucketY + 1, 8, 6);
-    if (mech.wellSplashTimer > 0) {
-      ctx.fillStyle = WATER_FOAM;
-      ctx.fillRect(wellX - 9, bucketY - 3, 3, 3);
-      ctx.fillRect(wellX + 7, bucketY - 4, 3, 3);
+  // Act II: Windmill Vane Post (col 1) + soft rising breeze motes when cranked
+  drawCell(1, Math.floor(time * 4) % 2, WINDMILL_VANE_POS.x, WINDMILL_VANE_POS.y);
+  if (runtime.stats?.memory?.windmillCranked) {
+    const draftX = Math.round(WINDMILL_UPDRAFT_ZONE.x - camX);
+    if (draftX > -60 && draftX < virtualW + 60) {
+      for (let idx = 0; idx < 6; idx++) {
+        const prog = (time * 1.2 + idx * 0.16) % 1;
+        ctx.fillStyle = idx % 2 === 0 ? "rgba(255, 244, 226, 0.52)" : "rgba(248, 188, 200, 0.48)";
+        ctx.fillRect(draftX + 6 + ((idx * 9) % 28), Math.round(WINDMILL_UPDRAFT_ZONE.baseY - prog * 92), 2, 2);
+      }
     }
   }
 
+  // Act III: Cider Press (col 2) + Wishing Well bucket splash
   drawCell(2, mech.ciderFillLevel > 0 ? 1 : 0, CIDER_PRESS_POS.x, CIDER_PRESS_POS.y);
-  const pressX = Math.round(CIDER_PRESS_POS.x - camX);
-  if (pressX > -48 && pressX < virtualW + 48) {
-    const py = CIDER_PRESS_POS.y;
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(pressX - 12, py - 24, 24, 24);
-    ctx.fillStyle = "#6c4834";
-    ctx.fillRect(pressX - 11, py - 23, 22, 23);
-    ctx.fillStyle = "#b87a4a";
-    ctx.fillRect(pressX - 8, py - 15, 16, 13);
-    ctx.fillStyle = POPPY_RED;
-    ctx.fillRect(pressX - 5, py - 16, 3, 2);
-    ctx.fillStyle = GOLD_BRIGHT;
-    ctx.fillRect(pressX + 1, py - 16, 3, 2);
-    ctx.fillStyle = GOLD_WARM;
-    ctx.fillRect(pressX - 2, py - 30, 4, 15);
-    ctx.fillRect(pressX - 8, py - 29 + Math.round(Math.sin(mech.ciderPressAngle) * 1.5), 16, 2);
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(pressX + 12, py - 10, 8, 10);
-    ctx.fillStyle = "#3a221d";
-    ctx.fillRect(pressX + 13, py - 9, 6, 8);
-    const fillH = Math.round(mech.ciderFillLevel * 7);
-    if (fillH > 0) {
-      ctx.fillStyle = GOLD_BRIGHT;
-      ctx.fillRect(pressX + 13, py - 2 - fillH, 6, fillH);
+  if (mech.wellSplashTimer > 0) {
+    const wellX = Math.round(4256 - camX);
+    if (wellX > -32 && wellX < virtualW + 32) {
+      ctx.fillStyle = WATER_FOAM;
+      ctx.fillRect(wellX - 7, 174, 2, 3);
+      ctx.fillRect(wellX + 5, 173, 2, 3);
     }
   }
 
-  // 4) Act IV Bamboo Shishi-odoshi (x=6622) & Wind-Chimes
+  // Act IV: Bamboo Tsukubai Shishi-odoshi (col 3) + Wind-Chimes
   drawCell(3, mech.shishiTipping ? 1 : 0, SHISHI_ODOSHI_POS.x, SHISHI_ODOSHI_POS.y);
-  const shishiX = Math.round(SHISHI_ODOSHI_POS.x - camX);
-  if (shishiX > -48 && shishiX < virtualW + 48) {
-    const sy = SHISHI_ODOSHI_POS.y;
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(shishiX - 10, sy - 6, 20, 6);
-    ctx.fillStyle = "#565a78";
-    ctx.fillRect(shishiX - 9, sy - 5, 18, 5);
-    ctx.fillStyle = "#3f7a62";
-    ctx.fillRect(shishiX - 2, sy - 16, 4, 11);
-    ctx.save();
-    ctx.translate(shishiX, sy - 14);
-    ctx.rotate(-0.18 + mech.shishiTipAngle);
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(-10, -3, 20, 6);
-    ctx.fillStyle = "#6fa07c";
-    ctx.fillRect(-9, -2, 18, 4);
-    ctx.restore();
-    if (mech.catEarTwitchTimer > 0) {
+  if (mech.catEarTwitchTimer > 0) {
+    const catX = Math.round(6566 - camX);
+    if (catX > -32 && catX < virtualW + 32) {
       ctx.fillStyle = GOLD_BRIGHT;
-      ctx.fillRect(shishiX - 58, sy - 46, 2, 4);
+      ctx.fillRect(catX, 146, 2, 4);
     }
   }
   for (const chime of mech.chimeStates) {
@@ -608,142 +438,77 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
     ctx.restore();
   }
 
-  // 5) Act V Rainwater Bamboo Gutter Spout (x=7984)
+  // Act V: Lotus Toro Spout (col 4) + rain droplets
   drawCell(4, (runtime.rainAlpha || 0) > 0.2 ? 1 : 0, LOTUS_SPOUT_POS.x, LOTUS_SPOUT_POS.y);
-  const spoutX = Math.round(LOTUS_SPOUT_POS.x - camX);
-  if (spoutX > -40 && spoutX < virtualW + 40) {
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(spoutX - 22, LOTUS_SPOUT_POS.y - 30, 24, 5);
-    ctx.fillStyle = "#6fa07c";
-    ctx.fillRect(spoutX - 21, LOTUS_SPOUT_POS.y - 29, 22, 3);
-    for (const drop of mech.spoutDrops) {
-      ctx.fillStyle = WATER_FOAM;
-      ctx.fillRect(Math.round(drop.x - camX), Math.round(drop.y), 2, 3);
-    }
+  for (const drop of mech.spoutDrops) {
+    ctx.fillStyle = WATER_FOAM;
+    ctx.fillRect(Math.round(drop.x - camX), Math.round(drop.y), 2, 3);
   }
 
-  // 6) Act VI Conservatory Roof-Vent Wheel (x=9618) & Warm Thermal Column
+  // Act VI: Glasshouse Firefly Bell (col 5) + rising fireflies
   drawCell(5, mech.ventOpen ? 1 : 0, GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y);
-  const ventX = Math.round(GLASSHOUSE_VENT_POS.x - camX);
-  if (ventX > -48 && ventX < virtualW + 48) {
-    const vy = GLASSHOUSE_VENT_POS.y;
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(ventX - 4, vy - 22, 8, 22);
-    ctx.fillStyle = GOLD_WARM;
-    ctx.fillRect(ventX - 3, vy - 21, 6, 21);
-    ctx.save();
-    ctx.translate(ventX, vy - 18);
-    ctx.rotate(mech.ventOpenProg * Math.PI * 2);
-    ctx.strokeStyle = GOLD_BRIGHT;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-  }
   if (mech.ventOpenProg > 0.25) {
     const thermX = Math.round(GLASSHOUSE_THERMAL_ZONE.x - camX);
     if (thermX > -60 && thermX < virtualW + 60) {
-      for (let idx = 0; idx < 8; idx++) {
-        const prog = (time * 1.15 + idx * 0.125) % 1;
-        const fx = thermX + 6 + ((idx * 9) % 32);
-        const fy = Math.round(GLASSHOUSE_THERMAL_ZONE.baseY - prog * 102);
-        ctx.fillStyle = idx % 2 === 0 ? "rgba(250, 214, 114, 0.65)" : "rgba(255, 244, 226, 0.45)";
-        ctx.fillRect(fx, fy, 2, 2);
+      for (let idx = 0; idx < 7; idx++) {
+        const prog = (time * 1.1 + idx * 0.14) % 1;
+        ctx.fillStyle = idx % 2 === 0 ? "rgba(250, 214, 114, 0.72)" : "rgba(255, 244, 226, 0.50)";
+        ctx.fillRect(thermX + 6 + ((idx * 9) % 28), Math.round(GLASSHOUSE_THERMAL_ZONE.baseY - prog * 96), 2, 2);
       }
     }
   }
 
-  // 7) Act VII Ruin Moat Lever (x=11846) & Counterweighted Moat Stepping Pillars
+  // Act VII: Ruin Echo Lever (col 6, row 1) + 3 Moss-Capped Ruin Moat Pillars (col 6, row 0)
   drawCell(6, 1, RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y);
-  const leverX = Math.round(RUIN_MOAT_LEVER_POS.x - camX);
-  if (leverX > -40 && leverX < virtualW + 40) {
-    const ly = RUIN_MOAT_LEVER_POS.y;
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(leverX - 5, ly - 12, 10, 12);
-    ctx.fillStyle = "#565a78";
-    ctx.fillRect(leverX - 4, ly - 11, 8, 11);
-    ctx.save();
-    ctx.translate(leverX, ly - 10);
-    ctx.rotate(mech.moatLeverPulled ? 0.55 : -0.55);
-    ctx.fillStyle = GOLD_BRIGHT;
-    ctx.fillRect(-1, -12, 3, 12);
-    ctx.restore();
-  }
   for (let idx = 0; idx < RUIN_MOAT_PILLARS.length; idx++) {
     const pillar = RUIN_MOAT_PILLARS[idx];
     const px = Math.round(pillar.x - camX);
     if (px < -40 || px > virtualW + 40) continue;
     const topY = Math.round(getRuinMoatPillarTopY(mech, idx));
-    if (topY < 246) {
-      if (sheet) {
-        ctx.drawImage(sheet, 6 * 56, 0, 56, 64, px - 14, topY - 3, 56, 64);
-      } else {
-        ctx.fillStyle = INK_DARK;
-        ctx.fillRect(px - 1, topY - 1, pillar.w + 2, 260 - topY);
-        ctx.fillStyle = "#484a66";
-        ctx.fillRect(px, topY, pillar.w, 258 - topY);
-      }
+    if (topY < 246 && sheet) {
+      ctx.drawImage(sheet, 6 * 48, 0, 48, 48, px - 10, topY - 4, 48, 48);
     }
   }
 
-  // 8) Act VIII Forever Pier Real-Time Harbour Clock Post (x=16448), Brazier (x=16404) & Painted Lantern
+  // Act VIII: Pier Harbour Clock Post (col 7, row 0) + crisp 1px live hands
   drawCell(7, 0, PIER_CLOCK_POS.x, PIER_CLOCK_POS.y);
   const clockX = Math.round(PIER_CLOCK_POS.x - camX);
-  if (clockX > -48 && clockX < virtualW + 48) {
-    const cy = PIER_CLOCK_POS.y;
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(clockX - 3, cy - 42, 6, 42);
-    ctx.fillStyle = "#3c3b54";
-    ctx.fillRect(clockX - 2, cy - 41, 4, 41);
-    const dialY = cy - 48;
-    ctx.fillStyle = INK_DARK;
-    ctx.beginPath(); ctx.arc(clockX, dialY, 10, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = CREAM_LIGHT;
-    ctx.beginPath(); ctx.arc(clockX, dialY, 8, 0, Math.PI * 2); ctx.fill();
+  if (clockX > -40 && clockX < virtualW + 40) {
+    const dialY = PIER_CLOCK_POS.y - 27;
     const clockParts = getLocalSystemClockParts();
     ctx.strokeStyle = INK_DARK;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(clockX, dialY);
-    ctx.lineTo(clockX + Math.cos(clockParts.hourAngle) * 4, dialY + Math.sin(clockParts.hourAngle) * 4);
-    ctx.moveTo(clockX, dialY);
-    ctx.lineTo(clockX + Math.cos(clockParts.minuteAngle) * 6, dialY + Math.sin(clockParts.minuteAngle) * 6);
-    ctx.stroke();
-    ctx.strokeStyle = POPPY_RED;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(clockX, dialY);
-    ctx.lineTo(clockX + Math.cos(clockParts.secondAngle) * 6.5, dialY + Math.sin(clockParts.secondAngle) * 6.5);
+    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.hourAngle) * 3.5), Math.round(dialY + Math.sin(clockParts.hourAngle) * 3.5));
+    ctx.moveTo(clockX, dialY);
+    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.minuteAngle) * 5), Math.round(dialY + Math.sin(clockParts.minuteAngle) * 5));
+    ctx.stroke();
+    ctx.strokeStyle = POPPY_RED;
+    ctx.beginPath();
+    ctx.moveTo(clockX, dialY);
+    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.secondAngle) * 5), Math.round(dialY + Math.sin(clockParts.secondAngle) * 5));
     ctx.stroke();
   }
 
+  // Act VIII: Pier Hibachi Brazier (col 7, row 1) + ember sparks
   drawCell(7, 1, PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y);
-  const brazierX = Math.round(PIER_BRAZIER_POS.x - camX);
-  if (brazierX > -40 && brazierX < virtualW + 40) {
-    const by = PIER_BRAZIER_POS.y;
-    ctx.fillStyle = INK_DARK;
-    ctx.fillRect(brazierX - 7, by - 12, 14, 12);
-    ctx.fillStyle = "#484a66";
-    ctx.fillRect(brazierX - 6, by - 11, 12, 5);
-    if (mech.brazierLit) {
-      const flicker = Math.round(Math.sin(time * 12) * 1.5);
+  if (mech.brazierLit) {
+    const brazierX = Math.round(PIER_BRAZIER_POS.x - camX);
+    if (brazierX > -32 && brazierX < virtualW + 32) {
+      const flicker = Math.round(Math.sin(time * 11) * 1.5);
       ctx.fillStyle = GOLD_WARM;
-      ctx.fillRect(brazierX - 4, by - 16, 8, 5);
+      ctx.fillRect(brazierX - 3, PIER_BRAZIER_POS.y - 14, 6, 3);
       ctx.fillStyle = GOLD_BRIGHT;
-      ctx.fillRect(brazierX - 2, by - 19 + flicker, 4, 5);
+      ctx.fillRect(brazierX - 1, PIER_BRAZIER_POS.y - 16 + flicker, 2, 3);
     }
   }
 
-  if (runtime.stats?.memory?.lanternPattern) {
+  // Act VIII: Painted Night Market Lantern on Forever Pier post
+  if (runtime.stats?.memory?.lanternPattern && imgs?.festivalActors) {
     const postX = Math.round(PIER_LANTERN_POST_POS.x - camX);
     if (postX > -32 && postX < virtualW + 32) {
-      const py = PIER_LANTERN_POST_POS.y;
-      ctx.fillStyle = INK_DARK;
-      ctx.fillRect(postX - 2, py - 34, 4, 34);
-      ctx.fillRect(postX - 2, py - 34, 10, 3);
-      ctx.fillStyle = SAKURA_PINK;
-      ctx.fillRect(postX + 4, py - 29, 7, 9);
-      ctx.fillStyle = GOLD_BRIGHT;
-      ctx.fillRect(postX + 6, py - 26, 3, 4);
+      ctx.drawImage(imgs.festivalActors, 4 * 48, 2 * 48, 48, 48, postX - 24, PIER_LANTERN_POST_POS.y - 44, 48, 48);
     }
   }
 }
@@ -751,7 +516,6 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
 export function drawValleyMechanicsFore(ctx, mech, runtime, camX, virtualW, imgs, drawPixelText) {
   if (!mech || !runtime) return;
 
-  // Step 1: Persistent Sky-Lantern Water Reflections beneath Forever Pier (16340..16796)
   for (const lantern of runtime.skyLanterns || []) {
     if (lantern.x < 16320 || lantern.x > 16820) continue;
     const lx = Math.round(lantern.x - camX);
@@ -762,7 +526,6 @@ export function drawValleyMechanicsFore(ctx, mech, runtime, camX, virtualW, imgs
     ctx.fillRect(lx - 2 - shimmer, 226, 4, 2);
   }
 
-  // Step 2: Forever Pier Interactive On-Model Barkus (using barkus_pier_sheet.png)
   const barkus = mech.pierBarkus;
   if (runtime.stats?.memory?.barkusBefriended && runtime.player.x >= 16340) {
     const bx = Math.round(barkus.x - camX);

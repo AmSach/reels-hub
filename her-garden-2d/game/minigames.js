@@ -105,20 +105,7 @@ export function stepRainNotes(notes, sockets, dt, player, tiltAngle) {
 
 export function drawMinigameWorldProps(ctx, camX, time, runtime, virtualW) {
   const memory = runtime.stats?.memory || runtime.memory || {};
-  // 1. Windmill Brass Crank Lever (Act II)
-  const wcX = Math.round(WINDMILL_CRANK.x - camX);
-  if (wcX > -72 && wcX < virtualW + 72) {
-    ctx.fillStyle = "#3a221d";
-    ctx.fillRect(wcX - 6, WINDMILL_CRANK.y - 10, 12, 10);
-    ctx.fillStyle = memory.windmillCranked ? "#fae078" : "#d08e44";
-    ctx.save();
-    ctx.translate(wcX, WINDMILL_CRANK.y - 10);
-    ctx.rotate(runtime.windmillCrankAngle ?? (memory.windmillCranked ? 0.65 : -0.55));
-    ctx.fillRect(-2, -16, 4, 16);
-    ctx.fillStyle = "#d83e3b";
-    ctx.fillRect(-3, -18, 6, 4);
-    ctx.restore();
-  }
+  // 1. Windmill Brass Crank Lever is rendered by valley_mechanics_sheet.png Col 1 at x=2196.
 
   // 2. Grafted Four-Season Sapling Tree (crisp outlined pixel cluster matching valley art!)
   const gtX = Math.round(GRAFTED_TREE_SPOT.x - camX);

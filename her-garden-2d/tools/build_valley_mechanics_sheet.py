@@ -1,23 +1,23 @@
-"""Build 8-Biome Handcrafted 16-Bit Mechanical Landmarks Sheet (448x128, 8x2 of 56x64).
+"""Build 8-Biome Cozy Ghibli Mechanical Props Sheet (384x96, 8x2 of 48x48 cells).
 
-Strictly locked to Her Garden's 48-color data/palette.json + crisp 1px #1b1224 outline.
-Bottom-grounded at y = 62 inside each 56x64 cell.
+Matches world_props.png, wishing_well.png, tea_stall.png, stone_lantern.png & windmill.png:
+  - Locked 48-color data/palette.json + 1px #1b1224 (ink_deep) outline
+  - Compact pastoral scale (24x32 to 34x42), bottom-grounded at y = 46
 
 Cols:
-  0: meadow_sluice       (Row 0: lowered gatehouse, Row 1: raised gatehouse)
-  1: aqueduct_wheel      (Row 0 & Row 1: 2-frame stone aqueduct arch + 8-bucket oak wheel)
-  2: cider_press         (Row 0: open A-frame screw press, Row 1: pressed + carboy)
-  3: bamboo_shishi       (Row 0: granite basin + filling tube, Row 1: tipped down splash)
-  4: lotus_spillway      (Row 0: grounded cedar & tile rain spillway, Row 1: monsoon cascade)
-  5: glasshouse_manifold (Row 0: louvers shut, Row 1: louvers open + firefly chamber)
-  6: ruin_moat_tower     (Row 0: 6-course ashlar rune tower + moss cap, Row 1: winch pedestal)
-  7: pier_clock_brazier  (Row 0: ornate wrought-iron harbour clock, Row 1: claw-foot brazier)
+  0: meadow_sluice       (Row 0: closed mossy stone & cedar sluice, Row 1: open)
+  1: windmill_vane_post  (Row 0 & Row 1: 2-frame miniature Ghibli windmill vane post)
+  2: orchard_cider_press (Row 0: rustic cedar apple press, Row 1: pressed + golden jar)
+  3: bamboo_tsukubai     (Row 0: mossy river-stone tsukubai + bamboo shishi, Row 1: tipped)
+  4: lotus_toro_spout    (Row 0: mossy toro-stone bamboo fountain, Row 1: rain trickle)
+  5: glasshouse_bell     (Row 0: wrought-iron firefly bell dome, Row 1: lifted + glowing)
+  6: ruin_moss_pillar    (Row 0: moss-capped temple ruin column, Row 1: mossy echo lever)
+  7: pier_clock_hibachi  (Row 0: cedar & brass lantern-clock post, Row 1: cedar hibachi)
 """
 
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 from typing import Dict, Tuple
 
@@ -30,8 +30,8 @@ PAL: Dict[str, Tuple[int, int, int]] = {
     k: (int(v[1:3], 16), int(v[3:5], 16), int(v[5:7], 16)) for k, v in PAL_RAW.items()
 }
 OUT_PATH = ROOT / "assets" / "world" / "valley_mechanics_sheet.png"
-CELL_W = 56
-CELL_H = 64
+CELL_W = 48
+CELL_H = 48
 
 
 def rgba(name: str, alpha: int = 255) -> Tuple[int, int, int, int]:
@@ -57,169 +57,142 @@ def add_outline(img: Image.Image) -> Image.Image:
     return Image.fromarray(pixels)
 
 
-def draw_sluice(d: ImageDraw.ImageDraw, raised: bool) -> None:
-    # Stone pier + oak mortised frame
-    d.rectangle(box(10, 26, 46, 62), fill=rgba("stone_shadow"))
-    d.rectangle(box(12, 28, 44, 60), fill=rgba("stone_mid"))
-    d.rectangle(box(12, 28, 44, 31), fill=rgba("stone_lit"))
-    d.rectangle(box(14, 14, 20, 62), fill=rgba("wood_dark"))
-    d.rectangle(box(36, 14, 42, 62), fill=rgba("wood_dark"))
-    d.rectangle(box(12, 12, 44, 18), fill=rgba("wood_mid"))
-    # Moss tufts
-    d.ellipse(box(9, 24, 17, 29), fill=rgba("mid_pine"))
-    d.ellipse(box(39, 25, 47, 30), fill=rgba("grass_lit"))
-    # Floodgate plank
-    gy = 24 if raised else 40
-    d.rectangle(box(20, gy, 36, gy + 20), fill=rgba("wood_mid"))
-    d.line([(20, gy + 6), (36, gy + 6)], fill=rgba("wood_dark"), width=2)
-    d.line([(20, gy + 13), (36, gy + 13)], fill=rgba("wood_dark"), width=2)
-    d.rectangle(box(26, 18, 30, gy), fill=rgba("gold_amber"))
+def draw_sluice(d: ImageDraw.ImageDraw, open_state: bool) -> None:
+    # Compact 26x30 mossy stone & cedar brook sluice post
+    d.rectangle(box(12, 34, 36, 46), fill=rgba("stone_shadow"))
+    for bx in (13, 21, 29):
+        d.rectangle(box(bx, 36, bx + 6, 40), fill=rgba("stone_mid"))
+        d.line([(bx, 36), (bx + 5, 36)], fill=rgba("stone_lit"))
+    d.rectangle(box(12, 33, 18, 36), fill=rgba("grass_lit"))
+    d.rectangle(box(17, 20, 20, 36), fill=rgba("wood_dark"))
+    d.rectangle(box(28, 20, 31, 36), fill=rgba("wood_dark"))
+    d.rectangle(box(16, 18, 32, 22), fill=rgba("wood_mid"))
+    d.line([(16, 18), (32, 18)], fill=rgba("cream_paper"))
+    # Delicate 4-spoke wooden turn-wheel
+    wy = 12 if open_state else 14
+    d.ellipse(box(19, wy - 5, 29, wy + 5), outline=rgba("wood_mid"), width=2)
+    d.line([(24, wy - 5), (24, wy + 5)], fill=rgba("gold_amber"), width=1)
+    d.line([(19, wy), (29, wy)], fill=rgba("gold_amber"), width=1)
 
 
-def draw_aqueduct(d: ImageDraw.ImageDraw, frame: int) -> None:
-    # Stone aqueduct arch & cedar flume
-    d.rectangle(box(4, 10, 52, 62), fill=rgba("stone_shadow"))
-    d.rectangle(box(6, 12, 50, 60), fill=rgba("stone_mid"))
-    d.ellipse(box(16, 36, 40, 66), fill=(0, 0, 0, 0))
-    d.rectangle(box(2, 6, 54, 14), fill=rgba("wood_dark"))
-    d.rectangle(box(4, 8, 52, 12), fill=rgba("water_bright"))
-    # 8-bucket overshot oak wheel
-    cx, cy, rad = 28, 38, 17
-    d.ellipse(box(cx - rad, cy - rad, cx + rad, cy + rad), outline=rgba("wood_dark"), width=4)
-    d.ellipse(box(cx - rad + 2, cy - rad + 2, cx + rad - 2, cy + rad - 2), outline=rgba("wood_mid"), width=2)
-    rot = 0.0 if frame == 0 else math.pi * 0.25
-    for si in range(4):
-        ang = rot + si * math.pi * 0.25
-        dx = int(math.cos(ang) * rad)
-        dy = int(math.sin(ang) * rad)
-        d.line([(cx - dx, cy - dy), (cx + dx, cy + dy)], fill=rgba("wood_dark"), width=2)
-    d.ellipse(box(cx - 4, cy - 4, cx + 4, cy + 4), fill=rgba("gold_amber"))
-    # Water stream & splash
-    d.line([(40, 12), (44, 28), (42, 58)], fill=rgba("water_foam"), width=3)
-    if frame == 1:
-        d.rectangle(box(36, 57, 48, 62), fill=rgba("water_foam"))
+def draw_windmill_vane(d: ImageDraw.ImageDraw, frame: int) -> None:
+    # Miniature Ghibli windmill vane post matching windmill.png
+    d.rectangle(box(14, 36, 34, 46), fill=rgba("stone_shadow"))
+    d.rectangle(box(16, 38, 32, 44), fill=rgba("stone_mid"))
+    d.rectangle(box(15, 35, 20, 38), fill=rgba("grass_lit"))
+    d.rectangle(box(22, 14, 26, 38), fill=rgba("wood_dark"))
+    d.line([(24, 15), (24, 37)], fill=rgba("wood_mid"))
+    # Terracotta cap
+    d.pieslice(box(18, 8, 30, 18), 180, 360, fill=rgba("poppy_red"))
+    d.rectangle(box(18, 13, 30, 15), fill=rgba("wood_dark"))
+    # 4 cream_paper lattice mini-sails
+    cx, cy = 24, 16
+    if frame == 0:
+        for dx, dy in [(0, -9), (9, 0), (0, 9), (-9, 0)]:
+            d.line([(cx, cy), (cx + dx, cy + dy)], fill=rgba("wood_dark"), width=1)
+            d.rectangle(box(cx + dx - 2, cy + dy - 2, cx + dx + 2, cy + dy + 2), fill=rgba("cream_paper"))
+    else:
+        for dx, dy in [(6, -6), (6, 6), (-6, 6), (-6, -6)]:
+            d.line([(cx, cy), (cx + dx, cy + dy)], fill=rgba("wood_dark"), width=1)
+            d.rectangle(box(cx + dx - 2, cy + dy - 2, cx + dx + 2, cy + dy + 2), fill=rgba("cream_paper"))
+    d.ellipse(box(cx - 2, cy - 2, cx + 2, cy + 2), fill=rgba("gold_amber"))
 
 
 def draw_cider_press(d: ImageDraw.ImageDraw, pressed: bool) -> None:
-    # Twin-post oak A-frame
-    d.rectangle(box(8, 12, 14, 62), fill=rgba("wood_dark"))
-    d.rectangle(box(34, 12, 40, 62), fill=rgba("wood_dark"))
-    d.rectangle(box(6, 10, 42, 16), fill=rgba("wood_mid"))
-    # Slatted press basket
-    d.rectangle(box(14, 34, 34, 54), fill=rgba("wood_mid"))
-    for sx in (18, 24, 30):
-        d.line([(sx, 34), (sx, 54)], fill=rgba("wood_dark"), width=2)
-    # Heaped apples
-    for ax, ay, col in [(17, 32, "poppy_red"), (23, 31, "gold_glow"), (29, 32, "poppy_red")]:
-        d.ellipse(box(ax - 3, ay - 3, ax + 3, ay + 3), fill=rgba(col))
-    # Brass acme screw + T-handle
-    sy = 26 if pressed else 19
-    d.rectangle(box(22, 6, 26, sy + 8), fill=rgba("gold_amber"))
-    d.rectangle(box(15, 6, 33, 9), fill=rgba("gold_glow"))
-    d.rectangle(box(15, sy + 6, 33, sy + 10), fill=rgba("wood_dark"))
-    # Copper spout & glass carboy
-    d.rectangle(box(34, 48, 42, 51), fill=rgba("gold_amber"))
-    d.rectangle(box(40, 44, 52, 62), fill=rgba("ink_indigo"))
-    d.rectangle(box(42, 46, 50, 60), fill=rgba("gold_glow" if pressed else "stone_mid"))
+    # Rustic cedar & oak basket apple press
+    d.rectangle(box(10, 18, 13, 46), fill=rgba("wood_dark"))
+    d.rectangle(box(31, 18, 34, 46), fill=rgba("wood_dark"))
+    d.rectangle(box(8, 16, 36, 20), fill=rgba("wood_mid"))
+    d.line([(8, 16), (36, 16)], fill=rgba("cream_paper"))
+    d.rectangle(box(14, 30, 30, 44), fill=rgba("wood_mid"))
+    for sx in (18, 22, 26):
+        d.line([(sx, 30), (sx, 44)], fill=rgba("wood_dark"))
+    for ax, ay in [(17, 29), (22, 28), (27, 29)]:
+        d.ellipse(box(ax - 2, ay - 2, ax + 2, ay + 2), fill=rgba("poppy_red"))
+        d.point((ax - 1, ay - 1), fill=rgba("cream_paper"))
+    sy = 24 if pressed else 20
+    d.rectangle(box(21, 12, 23, sy + 5), fill=rgba("gold_amber"))
+    d.rectangle(box(16, 12, 28, 14), fill=rgba("gold_glow"))
+    # Mason jar
+    d.rectangle(box(35, 36, 42, 46), fill=rgba("water_bright"))
+    d.rectangle(box(36, 34, 41, 36), fill=rgba("wood_dark"))
     if pressed:
-        d.line([(39, 51), (44, 56)], fill=rgba("gold_glow"), width=2)
+        d.rectangle(box(36, 38, 41, 45), fill=rgba("gold_glow"))
 
 
-def draw_shishi(d: ImageDraw.ImageDraw, tipped: bool) -> None:
-    # Layered granite basin
-    d.ellipse(box(8, 44, 48, 62), fill=rgba("stone_shadow"))
-    d.ellipse(box(11, 46, 45, 58), fill=rgba("stone_mid"))
-    d.ellipse(box(14, 48, 42, 55), fill=rgba("water_bright"))
-    # Standpipe
-    d.rectangle(box(10, 20, 15, 54), fill=rgba("mid_pine"))
-    d.rectangle(box(10, 20, 24, 24), fill=rgba("grass_lit"))
-    # Rocker tube
-    d.rectangle(box(24, 34, 29, 52), fill=rgba("wood_dark"))
+def draw_tsukubai(d: ImageDraw.ImageDraw, tipped: bool) -> None:
+    # Mossy river-stone tsukubai & thin segmented bamboo shishi-odoshi
+    d.ellipse(box(12, 36, 36, 46), fill=rgba("stone_shadow"))
+    d.ellipse(box(14, 37, 34, 43), fill=rgba("stone_mid"))
+    d.ellipse(box(16, 38, 32, 42), fill=rgba("water_bright"))
+    d.rectangle(box(12, 35, 17, 38), fill=rgba("grass_lit"))
+    d.rectangle(box(14, 24, 17, 40), fill=rgba("mid_pine"))
+    d.rectangle(box(14, 24, 22, 26), fill=rgba("grass_lit"))
+    d.rectangle(box(23, 30, 26, 40), fill=rgba("wood_dark"))
     if tipped:
-        d.line([(16, 30), (42, 44)], fill=rgba("grass_lit"), width=7)
-        d.line([(40, 44), (44, 52)], fill=rgba("water_foam"), width=3)
+        d.line([(18, 28), (32, 35)], fill=rgba("grass_lit"), width=3)
+        d.line([(32, 35), (33, 40)], fill=rgba("water_foam"), width=2)
     else:
-        d.line([(16, 42), (42, 28)], fill=rgba("grass_lit"), width=7)
-        d.line([(23, 24), (25, 34)], fill=rgba("water_foam"), width=2)
+        d.line([(18, 35), (32, 28)], fill=rgba("grass_lit"), width=3)
+        d.line([(21, 26), (22, 32)], fill=rgba("water_foam"), width=1)
 
 
-def draw_lotus_spillway(d: ImageDraw.ImageDraw, wet: bool) -> None:
-    # Two sturdy cedar posts grounded at y=62
-    d.rectangle(box(26, 14, 32, 62), fill=rgba("wood_dark"))
-    d.rectangle(box(42, 18, 48, 62), fill=rgba("wood_dark"))
-    d.line([(30, 36), (44, 26)], fill=rgba("wood_mid"), width=3)
-    # Curved slate tile rain hood
-    d.polygon([(20, 16), (37, 6), (52, 16)], fill=rgba("sky_indigo"))
-    d.polygon([(23, 16), (37, 9), (49, 16)], fill=rgba("stone_lit"))
-    # Angled split-bamboo flume
-    d.line([(46, 24), (10, 38)], fill=rgba("mid_pine"), width=6)
-    d.line([(46, 23), (10, 37)], fill=rgba("grass_lit"), width=3)
+def draw_lotus_toro(d: ImageDraw.ImageDraw, wet: bool) -> None:
+    # Mossy toro-stone & bamboo garden fountain matching stone_lantern.png
+    d.rectangle(box(18, 40, 32, 46), fill=rgba("stone_shadow"))
+    d.rectangle(box(21, 24, 29, 40), fill=rgba("stone_mid"))
+    d.line([(22, 25), (22, 39)], fill=rgba("stone_lit"))
+    d.polygon([(14, 24), (25, 16), (36, 24)], fill=rgba("stone_mid"))
+    d.point((18, 22), fill=rgba("grass_lit"))
+    d.line([(24, 29), (11, 34)], fill=rgba("grass_lit"), width=3)
     if wet:
-        d.line([(10, 38), (6, 60)], fill=rgba("water_bright"), width=4)
-        d.line([(11, 38), (7, 58)], fill=rgba("water_foam"), width=2)
+        d.line([(11, 34), (9, 45)], fill=rgba("water_foam"), width=2)
 
 
-def draw_glasshouse_manifold(d: ImageDraw.ImageDraw, open_state: bool) -> None:
-    # Stone plinth + riveted copper boiler
-    d.rectangle(box(12, 52, 44, 62), fill=rgba("stone_shadow"))
-    d.rectangle(box(14, 24, 42, 54), fill=rgba("wood_mid"))
-    d.rectangle(box(16, 26, 40, 52), fill=rgba("gold_amber"))
-    # Firefly sight-chamber
-    d.rectangle(box(21, 30, 35, 44), fill=rgba("ink_indigo"))
-    if open_state:
-        d.rectangle(box(23, 32, 33, 42), fill=rgba("gold_glow"))
-    # Hinged glass louver crown
-    ly = 12 if open_state else 18
-    d.polygon([(12, 24), (28, ly), (44, 24)], fill=rgba("water_foam" if open_state else "stone_lit"))
-    # Spoked valve wheel
-    d.ellipse(box(6, 32, 20, 46), outline=rgba("poppy_red"), width=3)
-    d.ellipse(box(11, 37, 15, 41), fill=rgba("gold_glow"))
+def draw_glasshouse_bell(d: ImageDraw.ImageDraw, open_state: bool) -> None:
+    # Conservatory wrought-iron & firefly glass bell pedestal
+    d.rectangle(box(16, 38, 32, 46), fill=rgba("stone_shadow"))
+    d.rectangle(box(18, 39, 30, 44), fill=rgba("stone_mid"))
+    d.line([(16, 38), (32, 38)], fill=rgba("stone_lit"))
+    dy = 14 if open_state else 18
+    d.pieslice(box(17, dy, 31, dy + 16), 180, 360, fill=rgba("water_bright"))
+    d.rectangle(box(17, dy + 8, 31, 38), fill=rgba("water_bright"))
+    d.rectangle(box(17, dy + 8, 31, 38), outline=rgba("ink_indigo"), width=1)
+    for fx, fy in [(21, dy + 10), (26, dy + 13), (23, dy + 16)]:
+        d.rectangle(box(fx, fy, fx + 1, fy + 1), fill=rgba("gold_glow" if open_state else "gold_amber"))
 
 
-def draw_ruin_moat(d: ImageDraw.ImageDraw, is_winch: bool) -> None:
-    if is_winch:
-        d.rectangle(box(12, 22, 44, 62), fill=rgba("stone_shadow"))
-        d.rectangle(box(14, 24, 42, 60), fill=rgba("ink_indigo"))
-        d.polygon([(28, 30), (35, 40), (28, 50), (21, 40)], fill=rgba("gold_glow"))
+def draw_ruin_pillar(d: ImageDraw.ImageDraw, is_lever: bool) -> None:
+    if is_lever:
+        d.rectangle(box(17, 36, 31, 46), fill=rgba("stone_shadow"))
+        d.rectangle(box(19, 28, 29, 36), fill=rgba("stone_mid"))
+        d.ellipse(box(18, 22, 30, 29), fill=rgba("gold_amber"))
+        d.ellipse(box(20, 23, 28, 27), fill=rgba("gold_glow"))
         return
-    # 6-course ashlar rune tower + draped moss cap
-    d.rectangle(box(10, 4, 46, 62), fill=rgba("ink_indigo"))
-    for row in range(6):
-        ry = 10 + row * 9
-        d.rectangle(box(12, ry, 44, ry + 7), fill=rgba("stone_shadow" if row % 2 == 0 else "stone_mid"))
-        d.line([(28, ry), (28, ry + 7)], fill=rgba("ink_deep"), width=1)
-    # Glowing carved diamond rune
-    d.polygon([(28, 22), (35, 32), (28, 42), (21, 32)], fill=rgba("water_foam"))
-    d.polygon([(28, 26), (32, 32), (28, 38), (24, 32)], fill=rgba("gold_glow"))
-    # Iron chain rings
-    d.ellipse(box(6, 26, 12, 34), outline=rgba("stone_lit"), width=2)
-    d.ellipse(box(44, 26, 50, 34), outline=rgba("stone_lit"), width=2)
-    # Moss cap
-    d.rectangle(box(9, 3, 47, 10), fill=rgba("mid_pine"))
-    d.rectangle(box(11, 3, 45, 7), fill=rgba("grass_lit"))
+    # Weathered moss-capped temple ruin column
+    d.rectangle(box(10, 8, 38, 46), fill=rgba("stone_shadow"))
+    for row in range(4):
+        ry = 12 + row * 8
+        d.rectangle(box(12, ry, 36, ry + 6), fill=rgba("stone_mid"))
+        d.line([(12, ry), (35, ry)], fill=rgba("stone_lit"))
+    d.ellipse(box(20, 22, 28, 30), outline=rgba("gold_amber"), width=2)
+    d.rectangle(box(9, 4, 39, 11), fill=rgba("mid_pine"))
+    d.rectangle(box(11, 4, 37, 8), fill=rgba("grass_lit"))
 
 
-def draw_pier_props(d: ImageDraw.ImageDraw, is_brazier: bool) -> None:
-    if is_brazier:
-        d.rectangle(box(12, 42, 44, 52), fill=rgba("ink_indigo"))
-        d.rectangle(box(14, 44, 42, 50), fill=rgba("stone_shadow"))
-        d.line([(16, 52), (12, 62)], fill=rgba("ink_indigo"), width=3)
-        d.line([(28, 52), (28, 62)], fill=rgba("ink_indigo"), width=3)
-        d.line([(40, 52), (44, 62)], fill=rgba("ink_indigo"), width=3)
-        d.ellipse(box(16, 38, 40, 46), fill=rgba("poppy_red"))
-        d.ellipse(box(20, 39, 36, 44), fill=rgba("gold_glow"))
+def draw_pier_props(d: ImageDraw.ImageDraw, is_hibachi: bool) -> None:
+    if is_hibachi:
+        d.rectangle(box(15, 36, 33, 46), fill=rgba("wood_dark"))
+        d.rectangle(box(17, 38, 31, 44), fill=rgba("wood_mid"))
+        d.ellipse(box(18, 33, 30, 38), fill=rgba("poppy_red"))
+        d.ellipse(box(21, 34, 27, 37), fill=rgba("gold_glow"))
         return
-    # Ornate wrought-iron & brass harbour clock post
-    d.rectangle(box(18, 54, 38, 62), fill=rgba("stone_shadow"))
-    d.rectangle(box(25, 22, 31, 54), fill=rgba("ink_indigo"))
-    d.rectangle(box(21, 34, 35, 38), fill=rgba("gold_amber"))
-    # 22x22 brass bezel & cream dial
-    d.ellipse(box(17, 6, 39, 28), fill=rgba("gold_amber"))
-    d.ellipse(box(19, 8, 37, 26), fill=rgba("cream_paper"))
-    for tx, ty in [(28, 10), (28, 24), (21, 17), (35, 17)]:
-        d.point((tx, ty), fill=rgba("ink_deep"))
-    # Lantern finial
-    d.rectangle(box(25, 1, 31, 6), fill=rgba("gold_glow"))
+    # Dark-cedar & brass Forever Pier lantern-clock post
+    d.rectangle(box(22, 22, 26, 46), fill=rgba("wood_dark"))
+    d.line([(24, 23), (24, 45)], fill=rgba("wood_mid"))
+    d.polygon([(14, 12), (24, 5), (34, 12)], fill=rgba("wood_dark"))
+    d.ellipse(box(16, 11, 32, 27), fill=rgba("gold_amber"))
+    d.ellipse(box(18, 13, 30, 25), fill=rgba("cream_paper"))
 
 
 def main() -> None:
@@ -231,17 +204,17 @@ def main() -> None:
             if col == 0:
                 draw_sluice(d, row == 1)
             elif col == 1:
-                draw_aqueduct(d, row)
+                draw_windmill_vane(d, row)
             elif col == 2:
                 draw_cider_press(d, row == 1)
             elif col == 3:
-                draw_shishi(d, row == 1)
+                draw_tsukubai(d, row == 1)
             elif col == 4:
-                draw_lotus_spillway(d, row == 1)
+                draw_lotus_toro(d, row == 1)
             elif col == 5:
-                draw_glasshouse_manifold(d, row == 1)
+                draw_glasshouse_bell(d, row == 1)
             elif col == 6:
-                draw_ruin_moat(d, row == 1)
+                draw_ruin_pillar(d, row == 1)
             else:
                 draw_pier_props(d, row == 1)
             sheet.paste(add_outline(cell), (col * CELL_W, row * CELL_H))
