@@ -7,38 +7,38 @@ export const SIDEQUEST_CATALOG = [
   {
     id: "sq-mail",
     title: "R.'s Trail Notes",
-    goal: "Find 3 handwritten trail notes R. tucked along Meadow & Cliffside and drop them at the Mailbox.",
-    rewardLabel: "Golden Wax Stamp (+1 Max Heart)",
+    goal: "Find 3 trail notes along Meadow & Cliffside and drop them at the Mailbox.",
+    rewardLabel: "Golden Wax Stamp",
   },
   {
     id: "sq-cider",
     title: "Orchard Harvest",
-    goal: "Shake 4 apples from Act III golden trees and bring them to the Orchard Tea Cart.",
-    rewardLabel: "Warm Apple Cider (Mud Immunity & +Speed)",
+    goal: "Shake 4 apples from the orchard trees and take them to the cider cart.",
+    rewardLabel: "Warm Apple Cider",
   },
   {
     id: "sq-tea",
     title: "Cat's Midnight Tea",
-    goal: "Gather 3 mint leaves, brew tea at the Bamboo Tea Stall, then share it with the Giant Cat.",
-    rewardLabel: "Golden Cat Bell (Triple Jump!)",
+    goal: "Grab 3 mint leaves, make tea at the bamboo stall, and bring a cup to the big cat.",
+    rewardLabel: "Cat's Brass Bell",
   },
   {
     id: "sq-chimes",
     title: "Four Echo Pedestals",
     goal: "Wake all 4 brass echo pedestals across the Glasshouse and Twilight Ruins.",
-    rewardLabel: "Nightingale Charm (Glide Float!)",
+    rewardLabel: "Nightingale Charm",
   },
   {
     id: "sq-fish",
     title: "Stone Skipper",
     goal: "Skip pebbles or feed koi across 3 pond spots [E near water edge].",
-    rewardLabel: "Paper Boat Fleet (Swift Swim!)",
+    rewardLabel: "Paper Boat",
   },
   {
     id: "sq-lanterns",
     title: "Wish Keeper",
     goal: "Gather 3 golden Wish Ribbons or launch 3 sky lanterns at the Forever Pier.",
-    rewardLabel: "Stargazer Halo (+1 Heart & Bright Aura)",
+    rewardLabel: "Stargazer Ribbon",
   },
 ];
 
@@ -49,7 +49,7 @@ export const WORLD_GATES = [
     x: 5384,
     y: 208,
     title: "BAMBOO GATE",
-    hint: "R.'s note: Try the Orchard cider cart (4 apples) or drop the 3 postcards in the mailbox before crossing.",
+    hint: "R.'s note: Drop my 3 trail notes at the mailbox or grab cider first.",
   },
   {
     id: "gate-ruins",
@@ -63,7 +63,7 @@ export const WORLD_GATES = [
     x: 14696,
     y: 192,
     title: "WISHING PATH",
-    hint: "R.'s note: Open 6 notes (or 3 cozy sidequests) before taking the final steps under the tree.",
+    hint: "R.'s note: Read a few more notes before you head up to the tree.",
   },
 ];
 
@@ -71,16 +71,16 @@ export const WORLD_GATES = [
 export const SIDEQUEST_PICKUPS = [
   // R.'s Trail Notes (Act I + Act II)
   { id: "pc-1", kind: "postcard", x: 892, y: 192, label: "R.'s Trail Note 1/3", noteLine: "Trail Note 1: Left two kites up on Windmill Ridge if the breeze holds." },
-  { id: "pc-2", kind: "postcard", x: 1712, y: 176, label: "R.'s Trail Note 2/3", noteLine: "Trail Note 2: Wearing the poppy hairpin yet? Don't rush the canyon bridge." },
-  { id: "pc-3", kind: "postcard", x: 2920, y: 176, label: "R.'s Trail Note 3/3", noteLine: "Trail Note 3: Granny Wen promised us hot cider past the gorge." },
+  { id: "pc-2", kind: "postcard", x: 1712, y: 176, label: "R.'s Trail Note 2/3", noteLine: "Trail Note 2: Take the canyon bridge slow. I'm not fishing you out of there." },
+  { id: "pc-3", kind: "postcard", x: 2920, y: 176, label: "R.'s Trail Note 3/3", noteLine: "Trail Note 3: The orchard granny promised us hot cider past the gorge." },
   // Mint leaves for Cat's Midnight Tea (Act IV Bamboo)
-  { id: "mt-1", kind: "mint", x: 5528, y: 194, label: "Firefly Mint 1/3", noteLine: "Margin doodle: Jiya says the three grove bells wake the festival fireflies." },
+  { id: "mt-1", kind: "mint", x: 5528, y: 194, label: "Firefly Mint 1/3", noteLine: "Margin doodle: the lantern maker says the three grove bells wake the festival fireflies." },
   { id: "mt-2", kind: "mint", x: 5868, y: 194, label: "Firefly Mint 2/3", noteLine: "Margin doodle: Watch the bell colors in order - Gold, Rose, Mint." },
   { id: "mt-3", kind: "mint", x: 7106, y: 178, label: "Firefly Mint 3/3", noteLine: "Margin doodle: Brought one red umbrella just in case it pours at Lotus Pond." },
   // Golden Wish Ribbons (Act VI + VII + VIII)
   { id: "wr-1", kind: "ribbon", x: 9692, y: 122, label: "Festival Ribbon 1/3", noteLine: "Ribbon tag: Saved a lantern for us to paint together at the Night Market." },
   { id: "wr-2", kind: "ribbon", x: 12468, y: 114, label: "Festival Ribbon 2/3", noteLine: "Ribbon tag: Ask me about my clocktower wish once we reach the tree." },
-  { id: "wr-3", kind: "ribbon", x: 16608, y: 184, label: "Festival Ribbon 3/3", noteLine: "Ribbon tag: Made it all the way to Forever Pier. Proud of you." },
+  { id: "wr-3", kind: "ribbon", x: 16608, y: 184, label: "Festival Ribbon 3/3", noteLine: "Ribbon tag: You actually made it all the way to the pier." },
 ];
 
 // Shakeable golden orchard apple trees (press E or jump-bump near trunk to drop ripe apples!).
@@ -102,18 +102,18 @@ export const WISHING_WELLS = [
   { id: "well-1", x: 4236, y: 192 },
 ];
 export const WELL_WISHES = [
-  "A petal drifts down and softly splashes far below. Good things take their time.",
-  "Tiny ripple echo: next year has a really good surprise waiting.",
-  "Echoes say: don't forget to take the slow walk home sometimes.",
-  "A golden spark floats back up. Someone's thinking of you right now.",
-  "Quiet wish tucked safe inside the well.",
+  "A petal dropped into the water below.",
+  "Tiny splash down in the dark.",
+  "You hear the water echo back up.",
+  "A warm spark floated up from the well.",
+  "Wish tucked inside the well.",
 ];
 
 // Brass Lookout Spyglasses (press E for smooth horizon vista caption & sparkle zoom!).
 export const SPYGLASSES = [
-  { id: "sg-cliff", x: 1982, y: 192, vista: "From the aqueduct you can spot the golden orchard and bamboo mist miles east." },
-  { id: "sg-glass", x: 10312, y: 192, vista: "Past the ruins sits the moonlit Wishing Tree and the lantern pier beyond." },
-  { id: "sg-pier", x: 16712, y: 192, vista: "No edge to the sky out here. Launch a lantern whenever you feel like it." },
+  { id: "sg-cliff", x: 1982, y: 192, vista: "You can see the orchard and the bamboo grove miles east." },
+  { id: "sg-glass", x: 10312, y: 192, vista: "Past the ruins is the Wishing Tree and the pier." },
+  { id: "sg-pier", x: 16712, y: 192, vista: "Wide open sky out here. Send a lantern up whenever." },
 ];
 
 // Music-Box Gramophones (press E to cycle 4 live procedural cozy melody moods!).
@@ -154,12 +154,12 @@ export const STONE_CAIRNS = [
 
 // Hand-crafted wooden milepost signboards teasing secrets & directions!
 export const SIGNPOSTS = [
-  { x: 268, y: 208, text: "East: Poppy Brook & Aqueduct. Press [G] for wind, [J] for Journal & Sidequests." },
-  { x: 3672, y: 192, text: "Amber Orchard ahead! Press [E] beside golden trees to shake apples down." },
-  { x: 5424, y: 208, text: "Bamboo Grove: 3 iron wind-bells hang overhead. Ring all 3 to wake the swarm." },
-  { x: 7220, y: 208, text: "Lotus Pond: Rainstorm ahead. Try [E] near water edges to skip stones." },
-  { x: 9032, y: 208, text: "Firefly Glasshouse: Release jars, tune the gramophone, check the spyglass." },
-  { x: 16348, y: 192, text: "Forever Pier: [E] sky to launch lanterns, [T] cycle time of day, stay forever." },
+  { x: 268, y: 208, text: "Poppy Brook & Aqueduct ahead. Call the wind if you lose me." },
+  { x: 3672, y: 192, text: "Amber Orchard ahead. Shake a few apples down." },
+  { x: 5424, y: 208, text: "Three iron bells hang in the bamboo ahead." },
+  { x: 7220, y: 208, text: "Rainy pond ahead. Bet I can skip a stone farther." },
+  { x: 9032, y: 208, text: "Glasshouse ahead. Try the gramophone." },
+  { x: 16348, y: 192, text: "Forever Pier. Send up a lantern whenever you feel like it." },
 ];
 
 // Time-of-day mood overrides (accessible anytime from Forever Pier or pressing [T]!).
@@ -190,7 +190,11 @@ export const UPDRAFTS = [
   { x: 5690, w: 36, topY: 66, baseY: 208, tint: "jade" },
   { x: 9516, w: 42, topY: 62, baseY: 208, tint: "gold" },
   { x: 10348, w: 40, topY: 60, baseY: 192, tint: "gold" },
+  // Course 1: Glasshouse Lantern Canal updraft lifting over spike-rimmed gap!
+  { x: 10846, w: 44, topY: 74, baseY: 224, tint: "gold" },
   { x: 11924, w: 42, topY: 64, baseY: 208, tint: "blue" },
+  // Course 2: Crosswind Ruin Spires updraft beside central wall-kick spire!
+  { x: 13240, w: 38, topY: 74, baseY: 224, tint: "blue" },
 ];
 
 // Active Chain-Bounce Floating Paper Lanterns (bounce across ponds & chasms for ascending harp combos!).
@@ -216,9 +220,16 @@ export const BOUNCE_LANTERNS = [
   // Glasshouse canal bounce
   { id: "bl-15", x: 9954, y: 170 },
   { id: "bl-16", x: 10044, y: 156 },
+  // Course 1: Glasshouse Lantern Canal swinging lantern chain!
+  { id: "bl-gc-1", x: 10620, y: 176, courseId: "glass_canal", swingAmp: 8 },
+  { id: "bl-gc-2", x: 10700, y: 162, courseId: "glass_canal", swingAmp: 10 },
+  { id: "bl-gc-3", x: 10780, y: 148, courseId: "glass_canal", swingAmp: 8 },
   // Ruin moat chasm
   { id: "bl-17", x: 11924, y: 168 },
   { id: "bl-18", x: 12018, y: 154 },
+  // Course 2: Crosswind Ruin Spires moving lantern chain!
+  { id: "bl-rs-1", x: 13380, y: 152, courseId: "ruin_spires", swingAmp: 12 },
+  { id: "bl-rs-2", x: 13514, y: 154, courseId: "ruin_spires", swingAmp: 12 },
   // Mirror lake starlight chain
   { id: "bl-19", x: 14338, y: 170 },
   { id: "bl-20", x: 14496, y: 156 },
@@ -233,7 +244,8 @@ export const LANTERN_STRINGS = [
   { x0: 5528, y0: 128, x1: 5836, y1: 128, count: 8 },
   { x0: 6692, y0: 136, x1: 6904, y1: 132, count: 6 },
   { x0: 9248, y0: 138, x1: 9524, y1: 138, count: 7 },
-  { x0: 10228, y0: 122, x1: 10574, y1: 126, count: 8 },
+  { x0: 10228, y0: 122, x1: 10424, y1: 128, count: 6 },
+  { x0: 11715, y0: 138, x1: 11805, y1: 134, count: 5 },
   { x0: 14706, y0: 108, x1: 16220, y1: 124, count: 14 },
   { x0: 16384, y0: 134, x1: 16704, y1: 134, count: 8 },
 ];

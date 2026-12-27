@@ -90,20 +90,20 @@ def draw_pose(pose: str) -> Image.Image:
 
     # Pose body offsets (head_cx, head_cy, sh_cx, sh_cy, hip_cx, hip_cy, coat_flare)
     cfg = {
-        "sprint_0":      (28, 15, 25, 22, 20, 32, 4),
-        "sprint_1":      (29, 13, 26, 20, 21, 30, 5),
-        "skid_stop":     (20, 17, 22, 23, 25, 34, 4),
-        "hero_kneel":    (26, 20, 24, 26, 22, 36, 3),
-        "satchel_reach": (27, 21, 25, 27, 22, 37, 3),
-        "bandaid_apply": (27, 20, 25, 26, 22, 36, 3),
-        "guard_stance":  (25, 15, 24, 21, 23, 32, 3),
-        "swing_coil":    (22, 14, 21, 20, 22, 31, 4),
-        "swing_strike":  (29, 15, 27, 21, 21, 32, 5),
-        "air_vault":     (26, 11, 24, 18, 22, 28, 5),
-        "heart_smile":   (24, 13, 24, 20, 24, 31, 2),
-        "wince_hand":    (23, 15, 23, 22, 24, 32, 2),
-        "injured_kneel": (26, 22, 23, 28, 21, 38, 3),
-        "limp_step":     (26, 16, 24, 23, 22, 33, 3),
+        "sprint_0":      (28, 16, 25, 23, 20, 33, 4),
+        "sprint_1":      (29, 14, 26, 21, 21, 31, 5),
+        "skid_stop":     (20, 18, 22, 24, 25, 35, 4),
+        "hero_kneel":    (26, 21, 24, 27, 22, 37, 3),
+        "satchel_reach": (27, 22, 25, 28, 22, 38, 3),
+        "bandaid_apply": (27, 21, 25, 27, 22, 37, 3),
+        "guard_stance":  (25, 16, 24, 22, 23, 33, 3),
+        "swing_coil":    (22, 15, 21, 21, 22, 32, 4),
+        "swing_strike":  (29, 16, 27, 22, 21, 33, 5),
+        "air_vault":     (26, 12, 24, 19, 22, 29, 5),
+        "heart_smile":   (24, 14, 24, 21, 24, 32, 2),
+        "wince_hand":    (23, 16, 23, 23, 24, 33, 2),
+        "injured_kneel": (26, 23, 23, 29, 21, 39, 3),
+        "limp_step":     (26, 17, 24, 24, 22, 34, 3),
     }
     hx, hy, sx, sy, px, py, flare = cfg[pose]
 

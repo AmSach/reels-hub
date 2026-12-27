@@ -8,7 +8,7 @@ Outputs:
   - market_stalls.png   (384x80, 4x 96x80 stalls: Florist, Bakery, Lantern Shop, Chai & Spice)
   - market_arch.png     (128x112, festive bazaar wooden welcome gate w/ hanging lanterns & pennants)
   - villagers_sheet.png (384x96, 8 distinct villagers x 2 animation frames (idle, talk/wave), 48x48 each)
-        Row 0: Dadi (Grandma), Florist Maya, Baker Kabir, Lantern-Maker Jiya
+        Row 0: Dadi (Grandma), Florist Maya, Baker Kabir, Lantern Maker
         Row 1: Chai-Wallah Raju, Violinist Dev, Bookbinder Tara, Uncle (tea drinker)
   - collect_poppy.png   (20x24, unmistakable glowing scarlet poppy pickup!)
   - collect_crystal.png (20x24, unmistakable faceted twilight dew crystal pickup!)
@@ -200,7 +200,7 @@ def build_villagers_sheet() -> None:
         ("stone_lit", "bun", "sky_mauve", "cream_paper", "glasses"),     # 0: Dadi (Gossip Grandma)
         ("wood_dark", "long", "grass_mid", "sakura_lit", "bouquet"),     # 1: Florist Maya
         ("ink_deep", "short", "cream_paper", "gold_amber", "bread"),     # 2: Baker Kabir
-        ("ink_plum", "bob", "poppy_coral", "gold_glow", "lantern"),      # 3: Lantern-Maker Jiya
+        ("ink_plum", "bob", "poppy_coral", "gold_glow", "lantern"),      # 3: Lantern Maker
         ("wood_mid", "turban", "sky_indigo", "gold_amber", "kettle"),    # 4: Chai-Wallah Raju
         ("wood_dark", "messy", "water_deep", "cream_paper", "violin"),   # 5: Violinist Dev
         ("ink_earth", "braid", "mid_pine", "sakura_mid", "book"),        # 6: Bookbinder Tara

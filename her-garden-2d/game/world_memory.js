@@ -19,7 +19,7 @@ export const NAMEABLE_SPOTS = [
     options: [
       { key: "poetic", label: "Quiet Hat" },
       { key: "rude", label: "Suspicious Toadstool" },
-      { key: "specific", label: "Greg (Owes Five Bucks)" },
+      { key: "specific", label: "Roommate's Closet" },
     ],
   },
   {
@@ -30,7 +30,7 @@ export const NAMEABLE_SPOTS = [
     options: [
       { key: "poetic", label: "Amber Throne" },
       { key: "rude", label: "Ankle Trap" },
-      { key: "specific", label: "Chair of Mild Regret" },
+      { key: "specific", label: "4/10 Stall Bench" },
     ],
   },
   {
@@ -159,7 +159,7 @@ export function hydrateMemory(raw) {
 export function getMemoryVillagerLine(villagerId, memory, fallbackLines, lineIdx) {
   const overrides = [];
   if (memory.stretchedTruth && (villagerId === "v-mira" || villagerId === "v-anita" || villagerId === "v-leela")) {
-    overrides.push("Wait, heard you caught a fish the size of Kabir's oven? Bold claim.");
+    overrides.push("Wait, heard you caught a fish the size of the baker's oven? Bold claim.");
   }
   if (memory.gossipFlavor === "chaos" && (villagerId === "v-arjun" || villagerId === "v-neha" || villagerId === "v-pooja")) {
     overrides.push("Whatever rumor you just passed down the lane has everybody arguing at the well.");
@@ -191,28 +191,28 @@ export function getMemoryVillagerLine(villagerId, memory, fallbackLines, lineIdx
 // Playful Act VIII inside-joke warm-up right before the Wishing Tree question.
 // Neither option starts highlighted; wrong answers shrink instead of showing a retry screen.
 export const NO_ROAST_LINES = [
-  "Fair hit, I deserved that for building a whole valley instead of just texting you.",
-  "Still clicking it? Look, that button is shrinking out of pure embarrassment for me.",
-  "I'm humble enough to laugh at myself, just not humble enough to let that button stay full-sized.",
-  "That poor option is hanging on by two pixels now. At least roast me in person too.",
-  "Alright, I quietly retired the No button myself. I owe you iced coffee and a proper ask anyway.",
+  "Fair hit, probably should've just texted you instead of making a whole game.",
+  "Still clicking No? That button is shrinking out of embarrassment.",
+  "Laugh at me all you want, I'm still not leaving that button full size.",
+  "It's hanging on by two pixels. Roast me in person too.",
+  "Alright, I hid the No button myself. I still owe you a proper ask in person.",
 ];
 
 export function buildCallbackQuestions() {
   return [
     {
-      prompt: "One quick check before the real question: what song followed us down this valley?",
+      prompt: "Quick check before the real question: what song played along the walk?",
       options: [
-        { text: "Flat E-string + rain bells", correct: true },
+        { text: "Lantern lane violin + rain bells", correct: true },
         {
           text: "Elevator hold music",
           correct: false,
           roastLines: [
-            "Elevator hold music? Bold choice. Somewhere a violinist just put his instrument back in its case.",
-            "Twice? Look how shy that button is getting now.",
-            "I respect the dedication to chaos. That option is basically a bread crumb now.",
-            "Hours spent tuning rain bells and you picked lobby jazz. Fair roast, keep going.",
-            "Okay, I tucked elevator hold music out of sight before it turned into a single pixel.",
+            "Elevator hold music? Harsh. Violinist just packed up and went home.",
+            "Twice? That button is getting smaller.",
+            "Committed to the bit, huh. It's basically a crumb now.",
+            "Spent hours on those rain bells and you picked lobby jazz. Rude.",
+            "Okay, pulling elevator music off the screen before it disappears.",
           ],
         },
       ],

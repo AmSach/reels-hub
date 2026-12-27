@@ -9,10 +9,10 @@
 //     cleanly off-screen before retiring from that stop.
 
 export const COMPANION_STAY_ZONES = {
-  "c-meadow": { minX: 980, maxX: 1840, follow: true, minGap: 42, maxOffsetFromAnchor: 580, sendOff: "Go on ahead to the Windmill Ridge - I'll catch up!" },
-  "c-bamboo": { minX: 5430, maxX: 6088, follow: true, minGap: 42, maxOffsetFromAnchor: 520, sendOff: "Ring all 3 bells! I'll check the trail further east." },
-  "c-rain":   { minX: 7990, maxX: 8296, follow: false, minGap: 24, maxOffsetFromAnchor: 120, sendOff: "Stay dry across the lotus pond - meet me at the Glasshouse!" },
-  "c-ruins":  { minX: 12720, maxX: 13260, follow: true, minGap: 42, maxOffsetFromAnchor: 340, sendOff: "Govind's hens broke loose right ahead - coming right with you!" },
+  "c-meadow": { minX: 980, maxX: 1840, follow: true, minGap: 42, maxOffsetFromAnchor: 580, sendOff: "Go ahead toward Windmill Ridge, I'll catch up." },
+  "c-bamboo": { minX: 5430, maxX: 6088, follow: true, minGap: 42, maxOffsetFromAnchor: 520, sendOff: "Ring those three bells. I'll check ahead." },
+  "c-rain":   { minX: 7990, maxX: 8296, follow: false, minGap: 24, maxOffsetFromAnchor: 120, sendOff: "Meet you past the pond by the glasshouse." },
+  "c-ruins":  { minX: 12720, maxX: 13260, follow: true, minGap: 42, maxOffsetFromAnchor: 340, sendOff: "Frozen lake is up ahead. I'm right behind you." },
 };
 
 export function stepActorGroundPhysics(actor, targetX, maxSpeed, dt, groundYAtFn, minX = -Infinity, maxX = Infinity) {
@@ -90,7 +90,7 @@ export function isPlayerInsideStayZone(cameoId, playerX) {
 }
 
 export function computeCameoSpawnX(cameo, playerX, camX, virtualW, groundYAtFn) {
-  // Never spawn c-ruins directly over Govind's red barn door!
+  // Never spawn c-ruins directly over the red barn door!
   if (cameo.id === "c-rain") {
     // R. is already sheltering under the Wisteria Lotus Willow with his red umbrella open!
     return cameo.x;
@@ -256,9 +256,9 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
         if (c.hidingSecret && !c.secretTeased) {
           c.secretTeased = true;
           const secretLines = {
-            "c-meadow": "Wait - nothing behind my back! Just checking the festival schedule, eyes forward.",
-            "c-bamboo": "Nope, you don't get to see this card till moonrise at the Wishing Tree.",
-            "c-ruins": "Still keeping this dry in my satchel... almost time to show you.",
+            "c-meadow": "Nothing behind my back. Look forward.",
+            "c-bamboo": "Nope, not showing you that until the Wishing Tree.",
+            "c-ruins": "Saved this dry in my jacket. Almost there.",
           };
           if (secretLines[c.id]) c.whisper = secretLines[c.id];
         }
@@ -274,7 +274,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
       if (c.giftItem && !helpers?.hasItem?.(c.giftItem)) {
         helpers?.onMomentSkipped?.(c.id);
         c.facing = p.x < c.curX ? -1 : 1;
-        c.whisper = "Hey, wait up! Still holding something for you right here!";
+        c.whisper = "Hey, wait up. Forgot to give you this.";
         recordSpeed();
         return;
       }

@@ -27,18 +27,18 @@ export const SCARAB_JARS = [
 export const POINT_COMMENTS = [
   { x: 152, y: 186, r: 28, who: "R.", text: "My mailbox. Still leaning slightly left since 2024." },
   { x: 492, y: 210, r: 30, who: "R.", text: "That paper boat survived three rainstorms. Respect." },
-  { x: 2210, y: 150, r: 44, who: "R.", text: "Big creaky mill. Crank the brass lever if you want extra wind." },
-  { x: 5212, y: 182, r: 36, who: "R.", text: "Kabir's oven smells illegal. Tap on his clap beat." },
-  { x: 6692, y: 162, r: 32, who: "R.", text: "Quiet zone ahead. Walk softly on moss and listen." },
-  { x: 9480, y: 142, r: 42, who: "R.", text: "Look up at the clock tower. Always five minutes late." },
-  { x: 10312, y: 182, r: 34, who: "R.", text: "Seriously, hold look on that spyglass toward the ridge." },
-  { x: 16268, y: 152, r: 48, who: "R.", text: "The Wishing Tree. Walk under it whenever you are ready." },
+  { x: 2210, y: 150, r: 44, who: "R.", text: "Big creaky mill. Try that brass lever." },
+  { x: 5212, y: 182, r: 36, who: "R.", text: "Oven smells way too good out here." },
+  { x: 6692, y: 162, r: 32, who: "R.", text: "Quiet back here. Hear the leaves?" },
+  { x: 9480, y: 142, r: 42, who: "R.", text: "Clock tower's still five minutes late." },
+  { x: 10312, y: 182, r: 34, who: "R.", text: "Take a look through that spyglass." },
+  { x: 16268, y: 152, r: 48, who: "R.", text: "Wishing Tree's right here. Come over when you're ready." },
 ];
 
 export const WHISPER_SECRETS = [
-  { x: 5620, y: 180, text: "Lantern spirit whispers: 'He practiced waving at that tree six times.'" },
-  { x: 6040, y: 164, text: "Moss owl whispers: 'Crouching near the willow in rain wakes a secret umbrella.'" },
-  { x: 6780, y: 164, text: "Bamboo cricket whispers: 'Carry Jiya's lantern gently across the lane.'" },
+  { x: 5620, y: 180, text: "He practiced waving at that tree six times." },
+  { x: 6040, y: 164, text: "Duck under the willow when it rains." },
+  { x: 6780, y: 164, text: "Don't drop that paper lantern." },
 ];
 
 export const UMBRELLA_SOCKETS = [

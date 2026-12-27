@@ -76,9 +76,9 @@ def build_companion_sheet() -> None:
         lean = 1 if pose in ("walk0", "walk1", "crouch", "bouquet") else 0
         cx = 24 + lean
         feet_y = 43
-        hip_y = 31 + bob
-        sh_y = 20 + bob
-        head_y = 13 + bob
+        hip_y = 32 + bob
+        sh_y = 21 + bob
+        head_y = 14 + bob
 
         # Warm flowing amber-ochre scarf tail tucked behind shoulders (harmonizes w/ Poppy's red scarf!).
         sway_x = -2 if pose == "walk0" else (1 if pose == "walk1" else 0)

@@ -337,7 +337,7 @@ def draw_hound_frame(pose: str) -> Image.Image:
             (ruff_cx + sx_off + 1, ruff_cy + 14),
             (ruff_cx + sx_off + 4, ruff_cy + 6),
         ], fill=rgba("soil_deep"))
-        draw.point((ruff_cx + sx_off, ruff_cy + 9), fill=rgba("soil_lit"))
+        draw.point((ruff_cx + sx_off, ruff_cy + 9), fill=rgba("cream_paper"))
 
     # 6. Far ear (sharp dark shepherd/wolf ear!).
     if ear_mode == "flat":

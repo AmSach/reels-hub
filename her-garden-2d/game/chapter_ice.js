@@ -42,10 +42,10 @@ const SAFE_EAST_BANK_X = 1860;
 const AFTERGLOW_BANK_X = 1940;
 
 const AURORA_CHIME_RINGS = [
-  { index: 0, x: 230, line: "Whoa, ten out of ten from the skating judge!" },
-  { index: 1, x: 385, line: "Eyes closed, trusting your lead completely!" },
-  { index: 2, x: 540, line: "Look down - the whole aurora is glowing under our blades." },
-  { index: 3, x: 695, line: "Dark spiderweb veins ahead - jump right across them with me!" },
+  { index: 0, x: 230, line: "Okay, didn't fall, calling that a win." },
+  { index: 1, x: 385, line: "If you drop me I'm haunting you." },
+  { index: 2, x: 540, line: "Wait look down, you can see the sky through the ice." },
+  { index: 3, x: 695, line: "Dark cracks ahead, jump with me." },
 ];
 
 const THIN_ICE_CRACKS = [
@@ -98,8 +98,8 @@ export function createIceChapter(returnX = ICE_GATE.x, returnY = ICE_GATE.y, sav
     hvx: 0,
     hFacing: 1,
     heroLine: startAtRescue
-      ? "Stay back! The middle sheet will not hold standing weight!"
-      : "Hold my hand - mirror ice shortcut straight to the Shrine bank!",
+      ? "Stay back, the middle won't hold if you stand up."
+      : "Take my hand, faster across the ice.",
     heroLineTimer: 3.8,
     poppyLine: "",
     poppyLineTimer: 0,
@@ -229,7 +229,7 @@ function triggerHeavePull(state, audio, helpers) {
   if (state.pullCount === 1) {
     state.hy = 212;
     state.px = Math.min(1845, state.px + 9);
-    state.heroLine = "Got tension on the scarf - haul again with me!";
+    state.heroLine = "Got the scarf - pull with me!";
     state.heroLineTimer = 2.4;
     setChapterPopup(state, "HEAVE 1/3 - KEEP PULLING!", 1.3);
     audio?.playSnowScoop?.(false);
@@ -243,7 +243,7 @@ function triggerHeavePull(state, audio, helpers) {
     state.slipGaspTimer = 0.55;
     state.shakeTimer = 0.28;
     state.hy = 211;
-    state.poppyLine = "Hold tight - do not let go of the scarf!";
+    state.poppyLine = "Grab the scarf, don't let go.";
     state.poppyLineTimer = 2.4;
     setChapterPopup(state, "ICE LIP CHIPPED! ONE BIG PULL 2/3!", 1.4);
     spawnIceSprayFan(state, HERO_HOLE_X + 14, ICE_SURFACE_Y, 1, 10);
@@ -275,12 +275,12 @@ function beginSnowbankAfterglow(state, audio, helpers) {
   state.hFacing = 1;
   state.hitstopTimer = 0.075;
   state.shakeTimer = 0.2;
-  state.hudTitle = "STAGE 4/4: SAFE ON THE SNOWBANK";
+  state.hudTitle = "STAGE 4/4: ON THE BANK";
   state.hudProgress = 1.0;
-  state.heroLine = "You saved me. Hey... that is supposed to be my job.";
+  state.heroLine = "Okay that was freezing. Thanks, seriously.";
   state.heroLineTimer = 3.6;
   state.poppyLine = "";
-  setChapterPopup(state, "PULLED SAFE ONTO THE BANK!", 1.9);
+  setChapterPopup(state, "PULLED HIM OUT!", 1.9);
   spawnSpinCrystals(state, AFTERGLOW_BANK_X, ICE_SURFACE_Y, state.hardEarnedWin ? 26 : 16);
   recordBeatCleared(helpers?.stats || {}, "ice", 4);
   audio?.playCatchSnap?.();
@@ -366,7 +366,7 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
       state.pOnGround = true;
       state.hx = 754;
       state.hy = ICE_SURFACE_Y;
-      state.heroLine = "Steady blades - jump right before the dark spiderweb ice!";
+      state.heroLine = "Ice gets dark and thin ahead, watch your step.";
       state.heroLineTimer = 2.8;
     }
     return;
@@ -441,7 +441,7 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
     state.beatTimer = 0;
     state.highFiveTimer = 0.52;
     state.hitstopTimer = 0.055;
-    state.heroLine = "Nice glide! Leap [SPACE] over the dark spiderweb cracks ahead!";
+    state.heroLine = "Nice, keep gliding steady.";
     state.heroLineTimer = 3.2;
     setChapterPopup(state, "STAGE 2/4 - THIN ICE AHEAD!", 1.6);
     recordBeatCleared(helpers?.stats || {}, "ice", 2);
@@ -464,7 +464,7 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
         if (state.hintTier >= 3) {
           state.pvy = -188;
           state.pOnGround = false;
-          state.heroLine = "Got your waist - hopping right over that crack!";
+          state.heroLine = "Got you, jump over that crack.";
           state.heroLineTimer = 2.2;
           audio?.playJump?.();
           break;
@@ -515,9 +515,9 @@ function stepFractureCutscene(state, deltaSec, audio, helpers) {
       state.hx = HERO_HOLE_X;
       state.hy = 218;
       state.shakeTimer = 0.45;
-      state.heroLine = "Stay back! The middle sheet won't hold standing weight!";
+      state.heroLine = "Stay back, middle looks really thin.";
       state.heroLineTimer = 3.6;
-      state.poppyLine = "Hold onto the shelf - I am coming to pull you out!";
+      state.poppyLine = "Hold on, I'm pulling you up.";
       state.poppyLineTimer = 2.8;
       spawnIceSprayFan(state, HERO_HOLE_X, ICE_SURFACE_Y, 1, 14);
       spawnIceSprayFan(state, HERO_HOLE_X, ICE_SURFACE_Y, -1, 14);
@@ -552,7 +552,7 @@ function stepActBRescue(state, deltaSec, keys, audio, helpers) {
     state.broomExtended = true;
     state.heroLine = guidance.message;
     state.heroLineTimer = 4.4;
-    setChapterPopup(state, "R. SLID HIS BROOM TO X 1755!", 1.8);
+    setChapterPopup(state, "R. SLID HIS BROOM OUT!", 1.8);
     audio?.playSlide?.();
   }
   if (guidance.shouldStorySave) {
@@ -560,14 +560,14 @@ function stepActBRescue(state, deltaSec, keys, audio, helpers) {
     state.branchHookReady = true;
     state.heroLine = guidance.message;
     state.heroLineTimer = 4.6;
-    setChapterPopup(state, "SCARF HOOKED ON PINE - PRESS E!", 2.2);
+    setChapterPopup(state, "SCARF HOOKED - PULL [E]!", 2.2);
     audio?.playTaskUnlock?.();
   }
 
   const compassState = stepIdleCompass(state.compass, deltaSec, state.px, state.knockbackTimer > 0, false);
   state.compassPulse = compassState.pulseAlpha;
   if (compassState.shouldNudge && state.hintTier === 0) {
-    state.heroLine = "The ice cracks under boots - spread your weight flat along the surface!";
+    state.heroLine = "Stay flat on the cracks!";
     state.heroLineTimer = 3.6;
   }
 
@@ -619,7 +619,7 @@ function stepActBRescue(state, deltaSec, keys, audio, helpers) {
     state.shakeTimer = 0.34;
     state.crackBurstX = state.px;
     state.crackBurstTimer = 1.1;
-    state.heroLine = "Careful! Standing upright puts too much weight on one spot!";
+    state.heroLine = "Stay low, don't stand on that!";
     state.heroLineTimer = 3.2;
     setChapterPopup(state, "TOO HEAVY STANDING! CRACK!", 1.35);
     spawnIceSprayFan(state, state.px, state.py, 1, 9);
@@ -652,7 +652,7 @@ function stepSnowbankAfterglow(state, deltaSec, audio, helpers) {
   const elapsed = state.afterglowTimer;
 
   if (prevTimer < 3.3 && elapsed >= 3.3) {
-    state.poppyLine = "Hold still - wrapping my scarf back around your neck.";
+    state.poppyLine = "Here, take the scarf. Your hands are freezing.";
     state.poppyLineTimer = 2.8;
     audio?.playPet?.();
   }
@@ -663,7 +663,7 @@ function stepSnowbankAfterglow(state, deltaSec, audio, helpers) {
     awardFestivalLight(helpers?.stats, "ice_rescue");
     helpers?.onSignature?.({
       id: "ice_rescue",
-      caption: "You pulled him out.",
+      caption: "Off the frozen lake",
       focusX: AFTERGLOW_BANK_X,
       focusY: 184,
       festivalLightId: "ice_rescue",
@@ -691,7 +691,7 @@ export function stepIceChapter(state, dt, keys, audio, helpers) {
   if (!state || !state.active) return;
 
   // Step 1: Handle smooth fade-in/out and Escape breather exit while keeping beatsCleared saved.
-  if (keys?.has("Escape") && !state.exiting) {
+  if ((keys?.has("Escape") || keys?.has("ShiftLeft") || keys?.has("ShiftRight")) && !state.exiting && !state.won) {
     state.exiting = true;
     state.aborted = !state.won;
   }

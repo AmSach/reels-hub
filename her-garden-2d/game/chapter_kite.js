@@ -102,7 +102,7 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     damagePopupTimer: 0,
 
     // Dialogue & top HUD fields
-    heroLine: "First kites up set the wind for moonrise - keep our strings from crossing!",
+    heroLine: "First kites go up together, try not to cross strings.",
     heroLineTimer: 5.2,
     poppyLine: "",
     poppyLineTimer: 0,
@@ -344,21 +344,21 @@ function advanceKiteBeat(state, nextBeat, audio, helpers) {
   if (nextBeat === 2) {
     state.stageBanner = "STAGE 2/4: THERMAL CLIMB & TANGLE LANES";
     state.stageBannerTimer = 2.8;
-    state.heroLine = "Valley thermals are shifting my kite - skip greedy rings that cross my string!";
+    state.heroLine = "Wind's pulling mine right - skip the high ones if they're sketchy.";
     state.heroLineTimer = 4.6;
   } else if (nextBeat === 3) {
     state.stageBanner = "STAGE 3/4: STORM-CROW RIDGE DUEL";
     state.stageBannerTimer = 2.8;
     state.crowState = "idle";
     state.crowTimer = 1.35;
-    state.heroLine = "Careful - that ridge crow loves shiny kite tails! Listen for its caw before it dives!";
+    state.heroLine = "Watch that crow, it keeps diving at the tails.";
     state.heroLineTimer = 4.6;
   } else if (nextBeat === 4) {
     state.stageBanner = "STAGE 4/4: SUNSET SKY-HEART WEAVE";
     state.stageBannerTimer = 2.6;
     state.finalePhase = "downdraft";
     state.finaleTimer = 0;
-    state.heroLine = "WHOA - sudden ridge downdraft! Hold [SPACE] or [W] together to pull both kites up!";
+    state.heroLine = "Whoa wind just dropped, pull up!";
     state.heroLineTimer = 4.2;
     audio?.playGustBlast?.();
   }
@@ -385,9 +385,9 @@ export function interactKiteChapter(state, audio, helpers) {
     if (state.finalePhase === "afterglow") {
       if (state.afterglowStep === 0) {
         state.afterglowStep = 1;
-        state.poppyLine = "Two kites, zero knots. Moonrise wind is officially set.";
+        state.poppyLine = "No tangled strings.";
         state.poppyLineTimer = 3.8;
-        state.heroLine = "Check the stone post down Windmill Ridge - I tucked Letter 02 out of the breeze for you.";
+        state.heroLine = "Check that stone post down the ridge, left note two there.";
         state.heroLineTimer = 4.4;
         state.emoteActor = "both";
         state.emoteIdx = 1;
@@ -430,7 +430,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   state.fade = Math.max(0, state.fade - dt / 0.45);
 
   // Always-available [ESC] breather exit preserving earned beat progress!
-  if (keys?.has?.("Escape")) {
+  if ((keys?.has?.("Escape") || keys?.has?.("ShiftLeft") || keys?.has?.("ShiftRight")) && !state.won) {
     recordBeatCleared(helpers?.stats || state._localStats, "kite", state.beat);
     state.aborted = true;
     state.exiting = true;
@@ -525,7 +525,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
         state.heartTrail = [];
         state.tugSmearTimer = 0.28;
         state.hitstopTimer = 0.055;
-        state.poppyLine = "Up with the warm gust - together!";
+        state.poppyLine = "Catch that warm gust!";
         state.poppyLineTimer = 2.6;
         audio?.playUpdraftWhoosh?.();
         pushBurstParticles(state, state.poppyKiteX, state.poppyKiteY, 14, ["#fad672", "#f8bcc8", "#fff4e2"], 1.1);
@@ -575,7 +575,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
         pushBurstParticles(state, centerX, centerY - 6, 24, ["#fad672", "#f8bcc8", "#fff4e2", "#f26b4a"], 1.25);
         helpers?.onSignature?.({
           id: "kite",
-          caption: "Two kites, one wind.",
+          caption: "Kites over Windmill Ridge",
           focusX: 240,
           focusY: 118,
           festivalLightId: "kite",
@@ -590,9 +590,9 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
         state.afterglowStep = 0;
         state.px = 132;
         state.hx = 158;
-        state.heroLine = "Funny how half a second of wind changes where the whole line goes... just like Letter 02 down the ridge.";
+        state.heroLine = "Didn't even tangle once. Left the next note down by that stone post.";
         state.heroLineTimer = 5.4;
-        state.poppyLine = "Best launch on Windmill Ridge.";
+        state.poppyLine = "Good run on the ridge.";
         state.poppyLineTimer = 4.2;
       }
     } else if (state.finalePhase === "afterglow") {
@@ -605,7 +605,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
 
       if (
         state.finaleTimer >= 2.2 &&
-        (keys?.has?.("Space") || keys?.has?.("Enter"))
+        (keys?.has?.("Space") || keys?.has?.("Enter") || keys?.has?.("KeyE"))
       ) {
         state.won = true;
         state.exiting = true;
@@ -654,8 +654,8 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   if (compassTick.shouldNudge && state.heroLineTimer <= 0.2) {
     state.heroLine =
       state.beat === 3
-        ? "Hold [W/SPACE] to climb or [S] to dip right after the crow caws!"
-        : "Hold [W/SPACE] to lift your crimson kite, [S] to dip, and [A/D] to trim your line!";
+        ? "Climb or dip right after the crow caws!"
+        : "Keep your crimson kite steady in the wind and trim your line!";
     state.heroLineTimer = 4.2;
   }
 
@@ -1216,7 +1216,7 @@ export function drawKiteChapter(
     ctx.drawImage(imgs.coupleDuet, 6 * 64, 3 * 56, 64, 56, midCoupleX - 32, state.py - 50, 64, 56);
   } else {
     const isHurt = state.hurtTimer > 0;
-    const blinkAlpha = state.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0 ? 0.74 : 1.0;
+    const blinkAlpha = state.invulnTimer > 0 && Math.floor(time * 12) % 2 === 0 ? 0.74 : 1.0;
     // Draw R.
     ctx.save();
     ctx.translate(Math.round(state.hx), state.hy);
@@ -1313,7 +1313,8 @@ export function drawKiteChapter(
     ctx.fillRect(barX + 8, 20, Math.round((barW - 16) * (state.hudProgress || 0)), 3);
 
     drawPixelText(ctx, 10, 11, "ESC BREATHER", "#f2d6cc", "#1b1224");
-    const ctrlText = "[W/SPACE] CLIMB  [S] DIVE  [A/D] TRIM  [E] TUG";
+    const isTouch = typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900);
+    const ctrlText = isTouch ? "UP CLIMB  DOWN DIVE  L/R TRIM  A TUG" : "[W] CLIMB  [S] DIVE  [A/D] TRIM  [E] TUG";
     drawPixelText(ctx, Math.round(240 - ctrlText.length * 2), 256, ctrlText, "#fff4e2", "#1b1224");
 
     if (state.stageBannerTimer > 0 && state.stageBanner) {

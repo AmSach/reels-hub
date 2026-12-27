@@ -17,9 +17,9 @@ export const BOSS_ARENA = {
 };
 
 export const LANTERN_STEPS = [
-  { label: "Cup Flame [E]", prompt: "E CUP FLAME", line: "It's shivering out here... cup your hands beside mine?" },
-  { label: "Warm Paper [E]", prompt: "E WARM PAPER", line: "Hold steady - feel it warming up between us?" },
-  { label: "Release Lantern [E]", prompt: "E RELEASE", line: "One, two... let's send it up together." },
+  { label: "Cup Flame", prompt: "E CUP FLAME", line: "Shivering. Cup your hands beside mine?" },
+  { label: "Warm Paper", prompt: "E WARM PAPER", line: "Steady. Feel it warming up?" },
+  { label: "Release Lantern", prompt: "E RELEASE", line: "One, two... let go." },
 ];
 
 export function createPassiveBoss() {
@@ -105,7 +105,8 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
     player.umbrellaProg = 0;
     player.umbrellaPhase = "closed";
     helpers.buzz?.([14, 18]);
-    helpers.showWhisper?.("A shivering sky-lantern drifts overhead. Walk close & press [E] with R.!", 4.2);
+    const actBtn = (typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900)) ? "A" : "E";
+    helpers.showWhisper?.(`A shivering sky-lantern drifts overhead. Walk close & press [${actBtn}] with R.!`, 4.2);
     audio?.playBell?.(0);
   }
   if (!boss.active) return;
@@ -172,7 +173,7 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
       helpers.spawnDust?.(boss.heroX, BOSS_ARENA.groundY, 4, "#fad672");
     }
   } else if (boss.phase === 5) {
-    // R. walks calmly east (matching pace, never dashing away silently!) toward Govind's red barn.
+    // R. walks calmly east (matching pace, never dashing away silently!) toward the red barn.
     boss.calmedT += dt;
     boss.exitT = (boss.exitT || 0) + dt;
     if (boss.calmedT < 4.8) {
@@ -242,7 +243,8 @@ export function comfortPassiveBoss(boss, player, audio, helpers) {
     helpers?.buzz?.(16);
     helpers?.spawnRing?.(boss.x, boss.y, "#fad672", 28);
     addLanternSparks(boss, (BOSS_ARENA.heroSpotX + BOSS_ARENA.poppySpotX) * 0.5 + 12, boss.y + 16, 12, "#fad672");
-    helpers?.showToast?.("The wick caught a tiny golden spark! Press [E] again.", 2.2);
+    const actBtn = (typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900)) ? "A" : "E";
+    helpers?.showToast?.(`Flame caught. Press [${actBtn}] again.`, 2.2);
     return true;
   }
   if (boss.step === 1) {
@@ -253,7 +255,8 @@ export function comfortPassiveBoss(boss, player, audio, helpers) {
     helpers?.buzz?.(20);
     helpers?.spawnRing?.(boss.x, boss.y, "#f8bcc8", 34);
     addLanternSparks(boss, boss.x, boss.y + 10, 16, "#f8bcc8");
-    helpers?.showToast?.("The lantern blushed warm pink! Press [E] to release together.", 2.4);
+    const actBtn = (typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900)) ? "A" : "E";
+    helpers?.showToast?.(`Ready. Press [${actBtn}] to let go together.`, 2.4);
     return true;
   }
   // Step 2 -> release into the night sky together!
@@ -266,7 +269,7 @@ export function comfortPassiveBoss(boss, player, audio, helpers) {
   helpers?.buzz?.([20, 24, 34]);
   addLanternSparks(boss, boss.x, boss.y, 26, "#fad672");
   helpers?.triggerMagicCleanse?.(player.x, player.y, "LANTERN LIT!", true);
-  helpers?.showWhisper?.("It drifted upward glowing gold. The road ahead feels much warmer.", 4.6);
+  helpers?.showWhisper?.("There it goes. Road ahead is easier to see now.", 4.6);
   return true;
 }
 
@@ -353,8 +356,8 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
         const meta = LANTERN_STEPS[Math.min(boss.step, LANTERN_STEPS.length - 1)];
         const msg = boss.phase === 4
           ? (boss.calmedT < 3.4
-            ? "Look at it climb... warm right back up. No rush at all, I'm staying right here."
-            : "Whenever you're ready, Govind's red barn sits east. I'll walk right behind you.")
+            ? "There it goes. Stay right here a second."
+            : "Red barn's east when you're ready. I'm right behind you.")
           : meta.line;
         activeBubbles.push({
           name: heroName || "R.",

@@ -26,23 +26,23 @@ export function stepPacingDirector(director, dt, ctxState) {
   const x = ctxState.playerX;
 
   if (flavor === "noise") {
-    if (x < 3600) return { flavor, toast: "A gust lifts dandelion fluff east! Try clicking birds or the mill." };
-    if (x < 7200) return { flavor, toast: "Distant bamboo chime! Crouch on moss to hear the lantern secrets." };
-    if (x < 11200) return { flavor, toast: "Fireflies spell a tiny arrow east. Check the Glasshouse window fog!" };
-    return { flavor, toast: "A shooting star splits the ruins. Check the spyglass ridge!" };
+    if (x < 3600) return { flavor, toast: "Wind's up. Try the windmill lever or birds around here." };
+    if (x < 7200) return { flavor, toast: "Crouch near the moss if you want to spot hidden notes." };
+    if (x < 11200) return { flavor, toast: "Check inside the glasshouse ahead." };
+    return { flavor, toast: "Check the spyglass ridge up ahead." };
   }
   if (flavor === "nudge") {
-    if (x < 3600 && !ctxState.memory.windmillCranked) return { flavor, toast: "Tip: Crank the Windmill lever ahead to shift the valley breeze." };
-    if (x < 5400 && !ctxState.memory.ciderStreakDone) return { flavor, toast: "Tip: Tap on the beat at Kabir's Cider Cart for a frothy hat." };
-    if (x < 9000 && !ctxState.memory.umbrellaEchoDone) return { flavor, toast: "Tip: Tilt the rain umbrella [Q / E] to bounce glowing rain notes." };
-    if (x < 11200 && !ctxState.memory.fireflyDjDone) return { flavor, toast: "Tip: Try the Firefly Jar echo game inside Glasshouse Terrace." };
-    if (!ctxState.memory.cairnPuzzleDone) return { flavor, toast: "Tip: Listen and match the 3-stone Cairn order in the Ruins." };
-    return { flavor, toast: "Tip: Sit on a bench [S] to rest or click world props to poke them." };
+    if (x < 3600 && !ctxState.memory.windmillCranked) return { flavor, toast: "Try the windmill lever ahead." };
+    if (x < 5400 && !ctxState.memory.ciderStreakDone) return { flavor, toast: "Tap on the beat at the cider cart." };
+    if (x < 9000 && !ctxState.memory.umbrellaEchoDone) return { flavor, toast: "Tilt the umbrella (L / A) to bounce raindrops." };
+    if (x < 11200 && !ctxState.memory.fireflyDjDone) return { flavor, toast: "Check the firefly jars inside the glasshouse." };
+    if (!ctxState.memory.cairnPuzzleDone) return { flavor, toast: "Match the three-stone order in the ruins." };
+    return { flavor, toast: "Hold down on a bench if you want to rest." };
   }
-  // Nurture beat: warm calm check-in!
-  if (ctxState.memory.benchesSat >= 3) return { flavor, toast: "R. tucked a warm cushion on the next bench ahead." };
-  if (ctxState.memory.muddyShopVisits > 0) return { flavor, toast: "Your boots still remember the duck pond. Ponds rinse mud clean." };
-  return { flavor, toast: "Take it slow. Even the crane pauses if you stand still a second." };
+  // Nurture beat: calm check-in!
+  if (ctxState.memory.benchesSat >= 3) return { flavor, toast: "Next bench ahead is dry." };
+  if (ctxState.memory.muddyShopVisits > 0) return { flavor, toast: "Walk through a pond to rinse the mud off." };
+  return { flavor, toast: "No rush. Walk at your own pace." };
 }
 
 export function createLanternCarry() {

@@ -161,7 +161,7 @@ def draw_poppy_frame(pose: str, frame_idx: int = 0) -> Image.Image:
         prop = "bouquet"
         face = "blush"
     elif pose == "celebrate":
-        bob = -4 if frame_idx % 2 == 0 else -1
+        bob = -3 if frame_idx % 2 == 0 else -1
         left_leg, right_leg, left_lift, right_lift = -4, 4, 3, 2
         skirt_flare = 5
         arms_up = True
@@ -224,9 +224,9 @@ def draw_poppy_frame(pose: str, frame_idx: int = 0) -> Image.Image:
 
     cx = 24 + lean
     feet_y = 43
-    hip_y = 32 + bob
-    shoulder_y = 21 + bob
-    head_y = 14 + bob
+    hip_y = 31 + bob
+    shoulder_y = 19 + bob
+    head_y = 12 + bob
 
     # Flowing rose-poppy scarf (animated tip!).
     scarf_pts = [

@@ -131,6 +131,9 @@ export class GardenAudio {
     this.baseRainTarget = 0;
     this.activeMoodId = "auto";
     this.breezeGain = null;
+    this.breezeFilter = null;
+    this.ambientDetailTimer = 2.5;
+    this.ambienceClock = 0;
     this._pendingUnlockCbs = [];
     this._duckRain = false;
   }
@@ -231,6 +234,7 @@ export class GardenAudio {
         bGain.connect(masterLP);
         bSrc.start();
         this.breezeGain = bGain;
+        this.breezeFilter = bFilter;
 
         // Soft looping rain-on-window bed (fades smoothly in Act V Lotus Pond).
         const rSrc = ctx.createBufferSource();
@@ -528,17 +532,124 @@ export class GardenAudio {
     }
   }
 
-  tickAmbience(dt, musicKey, paused, explicitMoodId = "auto", duckRain = false) {
+  _triggerBiomeAmbientDetail(biomeId) {
+    if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const pan = (Math.random() - 0.5) * 1.1;
+    const route = (node) => {
+      if (typeof ctx.createStereoPanner === "function") {
+        const p = ctx.createStereoPanner();
+        p.pan.setValueAtTime(pan, now);
+        node.connect(p);
+        p.connect(this.masterGain || ctx.destination);
+      } else {
+        node.connect(this.masterGain || ctx.destination);
+      }
+    };
+    const softTone = (f0, f1, dur, type, peak, delay = 0, toMusicBus = false) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, now + delay);
+      if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(40, f1), now + delay + dur);
+      gain.gain.setValueAtTime(0.0005, now + delay);
+      gain.gain.linearRampToValueAtTime(peak, now + delay + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + delay + dur);
+      osc.connect(gain);
+      if (toMusicBus && this.musicBus) gain.connect(this.musicBus);
+      else route(gain);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.03);
+    };
+    const softNoise = (dur, hz0, hz1, q, peak) => {
+      if (!this.noiseBuffer) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filt = ctx.createBiquadFilter();
+      filt.type = "bandpass";
+      filt.frequency.setValueAtTime(hz0, now);
+      if (hz1 !== hz0) filt.frequency.exponentialRampToValueAtTime(hz1, now + dur);
+      filt.Q.value = q;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0005, now);
+      gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.12, dur * 0.3));
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+      src.connect(filt);
+      filt.connect(gain);
+      route(gain);
+      src.start(now);
+      src.stop(now + dur + 0.04);
+    };
+
+    if (biomeId === "meadow") {
+      softTone(1760, 2040, 0.07, "sine", 0.009, 0);
+      softTone(1920, 2220, 0.07, "sine", 0.008, 0.11);
+    } else if (biomeId === "cliffside") {
+      softNoise(0.40, 880, 560, 1.4, 0.011);
+    } else if (biomeId === "orchard") {
+      softNoise(0.18, 820, 680, 1.2, 0.010);
+      softTone(185, 164, 0.15, "triangle", 0.008, 0.08);
+    } else if (biomeId === "bamboo") {
+      const notes = [1046.5, 1174.66, 1318.5, 1567.98];
+      const f0 = notes[Math.floor(Math.random() * notes.length)];
+      softTone(f0, f0, 1.3, "sine", 0.012, 0, true);
+    } else if (biomeId === "lotus") {
+      if (Math.random() < 0.7) {
+        softTone(680, 980, 0.055, "sine", 0.011, 0);
+      } else {
+        softTone(185, 225, 0.08, "triangle", 0.009, 0);
+        softTone(185, 225, 0.08, "triangle", 0.008, 0.14);
+      }
+    } else if (biomeId === "glasshouse") {
+      softNoise(0.45, 290, 350, 2.2, 0.010);
+      softTone(1568, 1560, 0.28, "sine", 0.009, 0.12);
+    } else if (biomeId === "ruins") {
+      softTone(1318.5, 1318.5, 1.6, "sine", 0.009, 0, true);
+      softTone(1975.5, 1975.5, 1.5, "sine", 0.007, 0.08, true);
+    } else if (biomeId === "shrine") {
+      softTone(523.25, 523.25, 1.8, "sine", 0.009, 0, true);
+      softTone(1046.5, 1046.5, 1.6, "sine", 0.006, 0.04, true);
+    }
+  }
+
+  tickAmbience(dt, musicKey, paused, explicitMoodId = "auto", duckRain = false, quietSnowWalk = false, biomeId = "") {
     if (!this.ctx || this.ctx.state !== "running") return;
+    this.ambienceClock += dt;
+    const ambBiome = biomeId || musicKey || "meadow";
     this.activeMoodId = explicitMoodId || "auto";
     this._duckRain = Boolean(duckRain);
+    const quietGain = quietSnowWalk ? 0.3 : 1.0;
     const profile = explicitMoodId !== "auto" ? TRACK_PROFILES[explicitMoodId] : null;
     const desiredRain = this._duckRain ? 0 : Math.max(this.baseRainTarget, profile?.rainBed || 0);
-    const targetRain = this.muted ? 0 : desiredRain * 0.068;
+    const targetRain = this.muted ? 0 : desiredRain * 0.068 * quietGain;
     if (this.rainGain) this.rainGain.gain.setTargetAtTime(targetRain, this.ctx.currentTime, 0.35);
+
+    const breezeMap = {
+      meadow: [480, 0.45, 0.011],
+      cliffside: [640, 0.55, 0.015 + 0.003 * Math.sin(this.ambienceClock * 0.7)],
+      orchard: [380, 0.50, 0.012],
+      bamboo: [540, 0.65, 0.010],
+      lotus: [360, 0.50, 0.009],
+      glasshouse: [310, 0.85, 0.013],
+      ruins: [720, 0.60, 0.012],
+      shrine: [420, 0.50, quietSnowWalk ? 0.004 : 0.008],
+    };
+    const [bHz, bQ, bVol] = breezeMap[ambBiome] || breezeMap.meadow;
+    if (this.breezeFilter) {
+      this.breezeFilter.frequency.setTargetAtTime(bHz, this.ctx.currentTime, 0.8);
+      this.breezeFilter.Q.setTargetAtTime(bQ, this.ctx.currentTime, 0.8);
+    }
     if (this.breezeGain) {
-      const breezeTarget = this.muted || paused ? 0 : 0.011;
+      const breezeTarget = this.muted || paused ? 0 : bVol * quietGain;
       this.breezeGain.gain.setTargetAtTime(breezeTarget, this.ctx.currentTime, 0.6);
+    }
+    if (!this.muted && !paused && !this._duckRain && !quietSnowWalk) {
+      this.ambientDetailTimer -= dt;
+      if (this.ambientDetailTimer <= 0) {
+        this.ambientDetailTimer = 2.8 + Math.random() * 2.4;
+        this._triggerBiomeAmbientDetail(ambBiome);
+      }
     }
     if (this.muted) return;
 
@@ -552,23 +663,23 @@ export class GardenAudio {
     const prog = BIOME_PROGRESSIONS[key];
     const chord = prog[this.chordIdx % prog.length];
 
-    // 1. Breathing harmonic string pad (distinct tempo & warmth per Gramophone mood!).
+    // 1. Breathing harmonic string pad (hushed gently on the quiet snow walk before the Wishing Tree).
     this.padTimer -= dt;
     if (this.padTimer <= 0) {
-      const padPeak = profile ? profile.padGain : 0.021;
-      const bassPeak = profile ? profile.bassGain : 0.032;
-      const fifthPeak = profile ? profile.fifthGain : 0.019;
+      const padPeak = (profile ? profile.padGain : 0.021) * (quietSnowWalk ? 0.45 : 1.0);
+      const bassPeak = (profile ? profile.bassGain : 0.032) * (quietSnowWalk ? 0.45 : 1.0);
+      const fifthPeak = (profile ? profile.fifthGain : 0.019) * (quietSnowWalk ? 0.45 : 1.0);
       this._warmPad(chord.pad, (profile ? profile.padSec : 5.6) + 1.2, paused ? padPeak * 0.55 : padPeak);
       this._playMoodVoice(profile ? profile.voice : "felt", chord.pad[0], 3.8, paused ? bassPeak * 0.6 : bassPeak, 0.02);
       this._playMoodVoice(profile ? profile.voice : "felt", chord.pad[1], 2.9, paused ? fifthPeak * 0.6 : fifthPeak, profile?.stepSec || 0.58);
-      this.padTimer = profile ? profile.padSec : 5.2;
+      this.padTimer = quietSnowWalk ? 7.4 : (profile ? profile.padSec : 5.2);
       this.chordIdx = (this.chordIdx + 1) % prog.length;
       if (this.chordIdx === 0 && !profile) {
         this.patternIdx = (this.patternIdx + 1) % PHRASE_PATTERNS.length;
       }
     }
 
-    // 2. Track-specific melody phrasing & timbre (clearly audible difference across moods!).
+    // 2. Track-specific melody phrasing & timbre (sparse felt-piano notes only during quietSnowWalk!).
     this.musicTimer -= dt;
     if (this.musicTimer <= 0) {
       const pat = profile ? profile.pattern : PHRASE_PATTERNS[this.patternIdx % PHRASE_PATTERNS.length];
@@ -578,17 +689,19 @@ export class GardenAudio {
         const octMul = profile ? profile.octaveShift : 1;
         const rawHz = chord.melody[deg % chord.melody.length] * octMul;
         const noteHz = rawHz > 1650 ? rawHz * 0.5 : (rawHz < 220 ? rawHz * 2 : rawHz);
-        const velBase = paused ? (profile ? profile.melodyGain * 0.5 : 0.022) : (profile ? profile.melodyGain : 0.042);
+        const velBase = (paused ? (profile ? profile.melodyGain * 0.5 : 0.022) : (profile ? profile.melodyGain : 0.042)) * (quietSnowWalk ? 0.72 : 1.0);
         const vel = velBase * (0.86 + Math.random() * 0.24);
-        this._playMoodVoice(profile ? profile.voice : "felt", noteHz, profile?.voice === "musicbox" ? 1.9 : 2.6, vel, 0);
-        const graceProb = profile ? profile.graceChance : 0.24;
+        this._playMoodVoice(quietSnowWalk ? "felt" : (profile ? profile.voice : "felt"), noteHz, profile?.voice === "musicbox" ? 1.9 : 2.6, vel, 0);
+        const graceProb = quietSnowWalk ? 0 : (profile ? profile.graceChance : 0.24);
         if (!paused && Math.random() < graceProb) {
           const graceRaw = chord.melody[(deg + 2) % chord.melody.length] * octMul;
           const graceHz = graceRaw > 1650 ? graceRaw * 0.5 : (graceRaw < 220 ? graceRaw * 2 : graceRaw);
           this._playMoodVoice(profile ? profile.voice : "felt", graceHz, 1.8, vel * 0.45, 0.14);
         }
       }
-      if (profile) {
+      if (quietSnowWalk) {
+        this.musicTimer = 1.65 + Math.random() * 0.55;
+      } else if (profile) {
         const swing = profile.voice === "rhodes" && (this.stepIdx % 2 === 1) ? 0.08 : 0;
         this.musicTimer = profile.stepSec + swing;
       } else {
@@ -1052,9 +1165,22 @@ export class GardenAudio {
     this._feltPiano(1046.5, 0.72, 0.034, 0.045);
   }
 
-  // Delicate porcelain mug clink for Auntie Mei's Elders & Granny Wen's shared cider!
+  // Delicate porcelain mug clink for Teahouse Elders & Orchard Cider!
   playMugClink() {
     this._tone(1760, 1740, 0.22, "sine", 0.028, 0);
     this._tone(2349.32, 2320, 0.28, "sine", 0.022, 0.03);
+  }
+
+  // Warm low wood/stone thud for Cart bumps and Clocktower landings.
+  playThud() {
+    this._tone(132, 56, 0.14, "triangle", 0.052, 0);
+    this._noiseBurst(0.06, 260, 0.9, 0.036);
+  }
+
+  // Crisp 3-note pentatonic chime for completing a chapter task.
+  playTaskDone() {
+    this._feltPiano(523.25, 0.45, 0.036, 0);
+    this._feltPiano(659.25, 0.52, 0.036, 0.07);
+    this._feltPiano(783.99, 0.72, 0.04, 0.14);
   }
 }

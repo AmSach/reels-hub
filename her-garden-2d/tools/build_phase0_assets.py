@@ -385,6 +385,12 @@ def draw_pagoda_silhouette(img: Image.Image, center_x: int, base_y: int) -> None
     body_col = rgba("far_plum")
     eave_col = rgba("ink_plum")
     win_col = rgba("gold_glow")
+    # Stepped stone plinth terrace anchoring the pagoda solidly onto the distant ridge.
+    draw.rectangle([center_x - 14, base_y - 1, center_x + 14, base_y + 3], fill=eave_col)
+    draw.line([center_x - 13, base_y - 1, center_x + 13, base_y - 1], fill=rgba("cloud_shadow"))
+    draw.rectangle([center_x - 17, base_y + 3, center_x + 17, base_y + 15], fill=body_col)
+    for sx in (center_x - 12, center_x - 4, center_x + 4, center_x + 12):
+        draw.line([sx, base_y + 4, sx, base_y + 14], fill=eave_col)
     for tier in range(5):
         tier_w = 24 - tier * 3
         tier_h = 8

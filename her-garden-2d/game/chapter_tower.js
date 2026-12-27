@@ -206,7 +206,7 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     resetTimer: 0,
     resetReason: "",
     heroLine:
-      "Ground door's rusted shut, so we climb the clockwork! Meet me at the chalk mark [E] and I'll boost you up high ledges!",
+      "Door's rusted shut. Stand on the chalk mark and I'll boost you up.",
     heroLineTimer: 5.0,
     poppyLine: "",
     poppyLineTimer: 0,
@@ -263,7 +263,7 @@ function lockWishChoice(state, wishIdx, audio, helpers) {
   state.poppyLine = chosen.poppyText;
   state.poppyLineTimer = 4.2;
   state.heroLine =
-    "My wish? Against festival rules to tell before the Wishing Tree. Ask me again under the branches.";
+    "Not telling my wish yet. Ask me under the Wishing Tree.";
   state.heroLineTimer = 5.4;
   state.emoteActor = "both";
   state.emoteIdx = 1;
@@ -286,7 +286,7 @@ export function interactTowerChapter(state, audio, helpers) {
       audio?.playVictorySwell?.();
       spawnMeteorShower(state);
       pushTowerSparks(state, 256, 92, 24, ["#fad672", "#fff4e2", "#f8bcc8"]);
-      state.poppyLine = "Look at all the village lanterns answering down in the valley!";
+      state.poppyLine = "Whoa, you can see the whole street light up from here.";
       state.poppyLineTimer = 2.6;
     }
     return true;
@@ -314,7 +314,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.hitstopTimer = 0.05;
     audio?.playUpdraftWhoosh?.();
     pushTowerSparks(state, state.px, state.py - 12, 14, ["#fad672", "#fff4e2", "#f8bcc8"]);
-    state.heroLine = "Up you go! Unroll the hemp rope spool [E] on top so I can climb up after you!";
+    state.heroLine = "Up you go, drop the rope once you're up.";
     state.heroLineTimer = 3.8;
     return true;
   }
@@ -347,7 +347,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.hitstopTimer = 0.05;
     audio?.playUpdraftWhoosh?.();
     pushTowerSparks(state, state.px, state.py - 12, 14, ["#fad672", "#fff4e2", "#f8bcc8"]);
-    state.heroLine = "Nice vault! Unlatch the brass rope spool [E] so I can climb up to the clock face!";
+    state.heroLine = "Toss that rope down so I can come up.";
     state.heroLineTimer = 3.8;
     return true;
   }
@@ -408,10 +408,10 @@ function advanceTowerFloor(state, nextBeat, audio, helpers) {
   state.stageBannerTimer = 2.3;
   if (nextBeat === 3) {
     state.heroLine =
-      "Wide gap across the clock dial... wait for that giant brass minute hand to swing level and ride it up!";
+      "Wait for the minute hand to line up level, then hop on.";
     state.heroLineTimer = 4.8;
   } else if (nextBeat === 4) {
-    state.heroLine = "Almost at the balcony! Hold [S] or [E] on the ivy stones whenever the belfry pennant flutters!";
+    state.heroLine = "Wind's crazy up here - hang onto the ivy when the flag snaps.";
     state.heroLineTimer = 4.8;
   }
 }
@@ -429,6 +429,13 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (state.hitstopTimer > 0) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
     return;
+  }
+  // NaN / bounds anti-softlock watchdog for Clocktower climb.
+  if (!Number.isFinite(state.px) || !Number.isFinite(state.py) || !Number.isFinite(state.pvx) || !Number.isFinite(state.pvy) || state.py > 278 || state.px < -24) {
+    state.px = Math.max(24, Number(state.checkpointX) || 88);
+    state.py = 192;
+    state.pvx = 0;
+    state.pvy = 0;
   }
 
   state.animTime += dt;
@@ -500,14 +507,14 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
         state.py = BALCONY_SUMMIT_Y;
         state.hx = 244;
         state.hy = BALCONY_SUMMIT_Y;
-        state.heroLine = "We made the summit belfry! Pull the crimson bell rope [E] with me to wake the valley lanterns!";
+        state.heroLine = "Made it. Wanna ring the bell?";
         state.heroLineTimer = 4.2;
       }
       return;
     }
 
     if (state.finalePhase === "bell_ring") {
-      if (!state.bellRung && (keys?.has?.("Space") || keys?.has?.("Enter") || state.finaleTimer >= 2.2)) {
+      if (!state.bellRung && (keys?.has?.("Space") || keys?.has?.("Enter") || keys?.has?.("KeyE") || state.finaleTimer >= 2.2)) {
         interactTowerChapter(state, audio, helpers);
       }
       if (state.bellRung && state.finaleTimer >= 2.35) {
@@ -518,11 +525,11 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
           const statsObj = helpers?.stats || state._localStats;
           awardFestivalLight(statsObj, "clocktower");
           const effort = getEffortCelebrationLine(statsObj, "tower", "R.");
-          state.heroLine = `${effort.line} Shooting stars right over the belfry - make a wish quick!`;
+          state.heroLine = `${effort.line} Make a wish before they stop.`;
           state.heroLineTimer = 5.2;
           helpers?.onSignature?.({
             id: "clocktower",
-            caption: "Above the whole valley.",
+            caption: "Top of the clocktower",
             focusX: 256,
             focusY: 120,
             festivalLightId: "clocktower",
@@ -533,16 +540,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
       return;
     }
 
-    if (state.finalePhase === "bell_ring" && !state.bellRung) {
-      const prompt = "E RING SUMMIT FESTIVAL BELL!";
-      const pw = prompt.length * 4 + 14;
-      const px = Math.round(240 - pw * 0.5);
-      ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
-      ctx.fillRect(px, 204, pw, 13);
-      ctx.strokeStyle = "#fad672";
-      ctx.strokeRect(px + 0.5, 204.5, pw - 1, 12);
-      drawPixelText(ctx, px + 7, 208, prompt, "#fad672", "#1b1224");
-    } else if (state.finalePhase === "wish_choice") {
+    if (state.finalePhase === "wish_choice") {
       if (keys?.has?.("Digit1") || keys?.has?.("KeyA") || keys?.has?.("ArrowLeft")) {
         state.selectedWishIdx = 0;
       } else if (keys?.has?.("Digit2") || keys?.has?.("KeyD") || keys?.has?.("ArrowRight")) {
@@ -559,7 +557,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     }
 
     if (state.finalePhase === "stargaze") {
-      if (state.finaleTimer >= 2.4 && (keys?.has?.("Space") || keys?.has?.("Enter"))) {
+      if (state.finaleTimer >= 2.4 && (keys?.has?.("Space") || keys?.has?.("Enter") || keys?.has?.("KeyE"))) {
         state.won = true;
         state.exiting = true;
       } else if (state.finaleTimer >= 9.5) {
@@ -658,8 +656,8 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (compassTick.shouldNudge && state.heroLineTimer <= 0.2) {
     state.heroLine =
       state.beat === 3
-        ? "Hop onto the brass minute hand when it swings left to 9-o'clock and ride it up to the belfry!"
-        : "Stand with me at the glowing chalk mark and press [E] so I can boost you onto the high ledge!";
+        ? "Hop on the minute hand at 9 o'clock and ride it up."
+        : "Stand at the chalk mark so I can boost you up.";
     state.heroLineTimer = 4.4;
   }
 
@@ -857,7 +855,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     state.shakeTimer = 0.25;
     audio?.playBridgeCrack?.();
     pushTowerSparks(state, 236, BALCONY_SUMMIT_Y + 4, 16, ["#a6a5ba", "#fad672", "#fff4e2"]);
-    state.heroLine = "Got your wrist - stone lip gave out, pull up with me!";
+    state.heroLine = "Got you, ledge broke. Pull up.";
     state.heroLineTimer = 2.0;
     return;
   }
@@ -1340,21 +1338,13 @@ export function drawTowerChapter(
 
     drawPixelText(ctx, 10, 11, "ESC BREATHER", "#f2d6cc", "#1b1224");
 
-    if (state.finalePhase === "bell_ring" && !state.bellRung) {
-      const prompt = "E RING SUMMIT FESTIVAL BELL!";
-      const pw = prompt.length * 4 + 14;
-      const px = Math.round(240 - pw * 0.5);
-      ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
-      ctx.fillRect(px, 204, pw, 13);
-      ctx.strokeStyle = "#fad672";
-      ctx.strokeRect(px + 0.5, 204.5, pw - 1, 12);
-      drawPixelText(ctx, px + 7, 208, prompt, "#fad672", "#1b1224");
-    } else if (state.finalePhase === "wish_choice") {
+    if (state.finalePhase === "wish_choice") {
       ctx.fillStyle = "rgba(27, 18, 36, 0.94)";
       ctx.fillRect(72, 188, 336, 52);
       ctx.strokeStyle = "#fad672";
       ctx.strokeRect(72.5, 188.5, 335, 51);
-      drawPixelText(ctx, 134, 194, "MAKE A METEOR SHOWER WISH [E]:", "#fad672", "#1b1224");
+      const wishBtn = (typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900)) ? "(A)" : "[E]";
+      drawPixelText(ctx, 134, 194, `MAKE A METEOR SHOWER WISH ${wishBtn}:`, "#fad672", "#1b1224");
       for (let idx = 0; idx < WISH_OPTIONS.length; idx++) {
         const selected = state.selectedWishIdx === idx;
         const rowY = 207 + idx * 14;
@@ -1374,7 +1364,8 @@ export function drawTowerChapter(
     } else if (state.finalePhase === "stargaze" && state.finaleTimer >= 1.2) {
       drawPixelText(ctx, 178, 224, "E DESCEND TOGETHER", "#fad672", "#1b1224");
     } else {
-      const ctrlText = "[A/D] MOVE  [SPACE] x2  [E] BOOST/ROPE  [S] IVY";
+      const isTouch = typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900);
+      const ctrlText = isTouch ? "D-PAD MOVE  UP x2  A BOOST/ROPE  DOWN IVY" : "[A/D] MOVE  [W] x2  [E] BOOST/ROPE  [S] IVY";
       drawPixelText(
         ctx,
         Math.round(240 - ctrlText.length * 2),

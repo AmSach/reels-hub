@@ -75,6 +75,15 @@ function isFogForestCleared(runtime) {
   return Boolean(hasFestivalLight(runtime, "fog_reunion") || Number(beatsCleared.fog || 0) >= 3);
 }
 
+function isFogTrailWon(runtime) {
+  return isFogForestCleared(runtime);
+}
+
+function isClocktowerWon(runtime) {
+  const beatsCleared = runtime?.stats?.memory?.beatsCleared || {};
+  return Boolean(hasFestivalLight(runtime, "clocktower") || Number(beatsCleared.tower || 0) >= 3);
+}
+
 function isSkyLanternBossCleared(runtime) {
   return Boolean(runtime?.boss?.defeated);
 }
@@ -97,22 +106,19 @@ export const STORY_BRIDGES = [
   {
     id: "BR-01",
     bridgeGroup: "BR-01",
-    title: "THE SUNSET PACT",
+    title: "WINDMILL RIDGE",
     minX: 1748,
     maxX: 1844,
     heroX: 1776,
     heroY: 192,
     heroFacing: 1,
     propKind: "valley_overlook_kites",
-    duration: 10.5,
-    checkPrecondition: (runtime) => {
-      const poppyCount = Number(runtime?.stats?.items?.poppies || 0);
-      return poppyCount >= 3 || Boolean(runtime?.stats?.hairpinUnlocked);
-    },
+    duration: 9.2,
+    checkPrecondition: () => true,
     shots: [
       {
         from: 0.0,
-        to: 3.5,
+        to: 3.0,
         focusX: 1768,
         heroX0: 1762,
         heroX1: 1778,
@@ -121,22 +127,22 @@ export const STORY_BRIDGES = [
         sfx: "bell",
         bellNote: 0,
         speaker: "hero",
-        line: "Look past the ridge - see that giant Wishing Tree glowing on the snowy peak?",
+        line: "Whoa, wind picks up fast up here.",
       },
       {
-        from: 3.5,
-        to: 7.1,
+        from: 3.0,
+        to: 6.1,
         focusX: 1808,
         heroX0: 1778,
         heroX1: 1784,
         heroFacing: -1,
         heroFrame: 0,
-        speaker: "hero",
-        line: "Tonight is the Moonrise Lantern Festival. Half the valley helped me set up our walk.",
+        speaker: "poppy",
+        line: "Are those two kites tied to the fence?",
       },
       {
-        from: 7.1,
-        to: 10.5,
+        from: 6.1,
+        to: 9.2,
         focusX: 1790,
         heroX0: 1784,
         heroX1: 1792,
@@ -144,7 +150,7 @@ export const STORY_BRIDGES = [
         heroFrame: 3,
         sfx: "wind",
         speaker: "hero",
-        line: "Two diamond kites are waiting up on Windmill Ridge to set the evening breeze!",
+        line: "Left them earlier. Bet yours tangles first.",
       },
     ],
   },
@@ -158,12 +164,12 @@ export const STORY_BRIDGES = [
     heroY: 192,
     heroFacing: 1,
     propKind: "rotten_plank_dust",
-    duration: 9.2,
+    duration: 6.4,
     checkPrecondition: (runtime) => !isBridgeRunDone(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.1,
+        to: 3.2,
         focusX: 3398,
         heroX0: 3388,
         heroX1: 3398,
@@ -171,82 +177,18 @@ export const STORY_BRIDGES = [
         heroFrame: 4,
         sfx: "bridgeCrack",
         speaker: "hero",
-        line: "Whoa - easy! Winter damp chewed right through these canyon planks.",
+        line: "Half these planks look chewed through.",
       },
       {
-        from: 3.1,
-        to: 6.2,
-        focusX: 3422,
+        from: 3.2,
+        to: 6.4,
+        focusX: 3408,
         heroX0: 3398,
         heroX1: 3400,
         heroFacing: -1,
         heroFrame: 0,
-        speaker: "hero",
-        line: "Watch which boards glow amber and shed dust before they drop.",
-      },
-      {
-        from: 6.2,
-        to: 9.2,
-        focusX: 3408,
-        heroX0: 3400,
-        heroX1: 3400,
-        heroFacing: -1,
-        heroFrame: 3,
-        speaker: "hero",
-        line: "Stay three steps behind me - if the far cable snaps, jump for my hand!",
-      },
-    ],
-  },
-  {
-    id: "BR-02b",
-    bridgeGroup: "BR-02",
-    title: "CLIFF BREATHER & CINNAMON WIND",
-    minX: 3662,
-    maxX: 3768,
-    heroX: 3692,
-    heroY: 192,
-    heroFacing: -1,
-    propKind: "cinnamon_breeze",
-    duration: 9.6,
-    checkPrecondition: (runtime) => isBridgeRunDone(runtime),
-    shots: [
-      {
-        from: 0.0,
-        to: 3.3,
-        focusX: 3694,
-        heroX0: 3692,
-        heroX1: 3692,
-        heroFacing: -1,
-        heroFrame: 6,
-        duetCell: [3, 4],
-        duetOwnsPoppy: true,
-        speaker: "hero",
-        line: "Okay... heart rate officially double normal. My wrist is fine, promise.",
-      },
-      {
-        from: 3.3,
-        to: 6.5,
-        focusX: 3698,
-        heroX0: 3692,
-        heroX1: 3692,
-        heroFacing: -1,
-        heroFrame: 0,
-        duetCell: [3, 4],
-        duetOwnsPoppy: true,
         speaker: "poppy",
-        line: "Half a second to spare! Don't go testing the next bridge with your boot.",
-      },
-      {
-        from: 6.5,
-        to: 9.6,
-        focusX: 3710,
-        heroX0: 3686,
-        heroX1: 3694,
-        heroFacing: 1,
-        heroFrame: 3,
-        sfx: "wind",
-        speaker: "hero",
-        line: "Smell that cinnamon? Granny Wen's pressing festival cider up on Orchard Hill!",
+        line: "Stop kicking them then. Go, I'm behind you.",
       },
     ],
   },
@@ -260,46 +202,33 @@ export const STORY_BRIDGES = [
     heroY: 192,
     heroFacing: 1,
     propKind: "snapped_wheel_chock",
-    duration: 9.0,
+    duration: 6.6,
     checkPrecondition: (runtime) => !isCiderCartWon(runtime),
     shots: [
       {
         from: 0.0,
-        to: 2.9,
+        to: 3.3,
         focusX: 3888,
         heroX0: 3878,
         heroX1: 3890,
         heroFacing: 1,
         heroFrame: 4,
         sfx: "bridgeCrack",
-        speaker: "Granny Wen",
+        speaker: "Orchard Granny",
         speakerX: 3908,
         speakerY: 192,
-        line: "My wooden wheel-chock just split! All the festival apple cider is rolling downhill!",
+        line: "Wheel-block just cracked.",
       },
       {
-        from: 2.9,
-        to: 6.0,
+        from: 3.3,
+        to: 6.6,
         focusX: 3894,
         heroX0: 3890,
         heroX1: 3894,
         heroFacing: -1,
         heroFrame: 3,
         speaker: "hero",
-        line: "Hop the tailboard with me! If wind spun a sign, follow the chalk arrows on the dirt.",
-      },
-      {
-        from: 6.0,
-        to: 9.0,
-        focusX: 3892,
-        heroX0: 3894,
-        heroX1: 3896,
-        heroFacing: 1,
-        heroFrame: 0,
-        sfx: "bell",
-        bellNote: 2,
-        speaker: "hero",
-        line: "Steer with me by the Cider Cart gate [E] before those barrels hit the orchard wall!",
+        line: "Hop the back board before the barrels go.",
       },
     ],
   },
@@ -313,12 +242,12 @@ export const STORY_BRIDGES = [
     heroY: 192,
     heroFacing: -1,
     propKind: "shared_cider_mug",
-    duration: 10.2,
+    duration: 8.4,
     checkPrecondition: (runtime) => isCiderCartWon(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.4,
+        to: 2.8,
         focusX: 4304,
         heroX0: 4296,
         heroX1: 4302,
@@ -326,22 +255,22 @@ export const STORY_BRIDGES = [
         heroFrame: 0,
         sfx: "mugClink",
         speaker: "hero",
-        line: "Not one barrel cracked! Granny Wen poured us hot spiced cider - warm your hands.",
+        line: "Not one barrel broke. Mug's still hot.",
       },
       {
-        from: 3.4,
-        to: 6.8,
+        from: 2.8,
+        to: 5.6,
         focusX: 4298,
         heroX0: 4302,
         heroX1: 4300,
         heroFacing: -1,
-        heroFrame: 6,
-        speaker: "hero",
-        line: "Careful, the rim is hot. Still got an apple-stem dent in my hair from that jump.",
+        heroFrame: 0,
+        speaker: "poppy",
+        line: "You smell like crushed apples.",
       },
       {
-        from: 6.8,
-        to: 10.2,
+        from: 5.6,
+        to: 8.4,
         focusX: 4326,
         heroX0: 4300,
         heroX1: 4308,
@@ -349,112 +278,99 @@ export const STORY_BRIDGES = [
         heroFrame: 3,
         sfx: "lantern",
         speaker: "hero",
-        line: "Look east - fireflies are waking in Bamboo Grove. Jiya needs them for the lane!",
+        line: "Better than mud. Bamboo path's down the hill.",
       },
     ],
   },
   {
     id: "BR-04a",
     bridgeGroup: "BR-04",
-    title: "THE UNLIT FESTIVAL STREET",
+    title: "DARK BAMBOO LANE",
     minX: 5436,
     maxX: 5544,
     heroX: 5466,
     heroY: 208,
     heroFacing: -1,
-    propKind: "jiya_dark_lantern",
-    duration: 9.4,
+    propKind: "unlit_street_lantern",
+    duration: 6.6,
     checkPrecondition: (runtime) => !isFireflySwarmWon(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.2,
+        to: 3.3,
         focusX: 5462,
         heroX0: 5452,
         heroX1: 5466,
         heroFacing: 1,
         heroFrame: 0,
-        speaker: "Jiya",
-        speakerX: 5482,
-        speakerY: 208,
-        line: "Every paper lantern down Bamboo Lane is still dark. The golden swarm fell asleep in the canopy!",
+        speaker: "poppy",
+        line: "Every lamp on this street is out.",
       },
       {
-        from: 3.2,
-        to: 6.3,
-        focusX: 5478,
+        from: 3.3,
+        to: 6.6,
+        focusX: 5472,
         heroX0: 5466,
         heroX1: 5470,
         heroFacing: -1,
         heroFrame: 3,
         sfx: "bell",
         bellNote: 1,
-        speaker: "Jiya",
-        speakerX: 5482,
-        speakerY: 208,
-        line: "Ring the three wind-bells in Gold, Rose, Mint order and the whole lane lights up!",
-      },
-      {
-        from: 6.3,
-        to: 9.4,
-        focusX: 5468,
-        heroX0: 5470,
-        heroX1: 5474,
-        heroFacing: -1,
-        heroFrame: 0,
         speaker: "hero",
-        line: "Watch the chime colors as you ring each bell up in the bamboo - we will wake the whole grove!",
+        line: "Hear those three iron bells? Ring them once.",
       },
     ],
   },
   {
     id: "BR-04b",
     bridgeGroup: "BR-04",
-    title: "HEART OF THIRTY-SIX FIREFLIES",
-    minX: 6540,
-    maxX: 6668,
-    heroX: 6568,
+    title: "BAMBOO STREET LIGHTS",
+    minX: 6560,
+    maxX: 6692,
+    heroX: 6606,
     heroY: 192,
     heroFacing: -1,
     propKind: "firefly_street_ignite",
-    duration: 11.2,
+    duration: 10.8,
     checkPrecondition: (runtime) => isFireflySwarmWon(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.8,
-        focusX: 6560,
-        heroX0: 6558,
-        heroX1: 6568,
+        to: 3.6,
+        focusX: 6612,
+        heroX0: 6596,
+        heroX1: 6606,
         heroFacing: -1,
-        heroFrame: 0,
+        heroFrame: 3,
         sfx: "lantern",
-        speaker: "hero",
-        line: "Hold still - all thirty-six fireflies are circling right around us!",
+        speaker: "poppy",
+        line: "Look up. One by one.",
       },
       {
-        from: 3.8,
-        to: 7.6,
-        focusX: 6582,
-        heroX0: 6568,
-        heroX1: 6576,
+        from: 3.6,
+        to: 7.4,
+        focusX: 6614,
+        heroX0: 6610,
+        heroX1: 6610,
         heroFacing: 1,
-        heroFrame: 3,
+        heroFrame: 0,
+        duetCell: [4, 2],
+        duetOwnsPoppy: true,
         sfx: "bell",
         bellNote: 3,
-        speaker: "poppy",
-        line: "Look up - Jiya's overhead lanterns are lighting one by one down the whole bamboo lane!",
+        speaker: "hero",
+        line: "Hold still - bamboo leaf.",
       },
       {
-        from: 7.6,
-        to: 11.2,
-        focusX: 6574,
-        heroX0: 6572,
-        heroX1: 6576,
-        heroFacing: -1,
+        from: 7.4,
+        to: 10.8,
+        focusX: 6614,
+        heroX0: 6610,
+        heroX1: 6606,
+        heroFacing: 1,
         heroFrame: 6,
         speaker: "hero",
-        line: "Uh-oh. Felt a raindrop on my nose. Monsoon clouds just rolled over Lotus Pond!",
+        line: "...Got it. Think I just felt rain.",
       },
     ],
   },
@@ -468,258 +384,91 @@ export const STORY_BRIDGES = [
     heroY: 192,
     heroFacing: -1,
     propKind: "red_umbrella_open",
-    duration: 9.8,
-    checkPrecondition: () => true,
-    shots: [
-      {
-        from: 0.0,
-        to: 3.2,
-        focusX: 8012,
-        heroX0: 8044,
-        heroX1: 8028,
-        heroFacing: -1,
-        heroFrame: 5,
-        sfx: "umbrella",
-        speaker: "hero",
-        line: "Got you! Step under the red umbrella before the cloudburst soaks your ribbon.",
-      },
-      {
-        from: 3.2,
-        to: 6.6,
-        focusX: 8028,
-        heroX0: 8022,
-        heroX1: 8024,
-        heroFacing: -1,
-        heroFrame: 5,
-        speaker: "hero",
-        line: "Rain wrecked my schedule anyway... hear the drops keeping waltz time on the puddles?",
-      },
-      {
-        from: 6.6,
-        to: 9.8,
-        focusX: 8042,
-        heroX0: 8024,
-        heroX1: 8032,
-        heroFacing: -1,
-        heroFrame: 5,
-        sfx: "bell",
-        bellNote: 2,
-        speaker: "hero",
-        line: "One dance before the sky clears? Let the rain catch up with us.",
-      },
-    ],
-  },
-  {
-    id: "BR-05b",
-    bridgeGroup: "BR-05",
-    title: "CLEARING STARS OVER THE GLASSHOUSE",
-    minX: 8792,
-    maxX: 8916,
-    heroX: 8820,
-    heroY: 208,
-    heroFacing: 1,
-    propKind: "clearing_stars",
     duration: 9.2,
     checkPrecondition: () => true,
     shots: [
       {
         from: 0.0,
-        to: 3.1,
-        focusX: 8814,
-        heroX0: 8806,
-        heroX1: 8820,
-        heroFacing: 1,
-        heroFrame: 0,
-        sfx: "season",
-        seasonIdx: 3,
-        speaker: "hero",
-        line: "Look up - the monsoon clouds just parted cleanly in two.",
-      },
-      {
-        from: 3.1,
-        to: 6.2,
-        focusX: 8846,
-        heroX0: 8820,
-        heroX1: 8826,
-        heroFacing: 1,
-        heroFrame: 3,
-        speaker: "poppy",
-        line: "Every first evening star is mirroring straight off the Glasshouse conservatory dome ahead.",
-      },
-      {
-        from: 6.2,
-        to: 9.2,
-        focusX: 8832,
-        heroX0: 8826,
-        heroX1: 8832,
+        to: 3.0,
+        focusX: 8012,
+        heroX0: 8044,
+        heroX1: 8022,
         heroFacing: -1,
-        heroFrame: 0,
+        heroFrame: 5,
+        sfx: "umbrella",
         speaker: "hero",
-        line: "And the Lantern Night Market lanterns just lit up past the canal. Come on!",
+        line: "Get under before it pours.",
+      },
+      {
+        from: 3.0,
+        to: 6.1,
+        focusX: 8016,
+        heroX0: 8022,
+        heroX1: 8022,
+        heroFacing: -1,
+        heroFrame: 5,
+        speaker: "poppy",
+        line: "Your whole left shoulder's soaked.",
+      },
+      {
+        from: 6.1,
+        to: 9.2,
+        focusX: 8032,
+        heroX0: 8022,
+        heroX1: 8022,
+        heroFacing: -1,
+        heroFrame: 5,
+        speaker: "hero",
+        line: "Already wet. Come on.",
       },
     ],
   },
   {
     id: "BR-06",
     bridgeGroup: "BR-06",
-    title: "BEHIND HIS BACK AT THE BAZAAR",
-    minX: 9822,
-    maxX: 9886,
-    heroX: 9844,
+    title: "OUTSIDE THE NIGHT MARKET",
+    minX: 9788,
+    maxX: 9852,
+    heroX: 9818,
     heroY: 208,
     heroFacing: -1,
-    propKind: "hidden_gold_card",
-    duration: 9.6,
+    propKind: "none",
+    duration: 9.0,
     checkPrecondition: () => true,
     shots: [
       {
         from: 0.0,
-        to: 3.2,
-        focusX: 9838,
-        heroX0: 9840,
-        heroX1: 9844,
+        to: 3.0,
+        focusX: 9816,
+        heroX0: 9810,
+        heroX1: 9818,
         heroFacing: -1,
-        heroFrame: 6,
-        duetCell: [4, 0],
+        heroFrame: 0,
         speaker: "poppy",
-        line: "Wait a second. What was that gold-stamped card you just shoved behind your coat?",
+        line: "Trying to clear out the whole market?",
       },
       {
-        from: 3.2,
-        to: 6.4,
-        focusX: 9844,
-        heroX0: 9844,
-        heroX1: 9846,
-        heroFacing: -1,
+        from: 3.0,
+        to: 6.0,
+        focusX: 9822,
+        heroX0: 9818,
+        heroX1: 9818,
+        heroFacing: 1,
         heroFrame: 6,
-        duetCell: [4, 1],
-        sfx: "bell",
-        bellNote: 1,
         speaker: "hero",
-        line: "Card? Zero cards! Definitely just checking my back pocket for loose ring-toss coins!",
+        line: "First scoop, watch.",
       },
       {
-        from: 6.4,
-        to: 9.6,
-        focusX: 9848,
-        heroX0: 9846,
-        heroX1: 9850,
-        heroFacing: -1,
+        from: 6.0,
+        to: 9.0,
+        focusX: 9836,
+        heroX0: 9818,
+        heroX1: 9826,
+        heroFacing: 1,
         heroFrame: 3,
         sfx: "lantern",
-        speaker: "hero",
-        line: "Head inside the Night Market [E] - paint our lantern, grab a candy apple, my treat.",
-      },
-    ],
-  },
-  {
-    id: "BR-07a",
-    bridgeGroup: "BR-07",
-    title: "AUNTIE MEI'S MOONRISE PANIC",
-    minX: 10358,
-    maxX: 10432,
-    heroX: 10386,
-    heroY: 192,
-    heroFacing: -1,
-    propKind: "steaming_tea_trays",
-    duration: 9.6,
-    checkPrecondition: (runtime) => !isTeaRelayDone(runtime),
-    shots: [
-      {
-        from: 0.0,
-        to: 3.2,
-        focusX: 10376,
-        heroX0: 10382,
-        heroX1: 10386,
-        heroFacing: -1,
-        heroFrame: 0,
-        sfx: "bell",
-        bellNote: 0,
-        speaker: "Auntie Mei",
-        speakerX: 10374,
-        speakerY: 192,
-        line: "Disaster! My delivery boy twisted his ankle on the canal steps and the moonrise bell just rang!",
-      },
-      {
-        from: 3.2,
-        to: 6.5,
-        focusX: 10384,
-        heroX0: 10386,
-        heroX1: 10390,
-        heroFacing: -1,
-        heroFrame: 6,
-        speaker: "Auntie Mei",
-        speakerX: 10374,
-        speakerY: 192,
-        line: "Without hot jasmine tea, Elders Hsu and Priya won't bless tonight's lanterns!",
-      },
-      {
-        from: 6.5,
-        to: 9.6,
-        focusX: 10396,
-        heroX0: 10390,
-        heroX1: 10398,
-        heroFacing: 1,
-        heroFrame: 3,
-        speaker: "hero",
-        line: "We've got both trays! Walk slow past that proud goose so he bows instead of honking.",
-      },
-    ],
-  },
-  {
-    id: "BR-07b",
-    bridgeGroup: "BR-07",
-    title: "THE ELDERS' BLESSING & CREEPING MIST",
-    minX: 11032,
-    maxX: 11144,
-    heroX: 11050,
-    heroY: 192,
-    heroFacing: 1,
-    propKind: "elders_braided_steam",
-    duration: 10.6,
-    checkPrecondition: (runtime) => isTeaRelayDone(runtime),
-    shots: [
-      {
-        from: 0.0,
-        to: 3.6,
-        focusX: 11068,
-        heroX0: 11044,
-        heroX1: 11052,
-        heroFacing: 1,
-        heroFrame: 0,
-        sfx: "mugClink",
-        speaker: "Elder Hsu",
-        speakerX: 11062,
-        speakerY: 192,
-        line: "Still piping hot, and not a single drop spilled on the porcelain saucers.",
-      },
-      {
-        from: 3.6,
-        to: 7.2,
-        focusX: 11074,
-        heroX0: 11052,
-        heroX1: 11054,
-        heroFacing: 1,
-        heroFrame: 0,
-        sfx: "lantern",
-        speaker: "Elder Priya",
-        speakerX: 11088,
-        speakerY: 192,
-        line: "May our tea-hearth flame ride inside your glass lantern all the way to the Wishing Tree.",
-      },
-      {
-        from: 7.2,
-        to: 10.6,
-        focusX: 11112,
-        heroX0: 11054,
-        heroX1: 11060,
-        heroFacing: 1,
-        heroFrame: 6,
-        sfx: "wind",
-        speaker: "Elder Hsu",
-        speakerX: 11062,
-        speakerY: 192,
-        line: "Tread close together east - thick silver ruin fog is rolling across the cedar trail tonight.",
+        speaker: "poppy",
+        line: "Sure. Come on.",
       },
     ],
   },
@@ -727,91 +476,91 @@ export const STORY_BRIDGES = [
     id: "BR-08",
     bridgeGroup: "BR-08",
     title: "SWALLOWED BY SILVER FOG",
-    minX: 11504,
-    maxX: 11584,
-    heroX: 11542,
+    minX: 11120,
+    maxX: 11188,
+    heroX: 11152,
     heroY: 208,
-    heroFacing: -1,
+    heroFacing: 1,
     propKind: "silver_fog_wall",
-    duration: 10.8,
-    checkPrecondition: (runtime) => !isFogForestCleared(runtime),
+    duration: 9.4,
+    checkPrecondition: (runtime) => !isFogTrailWon(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.5,
-        focusX: 11524,
-        heroX0: 11530,
-        heroX1: 11544,
+        to: 3.1,
+        focusX: 11152,
+        heroX0: 11142,
+        heroX1: 11154,
         heroFacing: 1,
         heroFrame: 1,
         sfx: "wind",
         speaker: "hero",
-        line: "Stay right behind my lantern - this ruin mist got thick fast.",
+        line: "Fog came in fast. Stay by the light.",
       },
       {
-        from: 3.5,
-        to: 7.2,
-        focusX: 11536,
-        heroX0: 11544,
-        heroX1: 11566,
+        from: 3.1,
+        to: 6.3,
+        focusX: 11164,
+        heroX0: 11154,
+        heroX1: 11162,
+        heroFacing: 1,
+        heroFrame: 2,
+        speaker: "poppy",
+        line: "R.? Can't see the trees anymore.",
+      },
+      {
+        from: 6.3,
+        to: 9.4,
+        focusX: 11168,
+        heroX0: 11162,
+        heroX1: 11168,
         heroFacing: -1,
         heroFrame: 3,
-        speaker: "poppy",
-        line: "Wait - the cedar trail just vanished behind silver mist. Where did your light go?!",
-      },
-      {
-        from: 7.2,
-        to: 10.8,
-        focusX: 11528,
-        heroX0: 11566,
-        heroX1: 11578,
-        heroFacing: -1,
-        heroFrame: 0,
         sfx: "whistle",
         speaker: "hero",
-        line: "Don't chase the blue wisps! Tap [E] onto the Mist Trail and follow my whistle.",
+        line: "Ignore the blue lights. Follow my whistle.",
       },
     ],
   },
   {
     id: "BR-09",
     bridgeGroup: "BR-09",
-    title: "THE RUNAWAY BABY LANTERN & CLOCKTOWER INVITE",
+    title: "THE RUNAWAY LANTERN & CLOCKTOWER",
     minX: 12692,
-    maxX: 12764,
-    heroX: 12722,
+    maxX: 12776,
+    heroX: 12724,
     heroY: 208,
     heroFacing: -1,
-    propKind: "baby_sky_lantern",
-    duration: 10.0,
-    checkPrecondition: (runtime) => isSkyLanternBossCleared(runtime),
+    propKind: "runaway_baby_lantern",
+    duration: 9.4,
+    checkPrecondition: (runtime) => !isClocktowerWon(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.3,
+        to: 3.1,
         focusX: 12712,
         heroX0: 12708,
         heroX1: 12720,
         heroFacing: -1,
         heroFrame: 3,
         sfx: "lantern",
-        speaker: "hero",
-        line: "Look at Jiya's little runaway sky-lantern spinning circles - it followed us up the terrace!",
+        speaker: "poppy",
+        line: "Little paper lantern went right past the dial.",
       },
       {
-        from: 3.3,
-        to: 6.7,
+        from: 3.1,
+        to: 6.3,
         focusX: 12724,
         heroX0: 12720,
         heroX1: 12724,
         heroFacing: 1,
         heroFrame: 0,
-        speaker: "poppy",
-        line: "It is floating straight past the old Clocktower balcony toward the snowy peak.",
+        speaker: "hero",
+        line: "Side door's dead. Ivy holds though.",
       },
       {
-        from: 6.7,
-        to: 10.0,
+        from: 6.3,
+        to: 9.4,
         focusX: 12724,
         heroX0: 12724,
         heroX1: 12726,
@@ -820,78 +569,26 @@ export const STORY_BRIDGES = [
         sfx: "bell",
         bellNote: 4,
         speaker: "hero",
-        line: "Door's rusted shut, so I'll boost you up the ivy [E] - meteors are starting up top!",
-      },
-    ],
-  },
-  {
-    id: "BR-10",
-    bridgeGroup: "BR-10",
-    title: "FIREWORK JAILBREAK AT GOVIND'S BARN",
-    minX: 13158,
-    maxX: 13244,
-    heroX: 13184,
-    heroY: 208,
-    heroFacing: 1,
-    propKind: "pink_firework_barn",
-    duration: 9.4,
-    checkPrecondition: (runtime) => !isBarnCoopWon(runtime),
-    shots: [
-      {
-        from: 0.0,
-        to: 3.1,
-        focusX: 13186,
-        heroX0: 13172,
-        heroX1: 13184,
-        heroFacing: 1,
-        heroFrame: 0,
-        sfx: "firework",
-        speaker: "hero",
-        line: "Whoa! Somebody down at the plaza set off an early pink test-firework!",
-      },
-      {
-        from: 3.1,
-        to: 6.3,
-        focusX: 13208,
-        heroX0: 13184,
-        heroX1: 13190,
-        heroFacing: 1,
-        heroFrame: 6,
-        sfx: "bridgeCrack",
-        speaker: "Govind",
-        speakerX: 13224,
-        speakerY: 208,
-        line: "That boom popped my barn latch! Every hen and my Gold Rooster bolted outside!",
-      },
-      {
-        from: 6.3,
-        to: 9.4,
-        focusX: 13196,
-        heroX0: 13190,
-        heroX1: 13196,
-        heroFacing: -1,
-        heroFrame: 3,
-        speaker: "hero",
-        line: "Help me pen them in! Herd the Gold Rooster toward my arms for a pincer catch!",
+        line: "Step on my hands. Sky clears at the top.",
       },
     ],
   },
   {
     id: "BR-11",
     bridgeGroup: "BR-11",
-    title: "THIN ICE SHORTCUT ON MIRROR LAKE",
+    title: "MIRROR LAKE SHORE",
     minX: 14156,
     maxX: 14232,
     heroX: 14178,
     heroY: 208,
     heroFacing: -1,
     propKind: "thin_ice_test",
-    duration: 9.4,
+    duration: 9.0,
     checkPrecondition: (runtime) => !isFrozenLakeCleared(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.1,
+        to: 3.0,
         focusX: 14174,
         heroX0: 14168,
         heroX1: 14178,
@@ -900,29 +597,29 @@ export const STORY_BRIDGES = [
         sfx: "bell",
         bellNote: 3,
         speaker: "hero",
-        line: "First winter freeze turned Mirror Lake into starlit glass right up to the Shrine bank.",
+        line: "Lake froze all the way across.",
       },
       {
-        from: 3.1,
-        to: 6.3,
+        from: 3.0,
+        to: 6.0,
         focusX: 14184,
         heroX0: 14178,
         heroX1: 14180,
         heroFacing: -1,
         heroFrame: 0,
         speaker: "poppy",
-        line: "Did the ice just sing under your boot heel, or are we pretending that sounded solid?",
+        line: "Did that just creak?",
       },
       {
-        from: 6.3,
-        to: 9.4,
+        from: 6.0,
+        to: 9.0,
         focusX: 14176,
         heroX0: 14180,
         heroX1: 14176,
         heroFacing: -1,
         heroFrame: 3,
         speaker: "hero",
-        line: "Still solid by the shore! Grab my hand at the lake gate [E] before moonrise.",
+        line: "Edge looks thick. Slow steps - grab my hand.",
       },
     ],
   },
@@ -936,12 +633,12 @@ export const STORY_BRIDGES = [
     heroY: 192,
     heroFacing: -1,
     propKind: "barkus_macaron_truce",
-    duration: 10.6,
+    duration: 10.2,
     checkPrecondition: (runtime) => Boolean(runtime?.stats?.memory?.barkusBefriended),
     shots: [
       {
         from: 0.0,
-        to: 3.5,
+        to: 3.4,
         focusX: 15456,
         heroX0: 15454,
         heroX1: 15462,
@@ -950,11 +647,11 @@ export const STORY_BRIDGES = [
         duetCell: [5, 7],
         sfx: "pet",
         speaker: "poppy",
-        line: "He was never mean - just freezing and starving. Look how fast that tea macaron vanished.",
+        line: "Guess he was just cold and hungry. Ate that macaron in one bite.",
       },
       {
-        from: 3.5,
-        to: 7.1,
+        from: 3.4,
+        to: 6.8,
         focusX: 15466,
         heroX0: 15462,
         heroX1: 15466,
@@ -962,11 +659,11 @@ export const STORY_BRIDGES = [
         heroFrame: 6,
         duetCell: [5, 8],
         speaker: "hero",
-        line: "Great, he bit the corner of my card - and somehow we just adopted a dog.",
+        line: "Looks way less scary now that we're off the pass.",
       },
       {
-        from: 7.1,
-        to: 10.6,
+        from: 6.8,
+        to: 10.2,
         focusX: 15482,
         heroX0: 15466,
         heroX1: 15476,
@@ -974,58 +671,73 @@ export const STORY_BRIDGES = [
         heroFrame: 3,
         sfx: "lantern",
         speaker: "hero",
-        line: "Look at him trotting ahead with his ears up. One last quiet walk to the Wishing Tree.",
+        line: "Not far now.",
       },
     ],
   },
   {
     id: "BR-13",
     bridgeGroup: "BR-13",
-    title: "THE WHOLE VALLEY GATHERED",
-    minX: 16032,
-    maxX: 16184,
-    heroX: 16068,
+    title: "QUIET WALK TO THE TREE",
+    minX: 15880,
+    maxX: 16210,
+    heroX: 15940,
     heroY: 192,
     heroFacing: 1,
     propKind: "wishing_tree_hush",
-    duration: 12.4,
+    duration: 18.4,
     checkPrecondition: (runtime) => isDogBossCleared(runtime) && !Boolean(runtime?.stats?.finaleShown),
     shots: [
       {
         from: 0.0,
-        to: 4.1,
-        focusX: 16068,
-        heroX0: 16048,
-        heroX1: 16072,
+        to: 4.6,
+        focusX: 15968,
+        heroX0: 15940,
+        heroX1: 16006,
+        walkTogether: true,
         heroFacing: 1,
         heroFrame: 1,
         sfx: "bell",
         bellNote: 4,
         speaker: "poppy",
-        line: "Granny Wen, Auntie Mei, the Elders, even Jiya's little lantern... everyone came up.",
+        line: "Got quiet out here.",
       },
       {
-        from: 4.1,
-        to: 8.3,
-        focusX: 16124,
-        heroX0: 16072,
-        heroX1: 16102,
+        from: 4.6,
+        to: 9.2,
+        focusX: 16034,
+        heroX0: 16006,
+        heroX1: 16072,
+        walkTogether: true,
         heroFacing: 1,
         heroFrame: 2,
         sfx: "lantern",
         speaker: "hero",
-        line: "Every light glowing in your glass satchel is a mishap you turned into the best part of tonight.",
+        line: "Wait, is that our market lantern?",
       },
       {
-        from: 8.3,
-        to: 12.4,
-        focusX: 16182,
-        heroX0: 16102,
-        heroX1: 16126,
+        from: 9.2,
+        to: 13.8,
+        focusX: 16108,
+        heroX0: 16072,
+        heroX1: 16144,
+        walkTogether: true,
+        heroFacing: 1,
+        heroFrame: 1,
+        speaker: "poppy",
+        line: "You built this whole world for tonight?",
+      },
+      {
+        from: 13.8,
+        to: 18.4,
+        focusX: 16204,
+        heroX0: 16144,
+        heroX1: 16204,
+        walkTogether: true,
         heroFacing: -1,
         heroFrame: 7,
         speaker: "hero",
-        line: "Come stand under the Wishing Tree branches with me. I have been carrying this card all night.",
+        line: "Every pixel of it. Come under the tree.",
       },
     ],
   },
@@ -1039,44 +751,43 @@ export const STORY_BRIDGES = [
     heroY: 192,
     heroFacing: 1,
     propKind: "forever_pier_dawn",
-    duration: 11.8,
+    duration: 11.0,
     checkPrecondition: (runtime) => Boolean(runtime?.stats?.finaleShown),
     shots: [
       {
         from: 0.0,
-        to: 3.9,
+        to: 3.7,
         focusX: 16368,
-        heroX0: 16354,
+        heroX0: 16358,
         heroX1: 16374,
         heroFacing: 1,
-        heroFrame: 1,
+        heroFrame: 3,
         sfx: "season",
         seasonIdx: 0,
         speaker: "poppy",
-        line: "Look at the eastern sea - peach pre-dawn light is already warming the water beneath the pier.",
+        line: "Sky's actually turning pink.",
       },
       {
-        from: 3.9,
-        to: 7.9,
+        from: 3.7,
+        to: 7.4,
         focusX: 16404,
         heroX0: 16374,
-        heroX1: 16392,
+        heroX1: 16380,
         heroFacing: 1,
         heroFrame: 0,
-        sfx: "lantern",
         speaker: "hero",
-        line: "Our painted lantern is still leading the whole drift out toward the morning horizon.",
+        line: "Lantern's still out past the lamps.",
       },
       {
-        from: 7.9,
-        to: 11.8,
-        focusX: 16396,
-        heroX0: 16392,
-        heroX1: 16396,
+        from: 7.4,
+        to: 11.0,
+        focusX: 16384,
+        heroX0: 16380,
+        heroX1: 16382,
         heroFacing: -1,
         heroFrame: 0,
         speaker: "hero",
-        line: "Barkus is fast asleep by the lamp. No more schedules - stay out here as long as you want.",
+        line: "Barkus passed right out. Stay as long as you want.",
       },
     ],
   },
@@ -1092,7 +803,7 @@ export const STORY_BRIDGE_GROUPS = [
 export function checkStoryBridgeTrigger(runtime) {
   if (!runtime || !runtime.player || !runtime.stats) return null;
 
-  // Never interrupt an active indoor room, chapter, modal, rescue, boss fight, or another cutscene.
+  // Never interrupt an active indoor room, chapter, modal, rescue, boss fight, mid-air jump, or another cutscene!
   const isBusyScene = Boolean(
     runtime.titleOpen
     || runtime.opening
@@ -1114,6 +825,9 @@ export function checkStoryBridgeTrigger(runtime) {
     || runtime.chickenCoop?.active
     || runtime.dogBoss?.active
     || runtime.boss?.active
+    || !runtime.player.onGround
+    || runtime.player.inWater
+    || (runtime.player.dashTimer || 0) > 0
   );
   if (isBusyScene) return null;
 
@@ -1127,10 +841,6 @@ export function checkStoryBridgeTrigger(runtime) {
   const playerX = Number(runtime.player.x || 0);
 
 const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
-  "BR-02a",
-  "BR-02b",
-  "BR-03a",
-  "BR-04a",
   "BR-05b",
   "BR-07a",
   "BR-07b",
@@ -1391,10 +1101,21 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
       : (typeof bridgeState.shotStartHeroX === "number"
         ? bridgeState.shotStartHeroX
         : (activeShot.heroX0 ?? bridgeState.heroX));
-    const endX = (activeShot.duetOwnsPoppy || Math.abs((activeShot.heroX1 ?? startX) - startX) < 18)
+    const endX = (activeShot.duetOwnsPoppy || activeShot.walkTogether || Math.abs((activeShot.heroX1 ?? startX) - startX) < 18)
       ? (activeShot.heroX1 ?? startX)
       : startX + Math.sign((activeShot.heroX1 ?? startX) - startX) * Math.min(48, Math.abs((activeShot.heroX1 ?? startX) - startX));
     let candidateHeroX = startX + (endX - startX) * easedMove;
+    if (activeShot.walkTogether && player && Number.isFinite(candidateHeroX)) {
+      const targetPoppyX = candidateHeroX - 24;
+      const poppyGy = groundYAt(targetPoppyX);
+      if (poppyGy !== null) {
+        player.x = targetPoppyX;
+        player.y = poppyGy;
+        player.facing = 1;
+        player.onGround = true;
+        player.animTime += safeDelta * 0.7;
+      }
+    }
     // Keep R. cleanly >= 34px clear of Poppy ONLY when not rendering a combined coupleDuet frame!
     if (!activeShot.duetOwnsPoppy && player && Math.abs(candidateHeroX - player.x) < 34) {
       const side = (bridgeState.heroX < player.x) ? -1 : 1;
@@ -1452,6 +1173,19 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
     stepWindField(bridgeState.windField, safeDelta, 1900);
     for (const kite of bridgeState.kites) {
       stepKiteEntity(kite, safeDelta, bridgeState.windField, bridgeState.t);
+    }
+  }
+  // Keep Poppy close beside R. during BR-04b firefly heart so the heart frames both of them (and stays clear of Giant Cat!).
+  if (bridgeState.propKind === "firefly_street_ignite" && player && Math.abs(player.x - bridgeState.heroX) > 30) {
+    const meetPoppyX = bridgeState.heroX + 26;
+    const dxPoppy = meetPoppyX - player.x;
+    const stepPoppy = Math.sign(dxPoppy) * Math.min(Math.abs(dxPoppy), 54 * safeDelta);
+    const nextPoppyX = player.x + stepPoppy;
+    const pGy = groundYAt(nextPoppyX);
+    if (pGy !== null) {
+      player.x = nextPoppyX;
+      player.y = pGy;
+      player.facing = nextPoppyX >= bridgeState.heroX ? -1 : 1;
     }
   }
 
@@ -1526,24 +1260,6 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
     return;
   }
 
-  if (propKind === "cinnamon_breeze") {
-    // Lift spiced-cider aroma ribbons gracefully ABOVE Poppy and R.'s heads so zero lines cut across faces!
-    ctx.strokeStyle = "rgba(250, 214, 114, 0.42)";
-    ctx.lineWidth = 1.5;
-    for (let ribbonIndex = 0; ribbonIndex < 3; ribbonIndex++) {
-      const baseY = heroScreenY - 58 - ribbonIndex * 7;
-      ctx.beginPath();
-      for (let stepIndex = 0; stepIndex <= 8; stepIndex++) {
-        const rx = heroScreenX + 76 - stepIndex * 12;
-        const ry = baseY + Math.sin(time * 3.0 + stepIndex * 0.65 + ribbonIndex) * 2.8;
-        if (stepIndex === 0) ctx.moveTo(rx, ry);
-        else ctx.lineTo(rx, ry);
-      }
-      ctx.stroke();
-    }
-    return;
-  }
-
   if (propKind === "snapped_wheel_chock") {
     // Split wooden chock halves kicking outward beside an amber cider barrel.
     const barrelX = heroScreenX + 18;
@@ -1588,8 +1304,8 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
     return;
   }
 
-  if (propKind === "jiya_dark_lantern") {
-    // Jiya's unlit ribbed festival street lantern held up waiting for fireflies.
+  if (propKind === "unlit_street_lantern") {
+    // Unlit ribbed festival street lantern held up waiting for fireflies.
     const lanternX = Math.round(5476 - camX);
     const lanternY = heroScreenY - 28 + Math.round(Math.sin(time * 2.5) * 1.5);
     ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
@@ -1719,33 +1435,22 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       ctx.fill();
     }
 
-    // 36 sweeping fireflies with curved motion trails rising from bamboo into a grand overhead heart!
+    // 22 organic golden fireflies rising gently in soft sine streams from the bamboo grass up toward the 7 lanterns.
     const riseBlend = Math.min(1, elapsed / 2.6);
-    const heartCenterX = Number.isFinite(poppyScreenX)
+    const rawCenterX = Number.isFinite(poppyScreenX)
       ? Math.round((heroScreenX + poppyScreenX) * 0.5)
-      : heroScreenX + 16;
-    const heartCenterY = Math.round(heroScreenY - 22 - riseBlend * 30);
-    const heartBeatScale = (0.72 + riseBlend * 0.72) * (1 + Math.sin(time * 4.8) * 0.08);
-    for (let index = 0; index < 36; index++) {
-      const paramT = (index / 36) * Math.PI * 2 + time * 0.55;
-      const rawHeartX = 16 * Math.pow(Math.sin(paramT), 3);
-      const rawHeartY = -(13 * Math.cos(paramT) - 5 * Math.cos(2 * paramT) - 2 * Math.cos(3 * paramT) - Math.cos(4 * paramT));
-      const fx = Math.round(heartCenterX + rawHeartX * 1.45 * heartBeatScale);
-      const fy = Math.round(heartCenterY + rawHeartY * 1.15 * heartBeatScale);
-      // Soft trailing streak for liquid 16-bit motion readability!
-      const prevT = paramT - 0.18;
-      const pfx = Math.round(heartCenterX + 16 * Math.pow(Math.sin(prevT), 3) * 1.45 * heartBeatScale);
-      const pfy = Math.round(heartCenterY - (13 * Math.cos(prevT) - 5 * Math.cos(2 * prevT) - 2 * Math.cos(3 * prevT) - Math.cos(4 * prevT)) * 1.15 * heartBeatScale);
-      ctx.strokeStyle = index % 3 === 0 ? "rgba(248, 188, 200, 0.36)" : "rgba(250, 214, 114, 0.36)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(pfx, pfy);
-      ctx.lineTo(fx, fy);
-      ctx.stroke();
-      ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
-      ctx.fillRect(fx - 2, fy - 2, 7, 7);
+      : heroScreenX + 14;
+    const heartCenterX = Math.max(heroScreenX - 18, Math.min(heroScreenX + 22, rawCenterX));
+    for (let index = 0; index < 22; index++) {
+      const streamProg = ((elapsed * 0.24) + index * 0.045) % 1;
+      const fx = Math.round(heartCenterX - 58 + (index * 5.6) + Math.sin(time * 2.1 + index * 0.9) * 9);
+      const fy = Math.round(heroScreenY - 8 - streamProg * (64 + riseBlend * 22));
+      const alpha = Math.sin(streamProg * Math.PI);
+      if (alpha <= 0.08) continue;
+      ctx.fillStyle = `rgba(250, 214, 114, ${(alpha * 0.34).toFixed(2)})`;
+      ctx.fillRect(fx - 2, fy - 2, 6, 6);
       ctx.fillStyle = index % 4 === 0 ? "#fff4e2" : index % 3 === 0 ? BRIDGE_PALETTE.sakuraLit : BRIDGE_PALETTE.goldGlow;
-      ctx.fillRect(fx, fy, 3, 3);
+      ctx.fillRect(fx, fy, 2, 2);
     }
 
     // Gentle upward festival petal cascade once the final lantern catches glow!
@@ -1808,22 +1513,7 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   }
 
   if (propKind === "hidden_gold_card") {
-    // Gold-cornered Festival Ticket & crimson wax seal peeking 7px behind R.'s back + 2px blush!
-    const backDir = -(bridgeState.heroFacing || -1);
-    const cardX = heroScreenX + backDir * 11;
-    const cardY = heroScreenY - 22;
-    ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
-    ctx.fillRect(cardX - 4, cardY - 4, 9, 7);
-    ctx.fillStyle = BRIDGE_PALETTE.creamPaper;
-    ctx.fillRect(cardX - 3, cardY - 3, 7, 5);
-    ctx.fillStyle = BRIDGE_PALETTE.goldGlow;
-    ctx.fillRect(cardX + 1, cardY - 3, 3, 3);
-    ctx.fillStyle = BRIDGE_PALETTE.poppyRed;
-    ctx.fillRect(cardX - 1, cardY - 1, 2, 2);
-    // 2px pink cheek blush on R. when caught hiding the card.
-    const cheekX = heroScreenX + (bridgeState.heroFacing || -1) * 4;
-    ctx.fillStyle = BRIDGE_PALETTE.sakuraLit;
-    ctx.fillRect(cheekX, heroScreenY - 31, 2, 1);
+    // Friends-first pacing: no hidden promposal ticket or blush gag before the turning point.
     return;
   }
 
@@ -1899,7 +1589,7 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   }
 
   if (propKind === "baby_sky_lantern") {
-    // Jiya's escaped shy baby lantern peeking by R.'s coat then floating happily toward the Clocktower!
+    // The escaped shy baby lantern peeking by R.'s coat then floating happily toward the Clocktower!
     const riseProgress = Math.max(0, Math.min(1, (elapsed - 1.4) / 7.2));
     const lanternX = Math.round(heroScreenX + 12 + Math.sin(time * 3.1) * 7 + riseProgress * 18);
     const lanternY = Math.round(heroScreenY - 24 - riseProgress * 66);
@@ -2023,9 +1713,11 @@ export function drawStoryBridge(
   activeBubbles,
   herName = "Poppy",
   yourName = "R.",
-  poppyScreenX = null
+  poppyScreenX = null,
+  hasBandaid = false
 ) {
   if (!ctx || !bridgeState || bridgeState.done) return;
+  bridgeState.heroHasBandaid = Boolean(hasBandaid);
 
   const heroScreenX = Math.round(bridgeState.heroX - camX);
   const heroScreenY = Math.round(bridgeState.heroY);
@@ -2086,6 +1778,13 @@ export function drawStoryBridge(
     } else if (imgs?.companion) {
       const companionCol = Math.max(0, Math.min(7, Number(bridgeState.heroFrame) || 0));
       ctx.drawImage(imgs.companion, companionCol * 48, 0, 48, 48, -24, -42, 48, 48);
+      if (bridgeState.heroHasBandaid) {
+        // Consistent scraped-hand band-aid souvenir after Barkus!
+        ctx.fillStyle = "#f2c6a0";
+        ctx.fillRect(5, -16, 4, 2);
+        ctx.fillStyle = "#d83e3b";
+        ctx.fillRect(6, -15, 1, 1);
+      }
     } else {
       ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
       ctx.fillRect(-7, -34, 14, 34);
@@ -2121,7 +1820,7 @@ export function drawStoryBridge(
   if (activeShot && activeShot.line && Array.isArray(activeBubbles)) {
     let speakerName = activeShot.speaker || yourName;
     let bubbleScreenX = heroScreenX;
-    let bubbleHeadY = heroScreenY - 52;
+    let bubbleHeadY = bridgeState.propKind === "firefly_street_ignite" ? heroScreenY - 92 : heroScreenY - 52;
 
     if (activeShot.speaker === "hero") {
       speakerName = yourName || "R.";

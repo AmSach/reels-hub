@@ -10,7 +10,7 @@
 //   4. Full 5-Layer Guidance via evaluateGuidanceLadder (Tier 1 puddle clue, Tier 2 gold step callouts +
 //      widened +-0.46s hit window, Tier 3 heroic waist-catch straight into the final romantic dip).
 //   5. Signature Finale (4.2s): 42 frozen diamond raindrops suspended mid-air for 0.85s + diagonal warm
-//      golden sunbeam parting the monsoon clouds + "Rain stood still." Polaroid & Festival Light #5.
+//      golden sunbeam parting the monsoon clouds + "Dancing in the rain" Polaroid & Festival Light #5.
 
 import {
   recordMissionFail,
@@ -271,9 +271,9 @@ export function startRainDance(rd, player, heroX) {
   state.targetGlideX = 0;
   state.emoteCol = 2;
   state.emoteTimer = 1.8;
-  state.poppyLine = "Whew, sudden cloudburst - oops, splashed your dry boot!";
+  state.poppyLine = "Oh great, rain. Sorry, just got your shoe.";
   state.poppyLineTimer = 1.45;
-  state.heroLine = "Puddle truce! Hear that pavilion waltz? Match the puddle ripples with me till this squall passes!";
+  state.heroLine = "Shoes are already wet anyway. Come on, wait it out here with me.";
   state.heroLineTimer = 3.1;
   state.popupText = "UNDER ONE UMBRELLA";
   state.popupColor = "#fad672";
@@ -315,19 +315,19 @@ function enterSignatureFinale(rd, audio, helpers, viaTier3Save = false) {
   rd.targetGlideX = 0;
   rd.emoteCol = 1;
   rd.emoteTimer = 2.8;
-  rd.hudTitle = "MONSOON WALTZ - RAIN STOOD STILL";
+  rd.hudTitle = "DANCING IN THE RAIN";
   rd.hudProgress = 1.0;
   rd.popupText = viaTier3Save ? "CAUGHT YOUR WAIST!" : "PERFECT FINAL DIP!";
   rd.popupColor = "#fad672";
   rd.popupTimer = 1.8;
 
   if (viaTier3Save) {
-    rd.heroLine = "Caught your waist on that slip and turned it straight into our final waltz dip!";
+    rd.heroLine = "Whoa, got you. Didn't mean to dip you like that.";
     rd.heroLineTimer = 2.5;
     rd.poppyLine = "";
     rd.poppyLineTimer = 0;
   } else {
-    rd.heroLine = "Look up... even the rain stopped to watch you.";
+    rd.heroLine = "Oh hey, rain stopped.";
     rd.heroLineTimer = 2.4;
     rd.poppyLine = "";
     rd.poppyLineTimer = 0;
@@ -344,7 +344,7 @@ function enterSignatureFinale(rd, audio, helpers, viaTier3Save = false) {
     helpers?.onZoom?.(0.14, 1.15, rd.centerX, 174);
     helpers?.onSignature?.({
       id: "rain_dance",
-      caption: "Rain stood still.",
+      caption: "Dancing in the rain",
       focusX: rd.centerX,
       focusY: 174,
       festivalLightId: "rain_dance",
@@ -375,14 +375,14 @@ function advanceBeatOrVerse(rd, audio, helpers) {
     rd.emoteCol = 0;
     rd.emoteTimer = 1.9;
     if (rd.verseIndex === 0) {
-      rd.poppyLine = "Wait, since when can you actually waltz?!";
+      rd.poppyLine = "Wait, since when can you dance?";
       rd.poppyLineTimer = 1.0;
-      rd.heroLine = "Practiced with a broomstick in my room, shut up.";
+      rd.heroLine = "Practiced once with a broom, stop laughing.";
       rd.heroLineTimer = 2.0;
     } else {
-      rd.poppyLine = "Okay, the broomstick taught you pretty well!";
+      rd.poppyLine = "Okay the broom taught you decently.";
       rd.poppyLineTimer = 1.0;
-      rd.heroLine = "Hold on tight - faster tempo till the clouds break!";
+      rd.heroLine = "Hold on, it's speeding up a bit.";
       rd.heroLineTimer = 2.0;
     }
     audio?.playNoteRing?.(rd.verseIndex + 3);
@@ -449,7 +449,7 @@ function registerStepMiss(rd, audio, helpers, reasonLabel = "MISSED STEP") {
 export function onRainDanceKey(rd, code, audio, helpers) {
   // Step 1: Ignore keys when Rain Dance is inactive; allow Escape to step away cleanly without softlock.
   if (!rd || !rd.active) return false;
-  if (code === "Escape") {
+  if (code === "Escape" || code === "ShiftLeft" || code === "ShiftRight") {
     rd.active = false;
     rd.hidePlayerSprite = false;
     rd.exclusiveActors = false;
@@ -694,9 +694,9 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
     if (rd.phaseTimer >= 2.5 && !rd.effortCelebrated) {
       rd.effortCelebrated = true;
       const effort = getEffortCelebrationLine(helpers?.stats || {}, "rain_dance");
-      rd.poppyLine = "Even the clouds gave up on soaking us!";
+      rd.poppyLine = "Rain finally let up.";
       rd.poppyLineTimer = 1.4;
-      rd.heroLine = `${effort.line} Sun's breaking over the lotus bank - let's check the shore ahead!`;
+      rd.heroLine = `${effort.line} Sun's coming out, let's head down to the shore.`;
       rd.heroLineTimer = 2.4;
       spawnFoamSplashArc(rd, "crown", 10);
     }
@@ -975,8 +975,7 @@ function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
 
   ctx.save();
   ctx.translate(Math.round(coupleX + dynamicX), Math.round(footY + dynamicY));
-  if (dynamicRot) ctx.rotate(dynamicRot);
-  ctx.scale(squashX, squashY);
+  // Step 2: Keep pure integer 16-bit pixel outlines (zero fractional scale or tilt distortion!).
 
   if (hasDuet) {
     let duetCol = 6;

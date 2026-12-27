@@ -49,7 +49,7 @@ DEFAULT_STYLE.accessory = "bow";
 // Cozy gilded Vanity Mirror stations spread across the valley (+ Forever Pier!).
 export const WARDROBE_MIRRORS = [
   { id: "wm-meadow", x: 286, y: 208, label: "Morning Mirror" },
-  { id: "wm-orchard", x: 5018, y: 208, label: "Maya's Style Mirror" },
+  { id: "wm-orchard", x: 5018, y: 208, label: "Florist's Style Mirror" },
   { id: "wm-bamboo", x: 6656, y: 192, label: "Bamboo Mirror" },
   { id: "wm-glass", x: 9298, y: 208, label: "Glasshouse Vanity" },
   { id: "wm-pier", x: 16642, y: 192, label: "Pier Mirror" },
@@ -93,10 +93,62 @@ export function buildStyledPoppySheet(baseImg, style) {
   return off;
 }
 
+// Step 1: Masked palette swap for couple_duet_sheet.png so Poppy keeps her custom dress,
+// hair, and scarf in EVERY hug, rain dance, skate, lantern paint, chapter, and promposal
+// without ever dyeing R.'s walnut hair!
+export function buildStyledDuetSheet(baseImg, maskImg, style) {
+  if (!baseImg) return baseImg;
+  const dress = DRESS_STYLES.find((d) => d.id === style.dress) || DRESS_STYLES[0];
+  const hair = HAIR_STYLES.find((h) => h.id === style.hair) || HAIR_STYLES[0];
+  const scarf = SCARF_STYLES.find((s) => s.id === style.scarf) || SCARF_STYLES[0];
+
+  if (!maskImg || (dress.id === "cream" && hair.id === "walnut" && scarf.id === "poppy")) {
+    return baseImg;
+  }
+
+  const w = baseImg.width;
+  const h = baseImg.height;
+  const off = document.createElement("canvas");
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext("2d");
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(baseImg, 0, 0);
+
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = w;
+  maskCanvas.height = h;
+  const mctx = maskCanvas.getContext("2d");
+  mctx.imageSmoothingEnabled = false;
+  mctx.drawImage(maskImg, 0, 0, w, h);
+
+  const imgData = octx.getImageData(0, 0, w, h);
+  const maskData = mctx.getImageData(0, 0, w, h).data;
+  const px = imgData.data;
+
+  const matchRgb = (r, g, b, tr, tg, tb) =>
+    Math.abs(r - tr) <= 3 && Math.abs(g - tg) <= 3 && Math.abs(b - tb) <= 3;
+
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 128 || maskData[i] < 128) continue;
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    if (matchRgb(r, g, b, 247, 236, 216)) { [px[i], px[i + 1], px[i + 2]] = dress.main; }
+    else if (matchRgb(r, g, b, 242, 214, 204)) { [px[i], px[i + 1], px[i + 2]] = dress.shade; }
+    else if (matchRgb(r, g, b, 79, 46, 43)) { [px[i], px[i + 1], px[i + 2]] = hair.main; }
+    else if (matchRgb(r, g, b, 134, 79, 59)) { [px[i], px[i + 1], px[i + 2]] = hair.mid; }
+    else if (matchRgb(r, g, b, 167, 101, 72)) { [px[i], px[i + 1], px[i + 2]] = hair.hi; }
+    else if (matchRgb(r, g, b, 216, 62, 59)) { [px[i], px[i + 1], px[i + 2]] = scarf.main; }
+    else if (matchRgb(r, g, b, 219, 128, 162)) { [px[i], px[i + 1], px[i + 2]] = scarf.accent; }
+    else if (matchRgb(r, g, b, 159, 80, 116)) { [px[i], px[i + 1], px[i + 2]] = scarf.shade; }
+  }
+  octx.putImageData(imgData, 0, 0);
+  return off;
+}
+
 // Draw live cute pixel flower/clip/crown tucked cleanly behind Poppy's ear (far left of her face)!
 export function drawEarAccessory(targetCtx, accessoryId, crouch, time) {
   if (!accessoryId || accessoryId === "bow") return;
-  const oy = crouch ? 5 : 0;
+  const oy = (crouch ? 5 : 0) - 2;
   // Step 1: Soften accessory bob to a gentle breeze rhythm (~2.2 rad/s).
   const bob = Math.sin(time * 2.2) > 0.7 ? -1 : 0;
   if (accessoryId === "poppy") {

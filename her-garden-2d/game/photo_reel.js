@@ -6,14 +6,14 @@
 //   - Live 160x90 gameplay snapshot captured automatically from her actual run & downloadable as a PNG strip!
 
 export const FESTIVAL_LIGHT_ORDER = [
-  { id: "kite", label: "Windmill Kite Ribbon", color: "#f26b4a" },
-  { id: "bridge", label: "Canyon Rescue Silk", color: "#fad672" },
-  { id: "cart", label: "Granny Wen's Cider Glow", color: "#e59638" },
-  { id: "fireflies", label: "Bamboo Golden Swarm", color: "#b6d86c" },
-  { id: "rain_dance", label: "Monsoon Waltz Drop", color: "#58a0c4" },
-  { id: "market_lantern", label: "Night Market Painted Seal", color: "#f8bcc8" },
-  { id: "tea_elders", label: "Three Elders' Tea Blessing", color: "#fff4e2" },
-  { id: "ice_rescue", label: "Frozen Lake Hearth Scarf", color: "#d83e3b" },
+  { id: "kite", label: "Kite Ribbon", color: "#f26b4a" },
+  { id: "bridge", label: "Bridge Rope", color: "#fad672" },
+  { id: "cart", label: "Orchard Cider", color: "#e59638" },
+  { id: "fireflies", label: "Bamboo Fireflies", color: "#b6d86c" },
+  { id: "rain_dance", label: "Pond Rain", color: "#58a0c4" },
+  { id: "market_lantern", label: "Market Lantern", color: "#f8bcc8" },
+  { id: "clocktower", label: "Clocktower Bell", color: "#fff4e2" },
+  { id: "ice_rescue", label: "Lake Scarf", color: "#d83e3b" },
 ];
 
 export function awardFestivalLight(stats, lightId) {
@@ -103,8 +103,8 @@ export function drawFestivalBackLantern(targetCtx, lightCount, crouch, time) {
   const count = Math.max(0, Math.min(8, Number(lightCount) || 0));
   if (count <= 0) return;
   const swing = Math.round(Math.sin(time * 3.4) * 1.2);
-  const lx = -12 + swing;
-  const ly = crouch ? -17 : -22;
+  const lx = -14 + swing;
+  const ly = crouch ? -14 : -16;
   const glowR = 7 + count * 2.4;
   const alpha = (0.16 + count * 0.045).toFixed(2);
 
@@ -117,9 +117,9 @@ export function drawFestivalBackLantern(targetCtx, lightCount, crouch, time) {
   targetCtx.arc(lx + 2, ly + 3, glowR, 0, Math.PI * 2);
   targetCtx.fill();
 
-  // Crisp dark leather satchel strap anchoring lantern to Poppy's shoulder (never floats detached!).
-  const strapAnchorX = -3;
-  const strapAnchorY = crouch ? -22 : -27;
+  // Crisp dark leather satchel strap anchoring lantern to Poppy's shoulder/waist (never floats near her eye!).
+  const strapAnchorX = -4;
+  const strapAnchorY = crouch ? -19 : -22;
   targetCtx.strokeStyle = "#1b1224";
   targetCtx.lineWidth = 2;
   targetCtx.beginPath();
@@ -277,11 +277,11 @@ export function downloadKeepsakeStrip(photoReel, herName = "Poppy", yourName = "
   octx.fillText(`${herName} & ${yourName} - Lantern Festival Walk`, out.width * 0.5, 38);
   octx.fillStyle = "#f8bcc8";
   octx.font = "13px Georgia, serif";
-  octx.fillText(dateStr || "Every part that went wrong turned into my favorite part.", out.width * 0.5, 58);
+  octx.fillText(dateStr || "Still not trusting your food picks.", out.width * 0.5, 58);
 
   if (photos.length === 0) {
     octx.fillStyle = "#fff4e2";
-    octx.fillText("Walk under the Moonlit Wishing Tree - Keepsake Saved", out.width * 0.5, headerH + 80);
+    octx.fillText("Under the Wishing Tree", out.width * 0.5, headerH + 80);
   } else {
     photos.forEach((p, idx) => {
       const col = idx % cols;

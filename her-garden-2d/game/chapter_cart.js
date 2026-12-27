@@ -1,5 +1,5 @@
 // Act III Self-Contained Chapter (H-08): Runaway Apple Cart Downhill Cider Run!
-// Gate: Orchard Hilltop (x = 3890, y = 192 -> exitX = 4292, exitY = 192 right beside Granny Wen @ 4310).
+// Gate: Orchard Hilltop (x = 3890, y = 192 -> exitX = 4292, exitY = 192 right beside Orchard Granny @ 4310).
 //
 // Grand 4800px, 4-Stage Co-Op Downhill Ride:
 //   - Stage 1 (0..1300px): Brake-Snap Launch & Orchard Curves ([A/D] lean cart balance, [SPACE] hop mossy logs, [S] duck boughs)
@@ -7,7 +7,7 @@
 //     wind-loosened wooden arrow signs wobble and point the WRONG way, while the painted white ground-chalk arrow never lies!)
 //   - Stage 3 (2900..4450px): Cider-Mill Covered Tunnel Ducks & Broken Trestle Ramp Leap ([SPACE] at yellow ramp chevron!)
 //   - Stage 4 (4450..4800px): One-Wheel Tip Near-Fail -> Hay-Buffer Splash -> 20 Apples Rain Down & One Bonks Off R.'s Head
-//     (coupleDuet Row 3 col 9) -> Shared Steaming Cider Mug Afterglow ("Saved the festival cider.", festivalLightId: "cart").
+//     (coupleDuet Row 3 col 9) -> Shared Steaming Cider Mug Afterglow ("Orchard cider run", festivalLightId: "cart").
 
 import {
   evaluateGuidanceLadder,
@@ -200,7 +200,7 @@ export function createCartChapter(returnX = CART_GATE.x, returnY = CART_GATE.y, 
     hx: 122,
     hy: BASE_GROUND_Y,
     heroLine:
-      "Brake snapped! [A/D] lean, [SPACE] hop, [S] duck/fast-drop! Grab gold apples for TURBO!",
+      "Brake broke. Lean with the turns, hop logs, duck branches.",
     heroLineTimer: 3.4,
     poppyLine: "",
     poppyLineTimer: 0,
@@ -301,18 +301,18 @@ function advanceCartStage(state, nextBeat, audio, helpers) {
     state.stageBanner = "STAGE 2/4: ORCHARD FORK SIGNS";
     state.stageBannerTimer = 2.4;
     state.hudTitle = "CIDER CART - STAGE 2/4: FORK SIGNS";
-    state.heroLine = "Track splits ahead! Pick [W] High Lane or [S] Low Lane - watch out for wind-spun signs!";
+    state.heroLine = "Fork coming up - follow the chalk arrows!";
     state.heroLineTimer = 4.6;
   } else if (nextBeat === 3) {
     state.stageBanner = "STAGE 3/4: CIDER-MILL TRESTLE";
     state.stageBannerTimer = 2.4;
     state.hudTitle = "CIDER CART - STAGE 3/4: MILL TRESTLE";
-    state.heroLine = "Old cider-mill tunnel! Duck [S] under low beams and jump [SPACE] at the broken trestle!";
+    state.heroLine = "Low tunnel ahead - duck, then jump the gap!";
     state.heroLineTimer = 4.6;
   } else if (nextBeat === 4) {
     state.finalePhase = "one_wheel";
     state.finaleTimer = 0;
-    state.stageBanner = "STAGE 4/4: GRANNY WEN'S HAY BUFFER!";
+    state.stageBanner = "STAGE 4/4: HAY BALES AHEAD";
     state.stageBannerTimer = 2.2;
     state.hudTitle = "CIDER CART - STAGE 4/4: SAFE LANDING!";
     state.heroLine = "Whoa - one wheel! Hold tight, hay bales right ahead!";
@@ -345,9 +345,9 @@ export function interactCartChapter(state, audio, _helpers) {
     if (state.afterglowStep === 0) {
       state.afterglowStep = 1;
       audio?.playMugClink?.();
-      state.poppyLine = "Warm spiced cider... and not a single barrel cracked!";
+      state.poppyLine = "Okay, warm cider and zero broken barrels.";
       state.poppyLineTimer = 3.8;
-      state.heroLine = "Only my skull from that last golden apple. Worth it though - Granny Wen's grinning ear to ear.";
+      state.heroLine = "Somehow you're wearing cider foam on your sleeve.";
       state.heroLineTimer = 4.2;
       state.emoteActor = "both";
       state.emoteIdx = 0;
@@ -382,7 +382,16 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   }
   state.fade = Math.max(0, state.fade - dt * 2.4);
 
-  // Step 2: Contact hitstop freeze (Law 3 of 16-Bit Readability).
+  // Step 2: Contact hitstop freeze + NaN/bounds anti-softlock watchdog!
+  if (!Number.isFinite(state.trackX) || !Number.isFinite(state.scrollSpeed)) {
+    state.trackX = Math.max(0, Number(state.checkpointTrackX) || 0);
+    state.scrollSpeed = 120;
+  }
+  if (!Number.isFinite(state.cartY) || !Number.isFinite(state.cartVy) || state.cartY > 260 || state.cartY < -40) {
+    state.cartY = 192;
+    state.cartVy = 0;
+    state.cartOnGround = true;
+  }
   if (state.hitstopTimer > 0) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
     return;
@@ -484,14 +493,14 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
             const effort = getEffortCelebrationLine(statsObj, "cart", "R.");
             state.heroLine = effort.line;
             state.heroLineTimer = 4.6;
-            state.poppyLine = "Hehe - bullseye right on the rescue driver!";
+            state.poppyLine = "Hey, nice shot on the driver.";
             state.poppyLineTimer = 3.6;
             state.emoteActor = "both";
             state.emoteIdx = 1;
             state.emoteTimer = 2.6;
             helpers?.onSignature?.({
               id: "cart",
-              caption: "Saved the festival cider.",
+              caption: "Orchard cider run",
               focusX: 146,
               focusY: 168,
               festivalLightId: "cart",
@@ -517,14 +526,14 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
         state.finaleTimer = 0;
         state.afterglowStep = 0;
         audio?.playMugClink?.();
-        state.heroLine = "Granny Wen just poured us her first warm festival cider mug. Cheers, co-driver.";
+        state.heroLine = "Okay, cider actually hits right now.";
         state.heroLineTimer = 4.8;
       }
       return;
     }
 
     if (state.finalePhase === "afterglow") {
-      if (state.finaleTimer >= 2.2 && (keys?.has?.("Space") || keys?.has?.("Enter"))) {
+      if (state.finaleTimer >= 2.2 && (keys?.has?.("Space") || keys?.has?.("Enter") || keys?.has?.("KeyE"))) {
         state.won = true;
         state.exiting = true;
       } else if (state.finaleTimer >= 9.0) {
@@ -561,15 +570,15 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   const leanRight = keys?.has?.("KeyD") || keys?.has?.("ArrowRight");
   const upPressed = keys?.has?.("KeyW") || keys?.has?.("ArrowUp");
   const downPressed = keys?.has?.("KeyS") || keys?.has?.("ArrowDown");
-  const jumpPressed = keys?.has?.("Space");
+  const jumpPressed = keys?.has?.("Space") || keys?.has?.("KeyW") || keys?.has?.("ArrowUp");
   const anyInput = Boolean(leanLeft || leanRight || upPressed || downPressed || jumpPressed);
 
   const compassTick = stepIdleCompass(state.compass, dt, state.trackX, state.introTimer > 0, anyInput);
   if (compassTick.shouldNudge && state.heroLineTimer <= 0.2) {
     state.heroLine =
       state.beat === 2
-        ? "Tap [W] for High Lane or [S] for Low Lane - trust the white chalk arrow on the dirt!"
-        : "Lean [A/D] on curves, [SPACE] to hop logs & gaps, and hold [S] under low branches!";
+        ? "Watch the chalk arrows ahead!"
+        : "Lean with the turns, hop the logs, duck low branches.";
     state.heroLineTimer = 4.2;
   }
 
@@ -610,8 +619,8 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     if (state.heroLineTimer <= 0.4) {
       state.heroLine =
         activeFork.trueLane === "high"
-          ? "Chalk arrow points UP - tap [W] for the High Lane!"
-          : "Chalk arrow points DOWN - hold [S] for the Low Lane!";
+          ? "Chalk arrow points UP - take the High Lane!"
+          : "Chalk arrow points DOWN - stay on the Low Lane!";
       state.heroLineTimer = 2.2;
     }
   }
@@ -653,7 +662,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
       state.turboTimer = Math.max(state.turboTimer || 0, 1.8);
       state.combo = (state.combo || 0) + 1;
       state.suspVel = -48;
-      state.floatingTexts.push({ x: 148, y: state.py - 60, text: "TURBO BOOST!!", color: "#fad672", life: 0 });
+      state.floatingTexts.push({ x: 148, y: state.py - 60, text: "FASTER!", color: "#fad672", life: 0 });
       audio?.playNoteRing?.(5);
       pushCartParticles(state, 130, state.py, 14, ["#fad672", "#f8bcc8", "#fff4e2"], 1.2);
     }
@@ -691,7 +700,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
         state.resolvedForks[`${fork.id}_smashed`] = true;
         triggerCartImpact(
           state,
-          fork.signCrooked ? "HAYSTACK! CHECK CHALK!" : "WRONG LANE! FOLLOW CHALK!",
+          fork.signCrooked ? "WATCH THE CHALK!" : "WRONG LANE!",
           null,
           audio,
           helpers
@@ -740,7 +749,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
       if (obs.kind === "bough" || obs.kind === "tunnel_beam") {
         audio?.playGustWarn?.();
         if (guidance.shouldAssist && state.heroLineTimer <= 0.3) {
-          state.heroLine = "LOW OVERHEAD - HOLD [S] TO DUCK!";
+          state.heroLine = "Low branch right ahead!";
           state.heroLineTimer = 1.6;
         }
       }
@@ -1086,12 +1095,19 @@ export function drawCartChapter(
     }
   }
 
-  // Painted dirt chevron curve indicators for upcoming [A] / [D] leans!
+  // Painted dirt chevron curve indicators lifted into a crisp dark pill above the cart (never overlaps wheels!).
   for (const cz of CURVE_ZONES) {
     if (state.trackX >= cz.startX - 130 && state.trackX <= cz.endX) {
-      const chevX = worldToScreenX(Math.max(cz.startX, state.trackX + 54));
-      if (chevX > 18 && chevX < 462 && drawPixelText) {
-        drawPixelText(ctx, Math.round(chevX - 24), BASE_GROUND_Y - 12, cz.pushDir > 0 ? "<< LEAN [A]" : "LEAN [D] >>", "#fad672", "#1b1224");
+      const chevX = Math.max(48, Math.min(432, Math.round(worldToScreenX(Math.max(cz.startX, state.trackX + 54)))));
+      if (drawPixelText) {
+        const leanLbl = cz.pushDir > 0 ? "<< LEAN [A]" : "LEAN [D] >>";
+        const lw = leanLbl.length * 4 + 10;
+        ctx.fillStyle = "rgba(27, 18, 36, 0.90)";
+        ctx.fillRect(Math.round(chevX - lw * 0.5), BASE_GROUND_Y - 82, lw, 10);
+        ctx.strokeStyle = "#fad672";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(chevX - lw * 0.5) + 0.5, BASE_GROUND_Y - 81.5, lw - 1, 9);
+        drawPixelText(ctx, Math.round(chevX - leanLbl.length * 2), BASE_GROUND_Y - 79, leanLbl, "#fad672", "#1b1224");
       }
     }
   }
@@ -1160,7 +1176,12 @@ export function drawCartChapter(
         ctx.fillRect(osx + 7, beamY - 4, 4, 4);
       }
       if (drawPixelText) {
-        drawPixelText(ctx, osx - 16, beamY - 26, "DUCK [S]", "#fad672", "#1b1224");
+        ctx.fillStyle = "rgba(27, 18, 36, 0.90)";
+        ctx.fillRect(osx - 19, beamY - 29, 38, 10);
+        ctx.strokeStyle = "#fad672";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(osx - 18.5, beamY - 28.5, 37, 9);
+        drawPixelText(ctx, osx - 16, beamY - 26, "DUCK!", "#fad672", "#1b1224");
       }
     } else if (obs.kind === "trestle_gap") {
       // Deep canyon gap under the broken cider-mill trestle + glowing yellow launch ramp!
@@ -1175,12 +1196,17 @@ export function drawCartChapter(
       ctx.closePath();
       ctx.fill();
       if (drawPixelText) {
+        ctx.fillStyle = "rgba(27, 18, 36, 0.90)";
+        ctx.fillRect(osx - 39, BASE_GROUND_Y - 31, 58, 10);
+        ctx.strokeStyle = "#fad672";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(osx - 38.5, BASE_GROUND_Y - 30.5, 57, 9);
         drawPixelText(ctx, osx - 36, BASE_GROUND_Y - 28, "JUMP [SPACE]!", "#fad672", "#1b1224");
       }
     }
   }
 
-  // Stage 4 Granny Wen & Golden Hay Buffer parked cleanly right of the cart (ZERO overlap with Poppy!).
+  // Stage 4 Orchard Granny & Golden Hay Buffer parked cleanly right of the cart (ZERO overlap with Poppy!).
   const finishSx = worldToScreenX(TRACK_TOTAL_LENGTH);
   if (finishSx < 540) {
     const hayX = Math.max(138 + 38, finishSx + 30);
@@ -1238,7 +1264,7 @@ export function drawCartChapter(
   ctx.save();
   ctx.translate(cartCenterX, cartBaseY - 10);
   ctx.rotate(cartRot);
-  if (state.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0) {
+  if (state.invulnTimer > 0 && Math.floor(time * 12) % 2 === 0) {
     ctx.globalAlpha = 0.74;
   }
 
@@ -1401,10 +1427,10 @@ export function drawCartChapter(
       drawPixelText(ctx, gx + 136, gy + 1, scoreTxt, state.combo >= 2 ? "#fad672" : "#fff4e2", "#1b1224");
     }
 
-    drawPixelText(ctx, 10, 11, "ESC BREATHER", "#f2d6cc", "#1b1224");
+    drawPixelText(ctx, 10, 11, "B / ESC EXIT", "#f2d6cc", "#1b1224");
     const ctrlLine = state.beat === 2
-      ? "[W/S] LANE (CHALK!)  [A/D] LEAN  [SPACE] HOP"
-      : "[A/D] LEAN  [SPACE] HOP  [S] DUCK  [E] QUICK HOP";
+      ? "UP/DOWN LANE  LEFT/RIGHT LEAN  A/SPC HOP"
+      : "LEFT/RIGHT LEAN  A/SPC HOP  DOWN DUCK";
     drawPixelText(
       ctx,
       Math.round(240 - ctrlLine.length * 2),

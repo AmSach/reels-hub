@@ -166,7 +166,7 @@ body {
 
 .whisper-bar {
   position: absolute;
-  top: 48px;
+  top: 52px;
   left: 50%;
   max-width: min(560px, 78%);
   padding: 6px 14px;
@@ -195,55 +195,61 @@ body {
   transform: translate(-50%, 0);
 }
 
-/* Non-blocking corner story card (shows real Polaroid photo or Letter teaser while keeping control 100% fluid!) */
+/* Compact note/photo saved chip (never chops text mid-word or blocks the whole ground!). */
 .mini-card {
   position: absolute;
   right: 12px;
-  bottom: 52px;
-  max-width: min(300px, 78%);
+  bottom: 12px;
+  max-width: min(260px, 72%);
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 11px;
+  gap: 8px;
+  padding: 6px 11px;
   border-radius: 8px;
-  border: 1.5px solid #e6c69e;
-  background: linear-gradient(155deg, rgba(255, 250, 240, 0.96), rgba(244, 228, 206, 0.96));
-  color: #2f1c23;
-  box-shadow: 0 10px 28px rgba(10, 6, 16, 0.5);
+  border: 1px solid rgba(250, 214, 114, 0.55);
+  background: rgba(24, 16, 34, 0.92);
+  color: #f7ecd8;
+  box-shadow: 0 6px 18px rgba(8, 4, 14, 0.52);
   text-align: left;
   cursor: pointer;
   z-index: 16;
-  transition: transform 180ms ease, opacity 180ms ease;
+  transition: transform 160ms ease, opacity 160ms ease;
 }
 .mini-card[hidden] {
   display: none;
 }
 .mini-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
+  border-color: #fad672;
 }
 .mini-card-img {
-  width: 54px;
-  height: 36px;
+  width: 44px;
+  height: 30px;
   object-fit: cover;
   image-rendering: pixelated;
-  border: 2px solid #fffdf7;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  border: 1.5px solid #f7ecd8;
   flex-shrink: 0;
+}
+.mini-card-copy {
+  min-width: 0;
 }
 .mini-card-copy strong {
   display: block;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 9.5px;
-  letter-spacing: 0.08em;
-  color: #7d4652;
-  margin-bottom: 2px;
+  letter-spacing: 0.04em;
+  color: #fad672;
+  margin-bottom: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mini-card-copy span {
   display: block;
-  font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 14px;
-  line-height: 1.25;
-  color: #2b1a21;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: #e6d5c9;
 }
 
 .toast {
@@ -505,11 +511,11 @@ body {
   transform: translateX(-50%);
   min-width: 210px;
   padding: 6px 14px 7px;
-  background: rgba(24, 16, 36, 0.92);
+  background: rgba(24, 16, 36, 0.98);
   border: 1.5px solid #fad672;
   border-radius: 999px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-  z-index: 17;
+  z-index: 22;
   text-align: center;
   pointer-events: none;
 }
@@ -704,7 +710,7 @@ body {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   max-width: calc(100vw - 20px);
   padding: 5px 14px;
   background: rgba(27, 18, 36, 0.86);
@@ -714,6 +720,10 @@ body {
   font-size: 11px;
   color: #f2d6cc;
   white-space: nowrap;
+}
+
+.bottombar span[hidden] {
+  display: none;
 }
 
 kbd {
@@ -1466,7 +1476,7 @@ kbd {
     font-size: 10px;
   }
   .whisper-bar {
-    top: 42px;
+    top: 48px;
     font-size: 11.5px;
     max-width: 86%;
     padding: 5px 12px;
@@ -1483,15 +1493,13 @@ kbd {
   }
 }
 
-/* Portrait phones: stack topbar, toast & whisper cleanly so zero banners overlap! */
-@media (max-width: 1180px) {
-  .bottombar {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px 10px;
-    border-radius: 14px;
-  }
+/* Hide whisper bar and stale toast immediately whenever a boss/minigame chase HUD is active so borders never overlap! */
+.stage-frame:has(.chase-hud:not([hidden])) .whisper-bar,
+.stage-frame:has(.chase-hud:not([hidden])) .toast {
+  display: none !important;
 }
+
+/* Single-row GBA bottom bar fits cleanly down to 641px; hide only on phone screens using touch pads. */
 
 @media (max-width: 640px) {
   .topbar {
@@ -1526,6 +1534,24 @@ kbd {
     padding: 3px 8px;
     top: 66px;
     max-width: 68%;
+  }
+  .chase-hud {
+    top: 32px;
+    min-width: 165px;
+    max-width: calc(100% - 16px);
+    padding: 3px 10px 4px;
+  }
+  .chase-hud strong {
+    font-size: 8.5px;
+    letter-spacing: 0.05em;
+    margin-bottom: 3px;
+    white-space: nowrap;
+  }
+  .mini-card {
+    bottom: 8px;
+    right: 8px;
+    max-width: calc(100% - 16px);
+    padding: 5px 9px;
   }
 }
 
@@ -1622,92 +1648,323 @@ kbd {
   transform: scale(0.97);
 }
 
-/* Translucent 16-bit phone touch controls (strictly hidden on desktop mouse/trackpad!) */
+/* Authentic fixed 6-button flat matte Game Boy deck BELOW the screen on phones (D-pad + L/R/TIME/BOOK/B/A). */
 .touch-controls {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 10px;
   display: none;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding: 0 10px;
-  z-index: 22;
-  pointer-events: none;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  gap: 10px;
+  padding: 10px 18px 20px;
+  border-top: 2px solid #0e0914;
+  border-bottom: 3px solid #120c18;
+  background: #231b2c;
   user-select: none;
   -webkit-user-select: none;
+  transition: opacity 160ms ease;
+}
+
+.deck-shoulders {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.touch-btn.deck-shoulder {
+  height: 28px;
+  min-width: 84px;
+  padding: 0 12px;
+  gap: 5px;
+  border-radius: 8px 8px 4px 4px;
+  background: #362c42;
+  color: #e6d8cc;
+  font-size: 11px;
+  border-top: 2px solid #4f415e;
+  box-shadow: 0 3px 0 #140e1c;
+}
+.touch-btn.deck-shoulder small {
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #a99bb4;
+  letter-spacing: 0.05em;
+}
+.touch-btn.deck-shoulder.is-down {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #140e1c;
+}
+
+.deck-main-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deck-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  align-self: stretch;
+  padding: 6px 0 2px;
+}
+
+.deck-sys-row {
+  display: flex;
+  gap: 12px;
+}
+
+.touch-btn.deck-sys {
+  width: 28px;
+  min-width: 28px;
+  height: 11px;
+  padding: 0;
+  border-radius: 99px;
+  background: #463a54;
+  border-top: 1px solid #615273;
+  box-shadow: 0 2px 0 #140e1c;
+  transform: rotate(-22deg);
+}
+.touch-btn.deck-sys.is-down {
+  transform: rotate(-22deg) translateY(1px);
+  box-shadow: 0 1px 0 #140e1c;
+}
+
+/* Single seamless molded cross D-pad (flat arms, zero floating sphere, subtle recessed dimple). */
+.touch-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 44px);
+  gap: 0;
+  padding: 2px;
+  background: #181220;
+  border-radius: 50%;
+  box-shadow: inset 0 2px 0 #100b16;
+}
+
+.dpad-arm {
+  border: 0 !important;
+  border-radius: 0;
+  background: #362c42 !important;
+  color: #a99bb4 !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+  min-width: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+}
+.dpad-up {
+  grid-column: 2; grid-row: 1;
+  border-radius: 5px 5px 0 0 !important;
+  border-top: 2px solid #4c3f5c !important;
+  border-left: 2px solid #473a56 !important;
+  border-right: 2px solid #221a2b !important;
+}
+.dpad-left {
+  grid-column: 1; grid-row: 2;
+  border-radius: 5px 0 0 5px !important;
+  border-top: 2px solid #4c3f5c !important;
+  border-left: 2px solid #473a56 !important;
+  border-bottom: 3px solid #16101e !important;
+}
+.dpad-right {
+  grid-column: 3; grid-row: 2;
+  border-radius: 0 5px 5px 0 !important;
+  border-top: 2px solid #4c3f5c !important;
+  border-right: 2px solid #221a2b !important;
+  border-bottom: 3px solid #16101e !important;
+}
+.dpad-down {
+  grid-column: 2; grid-row: 3;
+  border-radius: 0 0 5px 5px !important;
+  border-left: 2px solid #473a56 !important;
+  border-right: 2px solid #221a2b !important;
+  border-bottom: 3px solid #16101e !important;
+}
+.dpad-center {
+  grid-column: 2;
+  grid-row: 2;
+  background: #362c42;
+  position: relative;
+}
+.dpad-center::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  background: #2b2235;
+  border-top: 1px solid #1c1524;
+  border-bottom: 1px solid #453954;
+}
+
+/* Classic diagonal Game Boy speaker slits centered quietly in the deck. */
+.deck-speaker {
+  display: flex;
+  gap: 5px;
+  align-self: center;
+  padding-bottom: 2px;
+  transform: rotate(-28deg);
+}
+.deck-speaker span {
+  display: block;
+  width: 3px;
+  height: 22px;
+  border-radius: 2px;
+  background: #140e1c;
+  box-shadow: 1px 0 0 #332940;
 }
 
 .touch-cluster {
   display: flex;
   align-items: center;
-  gap: 6px;
-  pointer-events: auto;
+  gap: 14px;
 }
 
-.touch-right {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  max-width: 56%;
+.touch-right-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.touch-combat-row {
+  display: flex;
+  gap: 10px;
+  min-height: 46px;
+  transition: opacity 160ms ease;
+}
+
+.touch-combat-row.is-hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.btn-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.slot-b { transform: translateY(10px); }
+.slot-a { transform: translateY(-6px); }
+
+.btn-legend {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9e90aa;
+}
+
+.touch-ab {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding-top: 2px;
 }
 
 .touch-btn {
   appearance: none;
-  min-width: 38px;
-  height: 38px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1.5px solid rgba(250, 214, 114, 0.58);
-  background: rgba(27, 18, 36, 0.62);
-  color: #fce4bc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.04em;
-  box-shadow: inset 0 1px 0 rgba(255, 244, 226, 0.16), 0 3px 10px rgba(0, 0, 0, 0.38);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   touch-action: none;
   cursor: pointer;
 }
 
-.touch-btn.touch-sm {
-  height: 32px;
-  font-size: 9.5px;
-  padding: 0 8px;
+.touch-btn.touch-combat {
+  height: 30px;
+  min-width: 62px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 10px;
+  background: #3f334d;
+  color: #e6d7c8;
+  border-top: 2px solid #594a6b;
+  box-shadow: 0 3px 0 #140e1c;
 }
 
-.touch-btn.touch-accent {
-  border-color: rgba(250, 214, 114, 0.85);
-  background: rgba(216, 62, 59, 0.52);
-  color: #fff6e6;
+.touch-btn.touch-round {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  font-size: 16px;
 }
 
-.touch-btn.touch-jump {
-  border-color: rgba(252, 228, 188, 0.8);
-  background: rgba(68, 52, 92, 0.68);
-  padding: 0 12px;
+.touch-btn.touch-b {
+  background: #4f4161;
+  color: #e8ddd3;
+  border-top: 2px solid #6b5a80;
+  box-shadow: 0 4px 0 #16101d;
 }
 
-.touch-btn.is-down {
-  transform: scale(0.92);
-  background: rgba(250, 214, 114, 0.36);
-  border-color: #fad672;
-  color: #fff6e6;
+.touch-btn.touch-a {
+  background: #b83d46;
+  color: #f9ebe4;
+  border-top: 2px solid #d45a63;
+  box-shadow: 0 4px 0 #581820;
+}
+
+.touch-btn.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.dpad-arm.is-down {
+  background: #2b2235 !important;
+  color: #f2e4cc !important;
+}
+.touch-btn.touch-combat.is-down {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #140e1c;
+}
+.touch-btn.touch-round.is-down {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #16101d;
 }
 
 @media (pointer: coarse), (max-width: 900px) {
+  .shell {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding: 74px 0 0;
+  }
+  .stage-frame {
+    width: 100%;
+    max-width: 720px;
+    border-left: 0;
+    border-right: 0;
+  }
+  .kb-hint {
+    display: none;
+  }
   .touch-controls {
     display: flex;
+    flex: 0 0 auto;
+    margin-top: 14px;
   }
   .touch-controls.is-hidden {
-    display: none !important;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
   }
   .bottombar {
     display: none;
   }
   .opening-bar {
-    bottom: 92px;
+    bottom: 8px;
   }
 }
 
@@ -1719,15 +1976,150 @@ kbd {
     font-size: 14px;
     margin: 6px 0 12px;
   }
-  .touch-btn {
-    min-width: 34px;
-    height: 34px;
-    font-size: 10px;
+  .touch-dpad {
+    grid-template-columns: repeat(3, 42px);
+    grid-template-rows: repeat(3, 42px);
   }
-  .touch-btn.touch-sm {
-    height: 29px;
+  .touch-btn.touch-round {
+    width: 50px;
+    height: 50px;
+    font-size: 15px;
+  }
+}
+
+/* Short landscape phones: fill 100% of the screen edge-to-edge and keep compact controls strictly inside bounds. */
+@media (max-height: 520px) and (orientation: landscape) and (pointer: coarse) {
+  .topbar {
+    top: 4px;
+    left: auto;
+    right: 68px;
+    transform: none;
+    padding: 2px 6px;
+    gap: 3px;
+    border-radius: 999px;
+  }
+  .topbar .brand {
+    display: none;
+  }
+  .topbar .pill-btn,
+  .topbar .pill-link,
+  .topbar .wax-chip {
     font-size: 8.5px;
-    padding: 0 6px;
+    padding: 2px 5px;
+  }
+  .shell {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+  }
+  .stage-frame {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    aspect-ratio: auto;
+    border: 0;
+    box-shadow: none;
+  }
+  .kb-hint {
+    display: none;
+  }
+  .touch-controls {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
+    width: auto;
+    max-width: none;
+    margin-top: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+    z-index: 26;
+  }
+  .touch-controls.is-hidden {
+    display: none !important;
+  }
+  .deck-speaker {
+    display: none;
+  }
+  .touch-dpad, .touch-right-col {
+    pointer-events: auto;
+    opacity: 0.78;
+  }
+  .touch-dpad {
+    grid-template-columns: repeat(3, 36px);
+    grid-template-rows: repeat(3, 36px);
+  }
+  .touch-right-col {
+    gap: 6px;
+    padding-bottom: 4px;
+  }
+  .touch-combat-row {
+    min-height: 0;
+  }
+  .touch-combat-row.is-hidden {
+    display: none;
+  }
+  .slot-b { transform: translateY(0); }
+  .slot-a { transform: translateY(-6px); }
+  .btn-legend {
+    font-size: 7.5px;
+    color: #f4e6d2;
+    text-shadow: 0 1px 2px #000;
+  }
+  .touch-btn.touch-round {
+    width: 46px;
+    height: 46px;
+    font-size: 14px;
+  }
+  .mini-card {
+    bottom: 12px;
+    right: 132px;
+    max-width: 260px;
+    padding: 5px 8px;
+  }
+  .goal-tracker {
+    top: 32px;
+    left: 10px;
+    font-size: 9px;
+    padding: 2px 7px;
+  }
+  .toast {
+    top: 34px;
+    font-size: 9px;
+    padding: 2px 8px;
+  }
+  .whisper-bar {
+    top: 38px;
+    font-size: 9.5px;
+    padding: 3px 10px;
+  }
+  .deck-shoulders {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 142px;
+    display: flex;
+    pointer-events: none;
+  }
+  .deck-shoulders .touch-btn {
+    pointer-events: auto;
+    opacity: 0.72;
+    min-width: 58px;
+    height: 24px;
+    font-size: 9.5px;
+    padding: 0 8px;
+  }
+  .deck-shoulders .touch-btn small {
+    display: none;
+  }
+  .deck-mid {
+    display: none;
+  }
+  .deck-main-row {
+    width: 100%;
   }
 }
 

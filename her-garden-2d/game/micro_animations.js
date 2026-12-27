@@ -402,7 +402,7 @@ export function stepMicroAnimations(micro, deltaSeconds, runtime, audio) {
       if (closeTogether) {
         micro.coupleBreathCount += 1;
       }
-      const makeHeart = closeTogether && micro.coupleBreathCount % 3 === 0;
+      const makeHeart = Boolean(runtime.stats?.answer === "yes") && closeTogether && micro.coupleBreathCount % 3 === 0;
       if (makeHeart && hero) {
         const midX = (player.x + hero.x) * 0.5;
         const midY = Math.min(player.y, hero.y) - 31;

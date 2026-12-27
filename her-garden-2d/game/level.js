@@ -5,8 +5,8 @@
 //   Act IV:  5400..7200   Bamboo Lantern Grove
 //   Act V:   7200..9000   Wisteria Lotus Pond (interactive rain!)
 //   Act VI:  9000..11200  Firefly Glasshouse Terrace (NEW!)
-//   Act VII: 11200..13400 Twilight Ruin Terrace
-//   Act VIII:13400..16800 Moonlit Wishing Shrine & Endless Forever Pier!
+//   Act VII: 11200..13700 Twilight Ruin Terrace
+//   Act VIII:13700..16800 Moonlit Wishing Shrine & Endless Forever Pier!
 
 import { WORLD_WIDTH } from "./story_pack.js";
 
@@ -45,17 +45,23 @@ export const TERRAIN_SPANS = [
   { x0: 8784, x1: 9000, y: 208, biome: "lotus" },
 
   // ACT VI: Firefly Glasshouse Terrace (9000..11200)
+  // Glasshouse conservatory balcony & Lantern Canal HIGH-SKILL COURSE (10440..11060 floorless chasm!)
   { x0: 9000, x1: 9888, y: 208, biome: "glasshouse" }, // Conservatory arch, firefly jars & gramophone!
   // Glasshouse reflection canal: 9888..10160
-  { x0: 10160, x1: 11200, y: 192, biome: "glasshouse" }, // Lookout spyglass & Echo Pedestals!
+  { x0: 10160, x1: 10440, y: 192, biome: "glasshouse" }, // Launch terrace: spyglass, echo chime & checkpoint!
+  // Floorless Course 1 Chasm: 10440..11060 (auto-resetting crumbling piers, dash rings, bounce lanterns, updraft!)
+  { x0: 11060, x1: 11200, y: 192, biome: "glasshouse" }, // Landing terrace: ep-2 & BR-07 intact!
 
-  // ACT VII: Twilight Ruin Terrace (11200..13400)
+  // ACT VII: Twilight Ruin Terrace (11200..13700)
   { x0: 11200, x1: 11856, y: 208, biome: "ruins" },
   // Ruin moat chasm 11856..12128
   { x0: 12128, x1: 12688, y: 192, biome: "ruins" },
-  { x0: 12688, x1: 13700, y: 208, biome: "ruins" },
+  { x0: 12688, x1: 12980, y: 208, biome: "ruins" }, // Launch terrace: tower exit, BR-08 & c-ruins!
+  // Floorless Course 2 Chasm: 12980..13600 (crosswind pillars, wall-kick spire, updraft, moving lantern chain!)
+  { x0: 13196, x1: 13236, y: 146, biome: "ruins" }, // Central solid ruin spire for wall-slide/wall-kick!
+  { x0: 13600, x1: 13700, y: 208, biome: "ruins" }, // Landing terrace onto Act VIII Shrine!
 
-  // ACT VIII: Moonlit Wishing Shrine & Endless Forever Pier (13400..16800)
+  // ACT VIII: Moonlit Wishing Shrine & Endless Forever Pier (13700..16800)
   { x0: 13700, x1: 14244, y: 208, biome: "shrine" },
   // Starlight mirror lake 14244..14692
   { x0: 14692, x1: WORLD_WIDTH, y: 192, biome: "shrine" },
@@ -113,7 +119,7 @@ export const STATIC_PLATFORMS = [
 
 export const MOVING_PLATFORMS = [
   { id: "m1", x0: 2492, x1: 2630, y0: 192, y1: 192, w: 48, speed: 0.62, phase: 0.0, style: "raft" },
-  { id: "m2", x0: 3128, x1: 3254, y0: 166, y1: 144, w: 48, speed: 0.56, phase: 1.1, style: "raft" },
+  { id: "m2", x0: 3196, x1: 3268, y0: 168, y1: 152, w: 48, speed: 0.56, phase: 1.1, style: "raft" },
   { id: "m3", x0: 4476, x1: 4592, y0: 204, y1: 204, w: 48, speed: 0.52, phase: 0.8, style: "raft" },
   { id: "m4", x0: 6232, x1: 6392, y0: 204, y1: 204, w: 48, speed: 0.54, phase: 0.4, style: "raft" },
   { id: "m5", x0: 8368, x1: 8492, y0: 184, y1: 150, w: 48, speed: 0.58, phase: 2.0, style: "raft" },
@@ -130,6 +136,13 @@ export const CRUMBLING_BRIDGES = [
   { x: 3284, y: 192, w: 48 },
   { x: 11864, y: 204, w: 32 },
   { x: 12076, y: 192, w: 32 },
+  // Course 1: Glasshouse Lantern Canal (10440..11060) - auto-respawns in 2.2s AND resets instantly on rescue!
+  { x: 10474, y: 192, w: 48, courseId: "glass_canal", shakeDur: 0.62, respawnDur: 2.2 },
+  { x: 10912, y: 138, w: 48, courseId: "glass_canal", shakeDur: 0.62, respawnDur: 2.2 },
+  // Course 2: Crosswind Ruin Spires (12980..13600) - auto-respawns in 2.2s AND resets instantly on rescue!
+  { x: 13018, y: 196, w: 40, courseId: "ruin_spires", shakeDur: 0.62, respawnDur: 2.2 },
+  { x: 13104, y: 176, w: 40, courseId: "ruin_spires", shakeDur: 0.62, respawnDur: 2.2 },
+  { x: 13292, y: 122, w: 40, courseId: "ruin_spires", shakeDur: 0.62, respawnDur: 2.2 },
 ];
 
 export const LILYPADS = [
@@ -139,9 +152,8 @@ export const LILYPADS = [
   { x: 7760, y: 206 },
   { x: 7838, y: 206 },
   { x: 7920, y: 206 },
-  { x: 7932, y: 206 },
   { x: 8342, y: 206 },
-  { x: 8368, y: 206 },
+  { x: 8384, y: 206 },
   { x: 8454, y: 206 },
   { x: 8552, y: 206 },
   { x: 8638, y: 206 },
@@ -188,7 +200,11 @@ export const LANTERNS = [
   { id: "l-lotus-1", x: 7248, y: 208, lit: false },
   { id: "l-lotus-2", x: 8248, y: 192, lit: false },
   { id: "l-glass-1", x: 9072, y: 208, lit: false },
+  { id: "l-glass-course", x: 10406, y: 192, lit: false },
+  { id: "l-glass-exit", x: 11088, y: 192, lit: false },
   { id: "l-ruins-1", x: 11260, y: 208, lit: false },
+  { id: "l-ruin-course", x: 12948, y: 208, lit: false },
+  { id: "l-ruin-exit", x: 13630, y: 208, lit: false },
   { id: "l-shrine-1", x: 14008, y: 208, lit: false },
 ];
 
@@ -217,7 +233,7 @@ export const LANDMARKS = [
   { type: "torii", x: 5920, y: 208 },
   { type: "bamboo", x: 6588, y: 192 },
   { type: "tea_stall", x: 6684, y: 192 },
-  { type: "torii", x: 6884, y: 192 },
+  { type: "torii", x: 6976, y: 192 },
   { type: "bamboo", x: 7060, y: 192 },
   // Wisteria Lotus Pond
   { type: "willow", x: 7296, y: 208 },
@@ -227,13 +243,13 @@ export const LANDMARKS = [
   { type: "glasshouse", x: 9240, y: 208 },
   { type: "sakura", x: 9492, y: 208 },
   { type: "glasshouse", x: 10220, y: 192 },
-  { type: "willow", x: 10548, y: 192 },
+  { type: "willow", x: 10366, y: 192 },
   // Twilight Ruins
   { type: "ruin_arch", x: 11404, y: 208 },
   { type: "ruin_arch", x: 11612, y: 208 },
   { type: "ruin_arch", x: 12478, y: 192 },
   { type: "ruin_arch", x: 12840, y: 208 },
-  { type: "sakura", x: 13040, y: 208 },
+  { type: "sakura", x: 12904, y: 208 },
   // Moonlit Wishing Shrine & Forever Pier
   { type: "shrine_arch", x: 14692, y: 192 },
   { type: "willow", x: 14920, y: 192 },
@@ -273,11 +289,11 @@ export const SCATTER = [
   [11312, 208, "nightflower", 0], [11536, 208, "nightflower", 1], [11724, 208, "nightflower", 0],
   [12148, 192, "nightflower", 1], [12284, 192, "nightflower", 0], [12604, 192, "nightflower", 1],
   // Moonlit Shrine & Forever Pier
-  [13448, 208, "nightflower", 0], [14064, 208, "nightflower", 1], [14368, 212, "lotus", 0],
+  [13646, 208, "nightflower", 0], [14064, 208, "nightflower", 1], [14368, 212, "lotus", 0],
   [14764, 192, "nightflower", 0], [14848, 192, "bench", 0], [15024, 192, "petals", 1], [15224, 192, "nightflower", 0], [15652, 192, "petals", 0], [15836, 192, "bench", 0], [16024, 192, "petals", 1], [15336, 192, "petals", 0], [15440, 192, "petals", 1],
   [15548, 192, "petals", 0], [16260, 192, "nightflower", 1], [16368, 192, "pier_lamp", 0],
-  [16418, 192, "bench", 0], [16548, 192, "pier_lamp", 0], [16688, 192, "pier_lamp", 0],
-  [16748, 192, "flower", 2],
+  [16418, 192, "bench", 0], [16548, 192, "pier_lamp", 0], [16668, 192, "pier_lamp", 0],
+  [16296, 192, "flower", 2],
 ];
 
 // 11 friendly hopping bunnies across the valley!
@@ -290,15 +306,105 @@ export const INITIAL_BUNNIES = [
   { x: 6764, y: 192, homeX: 6764, dir: -1 },
   { x: 8292, y: 192, homeX: 8292, dir: 1 },
   { x: 9604, y: 208, homeX: 9604, dir: 1 },
-  { x: 10612, y: 192, homeX: 10612, dir: -1 },
-  { x: 13152, y: 208, homeX: 13152, dir: -1 },
+  { x: 10356, y: 192, homeX: 10356, dir: -1 },
+  { x: 12868, y: 208, homeX: 12868, dir: -1 },
   { x: 16628, y: 192, homeX: 16628, dir: -1 },
 ];
 
 // Wishing Tree Prom-posal / Proposal cutscene trigger (strictly past Barkus arena 15210..15550!).
+// Plug-and-play Level Pack landmark coordinates (single source of truth outside engine.js!).
+export const LOTUS_ISLAND_RANGE = { x0: 7956, x1: 8332 };
+export const BARKUS_POST_DEFEAT_RANGE_X = 14500;
+export const QUIET_SNOW_WALK_X0 = 15880;
+export const WISHING_TREE_X = 16188;
+export const WISHING_TREE_CENTER_X = 16268;
+export const WISHING_BARKUS_X = 16322;
+export const WISHING_TREE_SPECTATORS = [
+  { x: 15928, row: 0, col: 0, facing: 1 },
+  { x: 16036, row: 0, col: 2, chatTurn: true },
+  { x: 16114, row: 1, col: 3, facing: 1 },
+];
 export const SHRINE_FINALE_X = 16240;
 export const FOREVER_PIER_X0 = 16340;
 export const FOREVER_PIER_X1 = 16780;
+
+// Two mandatory high-skill obstacle courses replacing flat post-cut stretches.
+// Both feature safe stone launch/exit ledges + full instant regeneration on fall/rescue.
+export const COURSE_ZONES = [
+  {
+    id: "glass_canal",
+    name: "Glasshouse Lantern Canal",
+    x0: 10440,
+    x1: 11060,
+    launchX: 10406,
+    launchY: 192,
+    exitX: 11088,
+    exitY: 192,
+    hasCrosswind: false,
+  },
+  {
+    id: "ruin_spires",
+    name: "Crosswind Ruin Spires",
+    x0: 12980,
+    x1: 13600,
+    launchX: 12948,
+    launchY: 208,
+    exitX: 13630,
+    exitY: 208,
+    hasCrosswind: true,
+  },
+];
+
+// Always-respawning course dash-refresh rings (never permanently consumed!).
+export const COURSE_DASH_RINGS = [
+  { id: "cdr-gc-1", courseId: "glass_canal", x: 10560, y: 164 },
+  { id: "cdr-gc-2", courseId: "glass_canal", x: 10996, y: 148 },
+  { id: "cdr-rs-1", courseId: "ruin_spires", x: 13448, y: 132 },
+  { id: "cdr-rs-2", courseId: "ruin_spires", x: 13564, y: 156 },
+];
+
+// Zero-death course rescue props (single source of truth for physics + 16-bit rendering!).
+export const COURSE_CANAL_WATER_Y = 228;
+export const COURSE_CANAL_SKIFF = { x0: 10474, x1: 11006, y: 224, w: 54 };
+export const COURSE_AWNINGS = [
+  { id: "awn-gc-1", courseId: "glass_canal", x0: 10740, x1: 10810, y: 216, bounceVy: -258 },
+];
+export const COURSE_BANNERS = [
+  { id: "ban-rs-1", courseId: "ruin_spires", x0: 12996, x1: 13200, y: 232, bounceVy: -278 },
+  { id: "ban-rs-2", courseId: "ruin_spires", x0: 13232, x1: 13596, y: 232, bounceVy: -278 },
+];
+export const COURSE_CLIMBABLES = [
+  { id: "cl-gc-w", courseId: "glass_canal", kind: "ladder", x: 10446, topY: 192, bottomY: 228 },
+  { id: "cl-gc-e", courseId: "glass_canal", kind: "ladder", x: 11054, topY: 192, bottomY: 228 },
+  { id: "cl-rs-w", courseId: "ruin_spires", kind: "ivy", x: 13196, topY: 146, bottomY: 232 },
+  { id: "cl-rs-e", courseId: "ruin_spires", kind: "ivy", x: 13236, topY: 146, bottomY: 232 },
+];
+
+export const LEVEL_PACK = {
+  id: "poppys-garden-main",
+  worldWidth: WORLD_WIDTH,
+  lotusIsland: LOTUS_ISLAND_RANGE,
+  barkusPostDefeatX: BARKUS_POST_DEFEAT_RANGE_X,
+  quietSnowWalkX0: QUIET_SNOW_WALK_X0,
+  wishingTreeX: WISHING_TREE_X,
+  wishingTreeCenterX: WISHING_TREE_CENTER_X,
+  wishingBarkusX: WISHING_BARKUS_X,
+  shrineFinaleX: SHRINE_FINALE_X,
+  foreverPierX0: FOREVER_PIER_X0,
+  foreverPierX1: FOREVER_PIER_X1,
+  courses: COURSE_ZONES,
+};
+
+export function courseAt(x) {
+  return COURSE_ZONES.find((cz) => x >= cz.x0 && x <= cz.x1) || null;
+}
+
+export function groundSpanAt(x) {
+  for (const span of TERRAIN_SPANS) {
+    if (x >= span.x0 && x < span.x1) return span;
+  }
+  return null;
+}
 
 // Act II Cliffside Gust-Tunnel
 export const GUST_ZONE = { x0: 2720, x1: 3020 };
@@ -326,17 +432,17 @@ export const FIREFLY_CHASE = {
 };
 
 // Sleepy Giant Calico Cat (wakes after Firefly Chase; loves Midnight Chamomile Tea!).
-export const GIANT_CAT = { x: 6544, y: 192, wokeX: 6624 };
+export const GIANT_CAT = { x: 6544, y: 192, wokeX: 6652 };
 
 // Act V Wisteria Lotus Pond Interactive Rainstorm Zone!
 export const RAIN_ZONE = { x0: 7216, x1: 8980 };
 
 // 4 Polaroid Photo Shrine placeholders spread nicely across the huge valley.
 export const POLAROID_PICKUPS = [
-  { id: "p1", x: 1280, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "A keepsake frame waiting for our very first snapshot together.", fileHint: "" },
-  { id: "p2", x: 4128, y: 116, title: "PHOTO 02 - GOLDEN ORCHARD", caption: "A keepsake frame waiting for an easy afternoon outdoors.", fileHint: "" },
-  { id: "p3", x: 8198, y: 176, title: "PHOTO 03 - RAINY POND", caption: "A keepsake frame waiting for a favorite rainy evening.", fileHint: "" },
-  { id: "p4", x: 12164, y: 176, title: "PHOTO 04 - ALMOST THERE", caption: "One quiet keepsake frame right before the Wishing Tree.", fileHint: "" },
+  { id: "p1", x: 1280, y: 160, title: "PHOTO 01 - FIRST STOP", caption: "Left this empty for the first photo we actually take together.", fileHint: "" },
+  { id: "p2", x: 4128, y: 116, title: "PHOTO 02 - GOLDEN ORCHARD", caption: "Left a frame open for a random afternoon shot.", fileHint: "" },
+  { id: "p3", x: 8198, y: 176, title: "PHOTO 03 - RAINY POND", caption: "For the next time we get stuck in the rain with no umbrella.", fileHint: "" },
+  { id: "p4", x: 12164, y: 176, title: "PHOTO 04 - ALMOST THERE", caption: "One last empty frame right before the tree.", fileHint: "" },
 ];
 
 // Collectible Task Items for core Letters 02 & 10 (wide-open clear spots, zero prop overlap!).
@@ -350,8 +456,8 @@ export const TASK_ITEMS = [
 
 // Companion NPC stops (persistent valley R. handles travel, spike-vaulting & mission-gate waiting; c-rain shelters Poppy under the Lotus willow!).
 export const COMPANION_CAMEOS = [
-  { id: "c-rain", triggerX: 7920, x: 8078, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Made sure you wouldn't get soaked. Keep this umbrella charm - no rush at all." },
-  { id: "c-ruins", triggerX: 12760, x: 12936, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the end of the walk. Kept a wishing ribbon for you - take your time." },
+  { id: "c-rain", triggerX: 7920, x: 8078, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Brought a spare umbrella so you don't get drenched." },
+  { id: "c-ruins", triggerX: 12760, x: 12936, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the tree now. Kept this dry for you." },
 ];
 
 export const ROUTE_ZONES = [

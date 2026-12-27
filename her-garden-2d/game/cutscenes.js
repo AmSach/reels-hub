@@ -6,68 +6,9 @@ import { LETTERS, MEMORY_STARS, WORLD_WIDTH } from "./story_pack.js";
 import { LANTERNS, POLAROID_PICKUPS } from "./level.js";
 import { SIDEQUEST_CATALOG } from "./sidequests.js";
 
-// Step 1: Evaluate whether a letter's unlock task is complete (returns { unlocked, cur, need, text }).
-export function evalLetterTask(letter, stats, runtime) {
-  const t = letter?.task;
-  if (!t || t.type === "free") return { unlocked: true, cur: 1, need: 1, text: "Open" };
-
-  const items = stats.items || {};
-  switch (t.type) {
-    case "poppies": {
-      const cur = Number(items.poppies || 0);
-      return { unlocked: cur >= t.need, cur, need: t.need, text: `Pick poppies (${cur}/${t.need})` };
-    }
-    case "bunny": {
-      const cur = Number(items.bunny_charm || 0);
-      return { unlocked: cur >= 1, cur, need: 1, text: cur >= 1 ? "Bunny charm gifted" : "Pet a bunny [E]" };
-    }
-    case "waterfall": {
-      const cur = Number(items.waterfall_mist || 0);
-      return { unlocked: cur >= 1, cur, need: 1, text: cur >= 1 ? "Mist-washed" : "Step in Act II waterfall mist" };
-    }
-    case "bells": {
-      const cur = runtime ? runtime.bells.filter((b) => b.rung).length : Number(items.wind_bells || 0);
-      return { unlocked: cur >= t.need, cur, need: t.need, text: `Ring bamboo bells (${cur}/${t.need})` };
-    }
-    case "chase": {
-      const cur = stats.chaseWon ? 1 : 0;
-      return { unlocked: cur >= 1, cur, need: 1, text: cur >= 1 ? "Fireflies caught" : "Outrun Jade Pool fireflies" };
-    }
-    case "gift_umbrella": {
-      const cur = Number(items.umbrella_charm || 0);
-      return { unlocked: cur >= 1, cur, need: 1, text: cur >= 1 ? "Umbrella charm received" : "Meet him under Act V willow" };
-    }
-    case "calm_pond": {
-      const cur = Math.min(t.need, Number(items.pond_calm || 0));
-      return { unlocked: cur >= t.need, cur, need: t.need, text: `Pond ripples / calm frog (${cur}/${t.need})` };
-    }
-    case "lanterns": {
-      const cur = stats.litLanternIds ? stats.litLanternIds.size : 0;
-      return { unlocked: cur >= t.need, cur, need: t.need, text: `Light lanterns (${cur}/${t.need})` };
-    }
-    case "crystals": {
-      const cur = Number(items.dusk_crystals || 0);
-      return { unlocked: cur >= t.need, cur, need: t.need, text: `Dusk crystals (${cur}/${t.need})` };
-    }
-    case "gift_ribbon": {
-      const cur = Number(items.wishing_ribbon || 0);
-      return { unlocked: cur >= 1, cur, need: 1, text: cur >= 1 ? "Wishing Ribbon gifted" : "Meet him before the shrine gate" };
-    }
-    case "stars_or_letters": {
-      const stars = stats.memoryIds ? stats.memoryIds.size : 0;
-      const lettersFound = stats.foundIds ? stats.foundIds.size : 0;
-      const dogCleared = Boolean(runtime?.dogBoss?.defeated);
-      const unlocked = dogCleared || stars >= t.need || lettersFound >= 8;
-      return {
-        unlocked,
-        cur: Math.min(t.need, stars),
-        need: t.need,
-        text: unlocked ? "Ready" : `Stars ${stars}/3 or Letters ${lettersFound}/8`,
-      };
-    }
-    default:
-      return { unlocked: true, cur: 1, need: 1, text: "Open" };
-  }
+// Step 1: All 12 letters are unlocked on discovery (never gated behind chores).
+export function evalLetterTask(_letter, _stats, _runtime) {
+  return { unlocked: true, cur: 1, need: 1, text: "Open" };
 }
 
 // Step 2: True 100% Completion Calculator (strictly separate from reaching the Prom-posal tree!).
@@ -118,46 +59,46 @@ export function createSpecialCutscene(kind, runtime) {
 
   if (kind === "firefly-parade") {
     base.banner = "SECRET I - THE CALICO CAT & FIREFLIES";
-    base.rewardLabel = "Unlocked: Glowing Firefly Hairpin + Orbiting Cat-Lantern";
+    base.rewardLabel = "Firefly hairpin and cat lantern are yours now.";
     base.beats = [
       { from: 0.4, to: 2.9, title: "Remember the stray cat by the stairs?", text: "You stopped mid-sentence just to pet it while the shuttle pulled away without us." },
-      { from: 2.9, to: 5.5, title: "A Quiet Evening Snapshot", text: "A saved keepsake frame for a stray cat, warm chai, or slow night walk." },
-      { from: 5.5, to: 8.1, title: "Cosmetic Reward Unlocked", text: "You got a glowing Firefly Hairpin (Style Mirror) + an orbiting golden cat-lantern!" },
+      { from: 2.9, to: 5.5, title: "A Quiet Evening Snapshot", text: "Saved a photo spot right here for later." },
+      { from: 5.5, to: 8.1, title: "A Gift for the Walk", text: "Unlocked the firefly hairpin and cat lantern." },
     ];
     for (let i = 0; i < 40; i++) {
       base.particles.push({ angle: (i / 40) * Math.PI * 2, radius: 14 + (i % 5) * 10, speed: 1.0 + (i % 4) * 0.25 });
     }
   } else if (kind === "rainy-bench") {
     base.banner = "SECRET II - BLUE AWNING CALLBACK";
-    base.rewardLabel = "Unlocked: Summonable Red Umbrella [U] Anywhere";
+    base.rewardLabel = "Red umbrella is up on the top bar now.";
     base.beats = [
-      { from: 0.4, to: 3.0, title: "Reference: Note 07 - The Rain Walk", text: "Zero umbrella, one wobbling steel bench, and half a jacket trying to fight a monsoon." },
-      { from: 3.0, to: 5.6, title: "Blue Awning Snapshot", text: "A saved keepsake frame for rainy evenings and steamed-up glasses." },
-      { from: 5.6, to: 8.1, title: "Cosmetic Reward Unlocked", text: "Press [U] anytime to pop open the red lacquer umbrella anywhere in the valley!" },
+      { from: 0.4, to: 3.0, title: "Under the Blue Awning", text: "No umbrella, one wobbly bench, and my jacket doing nothing against the rain." },
+      { from: 3.0, to: 5.6, title: "Blue Awning Snapshot", text: "Saved a photo spot right here for later." },
+      { from: 5.6, to: 8.1, title: "A Gift for the Walk", text: "Tap Umbrella up top anytime to open the red umbrella." },
     ];
     for (let i = 0; i < 24; i++) {
       base.particles.push({ x: (runtime.player.x - 160) + i * 16, y: (i * 23) % 240, vy: 150 + (i % 4) * 28, phase: i * 0.5 });
     }
   } else if (kind === "starlight-echo") {
     base.banner = "SECRET III - FOUR CANDID STOPS";
-    base.rewardLabel = "Unlocked: Starlight Petal Dash Trail";
+    base.rewardLabel = "Star trail is on whenever you dash.";
     base.beats = [
-      { from: 0.4, to: 3.0, title: "Stop 01 -> 02", text: "Sugar cubes vs sugar powder at GAEE's induction, straight into lukewarm canteen snacks." },
-      { from: 3.0, to: 5.8, title: "Stop 03 -> 04", text: "One earphone each outside the metro, crooked bakery signs, and soaked cuffs by Raju's stall." },
-      { from: 5.8, to: 8.7, title: "Cosmetic Reward Unlocked", text: "Your Petal Dash [Shift] now leaves a glowing rainbow-gold starlight trail!" },
+      { from: 0.4, to: 3.0, title: "Where It Started", text: "Sugar cubes vs powder at GAEE, then that terrible back-gate stall." },
+      { from: 3.0, to: 5.8, title: "The Slow Street Home", text: "Missed the shuttle to share one wired pair, then got soaked at the chai stall." },
+      { from: 5.8, to: 8.7, title: "A Gift for the Walk", text: "Your dash leaves a star trail now." },
     ];
     for (let i = 0; i < 14; i++) {
       base.meteors.push({ x: 80 + i * 36, y: -12 - (i % 4) * 26, vx: -140 - (i % 3) * 28, vy: 82 + (i % 2) * 18, delay: i * 0.32 });
     }
   } else if (kind === "grand-100") {
-    base.banner = "100% - FULL VALLEY CURTAIN CALL";
-    base.rewardLabel = "Everything found. Replay anytime from Journal [J].";
+    base.banner = "DAWN ENDING - THE WHOLE VALLEY";
+    base.rewardLabel = "Everything found. Replay anytime from your Journal.";
     base.beats = [
-      { from: 0.4, to: 3.1, title: "From a questionable sugar-powder question at GAEE...", text: "You read all 12 notes, lit every lantern, and explored every corner." },
-      { from: 3.1, to: 6.0, title: "...past awful snacks, mud banks, and gusty cliffs...", text: "Dadi, Maya, Kabir, Uncle, Jiya, Dev, Raju, and Tara came out to wave." },
-      { from: 6.0, to: 8.9, title: "...while Dev still missed his E-string...", text: "Jiya hung the yellow lantern anyway. The whole street knew both stories." },
-      { from: 8.9, to: 11.7, title: "Under the Wishing Tree", text: "A saved keepsake frame for your favorite photo together right here." },
-      { from: 11.7, to: 14.6, title: "Thanks for walking the whole valley.", text: "Stay on the Forever Pier as long as you like. Sky lanterns stay open." },
+      { from: 0.4, to: 3.1, title: "From sugar cubes vs sugar powder at GAEE...", text: "You read all twelve notes, lit every lantern, and checked every corner." },
+      { from: 3.1, to: 6.0, title: "...past awful snacks, mud banks, and gusty cliffs...", text: "Everybody down the lane came out to wave." },
+      { from: 6.0, to: 8.9, title: "...while the violinist still had a flat E-string...", text: "The lantern maker hung our yellow lantern right by the pier." },
+      { from: 8.9, to: 11.7, title: "Under the Wishing Tree", text: "Saved a photo spot right here for later." },
+      { from: 11.7, to: 14.6, title: "Glad you came all this way with me.", text: "Stay on the Forever Pier as long as you want." },
     ];
     for (let i = 0; i < 96; i++) {
       base.particles.push({
@@ -428,20 +369,22 @@ export function drawSpecialCutscene(ctx, sc, runtime, imgs, virtualW, virtualH, 
       }
       if (imgs.villagers) {
         const vf = Math.floor(sc.t * 4) % 2;
-        // Dadi, Maya, Kabir, Jiya, Dev, Raju waving across both sides!
+        // Village neighbors waving across both sides!
         const sxScale = virtualW / 480;
         const cast = [
-          { dx: Math.round(-176 * sxScale), row: 0, col: 0, flip: false },
-          { dx: Math.round(-144 * sxScale), row: 0, col: 1, flip: false },
+          { dx: Math.round(-200 * sxScale), row: 0, col: 0, flip: false },
+          { dx: Math.round(-148 * sxScale), row: 0, col: 1, flip: false },
           { dx: Math.round(112 * sxScale), row: 0, col: 3, flip: true },
-          { dx: Math.round(144 * sxScale), row: 1, col: 1, flip: true },
-          { dx: Math.round(176 * sxScale), row: 1, col: 0, flip: true },
+          { dx: Math.round(162 * sxScale), row: 1, col: 1, flip: true },
+          { dx: Math.round(212 * sxScale), row: 1, col: 0, flip: true },
         ];
-        for (const member of cast) {
+        for (let idx = 0; idx < cast.length; idx++) {
+          const member = cast[idx];
+          const mWave = Math.floor(sc.t * 3.4 + idx * 1.43) % 2;
           ctx.save();
           ctx.translate(midX + member.dx, 192);
           if (member.flip) ctx.scale(-1, 1);
-          ctx.drawImage(imgs.villagers, (member.col * 2 + vf) * 48, member.row * 48, 48, 48, -24, -44, 48, 48);
+          ctx.drawImage(imgs.villagers, (member.col * 2 + mWave) * 48, member.row * 48, 48, 48, -24, -44, 48, 48);
           ctx.restore();
         }
       }

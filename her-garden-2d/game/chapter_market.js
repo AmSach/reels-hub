@@ -42,7 +42,7 @@ const BOOTH_POSE_POOL = [
   { id: "bunny", label: "BUNNY EARS!", key: "KeyA", keyLabel: "A", pRow: 4, pCol: 2, hCol: 4, duet: null },
   { id: "peek", label: "LOOK & SMILE!", key: "KeyD", keyLabel: "D", pRow: 5, pCol: 0, hCol: 6, duet: null },
   { id: "heart", label: "FOREHEAD BOOP!", key: "KeyS", keyLabel: "S", pRow: 5, pCol: 0, hCol: 0, duet: [5, 4] },
-  { id: "jump", label: "BIG JUMP!", key: "Space", keyLabel: "SPACE", pRow: 2, pCol: 1, hCol: 3, duet: [3, 4] },
+  { id: "jump", label: "BIG JUMP!", key: "KeyE", keyLabel: "E", pRow: 2, pCol: 1, hCol: 3, duet: [3, 4] },
 ];
 
 function shuffleBoothPoses() {
@@ -101,7 +101,7 @@ function createRingTossSubgame() {
   };
 }
 
-export function createMarketChapter(returnX = NIGHT_MARKET_GATE.x, returnY = NIGHT_MARKET_GATE.y, savedBeat = 1) {
+export function createMarketChapter(returnX = NIGHT_MARKET_GATE.x, returnY = NIGHT_MARKET_GATE.y, savedBeat = 1, iouCount = 2) {
   const initialBeat = Math.max(1, Math.min(4, Number(savedBeat) || 1));
   return {
     active: true,
@@ -132,7 +132,10 @@ export function createMarketChapter(returnX = NIGHT_MARKET_GATE.x, returnY = NIG
     hy: MARKET_FLOOR_Y,
     hvx: 0,
     hFacing: 1,
-    heroLine: "Pick any stall down the lane - tonight is completely on me.",
+    iouCount,
+    heroLine: iouCount >= 3
+      ? "Pick whatever, I got tonight. And yeah, I know I'm still at three IOUs."
+      : "Pick whatever, I got tonight. And yeah, I still owe you those two IOUs.",
     heroLineTimer: 4.0,
     poppyLine: "",
     poppyLineTimer: 0,
@@ -236,9 +239,9 @@ function recordStallProgress(state, helpers) {
   recordBeatCleared(helpers?.stats || {}, "market", state.beat);
   if (doneCount === 3) {
     helpers?.onBonusStar?.();
-    showMarketPopup(state, "ALL 3 FESTIVAL STALLS MASTERED!", 2.0);
+    showMarketPopup(state, "ALL 3 STALLS DONE", 2.0);
   } else if (doneCount === 2) {
-    showMarketPopup(state, "EAST ARCH LIT - STROLL EAST!", 2.0);
+    showMarketPopup(state, "EAST ARCH OPEN", 2.0);
   }
 }
 
@@ -256,15 +259,15 @@ export function interactMarketChapter(state, audio, helpers) {
 
     if (stop.id === "goldfish") {
       state.goldfishGame = createGoldfishSubgame();
-      state.heroLine = "Watch the hanging stall lantern above the tub before you dip!";
+      state.heroLine = "Wait for the lamp over the tub to dim first.";
       state.heroLineTimer = 3.4;
     } else if (stop.id === "ring_toss") {
       state.ringGame = createRingTossSubgame();
-      state.heroLine = "Three rings for the plush bunny - let us throw side by side!";
+      state.heroLine = "Three rings gets the bunny. Come throw with me.";
       state.heroLineTimer = 3.4;
     } else if (stop.id === "paint_lantern") {
       state.sealStampTimer = 0;
-      state.heroLine = "Pick our motif with A and D, then press E to stamp the gold seal together.";
+      state.heroLine = "Which pattern do you want on ours?";
       state.heroLineTimer = 3.8;
     } else if (stop.id === "candy_apple") {
       state.candyTimer = 0;
@@ -274,7 +277,7 @@ export function interactMarketChapter(state, audio, helpers) {
     } else if (stop.id === "photo_booth") {
       state.boothTimer = 0;
       state.boothFlashes = 0;
-      state.heroLine = "Four quick flashes behind the velvet curtain - strike a pose!";
+      state.heroLine = "Four quick flashes, don't blink.";
       state.heroLineTimer = 3.2;
     }
     return true;
@@ -339,7 +342,7 @@ function triggerGoldfishDip(state, audio, helpers) {
       if (game.fishCaught >= 3) {
         state.stallsDone.goldfish = true;
         state.activeStop = null;
-        state.heroLine = "Three prize koi in a dry scoop! Look at the gold one admiring you.";
+        state.heroLine = "Wait how'd you get three without tearing the paper?";
         state.heroLineTimer = 3.8;
         spawnHeartBurst(state, state.px, state.py - 42, 6);
         recordStallProgress(state, helpers);
@@ -358,7 +361,7 @@ function triggerGoldfishDip(state, audio, helpers) {
   if (game.paperWear >= 1.0) {
     state.fails = recordMissionFail(helpers?.stats || {}, "market");
     game.tearResetTimer = 0.95;
-    state.heroLine = "Paper tore from the deep splash - watch when the amber lamp dims!";
+    state.heroLine = "Ugh, paper broke. Wait till the lamp dims.";
     state.heroLineTimer = 3.4;
   }
   return true;
@@ -504,9 +507,9 @@ function stepRingTossSubgame(state, deltaSec, keys, audio, helpers) {
       ringGame.caughtBlushing = true;
       state.pFacing = -1;
       state.hitstopTimer = 0.05;
-      state.heroLine = "Okay fine, I wanted you to win the plush bunny!";
+      state.heroLine = "Okay fine, I totally missed on purpose.";
       state.heroLineTimer = 4.2;
-      state.poppyLine = "Caught you throwing three feet over the shelf!";
+      state.poppyLine = "You missed the shelf by three feet.";
       state.poppyLineTimer = 3.2;
       showMarketPopup(state, "CAUGHT R. MISSING ON PURPOSE!", 1.8);
       spawnHeartBurst(state, state.hx, state.hy - 46, 5);
@@ -554,7 +557,7 @@ function stepRingTossSubgame(state, deltaSec, keys, audio, helpers) {
         if (ringGame.ringsLanded >= 3) {
           state.stallsDone.ring_toss = true;
           state.activeStop = null;
-          state.heroLine = "Plush festival bunny secured! Looks right at home on your satchel.";
+          state.heroLine = "Bunny fits your bag.";
           state.heroLineTimer = 3.8;
           spawnHeartBurst(state, state.px, state.py - 44, 6);
           recordStallProgress(state, helpers);
@@ -592,7 +595,7 @@ function stepLanternPainterSubgame(state, deltaSec, keys, audio, helpers) {
     if (state.sealStampTimer <= 0) {
       state.stallsDone.paint_lantern = true;
       state.activeStop = null;
-      state.heroLine = "Gold wax seal set! Watch for our exact lantern under the Wishing Tree.";
+      state.heroLine = "There, sealed it. We'll spot ours at the tree.";
       state.heroLineTimer = 4.0;
       spawnHeartBurst(state, (state.px + state.hx) * 0.5, state.py - 42, 7);
       recordStallProgress(state, helpers);
@@ -613,7 +616,7 @@ function stepLanternPainterSubgame(state, deltaSec, keys, audio, helpers) {
     state.motifLatch = false;
   }
 
-  if (keys.has("Space")) {
+  if (keys.has("Space") || keys.has("KeyE")) {
     interactMarketChapter(state, audio, helpers);
   }
 }
@@ -628,9 +631,9 @@ function stepCandyAppleBench(state, deltaSec, keys, audio, helpers) {
 
   if (prevT < 1.35 && state.candyTimer >= 1.35) {
     state.hitstopTimer = 0.055;
-    state.heroLine = "Ow - gentle forehead clack! Here, take the caramel side first.";
+    state.heroLine = "Ow, sorry. Here, take the caramel side.";
     state.heroLineTimer = 3.2;
-    showMarketPopup(state, "BONK! FULL HEARTS RESTORED!", 1.7);
+    showMarketPopup(state, "OW. FULL HEARTS.", 1.7);
     spawnHeartBurst(state, 556, MARKET_FLOOR_Y - 40, 8);
     if (helpers?.stats) {
       helpers.stats.hearts = helpers.stats.maxHearts || 3;
@@ -642,7 +645,7 @@ function stepCandyAppleBench(state, deltaSec, keys, audio, helpers) {
 
   if (state.candyTimer >= 3.8) {
     state.stopsDone.candy_apple = true;
-    state.poppyLine = "Best festival candy apple all evening.";
+    state.poppyLine = "Still the best part of the market.";
     state.poppyLineTimer = 2.4;
     // Automatically step straight into the Velvet Photo Booth with randomized pose cues!
     state.px = 662;
@@ -680,7 +683,7 @@ function stepPhotoBooth(state, deltaSec, keys, audio, helpers) {
     if (state.boothFlashes === 4) {
       state.stopsDone.photo_booth = true;
       helpers?.onBoothSnap?.();
-      state.heroLine = "Four real poses! Keeping the extra strip right inside my coat pocket.";
+      state.heroLine = "Saving the extra strip in my jacket.";
       state.heroLineTimer = 3.8;
       spawnHeartBurst(state, 662, MARKET_FLOOR_Y - 44, 6);
     }
@@ -700,7 +703,7 @@ function stepEastArchFireworkFinale(state, deltaSec, audio, helpers) {
   state.hFacing = 1;
 
   if (prevT < 0.25 && state.finaleTimer >= 0.25) {
-    state.heroLine = "First test firework - just for us!";
+    state.heroLine = "Oh nice, first test shell.";
     state.heroLineTimer = 3.2;
     spawnFireworkBurst(state, 818, 54, ["#f8bcc8", "#fad672", "#fff4e2", "#f26b4a"]);
     audio?.playFirework?.();
@@ -720,13 +723,13 @@ function stepEastArchFireworkFinale(state, deltaSec, audio, helpers) {
     awardFestivalLight(helpers?.stats, "market_lantern");
     helpers?.onSignature?.({
       id: "market_lantern",
-      caption: "Under the first firework.",
+      caption: "First firework",
       focusX: 1800,
       focusY: 176,
       festivalLightId: "market_lantern",
       hardEarned: effort.hardEarned,
     });
-    state.heroLine = "Just an early test shell... wait until you see the Wishing Tree sky.";
+    state.heroLine = "Wait for the big ones at the tree.";
     state.heroLineTimer = 3.6;
     spawnHeartBurst(state, 1795, MARKET_FLOOR_Y - 42, 6);
   }
@@ -741,9 +744,22 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
   if (!state || !state.active) return;
 
   // Step 1: Smooth doorway fade-in/out and Escape breather exit preserving saved stall progress.
-  if (keys?.has("Escape") && !state.exiting) {
+  // Edge-latch Escape: if a stall subgame is open, close ONLY the subgame instead of leaving the whole market!
+  const escDown = Boolean(keys?.has("Escape") || keys?.has("ShiftLeft") || keys?.has("ShiftRight"));
+  if (escDown && !state.escLatch && !state.exiting && !state.finaleStarted && !state.won) {
+    state.escLatch = true;
+    if (state.activeStop) {
+      if (state.activeStop === "paint_lantern" && state.sealStampTimer > 0) return;
+      state.activeStop = null;
+      state.heroLine = "Try whichever stall you want.";
+      state.heroLineTimer = 2.4;
+      audio?.playUmbrellaClose?.();
+      return;
+    }
     state.exiting = true;
     state.aborted = !state.won;
+  } else if (!escDown) {
+    state.escLatch = false;
   }
   if (state.exiting) {
     state.fade = Math.min(1, state.fade + dt / 0.45);
@@ -757,7 +773,13 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
     return;
   }
 
-  // Step 2: Advance timers, floating hearts, firework sparks, and 9s anti-softlock watchdog.
+  // Step 2: Advance timers, floating hearts, firework sparks, and NaN/bounds watchdog.
+  if (!Number.isFinite(state.px) || !Number.isFinite(state.py) || state.px < -20 || state.px > 980 || state.py > 270) {
+    state.px = 140;
+    state.py = 192;
+    state.pvx = 0;
+    state.pvy = 0;
+  }
   state.animTime += dt;
   state.beatTimer += dt;
   state.flashAlpha = Math.max(0, state.flashAlpha - dt * 2.4);
@@ -819,7 +841,7 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
       state.activeStop = "candy_apple";
       state.candyTimer = 0;
       state.candyBiteTaken = false;
-      state.heroLine = "All three stalls done - grab a seat on the bench with me.";
+      state.heroLine = "Done with the stalls? Come sit with me.";
       state.heroLineTimer = 2.6;
       return;
     }
@@ -843,7 +865,7 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
     if (compassState.shouldNudge) {
       const stallsLit = countCompletedStalls(state);
       state.heroLine = stallsLit < 2
-        ? "Try the Goldfish Scoop, Bottle Ring Toss, or Lantern Painter stall with E!"
+        ? "Try Goldfish, Ring Toss, or Lantern Painting with E."
         : "The East Arch is glowing - walk right to head back toward Glasshouse Road!";
       state.heroLineTimer = 3.8;
     }
@@ -857,7 +879,7 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
         state.pvx = 0;
       } else {
         state.px = 754;
-        state.heroLine = "Pick at least two festival stalls before we leave - tonight is my treat!";
+        state.heroLine = `Do one more stall first, I'm already down ${state.iouCount >= 3 ? "three" : "two"} IOUs anyway.`;
         state.heroLineTimer = 3.2;
         showMarketPopup(state, `PLAY ${2 - stallsLit} MORE STALL TO LIGHT EAST ARCH!`, 1.5);
       }
@@ -1145,9 +1167,12 @@ function drawGoldfishOverlay(ctx, state, virtualW, time, drawPixelText) {
   }
   ctx.restore();
 
-  // Paper integrity & fish counter HUD
-  ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
+  // Paper integrity & fish counter HUD (crisp dark border separates it cleanly from stall lights behind!)
+  ctx.fillStyle = "rgba(24, 16, 34, 0.95)";
   ctx.fillRect(tubX, tubY + tubH + 6, tubW, 13);
+  ctx.strokeStyle = "#fad672";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(tubX + 0.5, tubY + tubH + 6.5, tubW - 1, 12);
   ctx.fillStyle = "#483a4d";
   ctx.fillRect(tubX + 44, tubY + tubH + 10, 56, 5);
   ctx.fillStyle = game.paperWear > 0.65 ? "#d83e3b" : "#8ce0d2";

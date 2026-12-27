@@ -37,7 +37,7 @@ export const BIOMES = [
     id: "meadow",
     act: "ACT I",
     name: "SUNLIT POPPY MEADOW",
-    whisper: "Festival day. Twelve sealed notes, one boy whose plan keeps slipping off-script, and a valley waking for moonrise.",
+    whisper: "Twelve notes along the walk. Start at the mailbox.",
     x0: 0,
     x1: 1800,
     music: "meadow",
@@ -48,7 +48,7 @@ export const BIOMES = [
     id: "cliffside",
     act: "ACT II",
     name: "WINDMILL AQUEDUCT",
-    whisper: "First stop: Windmill Ridge. Two diamond kites catch the evening wind before the old canyon bridge.",
+    whisper: "Windmill ridge ahead. Two kites tied by the fence before the canyon bridge.",
     x0: 1800,
     x1: 3600,
     music: "cliffside",
@@ -59,7 +59,7 @@ export const BIOMES = [
     id: "orchard",
     act: "ACT III",
     name: "AMBER ORCHARD & CIDER MILL",
-    whisper: "Cinnamon in the wind. Granny Wen is pressing festival cider uphill - watch for runaway barrels.",
+    whisper: "Apple trees and the cider stall uphill. Watch for loose barrels.",
     x0: 3600,
     x1: 5400,
     music: "orchard",
@@ -70,7 +70,7 @@ export const BIOMES = [
     id: "bamboo",
     act: "ACT IV",
     name: "BAMBOO LANTERN GROVE",
-    whisper: "Every lantern down the lane is dark. Three wind-bells wake the fireflies that light tonight's street.",
+    whisper: "The street lanterns are all out. Hit the three wind-bells to wake the fireflies.",
     x0: 5400,
     x1: 7200,
     music: "bamboo",
@@ -81,7 +81,7 @@ export const BIOMES = [
     id: "lotus",
     act: "ACT V",
     name: "WISTERIA LOTUS POND",
-    whisper: "Sudden monsoon shower over the pond. One red umbrella, a puddle waltz, and a stone-skipping dare.",
+    whisper: "Pond's raining ahead. Still owe you a stone-skipping rematch.",
     x0: 7200,
     x1: 9000,
     music: "lotus",
@@ -92,7 +92,7 @@ export const BIOMES = [
     id: "glasshouse",
     act: "ACT VI",
     name: "FIREFLY GLASSHOUSE",
-    whisper: "The Night Market glows past the canal, and Auntie Mei needs hot tea rushed to the Elders before moonrise.",
+    whisper: "Glasshouse lights ahead and the night market right down the lane.",
     x0: 9000,
     x1: 11200,
     music: "lotus",
@@ -103,7 +103,7 @@ export const BIOMES = [
     id: "ruins",
     act: "ACT VII",
     name: "TWILIGHT RUIN TERRACE",
-    whisper: "Silver fog hides the cedar trail. Stay close to his whistle, then climb the Starlight Clocktower.",
+    whisper: "Thick fog along the trail. Listen for my whistle, then the clocktower.",
     x0: 11200,
     x1: 13700,
     music: "ruins",
@@ -114,7 +114,7 @@ export const BIOMES = [
     id: "shrine",
     act: "ACT VIII",
     name: "MOONLIT SHRINE & FOREVER PIER",
-    whisper: "Across Mirror Ice Lake stands the Wishing Tree, where the whole valley waits for moonrise.",
+    whisper: "Frozen lake ahead, then the Wishing Tree past the gate.",
     x0: 13700,
     x1: WORLD_WIDTH + 1,
     music: "shrine",
@@ -126,17 +126,16 @@ export const BIOMES = [
 // Collectible token metadata for keepsakes / companion gifts shown in Journal [J].
 export const ITEM_CATALOG = {
   poppies: { label: "Scarlet Poppies", target: 3, hint: "Meadow wildflowers" },
-  bunny_charm: { label: "Bunny Ribbon Charm", target: 1, hint: "Befriend a bunny [E]" },
+  bunny_charm: { label: "Bunny Ribbon Charm", target: 1, hint: "Pet a meadow bunny" },
   waterfall_mist: { label: "Mist-Washed Seal", target: 1, hint: "Stand in Act II waterfall mist" },
   wind_bells: { label: "Bamboo Wind-Bells", target: 3, hint: "Jump through 3 iron bells" },
-  barn_ribbon: { label: "Barn Ribbon Keepsake", target: 1, hint: "Beat R. in the Barn Coop Race [E]" },
   firefly_jar: { label: "Firefly Lantern Jar", target: 1, hint: "Outrun the Jade Pool swarm" },
   umbrella_charm: { label: "Paper Umbrella Charm", target: 1, hint: "Meet him under Act V rain willow" },
   pond_calm: { label: "Lotus Ripple Seal", target: 3, hint: "Ripple the pond 3x or sit by a frog" },
   dusk_crystals: { label: "Dusk Dew Crystals", target: 2, hint: "High crumbling ruin ledges" },
   wishing_ribbon: { label: "Wishing Ribbon", target: 1, hint: "Gift from him before the shrine" },
-  festival_cider: { label: "Granny Wen's Festival Cider", target: 1, hint: "Save the runaway cider cart" },
-  pond_charm: { label: "Lotus Pearl Pebble", target: 1, hint: "Win the Skip-Stone Truth Duel" },
+  festival_cider: { label: "Orchard Granny's Festival Cider", target: 1, hint: "Save the runaway cider cart" },
+  pond_charm: { label: "3rd IOU Slip (Lotus Pebble)", target: 1, hint: "Win the Skipping Stones bet (+1 IOU on top of the 2 he owes)" },
 };
 
 export const SECRET_CATALOG = [
@@ -164,13 +163,13 @@ export const LETTERS = [
     title: "01. SUGAR CUBES OR POWDER",
     salutation: "Before you run off.",
     paragraphs: [
-      "We didn't exactly start with a normal conversation. We were sitting in the open space outside the canteen during GAEE's induction competition, before the canteen had even opened.",
-      "I was trying to figure out how to mess with my roommate, so I turned to you and asked: sugar cubes or powdered sugar, which one would ruin his week longer if I spread it inside his closet?",
-      "I figured you'd just laugh and brush it off. Instead you sat there, actually thought it through, and gave me your whole reasoning like it mattered. I remember thinking right then, okay, wait - she's trouble, and I really hope I get to keep talking to her.",
-      "Funny how even when you ended up with someone else right after, the next four months with you still quietly became the part of my week I looked forward to the most.",
-      "Come on, take a walk with me - I kept all the little moments I never really knew how to tell you in person.",
+      "First time we really talked was outside the canteen during GAEE's induction before the shutters had even opened.",
+      "I was trying to figure out how to ruin my roommate's week, so I turned to you and asked: sugar cubes or powdered sugar - which one messes him up longer if I spread it inside his closet?",
+      "I figured you'd just laugh and call me dumb. Instead you actually sat there, thought about which one sticks to clothes worse, and gave me your whole reasoning like it mattered. I remember thinking right then, alright yeah, I'm going to like talking to her.",
+      "You ended up dating someone else right after, and somehow hanging out with you those next four months still beat everything else in my week.",
+      "Walk around whenever you feel like it - I hid eleven more notes down the road with things I never really said out loud back then.",
     ],
-    sign: "still glad I picked that evening to sit near you",
+    sign: "still glad I sat near you that evening",
   },
   {
     id: "half-a-second",
@@ -181,16 +180,16 @@ export const LETTERS = [
     y: 150,
     expression: "blush",
     emote: 1,
-    task: { type: "poppies", need: 3, label: "Pick 3 scarlet poppies around the meadow" },
-    title: "02. BAD CANTEEN SNACKS",
-    salutation: "That Tuesday after lab.",
+    task: { type: "poppies", need: 3, label: "Found by Poppy Brook Overlook" },
+    title: "02. BAD SNACKS AND ONE EARPHONE",
+    salutation: "Still not trusting your food picks.",
     paragraphs: [
-      "You swore the tin-roof stall behind the back gate made the best snacks in town. You had a whole case prepared, complete with hand gestures and a warning that I owed you an apology after the first bite.",
-      "They were lukewarm, the chutney was genuinely hostile, and my flimsy plastic plate folded clean down the middle before I even got halfway through. Half a dollop of red sauce landed straight on my thumb.",
-      "You defended them anyway with your whole chest while frantically fanning your tongue with your lab notebook like a malfunctioning ceiling fan. I laughed hard enough that I stopped pretending to act calm around someone I barely knew.",
-      "When we finished, neither of us stood up. We stayed on that chipped concrete wall for another forty minutes complaining about awful lab partners and guessing what the stray dogs named themselves, just putting off the walk back to the hostel gate.",
+      "You hyped up that little stall behind the back gate the entire walk over like it was going to change my life. Then the plates came out lukewarm, the chutney burned my mouth off for no reason, and my paper plate bent in half and got red sauce all over my thumb.",
+      "Best part was you fanning your tongue with your notebook while still refusing to admit you picked a 4 out of 10 spot. Neither of us got up to leave - we just sat on that low wall laughing for another forty minutes.",
+      "Then there was the evening we let the earlier shuttle leave right in front of us just because we weren't done with that album you wanted me to hear. Ended up walking the long road back sharing wired earphones, the cord tugging us closer every time one of us drifted sideways.",
+      "Mine kept popping out every time you turned fast for a stray dog or a crooked shop sign. After the third time I gave up fixing the wire and just walked right up next to your shoulder.",
     ],
-    sign: "still not trusting your food reviews",
+    sign: "put that album on again sometime",
   },
   {
     id: "boring-tuesdays",
@@ -201,16 +200,16 @@ export const LETTERS = [
     y: 104,
     expression: "thoughtful",
     emote: 6,
-    task: { type: "bunny", need: 1, label: "Pet a bunny with E to receive its ribbon" },
-    title: "03. ONE EARPHONE EACH",
-    salutation: "Your playlist won, obviously.",
+    task: { type: "bunny", need: 1, label: "Found on the High Windmill Ledge" },
+    title: "03. BEFORE YOU LAUGH",
+    salutation: "Worst poker face alive.",
     paragraphs: [
-      "We let the earlier shuttle pull away completely on purpose because we were halfway through an album you insisted I needed to hear properly, front to back, zero skipping allowed.",
-      "So we took the slow stretch outside the metro with one wired earphone tucked in each ear. Every time the cable tugged taut, both of us leaned slightly inward without mentioning it, looking faintly ridiculous to anyone walking past.",
-      "My side popped out three separate times: once when you turned fast to wave at a sleepy street dog, once when you waved both hands arguing that a bakery neon sign hung slightly crooked, and once right as a scooter honked past the corner. By the third block I stopped fixing it and just walked half a pace closer to your shoulder.",
-      "No big plan, no expensive dinner, no dressed-up photos. Just taking the longer street because the good part of the day was already walking right beside me.",
+      "I don't think you realize how fast your face gives you away before you even start telling me something funny.",
+      "You'll get two words into a story, look down, bite your lip trying to hold back a grin, and start cracking up before you even reach the actual joke.",
+      "I never say anything when you do it because watching you lose that fight gets me every time. Same thing when you squint from the back row and stubbornly pretend you don't need your glasses.",
+      "That version of you - the one not trying to look cool - is what I always catch myself smiling at.",
     ],
-    sign: "queue the same song next time",
+    sign: "wear your glasses though",
   },
   {
     id: "rough-edges",
@@ -221,16 +220,16 @@ export const LETTERS = [
     y: 124,
     expression: "sparkle",
     emote: 2,
-    task: { type: "waterfall", need: 1, label: "Rinse under the Act II waterfall mist" },
-    title: "04. BEFORE YOU LAUGH",
-    salutation: "You give yourself away every time.",
+    task: { type: "waterfall", need: 1, label: "Found by the Aqueduct Waterfall" },
+    title: "04. YOU WORRY MORE THAN I DO",
+    salutation: "Someone clearly worries for both of us.",
     paragraphs: [
-      "You genuinely believe you keep a dead-serious straight face right before telling a story that cracked you up. You really don't.",
-      "There's a full half-second warning every single time. Your shoulders lift half an inch, you look down at your cuff sleeves like you're checking them for lint, and you lose the battle completely before even reaching the punchline.",
-      "I stopped pointing it out months ago because I didn't want you getting self-conscious and trying to hide it. Same rule applies to the way you squint hard at projector slides in the back row and stubbornly insist you left your glasses behind on purpose to save bag space.",
-      "Most people walk around wearing their polished highlight reel whenever they like somebody. Honestly, the small unguarded quirks are the exact things that made me start looking forward to seeing you before I even knew why.",
+      "I barely ever think about my own health and we both know it. If I'm running on zero sleep, forgetting to eat, or about to go do something completely insane, it doesn't even cross my mind that something bad could happen to me.",
+      "Then I mention it to you for two seconds and you're already stressed out asking if I'm trying to get myself killed, worrying ten times harder about me than I ever do.",
+      "You don't even think before doing it either - you just start scolding me into eating or sleeping like keeping this idiot alive is somehow your job.",
+      "I usually just laugh when you get mad at me for being reckless because I'm bad at taking it seriously out loud. Still, you're the only reason I actually stop and think twice now.",
     ],
-    sign: "wear the glasses",
+    sign: "i'll stay alive, don't stress",
   },
   {
     id: "heavy-head",
@@ -241,16 +240,16 @@ export const LETTERS = [
     y: 96,
     expression: "hug_letter",
     emote: 0,
-    task: { type: "bells", need: 3, label: "Ring all 3 iron wind-bells in the bamboo" },
-    title: "05. EXAM WEEK MESS",
-    salutation: "Remember that Friday at 11 PM?",
+    task: { type: "bells", need: 3, label: "Found in the Upper Bamboo Canopy" },
+    title: "05. STOP APOLOGIZING",
+    salutation: "Stop opening texts with sorry.",
     paragraphs: [
-      "Nothing lined up for you that entire week. You bombed a quiz you actually pulled an all-nighter for, bumped a half-full iced tea straight onto three pages of handwritten notes, and sat down by the stairwell pretending you were totally fine.",
-      "I showed up ten minutes later with two terrible vending-machine coffees, one bent pack of soggy biscuits, and zero advice because you had enough lectures for one week. You took one sip of that bitter plastic-cup brew, made a face like you had chewed aluminum foil, and still kept drinking it.",
-      "Then you let yourself rant for almost an hour straight, jumping from the spilled notes to the broken printer to how tired your neck felt. Halfway through, you still managed to impersonate the professor waving a one-inch chalk stub and cracked both of us up.",
-      "Watching you stay kind and funny even at the bottom of a miserable week changed something solid for me. You don't have to hold yourself upright every second.",
+      "Half your texts still start with 'sorry for bothering you' right before you say something that fixes my whole evening.",
+      "You'll send a four-minute voice note about your day or some stray cat you saw, stop right in the middle to say you're talking too much, and apologize for it.",
+      "I have never once put a single voice note from you on 2x speed. Half the time I wait until I'm alone in my room just so I can listen to all of it properly.",
+      "Don't ever apologize for texting me. Send the ten-minute voice notes too - I want to hear all of them.",
     ],
-    sign: "you're allowed to have bad days",
+    sign: "never annoying, ever",
   },
   {
     id: "borrow-eyes",
@@ -261,16 +260,16 @@ export const LETTERS = [
     y: 150,
     expression: "sparkle",
     emote: 2,
-    task: { type: "chase", need: 1, label: "Outrun the golden firefly swarm across Jade Pool" },
-    title: "06. STOP APOLOGIZING",
-    salutation: "You weren't being annoying once.",
+    task: { type: "chase", need: 1, label: "Found in the Hidden Torii Alcove" },
+    title: "06. THE RAIN WALK",
+    salutation: "Getting caught in the rain.",
     paragraphs: [
-      "Half your texts still open with 'sorry for bothering you' right before you send me the best part of my entire day. I keep waiting for the day I finally convince you to drop that prefix for good.",
-      "You'll record a four-minute voice note about a weird dream, a stray cat on the stairs, or something absurd that happened in class, pause twice to mutter 'okay I'm rambling,' and apologize like you just assigned me extra weekend homework.",
-      "Here's the actual truth: I've never once tapped 2x speed on one of those. I usually wait until I get back to my room, kick my shoes near the door, lie flat on the bed, and listen straight through because your voice makes ordinary evenings feel noticeably lighter.",
-      "You don't need to trim yourself down to stay polite around me. Ramble on. Take up the space you actually want to take up.",
+      "Remember when it started pouring the exact second we stepped outside and we had to sprint under that tiny blue chai-stall roof? Neither of us had an umbrella and my jacket barely covered one of your shoulders.",
+      "We were standing there soaked and you immediately went 'okay we need tea right now' like there was nothing else to discuss.",
+      "We squeezed onto that wobbly wet bench while rain splashed all over our shoes, holding onto hot cups just so our fingers would stop freezing.",
+      "Walked back soaked with fogged-up glasses, dragging my feet just so I didn't have to say bye yet.",
     ],
-    sign: "seriously mean it",
+    sign: "worth getting drenched",
   },
   {
     id: "sorry-habit",
@@ -281,16 +280,16 @@ export const LETTERS = [
     y: 138,
     expression: "happy",
     emote: 0,
-    task: { type: "gift_umbrella", need: 1, label: "Meet him under the Act V rain willow" },
-    title: "07. THE RAIN WALK",
-    salutation: "Zero umbrella, terrible decision.",
+    task: { type: "gift_umbrella", need: 1, label: "Found on Weeping Wisteria Pier" },
+    title: "07. WITHOUT THE PUNCHLINE",
+    salutation: "Stuff I never really talk about.",
     paragraphs: [
-      "The sky held its breath all afternoon and then dumped an entire week of rain the exact second we stepped off the auditorium stairs. We sprinted under the narrow blue awning beside the chai shop, both completely drenched before the first lamppost.",
-      "My jacket covered maybe one of your shoulders and zero percent of your sleeves. You shivered, wiped water off your eyebrows with the back of your wrist, and said, 'okay, tea right now before we freeze,' like you were issuing an emergency decree.",
-      "We shared one tiny wobbling steel bench while rain hammered the tin overhang inches from our shoes and turned the streetlamps into blurry orange smears. Two paper cups warmed up our palms faster than any heater could.",
-      "Walking back afterward with soaked cuffs and fogged-up glasses, I stopped pretending to play this cool in my own head. Right there on the slick pavement, I knew how badly I wanted to keep doing ordinary messy days with you.",
+      "Usually I don't share anything about my past life unless it's something I can turn into a joke. When other people break things, I'm used to gluing the pieces back together myself without letting anyone see.",
+      "With you I somehow ended up telling you more of my real past than I have ever told anyone. Half the time I didn't even plan to bring it up - talking to you just felt easy enough that I kept going.",
+      "You didn't act weird about any of it or treat me like I was fragile. You just sat there and heard me out.",
+      "I don't hand that stuff to anyone. Knowing you heard all of it and didn't pull away means more than I'll admit out loud.",
     ],
-    sign: "jacket still smells like rain",
+    sign: "trust you with all of it",
   },
   {
     id: "five-forty-pm",
@@ -299,24 +298,17 @@ export const LETTERS = [
     landmark: "Mid-Pond Lilypad Isle",
     x: 8580,
     y: 120,
-    expression: "blush",
-    emote: 1,
-    task: { type: "calm_pond", need: 3, label: "Click 3 pond ripples or crouch gently near a frog" },
-    title: "08. NOT AWKWARD",
-    salutation: "Sitting quiet on the terrace.",
+    expression: "thoughtful",
+    emote: 0,
+    task: { type: "calm_pond", need: 3, label: "Found on the Mid-Pond Lilypad Isle" },
+    title: "08. ZERO HESITATION",
+    salutation: "How fast the filter comes off with us.",
     paragraphs: [
-      "With almost everyone else, a ten-second pause makes me scramble to invent some dumb filler question about weather, exams, or weekend plans before the air gets stiff.",
-      "With you, leaning on that dusty concrete railing around 5:40 PM watching traffic lights flip from green to red downstairs felt completely unforced. No one had to keep the room moving. No one had to crack a joke on cue just to prove the evening was going well.",
-      "I glanced over once and caught you watching clouds drift behind the rooftop water tank with your chin propped on your sleeve. You looked completely at ease, like the day had finally stopped asking you for anything.",
-      "I have never walked home after hanging out with you feeling social-battery drained. That happens rarely enough in real life that I stopped brushing past it as coincidence.",
+      "Look, I still say the wildest, most shameless dirty stuff to you without thinking twice, because with you I never worry about being judged for it.",
+      "I don't have to water anything down or watch my mouth around you. I can drop something completely unfiltered mid-sentence and you throw it right back at me.",
+      "And ten minutes later we're standing in a room full of people acting totally innocent. Nobody else gets that side of us.",
     ],
-    dynamicNote: (choices) => {
-      if (choices.memoryVibe === "quiet") return "Matches what you picked earlier: no plan, just good company.";
-      if (choices.memoryVibe === "laughs") return "Right after the dumb jokes stop, sitting quiet with you hits just as good.";
-      if (choices.memoryVibe === "talks") return "Still nice even after a 2 AM coffee rant finally runs out of fuel.";
-      return null;
-    },
-    sign: "easy to sit beside",
+    sign: "no filter, no fear of being judged",
   },
   {
     id: "no-movie-lines",
@@ -325,18 +317,18 @@ export const LETTERS = [
     landmark: "Mossy Ruin Arch",
     x: 11684,
     y: 132,
-    expression: "thoughtful",
-    emote: 0,
-    task: { type: "lanterns", need: 4, label: "Light 4 stone lanterns along the valley" },
-    title: "09. IF WE DISAGREE",
-    salutation: "Keeping this part honest.",
+    expression: "blush",
+    emote: 1,
+    task: { type: "lanterns", need: 4, label: "Found by the Mossy Ruin Arch" },
+    title: "09. ALMOST DELETED THIS",
+    salutation: "1:17 AM, writing this myself.",
     paragraphs: [
-      "I'm not going to stand here promising that every week is going to stay sunny or drop polished movie speeches on a rooftop. Real life gets clunky when people are hungry, sleep-deprived, stressed about deadlines, or stubbing their toe on a misread text.",
-      "We're eventually going to misunderstand each other over something small. That's normal. What matters more than pretending it never happens is how two people behave five minutes after it starts.",
-      "Here's what I can actually promise without exaggerating: when something bothers me, I'll tell you straight in plain words instead of going quiet for three days and hoping you read my mind.",
-      "And when I mess up, I'll drop the ego and fix it instead of trying to win a debate against somebody I care about. Being on the same team beats scoring a point every single time.",
+      "Whenever something good happens in my day now, you're the first person I want to text - before I even tell my closest friends. Same thing when a day sucks, because one dry reply from you fixes my mood faster than anything else.",
+      "I know half the time I just mess around, talk reckless, or turn everything into a joke, so it probably doesn't always look like I sit down and write soft things.",
+      "I've literally been sitting here at 1:17 AM writing and rewriting these letters myself, deleting lines whenever they sounded fake, just trying to say this in my own actual words.",
+      "I'm way too far gone on you to keep joking around it, so I wanted you to read it straight.",
     ],
-    sign: "plain and simple",
+    sign: "meant every word of these",
   },
   {
     id: "quiet-panic",
@@ -347,16 +339,16 @@ export const LETTERS = [
     y: 102,
     expression: "blush",
     emote: 0,
-    task: { type: "crystals", need: 2, label: "Collect 2 Dusk Dew Crystals on the high ruins" },
-    title: "10. ALMOST DELETED THIS",
-    salutation: "Typed it at 1:17 AM.",
+    task: { type: "crystals", need: 2, label: "Found at Lantern Cliff Overlook" },
+    title: "10. 5:24 AM TO 6:34 AM",
+    salutation: "That 5 AM fake breakup.",
     paragraphs: [
-      "Somewhere over the last few months, my brain quietly picked up one very stubborn reflex. Whenever something ridiculously good happens, my thumb heads straight for your chat before I even remember to tell my closest friends.",
-      "Whenever something annoying, exhausting, or unfair happens, still your chat. Halfway through typing a complaint I catch myself smiling because I already know exactly which dry one-liner you are going to send back.",
-      "I actually backspaced out of drafting this note twice at 1:17 AM because putting that sentence down plainly felt way too exposed for a late-night screen. Part of me wanted to bury it under a safer joke.",
-      "You never lectured me into dropping the fake-tough act. You just stayed warm, observant, and steady enough that pretending felt unnecessary. I stopped keeping score and just started telling you the truth faster.",
+      "Remember staying up past 5 AM playing out that fake breakup in chat? Started with dumb jokes about 'sent to 6 others', Feviquick on smashed glass, and arguing over whether the score was 1-0 or 1-1.",
+      "Then around six in the morning neither of us was really acting anymore. You hit me with that temporary oxygen tank and entire-sky line, and suddenly we were talking about getting on a crashing plane hoping to grow wings - 'then we crash together, we'll let the world see that we flew together, and let the afterlife write the rest' - until you typed 'u win' and winning didn't even matter anymore.",
+      "Even knowing the whole argument was pretend, acting like I was losing you hurt in my chest. Remember what I said at 6:31 AM - that you never know until it's too late, you just gotta take the leap? Sitting there at 6:34 AM, every excuse I had fell apart. I knew I wanted you.",
+      "That exact morning is why I told you I was getting you a gift. After that, pretending with you wasn't enough anymore.",
     ],
-    sign: "glad i left this one in",
+    sign: "taking the leap - here's the gift",
   },
   {
     id: "not-an-address",
@@ -367,16 +359,16 @@ export const LETTERS = [
     y: 134,
     expression: "sparkle",
     emote: 2,
-    task: { type: "gift_ribbon", need: 1, label: "Receive the Wishing Ribbon from him near the gate" },
-    title: "11. YOU KNOW ME TOO WELL",
-    salutation: "Even the annoying habits.",
+    task: { type: "gift_ribbon", need: 1, label: "Found by Starlight Mirror Lake" },
+    title: "11. A WHOLE PIXELATED WORLD FOR YOU",
+    salutation: "Didn't want to leave this to a text.",
     paragraphs: [
-      "You know I pace in tight little circles whenever I'm nervous about something that actually matters. You know I solemnly tell the waiter I'm completely full and then shamelessly eat half your dessert two minutes after the plate hits the table.",
-      "You know which exact song resets my mood on a horrible morning, and you caught the exact week I quietly started showing up ten minutes early to places I used to be chronically late for.",
-      "You even know when my laugh turns fake polite around strangers versus when I actually think something is funny. Having someone pay attention that closely used to freak me out a little.",
-      "Somehow knowing all of those goofy, unedited details didn't scare you off once. I still haven't quite worked out how I got that lucky, though you definitely won the sugar powder debate permanently by now.",
+      "I built this whole pixelated world for you because a normal text message never felt big enough for how happy you make me.",
+      "Every hill, lantern, dumb dog fight, and hidden note in here is just me refusing to phone this in.",
+      "Didn't want a crowded hallway or a safe joke to hide behind. I wanted a corner that's just ours - no clock, no filter, nobody waiting on us to wrap up.",
+      "One last note waits past the Shrine steps. Go read it.",
     ],
-    sign: "still plotting roommate pranks",
+    sign: "walk right ahead",
   },
   {
     id: "last-ribbon",
@@ -387,64 +379,68 @@ export const LETTERS = [
     y: 146,
     expression: "bouquet",
     emote: 0,
-    task: { type: "stars_or_letters", need: 3, label: "Find 3 Memory Stars (or open 8 letters)" },
-    title: "12. RIGHT UNDER THE TREE",
-    salutation: "Before you take the last step.",
+    task: { type: "stars_or_letters", need: 3, label: "Handed over after Barkus by the Shrine Steps" },
+    title: "12. MY HOME, MY SHADE",
+    salutation: "Before you step under the tree.",
     paragraphs: [
-      "I built you a whole world because a quick text message never felt big enough for how happy you make me. Every lantern lit along these hills, every quiet bridge in the rain, every small thing tucked under the blossoms is just my loud, slightly stubborn way of saying: I notice you, and I care about you more than I usually know how to say out loud.",
-      "I didn't want a crowded hallway, borrowed lines, or a safe joke to hide behind. I wanted to make a place that feels like being beside you: unhurried, warm around the edges, gloriously chaotic and a little freaky in the best way (yes, I love that about you more than I probably should), and completely safe to just breathe in.",
-      "You don't ever have to rush here, and you don't ever have to pretend with me. Whether we're talking for three hours about nothing, dodging rain under one small umbrella, or just sitting quietly after a long day, you are still my favorite part of the whole week.",
-      "So take one more step under the Wishing Tree whenever your heart feels ready. I'll be right there waiting with everything I've been hoping to ask you.",
+      "There was one message I typed to you at 5:49 AM that stopped being part of any act the second I sent it, and I didn't want to leave it buried inside a fake fight.",
+      "You are my home - the one I come running to every time the world gets heavier. You are my shade - the one place I can come to be weak in, the one I trust the most to hold me together when I'm falling apart.",
+      "All this time I could stand tall because I knew I had you to piece me back together whenever I falter. And if anyone ever tells our story, I refuse to let the ending be that he was loved like no one else and acted like a coward.",
+      "Done hiding behind jokes. Walk up under the Wishing Tree - I'm asking you for real.",
     ],
-    sign: "always cheering for you",
+    sign: "waiting under the tree",
   },
 ];
 
 // 6 optional hidden stars spread across the 16800px 8-biome valley.
 export const MEMORY_STARS = [
   { id: "ms-1", biome: "meadow", x: 1044, y: 142, line: "Star 1: Sugar cubes vs sugar powder at GAEE's induction." },
-  { id: "ms-2", biome: "cliffside", x: 2860, y: 132, line: "Star 2: Lukewarm canteen snacks, 4/10, great talk." },
+  { id: "ms-2", biome: "cliffside", x: 2860, y: 132, line: "Star 2: Back-gate stall, lukewarm plates, 4/10." },
   { id: "ms-3", biome: "orchard", x: 4680, y: 140, line: "Star 3: Wired earphones yanked out by every street dog." },
   { id: "ms-4", biome: "lotus", x: 8148, y: 146, line: "Star 4: That blue chai-shop awning in the rain." },
   { id: "ms-5", biome: "glasshouse", x: 9920, y: 138, line: "Star 5: Still pretending you didn't need your glasses." },
-  { id: "ms-6", biome: "shrine", x: 14612, y: 158, line: "Star 6: Stealing half your dessert after saying I'm full." },
+  { id: "ms-6", biome: "shrine", x: 14612, y: 158, line: "Star 6: That 1:17 AM rewrite session for these notes." },
 ];
 
 export const SECRET_LETTER_13 = {
   id: "not-hidden",
-  title: "P.S. YOU GOT ALL 12",
-  salutation: "Respect.",
+  title: "P.S. YOU ACTUALLY FOUND ALL TWELVE",
+  salutation: "Okay, you didn't miss a single one.",
   paragraphs: [
-    "You actually checked every ledge, splashed through muddy banks, swam the pond, outran the fireflies or stopped for the lanterns, and opened every single one of all twelve envelopes.",
-    "Most people rush straight to the ending. Thanks for slowing down long enough to read all the small parts I almost chickened out of writing.",
-    "Next iced coffee and questionable late-night snack run is completely on me. No arguments.",
+    "You really climbed every ledge and checked every corner so not one note I hid out here went unread.",
+    "I put stuff in those twelve pages I normally bury under ten layers of jokes, because if I tried saying all of it to your face in one sitting I'd probably fold halfway through.",
+    "Read every single word, huh? Good - I meant all of them. And don't think this clears my IOUs; late-night food's still on me.",
   ],
-  sign: "deal?",
+  sign: "no take-backs",
 };
 
 export const BONUS_CAT_NOTE = {
   id: "cat-alcove",
-  title: "BONUS NOTE - SLEEPY CAT",
-  salutation: "You outran the fireflies.",
+  title: "BONUS NOTE - BY THE CAT",
+  salutation: "Knew you wouldn't skip the cat.",
   paragraphs: [
-    "Honestly didn't expect anyone to ring all three iron wind-bells in order and race that golden swarm all the way across the jade pool.",
-    "That stubborn streak you bring to everything, even a tiny pixel cat who refuses to wake up, is one of my favorite things about you.",
-    "You earned the bonus coffee and the best seat by the window.",
+    "I hid an extra note back here because I knew the second you saw a sleepy cat in the grass, the rest of the map could wait.",
+    "You act tough all week and then immediately melt on the sidewalk talking to a stray cat like it's about to answer you back.",
+    "Also yes, you're still better with street cats than you are with people. Take your time.",
   ],
-  sign: "bonus coffee owed",
+  sign: "say hi to him for me",
 };
 
 export const LANTERN_WHISPERS = {
-  "l-meadow-1": "Checkpoint saved. If thorns poke you, you pop back here.",
-  "l-cliff-1": "Try the red mushrooms to reach the high windmill ledges.",
-  "l-cliff-2": "Hold S behind the stone walls when the ridge wind whistles.",
-  "l-orchard-1": "Shake the golden apple trees with E. Cider stall is east.",
-  "l-bamboo-1": "Halfway through the grove. Three iron bells hang overhead.",
-  "l-lotus-1": "Rain ahead. Pond reflects everything, even your umbrella.",
-  "l-lotus-2": "Click water or sit calm by frogs. Tea bench waits under the willow.",
-  "l-glass-1": "Warm glasshouse lights. Try the music-box gramophone inside.",
-  "l-ruins-1": "Pretty dark now. Wake all four brass echo pedestals.",
-  "l-shrine-1": "Right past this gate: Wishing Tree and the Forever Pier.",
+  "l-meadow-1": "Saved here. Thorns just snag and bounce you out.",
+  "l-cliff-1": "Red mushrooms reach the upper windmill ledges.",
+  "l-cliff-2": "Hold S behind the stone walls when wind picks up.",
+  "l-orchard-1": "Shake the apple trees with E. Cider stall is east.",
+  "l-bamboo-1": "Halfway through. Three bells hang overhead.",
+  "l-lotus-1": "Rain picks up past here. Grab the red umbrella.",
+  "l-lotus-2": "Click the water or sit near a frog. Bench is under the willow.",
+  "l-glass-1": "Glasshouse ahead. Try the gramophone inside.",
+  "l-glass-course": "Canal ahead. The boat and awning catch any miss.",
+  "l-glass-exit": "Past the canal. Ruins are right ahead.",
+  "l-ruins-1": "Dark up here. Ring all four echo pedestals.",
+  "l-ruin-course": "Windy canyon ahead. Banners below bounce you back up.",
+  "l-ruin-exit": "Past the canyon. Shrine gate is east.",
+  "l-shrine-1": "Past this gate: Wishing Tree and the pier.",
 };
 
 export function getReactivePostscript(stats, letter, playerState = null) {
@@ -454,34 +450,34 @@ export function getReactivePostscript(stats, letter, playerState = null) {
     if (dyn) return dyn;
   }
   if (stats.returnedIds.has(letter.id)) {
-    return "Oh nice, you actually turned back for this one.";
+    return "You actually came back for this one.";
   }
   if (playerState && playerState.dirt > 0.45 && letter.index >= 2) {
-    return "You brought half the mud bank with you on your boots. Respect the shortcut.";
+    return "Half the mud bank is on your boots.";
   }
   if (playerState && playerState.wetness > 0.45 && !playerState.inRain && letter.index >= 4) {
-    return "Still a little damp from the water. Stand by a lantern if you want to dry off.";
+    return "Still soaked from the pond. Stand by a lantern to dry off.";
   }
   if (stats.thornHits >= 3 && letter.index >= 4 && letter.index < 12) {
-    return "Watch those brambles on the way back - glad you kept going anyway.";
+    return "Rough run through the thorns, huh.";
   }
   if (stats.memoryIds.size >= 3 && letter.index >= 6) {
-    return `You even caught ${stats.memoryIds.size} of the hidden stars.`;
+    return `You even found ${stats.memoryIds.size} of those hidden stars.`;
   }
   if (stats.litLanternIds.size >= 4 && stats.foundIds.size >= 6) {
-    return `You lit ${stats.litLanternIds.size} lanterns on the way through.`;
+    return `You lit ${stats.litLanternIds.size} lanterns along the way.`;
   }
   if (stats.routeScore?.highroad > stats.routeScore?.waterside + 2 && letter.index >= 4) {
-    return "Saw you climbing the upper ledges instead of taking the flat road.";
+    return "Took the high ledges instead of the easy path.";
   }
   if (stats.routeScore?.waterside > stats.routeScore?.highroad + 2 && letter.index >= 6) {
-    return "You really took your time down by the water, huh.";
+    return "Took your time down by the water.";
   }
   if (stats.skippedIds.size === 0 && stats.foundIds.size >= 4) {
-    return "Haven't missed a single note yet.";
+    return "Haven't skipped a single note yet.";
   }
   if (stats.skippedIds.size >= 4) {
-    return "Skipped a few earlier, still glad you stopped for this one.";
+    return "Skipped a few back there, glad you grabbed this one.";
   }
   return null;
 }
@@ -494,41 +490,39 @@ export function getClimaxPayload(mode, stats) {
 
   const promiseEcho =
     stats.choices.promise === "honest"
-      ? "And yeah, I'll stay honest with you."
+      ? "And I won't hide what I mean from you."
       : stats.choices.promise === "laugh"
-        ? "Promise to keep trying to make you laugh through the weird stuff."
+        ? "Still planning to make you laugh through the worst days."
         : stats.choices.promise === "gentle"
-          ? "I'll stay patient, even on the messy days."
+          ? "I'm not going anywhere on the bad days."
           : "";
 
   const routeEcho =
     stats.routeScore?.highroad > stats.routeScore?.waterside
-      ? "You took the high ledges and cracked bridges like you wanted every secret."
+      ? "You even climbed the high ledges on the way here."
       : stats.routeScore?.waterside > 0
-        ? "You lingered down by the water and lilypads instead of rushing past."
-        : "I genuinely just like having you around.";
+        ? "You took your time down by the water."
+        : "";
 
   const lights = Array.isArray(stats.memory?.festivalLights) ? stats.memory.festivalLights : [];
   const wishEcho = lights.length > 0 || stats.memory?.clocktowerWish
-    ? "Remember the secret wish I wouldn't tell you up on the clocktower? You're standing in it."
+    ? "That wish up on the clocktower I wouldn't tell you? Yeah, it was you."
     : "";
   const festivalReveal =
-    "I planned every step of tonight for the Lantern Festival, and every single part that went wrong turned into my favorite part.";
+    "I built this whole pixelated world because a text message never felt big enough, and the entire time I knew what I wanted to ask you at the end.";
 
   let gritEcho = "";
   const failMap = stats.memory?.fails || {};
   const failLabels = {
     bridge: "that collapsing canyon bridge",
     kite: "those tangling ridge kites",
-    cart: "Granny Wen's runaway cider cart",
+    cart: "Orchard Granny's runaway cider cart",
     fireflies: "the bamboo firefly swarm",
     rain_dance: "our puddle waltz in the rain",
-    tea: "Auntie Mei's festival tea run",
     fog: "finding me through the silver fog",
     tower: "the starlight clocktower gears",
-    coop: "Govind's stubborn gold rooster",
     ice: "hauling me out of the frozen lake",
-    barkus: "winning my satchel back from Barkus",
+    barkus: "getting past Barkus on the snow pass",
   };
   let maxFailId = null;
   let maxFails = 0;
@@ -541,7 +535,7 @@ export function getClimaxPayload(mode, stats) {
   if (maxFailId && maxFails >= 2) {
     gritEcho = `Even when ${failLabels[maxFailId]} pushed back, you figured it out and didn't quit.`;
   } else if (lights.includes("ice_rescue")) {
-    gritEcho = "You literally pulled me out of a frozen lake tonight.";
+    gritEcho = "You pulled me out of a frozen lake tonight.";
   } else if (lights.includes("fog_reunion")) {
     gritEcho = "You followed my whistle all the way through the fog.";
   } else {
@@ -554,10 +548,10 @@ export function getClimaxPayload(mode, stats) {
       question: "Will you marry me?",
       lead: `${wishEcho} ${festivalReveal} ${gritEcho} ${promiseEcho}`.replace(/\s+/g, " ").trim(),
       oneMoreThing:
-        "Didn't want a crowd shoving cameras in your face. Just wanted a whole world built for you, somewhere quiet that's actually ours.",
-      yesTitle: "Okay wow, yes.",
-      yesBody: `${lights.length > 0 || found > 0 ? `Kept every quiet moment from our walk (${found}/${LETTERS.length} notes, ${lights.length}/8 festival lights, ${stats.memoryIds.size}/${MEMORY_STARS.length} stars). ` : ""}Download your keepsake photo strip below whenever you want!`,
-      talkReply: "Totally fair. Let's talk in person whenever you're ready, zero pressure.",
+        "Didn't want crowds or cameras watching us. Just wanted something I made myself for you.",
+      yesTitle: "Finally. Worth every late night building this.",
+      yesBody: `${lights.length > 0 || found > 0 ? `(${found}/${LETTERS.length} notes, ${lights.length}/8 lanterns, ${stats.memoryIds.size}/${MEMORY_STARS.length} stars.) ` : ""}Save the photo strip below whenever you want.`,
+      talkReply: "No rush. Talk to me in person whenever you're ready.",
       sign,
       eventTag: `${name.toUpperCase()} - LANTERN FESTIVAL FOREVER NOTE`,
     };
@@ -568,10 +562,10 @@ export function getClimaxPayload(mode, stats) {
     question: "Will you go to prom with me?",
     lead: `${wishEcho} ${festivalReveal} ${gritEcho} I really want to go with you.`.replace(/\s+/g, " ").trim(),
     oneMoreThing:
-      "Didn't want to put you on the spot with a loud poster in a crowded hallway. Just wanted to build you a whole festival night and ask properly with zero pressure.",
-    yesTitle: "Yes. A hundred times yes.",
-    yesBody: `Locked in for ${PERSONAL_CONFIG.promEventLine}${PERSONAL_CONFIG.chapterDate ? " (" + PERSONAL_CONFIG.chapterDate + ")" : ""}.${lights.length > 0 || found > 0 ? ` You gathered ${found}/${LETTERS.length} notes, ${lights.length}/8 festival lights, and ${stats.memoryIds.size}/${MEMORY_STARS.length} stars along the way.` : ""}`,
-    talkReply: "Totally fair, no pressure from a pixel game. Talk to me whenever you feel like it.",
+      "Didn't want some loud poster in front of fifty people. Wanted to build this for you and ask you properly.",
+    yesTitle: "Locked in. Good luck backing out now.",
+    yesBody: `Locked in for ${PERSONAL_CONFIG.promEventLine}${PERSONAL_CONFIG.chapterDate ? " (" + PERSONAL_CONFIG.chapterDate + ")" : ""}.${lights.length > 0 || found > 0 ? ` (${found}/${LETTERS.length} notes, ${lights.length}/8 lanterns, ${stats.memoryIds.size}/${MEMORY_STARS.length} stars.)` : ""}`,
+    talkReply: "No pressure from a pixel game. Talk to me whenever you want.",
     sign,
     eventTag: `${name.toUpperCase()} x ${PERSONAL_CONFIG.promEventLine.toUpperCase()}`,
   };

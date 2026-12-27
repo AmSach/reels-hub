@@ -3,7 +3,7 @@
 //
 // Grand 3200px, 4-Fork Emotional Odyssey (~4.5 minutes):
 //   - Opening Beat (0..3.2s at px = 120): Silver-indigo mist rolls in; Poppy looks back (row 6 col 6):
-//     "R.? Wait... where did his lantern go?" Cool desaturated mist overlay; calm 102 px/s pace.
+//     "Wait... where'd his lamp go?" Cool desaturated mist overlay; calm 102 px/s pace.
 //   - 4 Atmospheric Forks (x = 560, 1220, 1880, 2480):
 //       Each fork splits into an Upper Mossy Cedar Ledge (y = 148, climbed via mossy bark steps)
 //       and a Lower Hollow Path (y = 204).
@@ -109,21 +109,21 @@ const KEEPSAKE_CLUES = [
     x: 840,
     y: UPPER_LEDGE_Y,
     prompt: "E WARM SCARF",
-    line: "His scarf... still warm. He can't be far ahead.",
+    line: "Wait, that's his scarf. Still warm.",
   },
   {
     id: "letter_10",
     x: 1520,
     y: LOWER_FLOOR_Y,
     prompt: "E WAX LETTER",
-    line: "His glove and a sealed page right beside this old lantern...",
+    line: "His glove. And he taped a note by the lantern.",
   },
   {
     id: "bark_arrow",
     x: 2160,
     y: UPPER_LEDGE_Y,
     prompt: "E CARVED BARK",
-    line: "He was marking the trees so I wouldn't get lost...",
+    line: "Idiot really marked the trees so I wouldn't get lost.",
   },
 ];
 
@@ -295,7 +295,7 @@ export function interactFogChapter(state, audio, helpers) {
 
   if (state.callCooldown <= 0) {
     state.callCooldown = 0.95;
-    state.poppyLine = state.silenceActive ? "R.... please answer..." : "R.! Where are you?!";
+    state.poppyLine = state.silenceActive ? "Hey, say something. I can't see anything." : "R.! Where are you?!";
     state.poppyLineTimer = 1.6;
     state.callRings.push({ x: state.px, y: state.py - 24, life: 0, maxLife: 0.7 });
 
@@ -395,7 +395,7 @@ function stepReunionSequence(state, dt, audio, helpers, herName, yourName) {
       helpers?.onZoom?.(0.14, 1.25, 2940, 178);
       helpers?.onSignature?.({
         id: "fog_reunion",
-        caption: "Found in the fog.",
+        caption: "Out of the fog",
         focusX: 2940,
         focusY: 178,
         festivalLightId: "fog_reunion",
@@ -411,7 +411,7 @@ function stepReunionSequence(state, dt, audio, helpers, herName, yourName) {
   if (elapsed < 5.2) {
     if (state.reunionStage < 2) {
       state.reunionStage = 2;
-      state.poppyLine = "I heard your whistle through the trees... don't vanish like that again!";
+      state.poppyLine = "Don't just walk off like that again, seriously.";
       state.poppyLineTimer = 1.6;
       state.heroLine = "";
       state.heroLineTimer = 0;
@@ -500,6 +500,17 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
   }
 
   state.fade = Math.max(0, state.fade - clampedDt / 0.45);
+  // NaN / bounds anti-softlock watchdog for Poppy and R. inside the Silver Fog!
+  if (!Number.isFinite(state.px) || !Number.isFinite(state.py) || state.py > 280 || state.px < -24) {
+    state.px = Math.max(24, Number(state.checkpointX) || 64);
+    state.py = 192;
+    state.pvx = 0;
+    state.pvy = 0;
+  }
+  if (!Number.isFinite(state.hx) || !Number.isFinite(state.hy)) {
+    state.hx = state.px + 32;
+    state.hy = state.py;
+  }
 
   // Decay speech, emote, hug-pose, call-ring, whistle-arc & step-recoil timers.
   if (state.heroLineTimer > 0) state.heroLineTimer = Math.max(0, state.heroLineTimer - clampedDt);
@@ -538,7 +549,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
   }
 
   // Step 2: Check Escape key breather exit so she is never trapped.
-  if (isKeyDown(keys, "Escape") && !state.reunionStarted) {
+  if ((isKeyDown(keys, "Escape") || isKeyDown(keys, "ShiftLeft") || isKeyDown(keys, "ShiftRight")) && !state.reunionStarted) {
     recordBeatCleared(helpers?.stats || {}, "fog", state.beat);
     state.aborted = true;
     state.exiting = true;
@@ -557,7 +568,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
       state.pFacing = -1;
       state.emoteCol = 4;
       state.emoteTimer = 1.9;
-      state.poppyLine = "R.? Wait... where did his lantern go?";
+      state.poppyLine = "Wait... where'd his lamp go?";
       state.poppyLineTimer = 2.6;
     }
     if (state.openingTimer >= 3.2) {
@@ -607,7 +618,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
   const crouchHeld = isKeyDown(keys, "KeyS") || isKeyDown(keys, "ArrowDown");
   const jumpHeld =
     isKeyDown(keys, "Space") || isKeyDown(keys, "KeyW") || isKeyDown(keys, "ArrowUp");
-  const callHeld = isKeyDown(keys, "KeyG");
+  const callHeld = isKeyDown(keys, "KeyG") || isKeyDown(keys, "KeyF") || isKeyDown(keys, "KeyE");
 
   if (callHeld && !state.prevCallKey) {
     interactFogChapter(state, audio, helpers);
@@ -726,7 +737,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
           state.py = fork.trueBranch === "upper" ? UPPER_LEDGE_Y : LOWER_FLOOR_Y;
           state.pvy = 0;
           state.pOnGround = true;
-          state.heroLine = "Found you through the cedar mist! Follow my lantern beam right ahead!";
+          state.heroLine = "Oh hey, right here. Stay next to me.";
           state.heroLineTimer = 2.8;
         } else {
           state.fails = recordMissionFail(helpers?.stats || {}, "fog");
@@ -735,7 +746,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
           state.pvx = 0;
           state.emoteCol = 4;
           state.emoteTimer = 1.1;
-          state.poppyLine = "The mist looped right back to the lantern...";
+          state.poppyLine = "Walked in a circle - back at the lantern.";
           state.poppyLineTimer = 1.6;
           audio?.playWind?.();
 
@@ -750,7 +761,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
             if (postFail.message) {
               if (state.hintTier === 1) {
                 state.poppyLine =
-                  "Those cyan wisps lead into loops! Ignore the blue lights and follow the warm gold rings of his whistle.";
+                  "The blue lights just take you in circles. Follow my whistle instead.";
                 state.poppyLineTimer = 3.6;
               } else {
                 state.heroLine = postFail.message;
@@ -779,7 +790,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
       state.hintTier = guidance.tier;
       if (state.hintTier === 1) {
         state.poppyLine =
-          "Those cyan wisps lead into loops! Ignore the blue lights and follow the warm gold rings of his whistle.";
+          "The blue lights just take you in circles. Follow my whistle instead.";
         state.poppyLineTimer = 3.6;
       } else if (guidance.message) {
         state.heroLine = guidance.message;
@@ -828,7 +839,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
       state.silenceSpoken = true;
       state.emoteCol = 5;
       state.emoteTimer = 2.0;
-      state.poppyLine = "R.... please answer...";
+      state.poppyLine = "Hey, say something. I can't see anything.";
       state.poppyLineTimer = 2.6;
     }
   } else {
@@ -1364,7 +1375,7 @@ function drawActorsAndReunion(ctx, state, imgs, styledPoppyImg, time) {
     let col = Math.floor(time * 1.6) % 3;
     if (state.openingTimer >= 0.75 && state.openingTimer < 3.0) {
       row = 6;
-      col = 6; // look_back ("R.? Wait... where did his lantern go?")
+      col = 6; // look_back ("Wait... where'd his lamp go?")
     } else if (state.hugPoseTimer > 0) {
       row = 6;
       col = 5; // hug_letter (hugging R.'s warm teal scarf / Letter 10!)
@@ -1379,7 +1390,7 @@ function drawActorsAndReunion(ctx, state, imgs, styledPoppyImg, time) {
       col = Math.floor(state.walkPhase) % 6;
     } else if (state.silenceActive) {
       row = 5;
-      col = 5; // sad ("R.... please answer...")
+      col = 5; // sad ("Hey, say something. I can't see anything.")
     }
 
     ctx.save();
@@ -1442,7 +1453,8 @@ export function drawFogChapter(
 
   // Subtle chapter top plate & [E] call hint
   if (typeof drawPixelText === "function" && !state.reunionStarted) {
-    const banner = state.silenceActive ? "SILENCE IN THE MIST..." : "THE FOG FOREST - [E] CALL FOR R.";
+    const actBtn = (typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900)) ? "A" : "E";
+    const banner = state.silenceActive ? "SILENCE IN THE MIST..." : `THE FOG FOREST - [${actBtn}] CALL FOR R.`;
     const boxW = banner.length * 4 + 12;
     const bx = Math.round((virtualW - boxW) * 0.5);
     ctx.fillStyle = "rgba(24, 16, 34, 0.84)";

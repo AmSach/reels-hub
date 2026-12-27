@@ -271,25 +271,26 @@ export function drawKiteEntity(ctx, kite, imgs, camX, time) {
   const kiteScreenX = Math.round(kite.x - camX);
   const kiteScreenY = Math.round(kite.y);
 
-  // Step 1: Draw the grounded wooden festival kite-spool post on the ridge turf.
+  // Step 1: Draw the grounded tall bamboo kite-spool post on the ridge turf (string anchors above heads!).
   if (spoolScreenX > -24 && spoolScreenX < 2000) {
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(spoolScreenX - 3, spoolScreenY - 16, 6, 16);
+    ctx.fillRect(spoolScreenX - 2, spoolScreenY - 24, 4, 24);
     ctx.fillStyle = "#864f3b";
-    ctx.fillRect(spoolScreenX - 2, spoolScreenY - 15, 4, 14);
+    ctx.fillRect(spoolScreenX - 1, spoolScreenY - 23, 2, 22);
     ctx.fillStyle = "#d9a86c";
     ctx.fillRect(spoolScreenX - 5, spoolScreenY - 13, 10, 4);
     ctx.fillStyle = kite.kind === "teal" ? "#58a0c4" : "#d83e3b";
     ctx.fillRect(spoolScreenX - 3, spoolScreenY - 12, 6, 2);
   }
 
-  // Step 2: Draw subtle sky-bowed silk tether string connecting kite cleanly behind characters to its grounded post!
-  const midX = (spoolScreenX + kiteScreenX) * 0.5 - 4;
-  const midY = (spoolScreenY - 12 + kiteScreenY) * 0.5 - 10;
-  ctx.strokeStyle = kite.kind === "teal" ? "rgba(201, 235, 242, 0.30)" : "rgba(255, 244, 226, 0.34)";
+  // Step 2: Draw subtle sky-bowed silk tether string from taller bamboo pole above heads to kite!
+  const spoolTopY = spoolScreenY - 22;
+  const midX = (spoolScreenX + kiteScreenX) * 0.5;
+  const midY = Math.min(spoolTopY, kiteScreenY) - 24;
+  ctx.strokeStyle = kite.kind === "teal" ? "rgba(201, 235, 242, 0.28)" : "rgba(255, 244, 226, 0.30)";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(spoolScreenX, spoolScreenY - 12);
+  ctx.moveTo(spoolScreenX, spoolTopY);
   ctx.quadraticCurveTo(midX, midY, kiteScreenX, kiteScreenY + 4);
   ctx.stroke();
 
@@ -708,16 +709,16 @@ export function stepFrogBrain(frog, pad, dt, player, time) {
 
 // === CONTINUOUS VALLEY-WIDE PLAYER-STYLE COMPANION ENTITY (R.) ===
 // Single persistent teammate who runs, brakes, leaps gaps, vaults red spikes, hops terraces,
-// and waits warmly beside upcoming mission gates (like Windmill Ridge Kites & Granny Wen's Apple Cart)
+// and waits warmly beside upcoming mission gates (like Windmill Ridge Kites & the orchard's Apple Cart)
 // instead of popping in/out as isolated cameos or marching off-screen!
 
 const MISSION_WAIT_ANCHORS = [
-  { id: "kite", gateX: 2360, waitX: 2332, triggerRange: 170, line: "Right here by the kite launch - tap [E] whenever you want to fly!" },
-  { id: "cart", gateX: 3890, waitX: 3862, triggerRange: 190, line: "Granny Wen's cider cart is ready! Tap [E] and we ride together!" },
-  { id: "market", gateX: 9848, waitX: 9818, triggerRange: 165, line: "Lantern Market archway is open - ready when you are!" },
-  { id: "fog", gateX: 11528, waitX: 11496, triggerRange: 160, line: "Stay close to my lantern glow through the silver mist!" },
-  { id: "tower", gateX: 12724, waitX: 12694, triggerRange: 165, line: "Starlight Clocktower ahead - let's climb for the meteor wish!" },
-  { id: "ice", gateX: 14174, waitX: 14138, triggerRange: 165, line: "Mirror Ice Lake shines ahead - grab my hand for the crossing!" },
+  { id: "kite", gateX: 2360, waitX: 2332, triggerRange: 170, line: "Pretty windy right here. Wanna try those kites?" },
+  { id: "cart", gateX: 3890, waitX: 3862, triggerRange: 190, line: "Hey, smells like warm cider over there." },
+  { id: "market", gateX: 9848, waitX: 9818, triggerRange: 165, line: "Market's open. Want to walk through?" },
+  { id: "fog", gateX: 11528, waitX: 11496, triggerRange: 160, line: "Okay it's super foggy ahead, stay close." },
+  { id: "tower", gateX: 12724, waitX: 12694, triggerRange: 165, line: "Clocktower's right up here if you want to climb." },
+  { id: "ice", gateX: 14174, waitX: 14138, triggerRange: 165, line: "Lake froze over. Slow steps, okay?" },
 ];
 
 function clampSafeGroundStep(prevX, nextX, groundYAtFn, edgePad = 14) {
@@ -758,6 +759,10 @@ export function createCompanionEntity(startX = 256, startY = 208) {
     waitLineTimer: 0,
     activeAnchorId: null,
     waitingAtEdge: false,
+    gateWaveTimer: 0,
+    reactionTimer: 0,
+    playerDistX: 0,
+    playerDistY: 0,
   };
 }
 
@@ -827,6 +832,10 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   entity.jumpCooldown = Math.max(0, (entity.jumpCooldown || 0) - stepDt);
   entity.landSquash = Math.max(0, (entity.landSquash || 0) - stepDt * 5.2);
   entity.waitLineTimer = Math.max(0, (entity.waitLineTimer || 0) - stepDt);
+  entity.gateWaveTimer = Math.max(0, (entity.gateWaveTimer || 0) - stepDt);
+  entity.reactionTimer = Math.max(0, (entity.reactionTimer || 0) - stepDt);
+  entity.playerDistX = Math.abs(player.x - entity.x);
+  entity.playerDistY = Math.abs(player.y - entity.y);
   entity.scarfWave += stepDt * (4.8 + Math.abs(entity.vx) * 0.045);
 
   // Pick goal target: nearby unfinished mission gate anchor -> wait warmly waving; else walk beside Poppy!
@@ -845,7 +854,9 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   } else if (entity.side !== -1 && entity.side !== 1) {
     entity.side = -1;
   }
-  let goalX = player.x + entity.side * 38;
+  // Human comfort-gap drift (33..43px) so R. never locks to a robotic fixed pixel offset.
+  const comfortGap = 38 + Math.round(Math.sin((time || 0) * 0.43) * 5);
+  let goalX = player.x + entity.side * comfortGap;
   // Never pin R. right against a cliff/water lip behind Poppy: flip calmly to the open dry side!
   if (groundYAtFn(goalX) === null) {
     const openSideX = player.x - entity.side * 38;
@@ -855,17 +866,39 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     }
   }
   // Never stand directly inside or touching red thorns: shift cleanly onto safe grass away from spikes!
-  if (isThornNear(thorns, goalX, player.y)) {
+  const goalGy = groundYAtFn(goalX) ?? player.y;
+  if (isThornNear(thorns, goalX, goalGy)) {
     const flippedX = player.x - entity.side * 38;
-    if (!isThornNear(thorns, flippedX, player.y) && groundYAtFn(flippedX) !== null) {
+    const flippedGy = groundYAtFn(flippedX) ?? player.y;
+    if (!isThornNear(thorns, flippedX, flippedGy) && groundYAtFn(flippedX) !== null) {
       goalX = flippedX;
       entity.side = -entity.side;
     } else {
-      for (let off = 14; off <= 64; off += 10) {
+      for (let off = 14; off <= 78; off += 10) {
         const safeRight = player.x + entity.side * (38 + off);
-        if (!isThornNear(thorns, safeRight, player.y) && groundYAtFn(safeRight) !== null) { goalX = safeRight; break; }
+        const srGy = groundYAtFn(safeRight);
+        if (srGy !== null && !isThornNear(thorns, safeRight, srGy)) { goalX = safeRight; break; }
         const safeLeft = player.x + entity.side * Math.max(24, 38 - off);
-        if (!isThornNear(thorns, safeLeft, player.y) && groundYAtFn(safeLeft) !== null) { goalX = safeLeft; break; }
+        const slGy = groundYAtFn(safeLeft);
+        if (slGy !== null && !isThornNear(thorns, safeLeft, slGy)) { goalX = safeLeft; break; }
+      }
+    }
+  }
+  // Personal-space invariant: if R. spawns/lands on top of Poppy, immediately step back onto clear dry ground!
+  if (Math.abs(entity.x - player.x) < 18 && entity.onGround && Math.abs(entity.y - player.y) < 20) {
+    const pushDir = entity.side || -1;
+    const nudgeX = player.x + pushDir * 30;
+    const nudgeGy = groundYAtFn(nudgeX);
+    if (nudgeGy !== null && !isThornNear(thorns, nudgeX, nudgeGy)) {
+      entity.x = nudgeX;
+      entity.y = nudgeGy;
+    } else {
+      const oppX = player.x - pushDir * 30;
+      const oppGy = groundYAtFn(oppX);
+      if (oppGy !== null && !isThornNear(thorns, oppX, oppGy)) {
+        entity.x = oppX;
+        entity.y = oppGy;
+        entity.side = -pushDir;
       }
     }
   }
@@ -879,9 +912,10 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       entity.activeAnchorId = chosenAnchor.id;
       entity.waitLine = chosenAnchor.line;
       entity.waitLineTimer = 4.2;
+      entity.gateWaveTimer = 2.2;
     }
-    // Hide redundant "tap [E]" bubble once Poppy stands right beside the yellow [E] gate sign so she can read it cleanly!
-    if (Math.abs(player.x - chosenAnchor.gateX) <= 50) {
+    // Hide anchor bubble once Poppy is right beside the gate OR on a high upper ledge.
+    if (Math.abs(player.x - chosenAnchor.gateX) <= 50 || entity.playerDistY > 24 || entity.playerDistX > 115) {
       entity.waitLineTimer = 0;
     }
   } else {
@@ -922,7 +956,7 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
 
   // Step 2: Desired horizontal velocity proportional to distance (natural jog, sprint catch-up, smooth brake!).
   let targetVx = 0;
-  if (distToGoal > 10) {
+  if (distToGoal > 12) {
     const baseSpeed = distToGoal > 135 ? 148 : distToGoal > 64 ? 116 : Math.min(92, Math.max(48, distToGoal * 2.1));
     targetVx = moveDir * baseSpeed;
   }
@@ -946,13 +980,16 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
         entity.aiState = "vault";
         onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
       }
-    } else if (distToGoal > 12 && isThornNear(thorns, entity.x + moveDir * 24, curGy) && groundYAtFn(entity.x + moveDir * 44) !== null) {
-      entity.vy = -224;
-      entity.vx = moveDir * Math.max(122, Math.abs(targetVx));
-      entity.onGround = false;
-      entity.jumpCooldown = 0.42;
-      entity.aiState = "vault";
-      onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
+    } else if (isThornNear(thorns, entity.x + moveDir * 24, curGy) && groundYAtFn(entity.x + moveDir * 44) !== null) {
+      // Vault over thorns even when Poppy stops right next to a windbreak wall!
+      if (distToGoal > 6 || isThornNear(thorns, entity.x + Math.sign(entity.vx || moveDir) * 16, curGy)) {
+        entity.vy = -224;
+        entity.vx = moveDir * Math.max(122, Math.abs(targetVx));
+        entity.onGround = false;
+        entity.jumpCooldown = 0.42;
+        entity.aiState = "vault";
+        onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
+      }
     } else if (aheadGy === null) {
       // B) Real water/chasm gap ahead -> wait smoothly on the bank while Poppy crosses wide ponds!
       //    Never blindly teleport off a bank OR leap into uncrossable open water.
@@ -989,7 +1026,13 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   const rawNextX = Math.max(36, Math.min(16764, entity.x + entity.vx * stepDt));
   if (entity.onGround) {
     const safeMove = clampSafeGroundStep(entity.x, rawNextX, groundYAtFn, 14);
-    entity.x = safeMove.x;
+    const nextGy = groundYAtFn(safeMove.x) ?? curGy;
+    // Hard thorn stop: never allow decelerating horizontal drift to step straight into red spikes!
+    if (isThornNear(thorns, safeMove.x, nextGy) && !isThornNear(thorns, entity.x, curGy)) {
+      entity.vx = 0;
+    } else {
+      entity.x = safeMove.x;
+    }
     if (safeMove.blocked) {
       entity.vx = 0;
       entity.waitingAtEdge = true;
@@ -1069,8 +1112,8 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   }
 }
 
-export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, activeBubbles, yourName = "R.") {
-  // Step 1: Render persistent valley companion R. with shrinking air shadow, squash/stretch, flowing scarf & speed-locked frames!
+export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, activeBubbles, yourName = "R.", hasBandaid = false) {
+  // Step 1: Render persistent valley companion R. with shrinking air shadow, hand band-aid continuity, and speed-locked frames!
   if (!entity || !entity.active || !imgs?.companion) return;
   const screenX = Math.round(entity.x - camX);
   if (screenX < -56 || screenX > virtualW + 56) return;
@@ -1085,36 +1128,52 @@ export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, act
 
   const isWalking = entity.onGround && Math.abs(entity.vx) > 5;
   const isJumping = !entity.onGround;
-  const isWaving = (entity.aiState === "wait_gate" && !isWalking) || entity.waitingAtEdge;
+  const isWaving = (entity.aiState === "wait_gate" && !isWalking && (entity.gateWaveTimer || 0) > 0) || entity.waitingAtEdge;
   const breathY = !isWalking && !isJumping && Math.sin(time * 2.8) > 0.65 ? -1 : 0;
-  const squashX = entity.landSquash > 0 ? 1 + entity.landSquash * 0.14 : (isJumping ? 0.94 : 1);
-  const squashY = entity.landSquash > 0 ? 1 - entity.landSquash * 0.14 : (isJumping ? 1.07 : 1);
+  const landDipY = entity.landSquash > 0.35 ? 1 : 0;
 
-  ctx.translate(screenX, drawY + breathY);
-  ctx.scale(entity.facing * squashX, squashY);
+  ctx.translate(screenX, drawY + breathY + landDipY);
+  ctx.scale(entity.facing >= 0 ? 1 : -1, 1);
 
-  // Flowing golden companion scarf driven by live horizontal velocity + turbulent wind!
-  const scarfLag = Math.max(3, Math.min(13, 4 + Math.abs(entity.vx) * 0.065 + Math.abs(entity.windPush || 0) * 0.04));
-  const scarfWaveY = Math.sin(entity.scarfWave || time * 6) * 2.2;
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-Math.round(scarfLag) - 5, -24 + Math.round(scarfWaveY), Math.round(scarfLag) + 4, 4);
-  ctx.fillStyle = "#e5a64e";
-  ctx.fillRect(-Math.round(scarfLag) - 4, -23 + Math.round(scarfWaveY), Math.round(scarfLag) + 2, 2);
-
-  if (isJumping && imgs.companionAction) {
-    const jumpCol = entity.vy < 0 ? 8 : 9;
-    ctx.drawImage(imgs.companionAction, jumpCol * 48, 0, 48, 48, -24, -42, 48, 48);
+  if (isJumping && !hasBandaid) {
+    if (entity.aiState === "vault" && imgs.companionAction) {
+      ctx.drawImage(imgs.companionAction, 9 * 48, 0, 48, 48, -24, -42, 48, 48);
+    } else {
+      const jumpCol = entity.vy < 0 ? 1 : 2;
+      ctx.drawImage(imgs.companion, jumpCol * 48, 0, 48, 48, -24, -42, 48, 48);
+    }
+  } else if (hasBandaid && isWalking && imgs.companionAction) {
+    // Injured-hand continuity after Barkus: gentle favoring limp instead of full sprint!
+    const limpCol = Math.floor(entity.walkPhase * 0.72) % 2 === 0 ? 13 : 11;
+    ctx.drawImage(imgs.companionAction, limpCol * 48, 0, 48, 48, -24, -42, 48, 48);
   } else {
     const frameCol = isWalking
       ? (Math.floor(entity.walkPhase) % 2 === 0 ? 1 : 2)
       : isWaving
-        ? (Math.floor(time * 3.0) % 2 === 0 ? 3 : 4)
+        ? (Math.floor(time * 2.0) % 2 === 0 ? 3 : 0)
         : 0;
     ctx.drawImage(imgs.companion, frameCol * 48, 0, 48, 48, -24, -42, 48, 48);
   }
+  if (hasBandaid) {
+    // Consistent scraped-hand band-aid souvenir matching dog_boss.js!
+    const bx = isWalking ? 6 : 5;
+    const by = -16;
+    ctx.fillStyle = "#f2c6a0";
+    ctx.fillRect(bx, by, 4, 2);
+    ctx.fillStyle = "#d83e3b";
+    ctx.fillRect(bx + 1, by + 1, 1, 1);
+  }
   ctx.restore();
 
-  if (entity.waitLine && entity.waitLineTimer > 0 && Array.isArray(activeBubbles) && screenX > 64 && screenX < virtualW - 64) {
+  if (
+    entity.waitLine
+    && entity.waitLineTimer > 0
+    && (entity.playerDistY || 0) <= 24
+    && (entity.playerDistX || 0) <= 115
+    && Array.isArray(activeBubbles)
+    && screenX > 64
+    && screenX < virtualW - 64
+  ) {
     activeBubbles.push({
       name: yourName || "R.",
       text: entity.waitLine,

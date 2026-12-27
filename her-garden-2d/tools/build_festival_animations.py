@@ -68,6 +68,9 @@ def add_outline(img: Image.Image, outline_name: str = "ink_deep") -> Image.Image
     return Image.fromarray(pixels)
 
 
+POPPY_MASK_CELL: Optional[Image.Image] = None
+
+
 def paste_sprite(
     canvas: Image.Image,
     sprite: Image.Image,
@@ -76,6 +79,7 @@ def paste_sprite(
     facing: int = 1,
     rotate_deg: float = 0.0,
     pivot: Tuple[int, int] = (24, 43),
+    is_poppy: bool = False,
 ) -> None:
     # Step 1: Composite an outlined 48x48 character sprite (feet centered at x=24, y=43) cleanly onto canvas.
     piece = sprite if facing >= 0 else sprite.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
@@ -83,6 +87,11 @@ def paste_sprite(
     if abs(rotate_deg) > 0.1:
         piece = piece.rotate(rotate_deg, resample=Image.Resampling.NEAREST, expand=False, center=(pivot_x, pivot_y))
     canvas.alpha_composite(piece, (anchor_cx - pivot_x, anchor_feet_y - pivot_y))
+    # Step 2: Record exact Poppy silhouette pixels into POPPY_MASK_CELL so wardrobe.js never dyes R.'s hair.
+    if is_poppy and POPPY_MASK_CELL is not None:
+        alpha_band = piece.getchannel("A")
+        solid_mask = alpha_band.point(lambda val: 255 if val >= 128 else 0)
+        POPPY_MASK_CELL.paste(255, (anchor_cx - pivot_x, anchor_feet_y - pivot_y), solid_mask)
 
 
 def render_poppy_orig(
@@ -110,9 +119,9 @@ def render_poppy_orig(
     cx = 24 + lean
     feet_y = 43
     bob = crouch
-    hip_y = 32 + bob
-    shoulder_y = 21 + bob
-    head_y = 14 + bob
+    hip_y = 31 + bob
+    shoulder_y = 19 + bob
+    head_y = 12 + bob
 
     # Flowing poppy scarf tucked cleanly inside cell bounds when inside a duet.
     mid_len = max(5, scarf_len // 2)
@@ -268,11 +277,11 @@ def render_hero_orig(
     is_kneel = kneel_mode in ("promposal", "hero_kneel")
     drop = 6 if kneel_mode == "promposal" else (5 if is_kneel else (4 if sit_mode else 0))
     hx = 24 + lean + (2 if kneel_mode == "promposal" else 0)
-    hy = 13 + drop
+    hy = 14 + drop
     sx = 24 + lean + (1 if kneel_mode == "promposal" else 0)
-    sy = 20 + drop
+    sy = 21 + drop
     px = 23 + lean
-    py = 31 + drop
+    py = 32 + drop
 
     # Amber-ochre flowing scarf matching build_companion_action_sheet.py (clamped cleanly inside frame).
     tail_x = max(3, sx - scarf_len)
@@ -461,58 +470,57 @@ def draw_barkus_friendly(col: int) -> Image.Image:
         d.line([(13, 40), (17, 41)], fill=rgba("ink_deep"), width=1)
         return add_outline(dog)
 
-    # Seated / sniffing / happy-chomp redeemed wolf-hound (cols 6, 7, 8)!
-    tail_hi = 25 if col == 8 else (31 if col == 7 else 42)
-    # Bushy tapered wolf tail
-    d.polygon([(20, 38), (12, tail_hi + 2), (10, tail_hi), (17, 42)], fill=rgba("soil_deep"))
-    d.line([(18, 39), (12, tail_hi + 1)], fill=rgba("soil_lit"), width=1)
+    # 4-legged shaggy mountain shepherd/wolf-hound (cols 6, 7, 8) - zero heart-hat or nose-ball!
+    tail_pts = [(16, 36), (11, 30), (8, 24)] if col == 8 else ([(16, 37), (10, 34), (7, 30)] if col == 7 else [(16, 38), (11, 42), (9, 46)])
+    d.line(tail_pts, fill=rgba("soil_deep"), width=4)
+    d.line(tail_pts[:2], fill=rgba("soil_lit"), width=1)
 
-    # Shaggy seated hindquarter + chest fur + muscular front legs w/ tan paws
-    d.ellipse(box(17, 30, 39, 49), fill=rgba("soil_deep"))
-    d.ellipse(box(20, 31, 37, 45), fill=rgba("soil_mid"))
-    d.polygon([(31, 29), (41, 31), (42, 43), (33, 44)], fill=rgba("soil_lit"))
-    # Front leg + claw paw
-    d.line([(36, 37), (38, 48)], fill=rgba("soil_deep"), width=5)
-    d.line([(37, 38), (38, 46)], fill=rgba("soil_mid"), width=2)
-    d.ellipse(box(35, 46, 43, 50), fill=rgba("soil_lit"))
-    # Rear folded paw
-    d.ellipse(box(23, 46, 33, 50), fill=rgba("soil_mid"))
-    d.ellipse(box(28, 47, 35, 50), fill=rgba("soil_lit"))
+    # Far legs (dark espresso)
+    d.line([(20, 38), (19, 48)], fill=rgba("ink_earth"), width=4)
+    d.ellipse(box(16, 46, 22, 50), fill=rgba("soil_mid"))
+    d.line([(35, 38), (36, 48)], fill=rgba("ink_earth"), width=4)
+    d.ellipse(box(33, 46, 39, 50), fill=rgba("soil_mid"))
 
-    # Iconic heavy crimson studded collar with gold buckle!
-    d.line([(30, 29), (42, 31)], fill=rgba("poppy_red"), width=4)
-    d.point((33, 30), fill=rgba("gold_glow"))
-    d.point((38, 31), fill=rgba("gold_glow"))
+    # Horizontal/seated canine torso with dark dorsal saddle + warm chestnut flank
+    d.ellipse(box(15, 31, 41, 44), fill=rgba("soil_deep"))
+    d.ellipse(box(18, 33, 39, 42), fill=rgba("soil_mid"))
+    # Fluffy cream/tan mountain-shepherd chest ruff
+    d.polygon([(32, 29), (43, 32), (43, 42), (33, 42)], fill=rgba("soil_lit"))
+    d.polygon([(35, 32), (42, 34), (40, 41)], fill=rgba("cream_paper"))
 
-    # Expressive wolf-hound head & tapered snout
-    hx_b = 39 + (3 if col == 7 else 0)
-    hy_b = 22 + (3 if col == 6 else 0)
-    d.ellipse(box(hx_b - 8, hy_b - 6, hx_b + 7, hy_b + 6), fill=rgba("soil_deep"))
-    d.ellipse(box(hx_b - 6, hy_b - 5, hx_b + 5, hy_b + 4), fill=rgba("soil_mid"))
-    # Tapered muzzle + nose
-    d.polygon([(hx_b + 3, hy_b - 2), (hx_b + 13, hy_b + 1), (hx_b + 12, hy_b + 5), (hx_b + 2, hy_b + 5)], fill=rgba("soil_lit"))
-    d.ellipse(box(hx_b + 11, hy_b + 1, hx_b + 14, hy_b + 4), fill=rgba("ink_deep"))
-    # Ears (droop when humbled col=6, perked alert col=7..8!)
+    # Near legs + tan paws on ground (y=47..50)
+    d.line([(22, 38), (21, 48)], fill=rgba("soil_dark"), width=4)
+    d.ellipse(box(18, 46, 24, 50), fill=rgba("soil_lit"))
+    d.line([(37, 37), (39, 48)], fill=rgba("soil_dark"), width=4)
+    d.ellipse(box(36, 46, 43, 50), fill=rgba("soil_lit"))
+
+    # Crimson studded collar
+    d.line([(33, 29), (42, 33)], fill=rgba("poppy_red"), width=3)
+    d.point((35, 30), fill=rgba("gold_glow"))
+    d.point((39, 32), fill=rgba("gold_glow"))
+
+    # Shepherd head, pointed ears & tapered dark-muzzled snout
+    hx_b = 41 + (2 if col == 7 else 0)
+    hy_b = 24 + (3 if col == 6 else (2 if col == 7 else 0))
+    d.ellipse(box(hx_b - 7, hy_b - 6, hx_b + 6, hy_b + 5), fill=rgba("soil_deep"))
+    d.ellipse(box(hx_b - 5, hy_b - 4, hx_b + 4, hy_b + 3), fill=rgba("soil_mid"))
+    d.polygon([(hx_b + 3, hy_b - 2), (hx_b + 12, hy_b + 1), (hx_b + 11, hy_b + 4), (hx_b + 2, hy_b + 4)], fill=rgba("soil_lit"))
+    d.ellipse(box(hx_b + 10, hy_b + 1, hx_b + 13, hy_b + 3), fill=rgba("ink_deep"))
     if col == 6:
-        d.polygon([(hx_b - 6, hy_b - 3), (hx_b - 11, hy_b + 6), (hx_b - 4, hy_b + 5)], fill=rgba("wood_dark"))
+        d.polygon([(hx_b - 5, hy_b - 3), (hx_b - 11, hy_b + 4), (hx_b - 4, hy_b + 3)], fill=rgba("wood_dark"))
     else:
-        d.polygon([(hx_b - 6, hy_b - 4), (hx_b - 4, hy_b - 13), (hx_b + 1, hy_b - 5)], fill=rgba("wood_dark"))
-        d.polygon([(hx_b - 1, hy_b - 5), (hx_b + 2, hy_b - 12), (hx_b + 5, hy_b - 4)], fill=rgba("soil_mid"))
-    # Friendly eye & smile
+        d.polygon([(hx_b - 6, hy_b - 4), (hx_b - 4, hy_b - 12), (hx_b, hy_b - 5)], fill=rgba("wood_dark"))
+        d.polygon([(hx_b - 1, hy_b - 5), (hx_b + 2, hy_b - 11), (hx_b + 4, hy_b - 4)], fill=rgba("soil_mid"))
     if col == 8:
         d.line([(hx_b + 1, hy_b - 1), (hx_b + 3, hy_b - 2), (hx_b + 5, hy_b - 1)], fill=rgba("ink_deep"))
     else:
-        d.rectangle(box(hx_b + 2, hy_b - 2, hx_b + 3, hy_b), fill=rgba("ink_deep"))
-        d.point((hx_b + 3, hy_b - 2), fill=rgba("cloud_lit"))
+        d.rectangle(box(hx_b + 1, hy_b - 2, hx_b + 2, hy_b), fill=rgba("ink_deep"))
+        d.point((hx_b + 2, hy_b - 2), fill=rgba("cloud_lit"))
 
-    # Golden macaron treat & happy crimson pixel heart!
-    if col in (7, 8):
-        d.ellipse(box(52, 23, 59, 28), fill=rgba("gold_glow"))
-        d.line([(52, 25), (59, 25)], fill=rgba("sakura_lit"))
-    if col == 8:
-        d.ellipse(box(33, 6, 37, 10), fill=rgba("poppy_red"))
-        d.ellipse(box(37, 6, 41, 10), fill=rgba("poppy_red"))
-        d.polygon([(33, 9), (41, 9), (37, 14)], fill=rgba("poppy_red"))
+    # Macaron resting on the snow in front of his paws (col=7) - never glued to his nose!
+    if col == 7:
+        d.ellipse(box(49, 46, 56, 50), fill=rgba("gold_glow"))
+        d.line([(49, 48), (56, 48)], fill=rgba("sakura_lit"))
 
     return add_outline(dog)
 
@@ -547,13 +555,16 @@ def draw_poppy_prone_crawl(col: int) -> Image.Image:
 
 
 def build_couple_duet_sheet() -> Image.Image:
-    # Step 1: Rebuild ALL 60 couple/chapter frames (640x336, 10x6 of 64x56) from the original character rigs!
+    # Step 1: Rebuild ALL 60 couple/chapter frames (640x336, 10x6 of 64x56) + exact Poppy pixel mask!
+    global POPPY_MASK_CELL
     cw, ch = 64, 56
     sheet = Image.new("RGBA", (cw * 10, ch * 6), (0, 0, 0, 0))
+    poppy_mask_sheet = Image.new("L", (cw * 10, ch * 6), 0)
 
     for row in range(6):
         for col in range(10):
             cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+            POPPY_MASK_CELL = Image.new("L", (cw, ch), 0)
             fy = 50
 
             if row == 0:
@@ -577,7 +588,7 @@ def build_couple_duet_sheet() -> Image.Image:
                     spin_back=(col in (3, 5)),
                 )
                 paste_sprite(cell, h_pose, 19 + shift, fy, facing=1)
-                paste_sprite(cell, p_pose, 45 + shift - (3 if col >= 8 else 0), fy, facing=-1)
+                paste_sprite(cell, p_pose, 45 + shift - (3 if col >= 8 else 0), fy, facing=-1, is_poppy=True)
                 draw_red_umbrella_canopy(cell, 32 + shift, 8 + dip // 2, tilt=-2 if col >= 8 else 0)
 
             elif row == 1:
@@ -585,16 +596,16 @@ def build_couple_duet_sheet() -> Image.Image:
                 if col <= 1:
                     gap = 16 - col * 3
                     paste_sprite(cell, hero_rig.draw_pose("sprint_0" if col == 0 else "sprint_1"), 32 - gap, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="happy", arm_pose="reach", skirt_flare=4, scarf_len=8), 32 + gap, fy, facing=-1)
+                    paste_sprite(cell, render_poppy_orig(face="happy", arm_pose="reach", skirt_flare=4, scarf_len=8), 32 + gap, fy, facing=-1, is_poppy=True)
                 elif col <= 7:
                     lift = 5 if 4 <= col <= 7 else 0
                     swap = (col % 2 == 1) and (4 <= col <= 7)
                     if swap:
-                        paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="hold_hand", skirt_flare=6, scarf_len=8, spin_back=(col == 5)), 26, fy - lift, facing=1)
+                        paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="hold_hand", skirt_flare=6, scarf_len=8, spin_back=(col == 5)), 26, fy - lift, facing=1, is_poppy=True)
                         paste_sprite(cell, render_hero_orig(face="blush", arm_pose="offer", coat_flare=4, scarf_len=8), 39, fy, facing=-1)
                     else:
                         paste_sprite(cell, render_hero_orig(face="blush", arm_pose="offer", coat_flare=4, scarf_len=8), 25, fy, facing=1)
-                        paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="hold_hand", skirt_flare=6, scarf_len=8), 38, fy - lift, facing=-1)
+                        paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="hold_hand", skirt_flare=6, scarf_len=8), 38, fy - lift, facing=-1, is_poppy=True)
                 else:
                     # Scarf wrap under her chin with clear breathing room!
                     paste_sprite(cell, render_hero_orig(face="blush", arm_pose="offer", scarf_len=8), 18, fy, facing=1)
@@ -609,6 +620,7 @@ def build_couple_duet_sheet() -> Image.Image:
                         46,
                         fy,
                         facing=-1,
+                        is_poppy=True,
                     )
                     d = ImageDraw.Draw(cell)
                     d.line([(27, 30), (39, 30)], fill=rgba("poppy_red"), width=3)
@@ -638,7 +650,7 @@ def build_couple_duet_sheet() -> Image.Image:
                         right_lift=2 if col >= 2 else 0,
                     )
                     paste_sprite(cell, h_skate, 17 + glide, fy - 1, facing=1)
-                    paste_sprite(cell, p_skate, 45 + glide, fy - (3 if col >= 2 else 1), facing=1)
+                    paste_sprite(cell, p_skate, 45 + glide, fy - (3 if col >= 2 else 1), facing=1, is_poppy=True)
                     if col < 2:
                         # Subtle clasped hands + warm gold sparkle between them (no stuck-out stick arm!).
                         d.line([(26 + glide, 34), (37 + glide, 34)], fill=rgba("sky_peach"), width=2)
@@ -647,6 +659,8 @@ def build_couple_duet_sheet() -> Image.Image:
                     d.line([(39, fy + 1), (52, fy + 1)], fill=rgba("water_foam"), width=1)
                 elif col in (4, 5):
                     cell = draw_poppy_prone_crawl(col)
+                    solid_crawl = cell.getchannel("A").point(lambda val: 255 if val >= 128 else 0)
+                    POPPY_MASK_CELL.paste(255, (0, 0), solid_crawl)
                 elif col in (6, 7):
                     # R. unmistakably chest-deep inside the ice water reaching upward for Poppy's scarf!
                     d = ImageDraw.Draw(cell)
@@ -666,7 +680,7 @@ def build_couple_duet_sheet() -> Image.Image:
                 else:
                     # Snowbank tumble & Poppy wrapping warm scarf around R.!
                     paste_sprite(cell, render_hero_orig(face="blush", kneel_mode="hero_kneel", arm_pose="offer", scarf_len=8), 20, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="reach", crouch=3, scarf_len=8), 46, fy, facing=-1)
+                    paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="reach", crouch=3, scarf_len=8), 46, fy, facing=-1, is_poppy=True)
                     d = ImageDraw.Draw(cell)
                     d.line([(26, 33), (38, 33)], fill=rgba("poppy_red"), width=3)
                     d.line([(28, 33), (36, 33)], fill=rgba("gold_glow"), width=1)
@@ -675,27 +689,27 @@ def build_couple_duet_sheet() -> Image.Image:
                 # Row 3: Clocktower Co-Op Boost, Balcony Dangle, Kite Tug & Cider Cart Apple Bonk!
                 if col <= 1:
                     paste_sprite(cell, render_hero_orig(kneel_mode="hero_kneel" if col == 0 else "none", arm_pose="up" if col == 1 else "offer", scarf_len=8), 20, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="happy", arm_pose="up_both" if col == 1 else "reach", skirt_flare=4 if col == 1 else 1, scarf_len=8), 44, fy - (10 if col == 1 else 2), facing=-1)
+                    paste_sprite(cell, render_poppy_orig(face="happy", arm_pose="up_both" if col == 1 else "reach", skirt_flare=4 if col == 1 else 1, scarf_len=8), 44, fy - (10 if col == 1 else 2), facing=-1, is_poppy=True)
                 elif col == 2:
                     paste_sprite(cell, render_hero_orig(kneel_mode="hero_kneel", arm_pose="offer", scarf_len=8), 20, fy - 6, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="up_both", skirt_flare=4, scarf_len=8), 45, fy + 2, facing=-1)
+                    paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="up_both", skirt_flare=4, scarf_len=8), 45, fy + 2, facing=-1, is_poppy=True)
                 elif col == 3:
                     d = ImageDraw.Draw(cell)
                     d.line([(34, 2), (34, 53)], fill=rgba("gold_amber"), width=2)
                     paste_sprite(cell, render_hero_orig(arm_pose="up", scarf_len=9), 28, fy - 4, facing=1)
                 elif col == 4:
                     paste_sprite(cell, render_hero_orig(face="blush", sit_mode=True, scarf_len=8), 20, fy - 2, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="blush", sit_mode=True, scarf_len=8), 44, fy - 2, facing=1)
+                    paste_sprite(cell, render_poppy_orig(face="blush", sit_mode=True, scarf_len=8), 44, fy - 2, facing=1, is_poppy=True)
                 elif col in (5, 6):
                     paste_sprite(cell, render_hero_orig(face="care", arm_pose="up", scarf_len=8), 18, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="happy", arm_pose="up_both", crouch=4 if col == 6 else 0, scarf_len=8), 46, fy, facing=1)
+                    paste_sprite(cell, render_poppy_orig(face="happy", arm_pose="up_both", crouch=4 if col == 6 else 0, scarf_len=8), 46, fy, facing=1, is_poppy=True)
                 else:
                     lean_dir = -2 if col == 7 else (2 if col == 8 else 0)
                     d = ImageDraw.Draw(cell)
                     d.rectangle(box(12, 38, 52, 49), fill=rgba("wood_mid"))
                     d.line([(13, 41), (51, 41)], fill=rgba("soil_lit"), width=1)
                     paste_sprite(cell, render_hero_orig(face="care", arm_pose="wide" if col == 9 else "up", scarf_len=8), 20 + lean_dir, 46, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="happy", arm_pose="up_both" if col == 9 else "hold_hand", lean=lean_dir, scarf_len=8), 44 + lean_dir, 46, facing=1)
+                    paste_sprite(cell, render_poppy_orig(face="happy", arm_pose="up_both" if col == 9 else "hold_hand", lean=lean_dir, scarf_len=8), 44 + lean_dir, 46, facing=1, is_poppy=True)
                     if col == 9:
                         d.ellipse(box(16, 4, 24, 11), fill=rgba("poppy_red"))
                         d.point((20, 3), fill=rgba("grass_lit"))
@@ -708,7 +722,7 @@ def build_couple_duet_sheet() -> Image.Image:
                     paste_sprite(cell, render_hero_orig(face="blush" if col == 1 else "smile", arm_pose="behind_back", scarf_len=10), 32, fy, facing=1)
                 elif col in (2, 3):
                     paste_sprite(cell, render_hero_orig(face="blush", arm_pose="offer", scarf_len=8), 19, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="heart", scarf_len=8), 46, fy, facing=-1)
+                    paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="heart", scarf_len=8), 46, fy, facing=-1, is_poppy=True)
                     d = ImageDraw.Draw(cell)
                     d.ellipse(box(35, 16, 39, 20), fill=rgba("sakura_lit"))
                 elif col in (4, 5, 6, 7):
@@ -738,17 +752,18 @@ def build_couple_duet_sheet() -> Image.Image:
                         47,
                         fy,
                         facing=-1,
+                        is_poppy=True,
                     )
                 else:
                     # Clean spaced "Yes!" celebration (zero merged faces!)
                     paste_sprite(cell, render_hero_orig(face="blush", arm_pose="up" if col == 9 else "offer", coat_flare=3, scarf_len=8), 20, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="sparkle" if col == 9 else "happy", arm_pose="up_both" if col == 9 else "reach", skirt_flare=5, scarf_len=8), 44, fy - (2 if col == 8 else 0), facing=-1 if col == 8 else 1)
+                    paste_sprite(cell, render_poppy_orig(face="sparkle" if col == 9 else "happy", arm_pose="up_both" if col == 9 else "reach", skirt_flare=5, scarf_len=8), 44, fy - (2 if col == 8 else 0), facing=-1 if col == 8 else 1, is_poppy=True)
 
             else:
                 # Row 5: Night Market Lantern Painting, Candy-Apple Bench & Authentic Shaggy Barkus!
                 if col <= 2:
                     paste_sprite(cell, render_hero_orig(face="care", kneel_mode="hero_kneel", arm_pose="offer", scarf_len=8), 16, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="happy", crouch=4, arm_pose="reach", scarf_len=8), 48, fy, facing=-1)
+                    paste_sprite(cell, render_poppy_orig(face="happy", crouch=4, arm_pose="reach", scarf_len=8), 48, fy, facing=-1, is_poppy=True)
                     d = ImageDraw.Draw(cell)
                     d.rectangle(box(27, 34, 37, 46), fill=rgba("cream_paper"), outline=rgba("ink_deep"))
                     d.rectangle(box(28, 33, 36, 35), fill=rgba("wood_dark"))
@@ -758,7 +773,7 @@ def build_couple_duet_sheet() -> Image.Image:
                     d.rectangle(box(12, 43, 52, 47), fill=rgba("wood_mid"), outline=rgba("ink_deep"))
                     lean_in = 2 if col == 4 else 0
                     paste_sprite(cell, render_hero_orig(face="blush", sit_mode=True, scarf_len=8), 18 + lean_in, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="happy" if col == 5 else "blush", sit_mode=True, scarf_len=8), 46 - lean_in, fy, facing=-1)
+                    paste_sprite(cell, render_poppy_orig(face="happy" if col == 5 else "blush", sit_mode=True, scarf_len=8), 46 - lean_in, fy, facing=-1, is_poppy=True)
                     d.line([(32, 31), (32, 37)], fill=rgba("wood_mid"), width=1)
                     d.ellipse(box(29, 35, 35, 41), fill=rgba("poppy_red"))
                     d.point((31, 36), fill=rgba("cloud_lit"))
@@ -766,8 +781,11 @@ def build_couple_duet_sheet() -> Image.Image:
                     cell = draw_barkus_friendly(col)
 
             sheet.paste(cell, (col * cw, row * ch))
+            poppy_mask_sheet.paste(POPPY_MASK_CELL, (col * cw, row * ch))
 
+    POPPY_MASK_CELL = None
     sheet.save(OUT_DIR / "couple_duet_sheet.png")
+    poppy_mask_sheet.save(OUT_DIR / "couple_duet_poppy_mask.png")
     return sheet
 
 

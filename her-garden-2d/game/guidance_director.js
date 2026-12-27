@@ -11,74 +11,74 @@
 
 export const MISSION_GUIDANCE_BANK = {
   note01: {
-    tier1: "Wait for the crow to caw first - right after it caws, it swoops low enough to jump!",
-    tier2: "I whistled it lower for you! Jump right when it dips over the stone.",
-    tier3: "Gotcha! The gust blew Note 01 straight off its talons toward your hands!",
+    tier1: "Wait for the crow to caw, then jump right when it dips low.",
+    tier2: "I whistled it lower. Jump when it swoops over the stone.",
+    tier3: "Wind blew Note 01 right off its claws toward you.",
   },
   kite: {
-    tier1: "Skip rings that cross my kite line - keeping our strings apart beats chasing every ring!",
-    tier2: "I reeled my kite string in shorter so you have wide open sky!",
-    tier3: "Warm valley thermal caught both kites and lifted them right into the clear!",
+    tier1: "Skip rings that cross my kite line so our strings don't tangle.",
+    tier2: "I reeled my string in shorter so you have more sky.",
+    tier3: "A warm gust lifted both kites clear.",
   },
   bridge: {
-    tier1: "Watch the planks glow warm amber half a second before they crack - jump past the glowing ones!",
-    tier2: "Tossed a knotted golden guide-rope across the gap so your footing holds!",
-    tier3: "Caught your wrist! Pulling you straight up onto the east cliff!",
+    tier1: "The planks glow amber right before they crack. Jump past those.",
+    tier2: "Tossed a rope across the gap so you have something to grab.",
+    tier3: "Got your wrist. Pulling you up onto the cliff.",
   },
   cart: {
-    tier1: "The wind spun that wooden sign - check the white chalk arrow painted on the dirt below it!",
-    tier2: "Leaning out the side to steady our wheels - listen for my early lane callouts!",
-    tier3: "Hang on! Plucked us right through the hay bale onto the mill track!",
+    tier1: "Wind spun that sign - check the chalk arrow on the dirt below it.",
+    tier2: "Leaning out to steady the cart. Listen for my callouts.",
+    tier3: "Hold on, cutting through the hay bale onto the mill track.",
   },
   fireflies: {
-    tier1: "Tag the three mini-swarms in the exact color order of the bamboo bells: Gold, Rose, then Mint!",
-    tier2: "Holding my lantern mid-pond to slow the swarms down and keep tagged colors locked!",
-    tier3: "The last fireflies recognized our lantern and swirled right in together!",
+    tier1: "Tag the three swarms in the bell order: Gold, Rose, then Mint.",
+    tier2: "Holding my lantern out to slow the swarms down.",
+    tier3: "The last fireflies followed the lantern in.",
   },
   rain_dance: {
-    tier1: "Watch the four rain puddles around our boots - whichever puddle gleams gold tells you the next step!",
-    tier2: "I'll count the steps out loud with you - take your time on the beat!",
-    tier3: "Caught your waist on that slip and turned it straight into our final waltz dip!",
+    tier1: "Watch the four puddles - whichever one lights up gold is next.",
+    tier2: "I'll count the steps out loud with you.",
+    tier3: "Caught you on that slip and turned it into the dip.",
   },
   stone_duel: {
-    tier1: "Check the wind flag on the far bank: Slate for calm air, Sun Pebble for tailwind, Jade for crosswind!",
-    tier2: "Tossing you my flattest river stone - release right in the gold band!",
-    tier3: "Whoops, my pebble skipped sideways into a lilypad - round goes to you!",
+    tier1: "Check the wind flag: Slate for calm, Sun for tailwind, Jade for crosswind.",
+    tier2: "Use my flattest stone and release in the gold band.",
+    tier3: "Mine skipped into a lilypad. Round's yours.",
   },
   market: {
-    tier1: "Wait until the hanging stall lantern dims - the goldfish swim right to the surface so your scoop stays dry!",
-    tier2: "Doubled up the paper scoop for you so it holds twice as long in the water!",
-    tier3: "The stall keeper slipped an extra festival prize fish straight into our bowl!",
+    tier1: "Wait till the lamp dims so the goldfish swim near the top.",
+    tier2: "Doubled up the paper scoop so it lasts longer.",
+    tier3: "The stall keeper slipped an extra fish into our bowl.",
   },
   tea: {
-    tier1: "That white goose only chases runners! Let go of sprint and walk calmly past so it bows.",
-    tier2: "Tossed a biscuit beside the path to distract the goose and steadied your tray!",
-    tier3: "Caught the last saucer together right at the Elders' table!",
+    tier1: "That goose only chases runners. Walk slowly past it.",
+    tier2: "Tossed a biscuit to distract the goose. Keep the tray steady.",
+    tier3: "Got the last cup to the table together.",
   },
   fog: {
-    tier1: "Those cyan wisps lead into loops! Ignore the blue lights and follow the warm gold rings of my whistle.",
-    tier2: "Whistling twice as fast and drifting golden lantern petals straight into the true path!",
-    tier3: "Found you through the cedar mist! Follow my lantern beam right ahead!",
+    tier1: "Those blue lights loop you around. Follow my whistle instead.",
+    tier2: "Whistling louder and dropping lantern petals on the real path.",
+    tier3: "Found you through the mist. Follow my lantern.",
   },
   tower: {
-    tier1: "The giant brass minute hand is flat on top - hop onto it at nine o'clock and ride it up!",
-    tier2: "Wedged the gear brake so the clock hand pauses at each stop for an easy jump!",
-    tier3: "Lowered the brass counterweight lift basket - hop in and ride up beside me!",
+    tier1: "The minute hand is flat on top. Hop on at nine o'clock.",
+    tier2: "Wedged the gear so the hand pauses at each stop.",
+    tier3: "Lowered the lift basket. Hop in beside me.",
   },
   coop: {
-    tier1: "That gold rooster jukes solo grabs! Herd him toward me so we corner him together!",
-    tier2: "Spread my coat wide by the hay bale - chase him anywhere near my side!",
-    tier3: "He tried vaulting my head and landed straight in our arms!",
+    tier1: "Keep it simple - move together.",
+    tier2: "Stay on my side of the path.",
+    tier3: "Made it through.",
   },
   ice: {
-    tier1: "Walking upright cracks thin ice! Hold [S] to lie flat and belly-crawl so the ice holds your weight.",
-    tier2: "Slid my wooden broom halfway across the ice - crawl halfway and grab the handle [E]!",
-    tier3: "Hooked the long crimson scarf around a pine branch so one pull brings me right out!",
+    tier1: "Standing upright cracks thin ice. Stay low and crawl.",
+    tier2: "Slid my broom halfway out. Crawl over and grab it.",
+    tier3: "Hooked the scarf around a pine branch. Pull once.",
   },
   barkus: {
-    tier1: "Watch when Barkus stops to shake snow off his fur - his golden rim means double damage!",
-    tier2: "Keeping his eyes locked on my broom longer and kicking loose snowballs right beside your boots!",
-    tier3: "Barkus tripped over the stolen satchel strap - toss one last snowball to pop it free!",
+    tier1: "Hit him when he stops to shake snow off - the gold rim does double.",
+    tier2: "Keeping his eyes on my broom and kicking snowballs your way.",
+    tier3: "He tripped in the snowbank. Hit him with one more.",
   },
 };
 
@@ -132,11 +132,11 @@ export function evaluateGuidanceLadder(stats, missionId, beatElapsedSec, current
   }
   const lines = MISSION_GUIDANCE_BANK[missionId] || {};
   const message = targetTier === 3
-    ? (lines.tier3 || "Hold tight - let's clear this step together!")
+    ? (lines.tier3 || "Hold on, let's get past this part together.")
     : targetTier === 2
-      ? (lines.tier2 || "Here, let me take half of this with you!")
+      ? (lines.tier2 || "Here, let me help with this half.")
       : targetTier === 1
-        ? (lines.tier1 || "Watch the pattern closely right before moving!")
+        ? (lines.tier1 || "Watch the pattern right before moving.")
         : "";
 
   return {
@@ -159,18 +159,18 @@ export function getEffortCelebrationLine(stats, missionId, heroName = "R.") {
   if (failCount === 0) {
     return {
       hardEarned: false,
-      line: "First try?! Okay, show-off, leave a little glory for me.",
+      line: "First try? Seriously? Okay, rude.",
     };
   }
   if (failCount >= 3) {
     return {
       hardEarned: true,
-      line: "You did NOT give up on that. Figured it out and nailed it - all you.",
+      line: "Okay, fair, you did not give up on that one.",
     };
   }
   return {
     hardEarned: false,
-    line: "Once you spotted the trick, you made that look effortless.",
+    line: "Okay you made that look way too easy.",
   };
 }
 
@@ -180,15 +180,14 @@ export function getHardestEarnedCallback(stats) {
   const labels = {
     bridge: "that collapsing canyon bridge",
     kite: "those tangling ridge kites",
-    cart: "Granny Wen's runaway cider cart",
+    cart: "the orchard's runaway cider cart",
     fireflies: "the bamboo firefly swarm",
     rain_dance: "our puddle waltz in the rain",
-    tea: "Auntie Mei's festival tea run",
+    tea: "the teahouse's festival tea run",
     fog: "the silver fog in the ruins",
     tower: "the starlight clocktower gears",
-    coop: "Govind's stubborn barn rooster",
     ice: "pulling me out of the frozen lake",
-    barkus: "winning my satchel back from Barkus",
+    barkus: "getting past Barkus on the snow pass",
   };
   let bestId = null;
   let bestFails = 0;
@@ -199,9 +198,9 @@ export function getHardestEarnedCallback(stats) {
     }
   }
   if (bestId && bestFails >= 2) {
-    return `Even when ${labels[bestId]} pushed back ${bestFails} times, you thought it through and never quit.`;
+    return `Even when ${labels[bestId]} took ${bestFails} tries, you never gave up.`;
   }
-  return "Every time tonight went off the rails, you stepped right in beside me and turned it around.";
+  return "Even when the walk got rough, you stayed right beside me.";
 }
 
 export function createIdleCompass() {
@@ -241,7 +240,12 @@ export function stepIdleCompass(compass, dt, playerX, isBusy, progressTick = fal
 export function guardActorBounds(actor, safeX, safeY, minX = 0, maxX = 16800, maxFloorY = 266) {
   // Step 1: Anti-softlock physics sanitizer preventing NaN drift or falling below floor.
   if (!actor) return false;
-  const badCoords = !Number.isFinite(actor.x) || !Number.isFinite(actor.y) || actor.y > maxFloorY;
+  const badCoords =
+    !Number.isFinite(actor.x)
+    || !Number.isFinite(actor.y)
+    || !Number.isFinite(actor.vx ?? 0)
+    || !Number.isFinite(actor.vy ?? 0)
+    || actor.y > maxFloorY;
   if (badCoords) {
     actor.x = Math.max(minX, Math.min(maxX, safeX));
     actor.y = safeY;
