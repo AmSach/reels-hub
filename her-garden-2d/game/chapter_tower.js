@@ -1048,7 +1048,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
       }
     }
 
-    let desiredHx = state.px - 26 * (state.pFacing || 1);
+    let desiredHx = state.px - 34 * (state.pFacing || 1);
     if (!state.rope1Dropped && state.py < 1000) desiredHx = 276;
     else if (state.rope1Dropped && !state.rope2Dropped && state.py < 660) desiredHx = 120;
     const clamped = clampHeroToTowerLedge(desiredHx, state.hy);
@@ -1939,7 +1939,41 @@ function drawGreatClockDial(ctx, cx, cy, time, state, drawPixelText) {
     }
   }
 
-  // Ornate riveted brass Chronometer Plaque showing exact local system time HH:MM:SS
+  // Real System-Time Hand 1: Sleek symmetrical cathedral bronze HOUR Hand (len = 44px!)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(sysClock.hourAngle);
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath(); ctx.moveTo(-8, -3.5); ctx.lineTo(34, -3.2); ctx.lineTo(46, 0); ctx.lineTo(34, 3.2); ctx.lineTo(-8, 3.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#d9a86c";
+  ctx.beginPath(); ctx.moveTo(-6, -2.1); ctx.lineTo(33.5, -2); ctx.lineTo(43.5, 0); ctx.lineTo(33.5, 2); ctx.lineTo(-6, 2.1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#fad672";
+  ctx.beginPath(); ctx.moveTo(4, -1); ctx.lineTo(32, -1); ctx.lineTo(41, 0); ctx.lineTo(32, 1); ctx.lineTo(4, 1); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // Real System-Time Hand 2: Slender symmetrical silver-gold MINUTE Hand (len = 66px!)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(sysClock.minuteAngle);
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath(); ctx.moveTo(-9, -2.8); ctx.lineTo(54, -2.2); ctx.lineTo(67, 0); ctx.lineTo(54, 2.2); ctx.lineTo(-9, 2.8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#fff4e2";
+  ctx.beginPath(); ctx.moveTo(-5, -1.3); ctx.lineTo(53.5, -1.1); ctx.lineTo(64, 0); ctx.lineTo(53.5, 1.1); ctx.lineTo(-5, 1.3); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // Real System-Time Hand 3: Crisp Crimson Counterweighted SECOND Hand (len = 72px, steps every real second!)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(sysClock.secondAngle);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-16, -1.6, 86, 3.2);
+  ctx.fillStyle = "#d83e3b";
+  ctx.fillRect(-14, -0.9, 83, 1.8);
+  ctx.fillStyle = "#fad672";
+  ctx.beginPath(); ctx.arc(-13, 0, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Ornate riveted brass Chronometer Plaque drawn cleanly ABOVE the hands so HH:MM:SS is always razor-sharp!
   if (drawPixelText) {
     ctx.fillStyle = "#1b1224";
     ctx.fillRect(cx - 27, cy + 32, 54, 13);
@@ -1950,40 +1984,6 @@ function drawGreatClockDial(ctx, cx, cy, time, state, drawPixelText) {
     ctx.fillStyle = state.tickFlashTimer > 0 ? "#fad672" : "#3f7a62";
     ctx.fillRect(cx - 23, cy + 37, 3, 3);
   }
-
-  // Real System-Time Hand 1: Burnished Bronze HOUR Hand (len = 44px, crisp pointed tip!)
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(sysClock.hourAngle);
-  ctx.fillStyle = "#1b1224";
-  ctx.beginPath(); ctx.moveTo(-6, -4); ctx.lineTo(36, -3); ctx.lineTo(46, 0); ctx.lineTo(36, 3); ctx.lineTo(-6, 4); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#b0723b";
-  ctx.fillRect(-4, -2.5, 40, 5);
-  ctx.fillStyle = "#fad672";
-  ctx.beginPath(); ctx.moveTo(6, -1.5); ctx.lineTo(35, -1.5); ctx.lineTo(43, 0); ctx.lineTo(35, 1.5); ctx.lineTo(6, 1.5); ctx.closePath(); ctx.fill();
-  ctx.restore();
-
-  // Real System-Time Hand 2: Slender Cathedral Silver-Gold MINUTE Hand (len = 66px, pointed!)
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(sysClock.minuteAngle);
-  ctx.fillStyle = "#1b1224";
-  ctx.beginPath(); ctx.moveTo(-8, -3); ctx.lineTo(56, -2); ctx.lineTo(68, 0); ctx.lineTo(56, 2); ctx.lineTo(-8, 3); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#fff4e2";
-  ctx.beginPath(); ctx.moveTo(-4, -1); ctx.lineTo(55, -1); ctx.lineTo(64, 0); ctx.lineTo(55, 1); ctx.lineTo(-4, 1); ctx.closePath(); ctx.fill();
-  ctx.restore();
-
-  // Real System-Time Hand 3: Crisp Crimson Counterweighted SECOND Hand (len = 72px, steps every real second!)
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(sysClock.secondAngle);
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-16, -2, 88, 4);
-  ctx.fillStyle = "#d83e3b";
-  ctx.fillRect(-14, -1, 84, 2);
-  ctx.fillStyle = "#fad672";
-  ctx.fillRect(-17, -3, 6, 6);
-  ctx.restore();
 
   // Ornate central sun-boss pivot cap
   ctx.fillStyle = "#1b1224";
@@ -2347,16 +2347,17 @@ export function drawTowerChapter(
     ctx.fillRect(Math.round(gear.cx - gear.platW * 0.5) + 1, gear.cy - 8, gear.platW - 2, 2);
   }
 
-  // Floor 4 Lush Hanging Emerald Ivy Vines with pixel leaf clusters!
+  // Floor 4 Lush Hanging Emerald Ivy Vines anchored cleanly down to the Floor 4 deck (y = 368)!
   for (const iz of IVY_GRIP_ZONES) {
     const midX = Math.round((iz.x0 + iz.x1) * 0.5);
+    const vineBottom = FLOOR4_BELFRY_DECK_Y;
     for (const strandOff of [-14, 0, 14]) {
       const vx = midX + strandOff;
       ctx.fillStyle = "#1b1224";
-      ctx.fillRect(vx - 1, iz.y0, 3, iz.y1 - iz.y0);
+      ctx.fillRect(vx - 1, iz.y0, 3, vineBottom - iz.y0);
       ctx.fillStyle = "#3f7a62";
-      ctx.fillRect(vx, iz.y0, 1, iz.y1 - iz.y0);
-      for (let ly = iz.y0 + 6; ly < iz.y1 - 4; ly += 10) {
+      ctx.fillRect(vx, iz.y0, 1, vineBottom - iz.y0);
+      for (let ly = iz.y0 + 6; ly < vineBottom - 4; ly += 10) {
         const side = ((ly + strandOff) % 20 === 0) ? -4 : 2;
         ctx.fillStyle = "#1b1224";
         ctx.fillRect(vx + side - 1, ly - 1, 6, 5);

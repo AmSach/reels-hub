@@ -724,7 +724,6 @@ const MISSION_WAIT_ANCHORS = [
   { id: "kite", gateX: 2360, waitX: 2332, triggerRange: 170, line: "Pretty windy right here. Wanna try those kites?" },
   { id: "cart", gateX: 3890, waitX: 3862, triggerRange: 190, line: "Hey, smells like warm cider over there." },
   { id: "market", gateX: 9848, waitX: 9818, triggerRange: 165, line: "Market's open. Want to walk through?" },
-  { id: "fog", gateX: 11528, waitX: 11496, triggerRange: 160, line: "Okay it's super foggy ahead, stay close." },
   { id: "tower", gateX: 12724, waitX: 12694, triggerRange: 165, line: "Clocktower's right up here if you want to climb." },
   { id: "ice", gateX: 14174, waitX: 14138, triggerRange: 165, line: "Lake froze over. Slow steps, okay?" },
 ];

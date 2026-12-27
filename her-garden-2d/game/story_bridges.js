@@ -473,57 +473,6 @@ export const STORY_BRIDGES = [
     ],
   },
   {
-    id: "BR-08",
-    bridgeGroup: "BR-08",
-    title: "SWALLOWED BY SILVER FOG",
-    minX: 11120,
-    maxX: 11188,
-    heroX: 11152,
-    heroY: 208,
-    heroFacing: 1,
-    propKind: "silver_fog_wall",
-    duration: 4.8,
-    skippableAfter: 0.8,
-    checkPrecondition: (runtime) => !isFogTrailWon(runtime),
-    shots: [
-      {
-        from: 0.0,
-        to: 1.6,
-        focusX: 11152,
-        heroX0: 11142,
-        heroX1: 11154,
-        heroFacing: 1,
-        heroFrame: 1,
-        sfx: "wind",
-        speaker: "hero",
-        line: "Fog came in fast. Stay by the light.",
-      },
-      {
-        from: 1.6,
-        to: 3.2,
-        focusX: 11164,
-        heroX0: 11154,
-        heroX1: 11162,
-        heroFacing: 1,
-        heroFrame: 2,
-        speaker: "poppy",
-        line: "R.? Can't see the trees anymore.",
-      },
-      {
-        from: 3.2,
-        to: 4.8,
-        focusX: 11168,
-        heroX0: 11162,
-        heroX1: 11168,
-        heroFacing: -1,
-        heroFrame: 3,
-        sfx: "whistle",
-        speaker: "hero",
-        line: "Follow my whistle east at the stone arch.",
-      },
-    ],
-  },
-  {
     id: "BR-09",
     bridgeGroup: "BR-09",
     title: "THE RUNAWAY LANTERN & CLOCKTOWER",
@@ -797,7 +746,7 @@ export const STORY_BRIDGES = [
 // Step 3: Canonical 14-group lookup index so callers inspecting the 14 macro bridges have O(1) metadata.
 export const STORY_BRIDGE_GROUPS = [
   "BR-01", "BR-02", "BR-03", "BR-04", "BR-05", "BR-06", "BR-07",
-  "BR-08", "BR-09", "BR-10", "BR-11", "BR-12", "BR-13", "BR-14",
+  "BR-09", "BR-10", "BR-11", "BR-12", "BR-13", "BR-14",
 ];
 
 // Step 4: Check whether Poppy just crossed into an unseen story bridge trigger on solid outdoor terrain.

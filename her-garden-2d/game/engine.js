@@ -251,13 +251,6 @@ import {
   stepMarketChapter,
 } from "./chapter_market.js";
 import {
-  FOG_GATE,
-  createFogChapter,
-  drawFogChapter,
-  interactFogChapter,
-  stepFogChapter,
-} from "./chapter_fog.js";
-import {
   TOWER_GATE,
   createTowerChapter,
   drawTowerChapter,
@@ -616,7 +609,6 @@ const CHAPTER_GATE_LIST = [
   { kind: "kite", gate: KITE_GATE, create: createKiteChapter, step: stepKiteChapter, draw: drawKiteChapter, interact: interactKiteChapter },
   { kind: "cart", gate: CART_GATE, create: createCartChapter, step: stepCartChapter, draw: drawCartChapter, interact: interactCartChapter },
   { kind: "market", gate: NIGHT_MARKET_GATE, create: createMarketChapter, step: stepMarketChapter, draw: drawMarketChapter, interact: interactMarketChapter },
-  { kind: "fog", gate: FOG_GATE, create: createFogChapter, step: stepFogChapter, draw: drawFogChapter, interact: interactFogChapter },
   { kind: "tower", gate: TOWER_GATE, create: createTowerChapter, step: stepTowerChapter, draw: drawTowerChapter, interact: interactTowerChapter },
   { kind: "ice", gate: ICE_GATE, create: createIceChapter, step: stepIceChapter, draw: drawIceChapter, interact: interactIceChapter },
 ];
@@ -2529,7 +2521,7 @@ function computeNextGoalText() {
   if (x >= 10380 && x < 11064) return "Goal: Cross Glasshouse Lantern Canal";
   if (x >= 11064 && x < 11200) return "Goal: Head east to Twilight Ruins";
   if (x >= 12940 && x < 13604) return "Goal: Cross Crosswind Ruin Spires";
-  if (x < 13700 && !st.memory?.festivalLights?.includes("clocktower")) return "Goal: Cross the Mist Trail & Clocktower";
+  if (x < 13700 && !st.memory?.festivalLights?.includes("clocktower")) return "Goal: Reach the Starlight Clocktower";
   if (x < 15150 && !st.memory?.festivalLights?.includes("ice_rescue")) return "Goal: Cross Frozen Mirror Lake";
   if (!runtime.dogBoss?.defeated && x < 16000) return "Goal: Get past Barkus on the snowy pass";
   if (!st.finaleShown) return "Goal: Walk with R. to the Wishing Tree";
@@ -3215,7 +3207,6 @@ function handleInteract(worldX = null, worldY = null) {
     kite: "Wind's decent up here. Red reel?",
     cart: "Brake rope snapped. Hop on the back?",
     market: "Lanterns are up. Tonight's on me.",
-    fog: "Fog's thick. Stay near my lantern.",
     tower: "Door's rusted shut. Ivy looks sturdy though.",
     ice: "Edge looks solid. Take my hand?",
   };
@@ -9936,62 +9927,6 @@ function drawLighting(camX) {
   }
   // Live sky-sampled image-based atmosphere: hemisphere bounce, sun/moon key shaft & colored lantern spill!
   drawIblAtmospherePass(ctx, VIRTUAL_W, VIRTUAL_H, runtime.ibl, runtime.iblVisibleLights, runtime.rainAlpha);
-  // Living silver-indigo fog bank drifting across Twilight Ruin Terrace until Fog Forest (11528) is cleared!
-  const fogCleared = Boolean(runtime.stats?.memory?.festivalLights?.includes("fog_reunion"));
-  if (!fogCleared && camX + VIRTUAL_W >= 11020 && camX <= 11660) {
-    const pxW = runtime.player.x;
-    const distMix = Math.max(0, Math.min(1, (pxW - 11040) / 360));
-    const camMix = Math.max(0, Math.min(1, (camX + VIRTUAL_W - 11040) / 340));
-    const eastFade = Math.max(0, Math.min(1, (11660 - pxW) / 140));
-    const mistStrength = Math.max(distMix * 0.65, camMix * 0.42) * eastFade;
-    if (mistStrength > 0.04) {
-      ctx.save();
-      const xStart = Math.max(0, Math.round(11020 - camX));
-      const xEnd = Math.min(VIRTUAL_W, Math.round(11660 - camX));
-      const span = Math.max(1, xEnd - xStart);
-      const mistGrad = ctx.createLinearGradient(xStart, 0, xEnd, 0);
-      mistGrad.addColorStop(0.0, "rgba(140, 163, 209, 0)");
-      mistGrad.addColorStop(0.32, `rgba(116, 134, 178, ${(mistStrength * 0.56).toFixed(3)})`);
-      mistGrad.addColorStop(0.85, `rgba(74, 88, 134, ${(mistStrength * 0.68).toFixed(3)})`);
-      mistGrad.addColorStop(1.0, "rgba(74, 88, 134, 0)");
-      ctx.fillStyle = mistGrad;
-      ctx.fillRect(xStart, 20, span, VIRTUAL_H - 42);
-      // Scrolling misty ribbon banks close to the stone terrace
-      for (let mIdx = 0; mIdx < 7; mIdx++) {
-        const driftX = Math.round(((11080 + mIdx * 82 - runtime.time * (10 + (mIdx % 3) * 4)) - camX));
-        const my = 128 + (mIdx % 4) * 18;
-        ctx.fillStyle = mIdx % 2 === 0
-          ? `rgba(201, 224, 240, ${(mistStrength * 0.28).toFixed(3)})`
-          : `rgba(140, 163, 209, ${(mistStrength * 0.24).toFixed(3)})`;
-        ctx.fillRect(driftX - 24, my, 54 + (mIdx % 3) * 16, 8);
-      }
-      // Carve a warm lantern glow halo around Poppy inside the terrace fog
-      const pSx = Math.round(runtime.player.x - camX);
-      const pSy = Math.round(runtime.player.y - 20);
-      const lanternCut = ctx.createRadialGradient(pSx, pSy, 8, pSx, pSy, 52);
-      lanternCut.addColorStop(0, "rgba(250, 214, 114, 0.18)");
-      lanternCut.addColorStop(1, "rgba(250, 214, 114, 0)");
-      ctx.fillStyle = lanternCut;
-      ctx.beginPath();
-      ctx.arc(pSx, pSy, 52, 0, Math.PI * 2);
-      ctx.fill();
-      // Pulsing golden whistle rings beckoning straight from the FOG_GATE arch (x = 11528)!
-      const gateSx = Math.round(11528 - camX);
-      if (gateSx > -60 && gateSx < VIRTUAL_W + 60) {
-        const wp = (runtime.time * 0.72) % 1;
-        ctx.strokeStyle = "#fad672";
-        ctx.lineWidth = 1.5;
-        ctx.globalAlpha = Math.max(0, (1 - wp) * 0.78);
-        ctx.beginPath();
-        ctx.arc(gateSx, 174, 8 + wp * 38, Math.PI * 0.7, Math.PI * 1.3);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(gateSx, 174, 8 + ((wp + 0.45) % 1) * 38, Math.PI * 0.7, Math.PI * 1.3);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
   if (prog > 0.30) {
     for (const ff of runtime.fireflies) {
       const alpha = 0.4 + 0.55 * Math.sin(runtime.time * ff.speed * 2 + ff.phase);
@@ -10161,7 +10096,6 @@ function render() {
       (runtime.stats.memory?.beatsCleared?.[entry.kind] || 0) >= 3
       || runtime.stats.memory?.festivalLights?.includes(entry.kind)
       || (entry.kind === "market" && runtime.stats.memory?.festivalLights?.includes("market_lantern"))
-      || (entry.kind === "fog" && runtime.stats.memory?.festivalLights?.includes("fog_reunion"))
       || (entry.kind === "tower" && runtime.stats.memory?.festivalLights?.includes("clocktower"))
       || (entry.kind === "ice" && runtime.stats.memory?.festivalLights?.includes("ice_rescue"))
     );
