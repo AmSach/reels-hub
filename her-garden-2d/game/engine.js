@@ -209,6 +209,7 @@ import {
   createWindField,
   createWindLetterEntity,
   drawCompanionEntity,
+  drawCompanionWithWeather,
   drawKiteEntity,
   stepBunnyBrain,
   stepCompanionEntity,
@@ -820,6 +821,30 @@ function getCourseWindState(timeSec) {
   return phase < 3.6
     ? { kind: "tailwind", dir: 1, accel: 110, dashBoost: 1.4 }
     : { kind: "headwind", dir: -1, accel: -115, dashBoost: 0.92 };
+}
+
+function stepHeroWeather(actor, dt, moveSpeed = 0) {
+  // Mirror Poppy's mud & wetness logic onto R. so boots and coat get scuffed in mud/rain and rinse in puddles!
+  if (!actor) return;
+  actor.dirt = Number(actor.dirt) || 0;
+  actor.wetness = Number(actor.wetness) || 0;
+  const inMud = Boolean(mudZoneAt(actor.x, actor.y));
+  const inPuddle = Boolean(puddleAt(actor.x, actor.y));
+  const inRain = runtime.rainAlpha > 0.25;
+  const speedRatio = Math.min(1.5, Math.abs(moveSpeed) / 90);
+  if (inMud) {
+    actor.dirt = Math.min(1, actor.dirt + (0.14 + speedRatio * 0.45) * dt);
+    if (moveSpeed > 20 && Math.random() < 0.08) spawnDust(actor.x, actor.y - 1, 1, "#5d3b2b");
+  } else if (inPuddle) {
+    actor.wetness = Math.min(1, actor.wetness + dt * 0.65);
+    actor.dirt = Math.max(0, actor.dirt - dt * 0.36);
+  } else if (inRain) {
+    actor.wetness = Math.min(1, actor.wetness + dt * 0.22);
+    actor.dirt = Math.max(0, actor.dirt - dt * 0.14);
+  } else {
+    actor.wetness = Math.max(0, actor.wetness - dt * 0.03);
+    if (moveSpeed > 45 && actor.dirt > 0.08) actor.dirt = Math.max(0, actor.dirt - dt * 0.12);
+  }
 }
 
 function makeDefaultStats() {
@@ -7901,6 +7926,8 @@ function physicsStep(rawDt) {
       if (hitWaterEdge || runtime.player.x > 400 || oh.x > 398) {
         const handoffX = hitWaterEdge ? oh.x : Math.min(398, oh.x);
         adoptCompanionAt(runtime.companionEntity, handoffX, groundYAt(handoffX) ?? oh.y, 1);
+        runtime.companionEntity.dirt = oh.dirt || 0;
+        runtime.companionEntity.wetness = oh.wetness || 0;
         oh.active = false;
       } else {
         oh.facing = 1;
@@ -7911,6 +7938,7 @@ function physicsStep(rawDt) {
     if (hostFloor !== null) oh.y = hostFloor;
     oh.speed = dt > 0 ? Math.abs(oh.x - prevHostX) / dt : 0;
     if (oh.speed > 4) oh.walkPhase = (oh.walkPhase || 0) + (oh.speed / 14) * dt;
+    stepHeroWeather(oh, dt, oh.speed);
   }
 
   // Persistent valley-wide player-style companion entity (R.): vaults red spikes, leaps gaps, waits at mission gates!
@@ -7968,6 +7996,7 @@ function physicsStep(rawDt) {
         runtime.camX,
         VIRTUAL_W
       );
+      stepHeroWeather(runtime.companionEntity, dt, Math.abs(runtime.companionEntity.vx || 0));
       // Guarantee Wishing Ribbon gift unlocks reliably when walking with R. into Twilight Ruins!
       if (!runtime.stats.items.wishing_ribbon && runtime.player.x >= 12760 && Math.abs(runtime.player.x - runtime.companionEntity.x) < 120) {
         awardItem("wishing_ribbon", 1, "Note 11 unlocked.");
@@ -11797,7 +11826,7 @@ function render() {
       ctx.save();
       ctx.translate(hx, Math.round(oh.y - (oh.reactOffset || 0)));
       ctx.scale(oh.facing >= 0 ? 1 : -1, 1);
-      ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+      drawCompanionWithWeather(ctx, imgs.companion, fi, oh.dirt, oh.wetness, -24, -42);
       ctx.restore();
       if (oh.line && oh.lineTimer > 0) {
         activeBubbles.push({

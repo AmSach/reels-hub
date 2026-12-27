@@ -753,6 +753,8 @@ export function createCompanionEntity(startX = 256, startY = 208) {
     side: -1, // Keeps R. steadily on his current side of Poppy (never dashes across her when she turns!)
     onGround: true,
     walkPhase: 0,
+    dirt: 0,
+    wetness: 0,
     aiState: "idle", // idle | follow | vault | leap | wait_gate | wave_edge
     jumpCooldown: 0,
     landSquash: 0,
@@ -1116,6 +1118,60 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   }
 }
 
+let companionFxCanvas = null;
+let companionFxCtx = null;
+
+export function drawCompanionWithWeather(ctx, sheet, frameCol, dirt = 0, wetness = 0, dx = -24, dy = -42) {
+  // Silhouette-clipped mud spatters & wet darkening tint on R.'s coat/boots (matches Poppy's weather FX!).
+  const safeDirt = Math.max(0, Math.min(1, Number(dirt) || 0));
+  const safeWet = Math.max(0, Math.min(1, Number(wetness) || 0));
+  if (safeDirt <= 0.14 && safeWet <= 0.22) {
+    ctx.drawImage(sheet, frameCol * 48, 0, 48, 48, dx, dy, 48, 48);
+    return;
+  }
+  if (!companionFxCanvas && typeof document !== "undefined") {
+    companionFxCanvas = document.createElement("canvas");
+    companionFxCanvas.width = 48;
+    companionFxCanvas.height = 48;
+    companionFxCtx = companionFxCanvas.getContext("2d");
+    if (companionFxCtx) companionFxCtx.imageSmoothingEnabled = false;
+  }
+  if (!companionFxCtx || !companionFxCanvas) {
+    ctx.drawImage(sheet, frameCol * 48, 0, 48, 48, dx, dy, 48, 48);
+    return;
+  }
+  companionFxCtx.globalCompositeOperation = "source-over";
+  companionFxCtx.clearRect(0, 0, 48, 48);
+  companionFxCtx.drawImage(sheet, frameCol * 48, 0, 48, 48, 0, 0, 48, 48);
+  companionFxCtx.globalCompositeOperation = "source-atop";
+  if (safeWet > 0.22) {
+    const wetAlpha = Math.min(0.28, safeWet * 0.25);
+    companionFxCtx.fillStyle = `rgba(30, 59, 104, ${wetAlpha.toFixed(2)})`;
+    companionFxCtx.fillRect(0, 12, 48, 36);
+  }
+  if (safeDirt > 0.14) {
+    const mudTop = Math.round(43 - safeDirt * 13);
+    companionFxCtx.fillStyle = `rgba(93, 59, 43, ${Math.min(0.84, 0.34 + safeDirt * 0.48).toFixed(2)})`;
+    companionFxCtx.fillRect(0, mudTop + 3, 48, 48 - mudTop);
+    const specks = [
+      [18, 40], [22, 38], [26, 41], [30, 39], [20, 35],
+      [27, 36], [23, 32], [29, 34], [17, 37], [25, 30], [21, 30],
+    ];
+    const speckCount = Math.min(specks.length, Math.floor(safeDirt * specks.length));
+    for (let i = 0; i < speckCount; i++) {
+      const [sx, sy] = specks[i];
+      companionFxCtx.fillStyle = i % 2 === 0 ? "#4c2f24" : "#6d4834";
+      companionFxCtx.fillRect(sx, sy, 2, 2);
+    }
+    if (safeDirt > 0.78) {
+      companionFxCtx.fillStyle = "#5d3b2b";
+      companionFxCtx.fillRect(25, 19, 2, 1);
+    }
+  }
+  companionFxCtx.globalCompositeOperation = "source-over";
+  ctx.drawImage(companionFxCanvas, dx, dy);
+}
+
 export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, activeBubbles, yourName = "R.", hasBandaid = false) {
   // Step 1: Render persistent valley companion R. with shrinking air shadow, hand band-aid continuity, and speed-locked frames!
   if (!entity || !entity.active || !imgs?.companion) return;
@@ -1141,22 +1197,22 @@ export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, act
 
   if (isJumping && !hasBandaid) {
     if (entity.aiState === "vault" && imgs.companionAction) {
-      ctx.drawImage(imgs.companionAction, 9 * 48, 0, 48, 48, -24, -42, 48, 48);
+      drawCompanionWithWeather(ctx, imgs.companionAction, 9, entity.dirt, entity.wetness, -24, -42);
     } else {
       const jumpCol = entity.vy < 0 ? 1 : 2;
-      ctx.drawImage(imgs.companion, jumpCol * 48, 0, 48, 48, -24, -42, 48, 48);
+      drawCompanionWithWeather(ctx, imgs.companion, jumpCol, entity.dirt, entity.wetness, -24, -42);
     }
   } else if (hasBandaid && isWalking && imgs.companionAction) {
     // Injured-hand continuity after Barkus: gentle favoring limp instead of full sprint!
     const limpCol = Math.floor(entity.walkPhase * 0.72) % 2 === 0 ? 13 : 11;
-    ctx.drawImage(imgs.companionAction, limpCol * 48, 0, 48, 48, -24, -42, 48, 48);
+    drawCompanionWithWeather(ctx, imgs.companionAction, limpCol, entity.dirt, entity.wetness, -24, -42);
   } else {
     const frameCol = isWalking
       ? (Math.floor(entity.walkPhase) % 2 === 0 ? 1 : 2)
       : isWaving
         ? (Math.floor(time * 2.0) % 2 === 0 ? 3 : 0)
         : 0;
-    ctx.drawImage(imgs.companion, frameCol * 48, 0, 48, 48, -24, -42, 48, 48);
+    drawCompanionWithWeather(ctx, imgs.companion, frameCol, entity.dirt, entity.wetness, -24, -42);
   }
   if (hasBandaid) {
     // Consistent scraped-hand band-aid souvenir matching dog_boss.js!
