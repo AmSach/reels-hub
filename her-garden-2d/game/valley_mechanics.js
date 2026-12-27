@@ -5,28 +5,28 @@
 
 export const MAILBOX_POS = { x: 134, y: 208 };
 export const BROOK_SLUICE_POS = { x: 404, y: 208, dryStoneX: 528 };
-export const AQUEDUCT_WHEEL_POS = { x: 1946, y: 192 };
+export const AQUEDUCT_WHEEL_POS = { x: 2156, y: 208 };
 export const WINDMILL_UPDRAFT_ZONE = { x: 2206, w: 42, topY: 108, baseY: 208 };
-export const CIDER_PRESS_POS = { x: 4876, y: 208 };
-export const SHISHI_ODOSHI_POS = { x: 6622, y: 192 };
+export const CIDER_PRESS_POS = { x: 4842, y: 208 };
+export const SHISHI_ODOSHI_POS = { x: 6612, y: 192 };
 export const BAMBOO_CHIME_SPOTS = [
   { id: "chime-1", x: 5552, y: 136 },
   { id: "chime-2", x: 5888, y: 136 },
   { id: "chime-3", x: 6948, y: 120 },
 ];
-export const LOTUS_SPOUT_POS = { x: 7984, y: 192, dropX: 7964, waterY: 214 };
-export const GLASSHOUSE_VENT_POS = { x: 9618, y: 208 };
+export const LOTUS_SPOUT_POS = { x: 7978, y: 192, dropX: 7954, waterY: 214 };
+export const GLASSHOUSE_VENT_POS = { x: 9608, y: 208 };
 export const GLASSHOUSE_THERMAL_ZONE = { x: 9670, w: 44, topY: 106, baseY: 208 };
-export const RUIN_MOAT_LEVER_POS = { x: 11846, y: 208 };
+export const RUIN_MOAT_LEVER_POS = { x: 11842, y: 208 };
 export const RUIN_MOAT_PILLARS = [
   { id: "mp-1", x: 11912, w: 28, minPedestals: 1 },
   { id: "mp-2", x: 11992, w: 28, minPedestals: 2 },
   { id: "mp-3", x: 12052, w: 28, minPedestals: 3 },
 ];
 export const PIER_BARKUS_HOME_X = 16382;
-export const PIER_BRAZIER_POS = { x: 16404, y: 192 };
-export const PIER_CLOCK_POS = { x: 16448, y: 192 };
-export const PIER_LANTERN_POST_POS = { x: 16358, y: 192 };
+export const PIER_BRAZIER_POS = { x: 16412, y: 192 };
+export const PIER_CLOCK_POS = { x: 16456, y: 192 };
+export const PIER_LANTERN_POST_POS = { x: 16356, y: 192 };
 
 const INK_DARK = "#1b1224";
 const GOLD_BRIGHT = "#fad672";
@@ -402,7 +402,15 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
   }
 }
 
-export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
+export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs) {
+  const sheet = imgs?.valleyMechanicsSheet;
+  const drawCell = (col, row, wx, wy) => {
+    if (!sheet) return false;
+    const sx = Math.round(wx - camX - 28);
+    if (sx < -64 || sx > virtualW + 64) return true;
+    ctx.drawImage(sheet, col * 56, row * 64, 56, 64, sx, Math.round(wy - 62), 56, 64);
+    return true;
+  };
   if (!mech || !runtime) return;
   const time = runtime.time || 0;
 
@@ -431,6 +439,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.restore();
   }
 
+  drawCell(0, mech.sluiceOpen ? 1 : 0, BROOK_SLUICE_POS.x, BROOK_SLUICE_POS.y);
   const sluiceX = Math.round(BROOK_SLUICE_POS.x - camX);
   if (sluiceX > -60 && sluiceX < virtualW + 60) {
     const groundY = BROOK_SLUICE_POS.y;
@@ -470,6 +479,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
   }
 
   // 2) Act II Aqueduct Overshot Waterwheel (x=1946) & Windmill Updraft Column
+  drawCell(1, Math.floor((runtime.time || 0) * 6) % 2, AQUEDUCT_WHEEL_POS.x, AQUEDUCT_WHEEL_POS.y);
   const wheelX = Math.round(AQUEDUCT_WHEEL_POS.x - camX);
   if (wheelX > -80 && wheelX < virtualW + 80) {
     const wheelY = AQUEDUCT_WHEEL_POS.y - 22;
@@ -529,6 +539,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     }
   }
 
+  drawCell(2, mech.ciderFillLevel > 0 ? 1 : 0, CIDER_PRESS_POS.x, CIDER_PRESS_POS.y);
   const pressX = Math.round(CIDER_PRESS_POS.x - camX);
   if (pressX > -48 && pressX < virtualW + 48) {
     const py = CIDER_PRESS_POS.y;
@@ -557,6 +568,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
   }
 
   // 4) Act IV Bamboo Shishi-odoshi (x=6622) & Wind-Chimes
+  drawCell(3, mech.shishiTipping ? 1 : 0, SHISHI_ODOSHI_POS.x, SHISHI_ODOSHI_POS.y);
   const shishiX = Math.round(SHISHI_ODOSHI_POS.x - camX);
   if (shishiX > -48 && shishiX < virtualW + 48) {
     const sy = SHISHI_ODOSHI_POS.y;
@@ -597,6 +609,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
   }
 
   // 5) Act V Rainwater Bamboo Gutter Spout (x=7984)
+  drawCell(4, (runtime.rainAlpha || 0) > 0.2 ? 1 : 0, LOTUS_SPOUT_POS.x, LOTUS_SPOUT_POS.y);
   const spoutX = Math.round(LOTUS_SPOUT_POS.x - camX);
   if (spoutX > -40 && spoutX < virtualW + 40) {
     ctx.fillStyle = INK_DARK;
@@ -610,6 +623,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
   }
 
   // 6) Act VI Conservatory Roof-Vent Wheel (x=9618) & Warm Thermal Column
+  drawCell(5, mech.ventOpen ? 1 : 0, GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y);
   const ventX = Math.round(GLASSHOUSE_VENT_POS.x - camX);
   if (ventX > -48 && ventX < virtualW + 48) {
     const vy = GLASSHOUSE_VENT_POS.y;
@@ -639,6 +653,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
   }
 
   // 7) Act VII Ruin Moat Lever (x=11846) & Counterweighted Moat Stepping Pillars
+  drawCell(6, 1, RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y);
   const leverX = Math.round(RUIN_MOAT_LEVER_POS.x - camX);
   if (leverX > -40 && leverX < virtualW + 40) {
     const ly = RUIN_MOAT_LEVER_POS.y;
@@ -659,16 +674,19 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     if (px < -40 || px > virtualW + 40) continue;
     const topY = Math.round(getRuinMoatPillarTopY(mech, idx));
     if (topY < 246) {
-      ctx.fillStyle = INK_DARK;
-      ctx.fillRect(px - 1, topY - 1, pillar.w + 2, 260 - topY);
-      ctx.fillStyle = "#484a66";
-      ctx.fillRect(px, topY, pillar.w, 258 - topY);
-      ctx.fillStyle = "#6e7496";
-      ctx.fillRect(px, topY, pillar.w, 3);
+      if (sheet) {
+        ctx.drawImage(sheet, 6 * 56, 0, 56, 64, px - 14, topY - 3, 56, 64);
+      } else {
+        ctx.fillStyle = INK_DARK;
+        ctx.fillRect(px - 1, topY - 1, pillar.w + 2, 260 - topY);
+        ctx.fillStyle = "#484a66";
+        ctx.fillRect(px, topY, pillar.w, 258 - topY);
+      }
     }
   }
 
   // 8) Act VIII Forever Pier Real-Time Harbour Clock Post (x=16448), Brazier (x=16404) & Painted Lantern
+  drawCell(7, 0, PIER_CLOCK_POS.x, PIER_CLOCK_POS.y);
   const clockX = Math.round(PIER_CLOCK_POS.x - camX);
   if (clockX > -48 && clockX < virtualW + 48) {
     const cy = PIER_CLOCK_POS.y;
@@ -698,6 +716,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.stroke();
   }
 
+  drawCell(7, 1, PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y);
   const brazierX = Math.round(PIER_BRAZIER_POS.x - camX);
   if (brazierX > -40 && brazierX < virtualW + 40) {
     const by = PIER_BRAZIER_POS.y;

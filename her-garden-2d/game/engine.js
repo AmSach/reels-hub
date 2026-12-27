@@ -542,6 +542,7 @@ const ASSET_MANIFEST = {
   hayBale: "./assets/world/hay_bale.png",
   giantCat: "./assets/world/giant_cat.png",
   barkusPier: "./assets/world/barkus_pier_sheet.png",
+  valleyMechanicsSheet: "./assets/world/valley_mechanics_sheet.png",
   dogBoss: "./assets/world/dog_boss_sheet.png",
   umbrella: "./assets/world/red_umbrella.png",
   umbrellaSheet: "./assets/world/umbrella_sheet.png",
@@ -4849,7 +4850,7 @@ function dismissTitleOverlay() {
     startOpeningConversation();
   } else {
     const startBiome = biomeAt(runtime.player.x);
-    showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
+    showWhisper(startBiome.whisper, 4.6);
     triggerGuidingWind();
   }
 }
@@ -5171,7 +5172,8 @@ function physicsStep(rawDt) {
   }
   if (runtime.whisperTimer > 0) {
     runtime.whisperTimer -= dt;
-    if (runtime.whisperTimer <= 0) document.getElementById("whisperBar").classList.remove("on");
+    if (!runtime.opening) { const ob = document.getElementById("openingBar"); if (ob && !ob.hidden) ob.hidden = true; }
+  if (runtime.whisperTimer <= 0) document.getElementById("whisperBar").classList.remove("on");
   }
   if (runtime.toastTimer > 0) {
     runtime.toastTimer -= dt;
@@ -7837,7 +7839,7 @@ function physicsStep(rawDt) {
   const nextBiome = biomeAt(p.x);
   if (nextBiome.id !== runtime.lastBiomeId) {
     runtime.lastBiomeId = nextBiome.id;
-    showWhisper(`${nextBiome.act}: ${nextBiome.name} - ${nextBiome.whisper}`, 4.4);
+    showWhisper(nextBiome.whisper, 4.4);
   }
   // Smooth continuous seasonal crossfade weights, tint RGB+alpha interpolation, & poetic season transition sweep!
   const targetSeason = seasonAt(p.x);
@@ -10962,7 +10964,7 @@ function render() {
     ctx.fillRect(kx - 10, ky + 4 + Math.round(Math.sin(runtime.time * 8) * 2), 6, 2);
   }
   // Proximity [E] prompts for ALL interactive toys & landmarks!
-  drawValleyMechanicsBack(ctx, runtime.valleyMechanics, runtime, camX, VIRTUAL_W);
+  drawValleyMechanicsBack(ctx, runtime.valleyMechanics, runtime, camX, VIRTUAL_W, imgs);
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
   drawValleyMechanicsFore(ctx, runtime.valleyMechanics, runtime, camX, VIRTUAL_W, imgs, drawPixelText);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
@@ -13096,7 +13098,7 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
     setPoppyMood("wave", 0, 1.8);
     const secretParam = params.get("secret");
     if (secretParam && ["firefly-parade", "rainy-bench", "starlight-echo", "grand-100"].includes(secretParam)) {
-      showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
+      showWhisper(startBiome.whisper, 4.6);
       triggerSpecialCutscene(secretParam, false);
     } else if (!params.has("x")) {
       // Float dreamy live-canvas Title Overlay on normal entry; clicking Begin Walk unlocks audio immediately!
@@ -13110,7 +13112,7 @@ Promise.all(Object.entries(ASSET_MANIFEST).map(([k, u]) => loadImage(u).then((im
       const goalEl = document.getElementById("goalTracker");
       if (goalEl) goalEl.hidden = true;
     } else {
-      showWhisper(`${startBiome.act}: ${startBiome.name} - ${startBiome.whisper}`, 4.6);
+      showWhisper(startBiome.whisper, 4.6);
       triggerGuidingWind();
     }
   // Also update adaptive viewport cleanly right before first frame.
