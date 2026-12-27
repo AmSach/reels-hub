@@ -371,9 +371,9 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
   const sheet = imgs?.valleyMechanicsSheet;
   const drawCell = (col, row, wx, wy) => {
     if (!sheet) return;
-    const sx = Math.round(wx - camX - 24);
-    if (sx < -56 || sx > virtualW + 56) return;
-    ctx.drawImage(sheet, col * 48, row * 48, 48, 48, sx, Math.round(wy - 46), 48, 48);
+    const sx = Math.round(wx - camX - 32);
+    if (sx < -68 || sx > virtualW + 68) return;
+    ctx.drawImage(sheet, col * 64, row * 64, 64, 64, sx, Math.round(wy - 60), 64, 64);
   };
 
   // Act I: Brook Sluice (col 0) + Rounded Mossy Cobble (x=528)
@@ -466,7 +466,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
     if (px < -40 || px > virtualW + 40) continue;
     const topY = Math.round(getRuinMoatPillarTopY(mech, idx));
     if (topY < 246 && sheet) {
-      ctx.drawImage(sheet, 6 * 48, 0, 48, 48, px - 10, topY - 4, 48, 48);
+      ctx.drawImage(sheet, 6 * 64, 0, 64, 64, px - 18, topY - 6, 64, 64);
     }
   }
 
@@ -474,7 +474,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
   drawCell(7, 0, PIER_CLOCK_POS.x, PIER_CLOCK_POS.y);
   const clockX = Math.round(PIER_CLOCK_POS.x - camX);
   if (clockX > -40 && clockX < virtualW + 40) {
-    const dialY = PIER_CLOCK_POS.y - 27;
+    const dialY = PIER_CLOCK_POS.y - 38;
     const clockParts = getLocalSystemClockParts();
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 1;
