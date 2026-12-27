@@ -404,8 +404,15 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     state.trackX = Math.max(0, Number(state.checkpointTrackX) || 0);
     state.scrollSpeed = 120;
   }
-  if (!Number.isFinite(state.cartY) || !Number.isFinite(state.cartVy) || state.cartY > 260 || state.cartY < -40) {
-    state.cartY = 192;
+  if (
+    !Number.isFinite(state.py) ||
+    !Number.isFinite(state.cartOffsetY) ||
+    !Number.isFinite(state.cartVy) ||
+    state.py > 280 ||
+    state.py < -60
+  ) {
+    state.py = BASE_GROUND_Y;
+    state.cartOffsetY = 0;
     state.cartVy = 0;
     state.cartOnGround = true;
   }

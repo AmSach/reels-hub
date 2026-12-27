@@ -430,12 +430,24 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
     return;
   }
-  // NaN / bounds anti-softlock watchdog for Clocktower climb.
-  if (!Number.isFinite(state.px) || !Number.isFinite(state.py) || !Number.isFinite(state.pvx) || !Number.isFinite(state.pvy) || state.py > 278 || state.px < -24) {
-    state.px = Math.max(24, Number(state.checkpointX) || 88);
-    state.py = 192;
+  // NaN / shaft-bounds anti-softlock watchdog for the 1240px vertical Clocktower climb.
+  if (
+    !Number.isFinite(state.px) ||
+    !Number.isFinite(state.py) ||
+    !Number.isFinite(state.pvx) ||
+    !Number.isFinite(state.pvy) ||
+    state.py > SHAFT_HEIGHT + 40 ||
+    state.py < -60 ||
+    state.px < -24 ||
+    state.px > 504
+  ) {
+    const safeCp = checkpointForSavedBeat(state.beat);
+    state.px = safeCp.x;
+    state.py = safeCp.y;
     state.pvx = 0;
     state.pvy = 0;
+    state.pOnGround = true;
+    state.ridingHand = false;
   }
 
   state.animTime += dt;

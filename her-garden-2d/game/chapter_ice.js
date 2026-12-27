@@ -1341,7 +1341,7 @@ export function drawIceChapter(
         name: yourName || "R.",
         text: state.heroLine,
         screenX: heroScreenX,
-        headY: Math.round(state.hy - 54),
+        headY: Math.round(state.hy - 70),
         dist: 0,
         priority: -3,
       });
@@ -1350,7 +1350,7 @@ export function drawIceChapter(
         name: herName || "Poppy",
         text: state.poppyLine,
         screenX: poppyScreenX,
-        headY: Math.round(state.py - 54),
+        headY: Math.round(state.py - 70),
         dist: 0,
         priority: -3,
       });

@@ -342,7 +342,7 @@ export class GardenAudio {
         limiter.release.value = 0.25;
 
         const masterGain = ctx.createGain();
-        masterGain.gain.value = 0.82;
+        masterGain.gain.value = 0.95;
         masterLP.connect(limiter);
         limiter.connect(masterGain);
         masterGain.connect(ctx.destination);
@@ -358,7 +358,7 @@ export class GardenAudio {
         const musicCrossfadeGain = ctx.createGain();
         musicCrossfadeGain.gain.value = 1.0;
         const musicBus = ctx.createGain();
-        musicBus.gain.value = 0.92;
+        musicBus.gain.value = 1.55;
         musicBus.connect(musicCrossfadeGain);
         const dryGain = ctx.createGain();
         dryGain.gain.value = 0.64;
@@ -475,7 +475,7 @@ export class GardenAudio {
   setMuted(flag) {
     this.muted = Boolean(flag);
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.78, this.ctx.currentTime, 0.08);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.95, this.ctx.currentTime, 0.08);
     }
   }
 
