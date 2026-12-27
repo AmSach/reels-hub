@@ -889,7 +889,10 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
     // If R. wasn't already visible on screen, spawn him strictly outside the nearest grounded viewport edge!
     let startHeroX = liveHeroX ?? targetMeetX;
     const isDuetShot0 = Boolean(firstShot.duetOwnsPoppy);
-    if (isDuetShot0) {
+    if (definition.propKind === "firefly_street_ignite") {
+      // Anchor R. cleanly beside Poppy at the Tea House porch even if companion drifted far off-screen east.
+      startHeroX = targetMeetX;
+    } else if (isDuetShot0) {
       startHeroX = targetMeetX;
     } else if (liveHeroX === null && camXNow !== null) {
       const leftBase = Math.round(camXNow - 28);
@@ -1593,9 +1596,9 @@ export function drawStoryBridgeBackProps(ctx, bridgeState, camX, time) {
   const heroScreenX = Math.round(bridgeState.heroX - camX);
   const heroScreenY = Math.round(bridgeState.heroY);
   const cordY = heroScreenY - 88;
-  // Widen poles past the Giant Cat and Bamboo Tea House doorway so nothing cuts across them.
-  const cordStartX = heroScreenX - 88;
-  const cordEndX = heroScreenX + 108;
+  // Anchor poles strictly outside Giant Cat (6534..6582) and Bamboo Tea House (6606..6734).
+  const cordStartX = heroScreenX - 32;
+  const cordEndX = heroScreenX + 112;
 
   for (const [postX, postTopY] of [[cordStartX, cordY], [cordEndX, cordY - 2]]) {
     ctx.fillStyle = "#1b1224";

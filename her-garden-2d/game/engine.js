@@ -606,8 +606,8 @@ const ASSET_MANIFEST = {
   wardrobeMirror: "./assets/world/wardrobe_mirror.png",
   groundStrata: "./assets/world/ground_strata.png",
   groundStrataStone: "./assets/world/ground_strata_stone.png",
-  coupleDuet: "./assets/world/couple_duet_sheet.png?v=20261227g",
-  coupleDuetMask: "./assets/world/couple_duet_poppy_mask.png",
+  coupleDuet: "./assets/world/couple_duet_sheet.png?v=20261227ad",
+  coupleDuetMask: "./assets/world/couple_duet_poppy_mask.png?v=20261227ad",
   festivalActors: "./assets/world/festival_actors_sheet.png",
   interactExt: "./assets/world/poppy_interact_ext_sheet.png?v=20261227g",
 };
@@ -4389,18 +4389,6 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
-  if (runtime.storyBridge && !runtime.storyBridge.exitingWalk) {
-    if ((code === "KeyE" || code === "Space" || code === "Enter" || code === "Escape" || code === "ShiftLeft" || code === "ShiftRight") && !event.repeat) {
-      skipStoryBridge(runtime.storyBridge);
-    }
-    return;
-  }
-  if (runtime.chapterTransition) {
-    if (runtime.chapterTransition.t > 0.55) {
-      runtime.chapterTransition.t = runtime.chapterTransition.duration;
-    }
-    return;
-  }
   if (runtime.activeChapter) {
     keys.add(code);
     if ((code === "Escape" || code === "ShiftLeft" || code === "ShiftRight") && !event.repeat && !runtime.activeChapter.state.exiting) {
@@ -4427,6 +4415,18 @@ window.addEventListener("keydown", (event) => {
       toggleMute();
     } else if (code === "KeyC" && !event.repeat) {
       toggleCrt();
+    }
+    return;
+  }
+  if (runtime.storyBridge && !runtime.storyBridge.exitingWalk) {
+    if ((code === "KeyE" || code === "Space" || code === "Enter" || code === "Escape" || code === "ShiftLeft" || code === "ShiftRight") && !event.repeat) {
+      skipStoryBridge(runtime.storyBridge);
+    }
+    return;
+  }
+  if (runtime.chapterTransition) {
+    if (runtime.chapterTransition.t > 0.55) {
+      runtime.chapterTransition.t = runtime.chapterTransition.duration;
     }
     return;
   }
@@ -5473,6 +5473,7 @@ function physicsStep(rawDt) {
           chState.returnHeroX = ct.returnHeroX;
           chState.returnHeroY = ct.returnHeroY;
         }
+        runtime.storyBridge = null;
         runtime.activeChapter = {
           kind: entry.kind,
           state: chState,
@@ -5594,10 +5595,20 @@ function physicsStep(rawDt) {
       // Always relax landing squash & dash/skid poses so Poppy stands crisp during cutscenes!
       runtime.player.scaleX = 1;
       runtime.player.scaleY = 1;
+      runtime.player.vx = 0;
+      runtime.player.inWater = false;
+      runtime.player.crouch = false;
+      runtime.player.invulnTimer = 0;
+      runtime.player.hurtTimer = 0;
+      runtime.player.landTimer = 0;
+      runtime.player.pickupTimer = 0;
       runtime.player.deathSpin = 0;
       runtime.player.skidTimer = 0;
       runtime.player.dashTimer = 0;
       runtime.player.twirlTimer = 0;
+      if (runtime.storyBridge.propKind === "firefly_street_ignite") {
+        runtime.player.expr = "soft_smile";
+      }
       runtime.toastTimer = 0;
       runtime.whisperTimer = 0;
       document.getElementById("toast")?.classList.remove("on");
@@ -8070,6 +8081,12 @@ function physicsStep(rawDt) {
     runtime.lastSeasonId = targetSeason.id;
     triggerSeasonTransition(targetSeason, false);
   }
+  if (p.x >= QUIET_SNOW_WALK_X0 && runtime.dogBoss?.defeated && !runtime.stats.memory?.barkusBefriended) {
+    // Anyone who beats Barkus automatically keeps him at the Wishing Tree & Forever Pier (even if they walked past the extra treat button!).
+    runtime.stats.memory.barkusBefriended = true;
+    showToast("Barkus trotted right over to join you both!", 3.2);
+    saveProgress();
+  }
   if (p.x >= SHRINE_FINALE_X && (runtime.dogBoss?.defeated || runtime.stats.memory?.barkusBefriended) && !runtime.stats.finaleShown && !runtime.stats.finaleDismissed && !runtime.modalOpen) {
     startEndingCutscene();
   }
@@ -9250,41 +9267,123 @@ function drawCourseBackdrops(camX) {
         ctx.fillRect(skX + 41, skY - 11, 3, 4);
       }
     } else if (cz.id === "ruin_spires") {
-      // Step 1: Opaque twilight indigo canyon backdrop covering any lower horizon band completely!
-      const cTop = 196;
+      // Step 1: Feathered twilight canyon gorge dissolving organically out of the dusk hills (zero hard horizontal line!).
+      const cTop = 176;
       const cGrad = ctx.createLinearGradient(0, cTop, 0, VIRTUAL_H);
-      cGrad.addColorStop(0, "#1c1a34");
-      cGrad.addColorStop(0.45, "#15132b");
-      cGrad.addColorStop(1, "#0c0a1a");
+      cGrad.addColorStop(0.0, "rgba(42, 39, 68, 0)");
+      cGrad.addColorStop(0.28, "rgba(38, 36, 66, 0.56)");
+      cGrad.addColorStop(0.62, "rgba(25, 24, 48, 0.88)");
+      cGrad.addColorStop(1.0, "rgba(15, 14, 30, 0.96)");
       ctx.fillStyle = cGrad;
       ctx.fillRect(cx0, cTop, spanW, VIRTUAL_H - cTop);
 
-      // Step 2: Stone cliff walls on west/east canyon rims + continuous central spire stone pillar!
-      for (const edgeX of [rawL - 6, rawR - 6]) {
-        if (edgeX + 12 < 0 || edgeX > VIRTUAL_W) continue;
-        ctx.fillStyle = PAL.inkDeep;
-        ctx.fillRect(edgeX, cz.launchY + 4, 12, VIRTUAL_H - cz.launchY);
-        ctx.fillStyle = "#34324d";
-        ctx.fillRect(edgeX + 1, cz.launchY + 5, 10, VIRTUAL_H - cz.launchY);
-      }
-      const spX = Math.round(13196 - intCamX);
-      if (spX > -48 && spX < VIRTUAL_W + 48) {
-        ctx.fillStyle = PAL.inkDeep;
-        ctx.fillRect(spX - 1, 150, 42, VIRTUAL_H - 150);
-        ctx.fillStyle = "#2d3047";
-        ctx.fillRect(spX + 1, 150, 38, VIRTUAL_H - 150);
-        ctx.fillStyle = "#484e6e";
-        for (let sy = 158; sy < VIRTUAL_H; sy += 12) {
-          ctx.fillRect(spX + 3, sy, 34, 5);
+      // Step 2: Three layered craggy twilight mountain gorge cliffs descending behind the mist!
+      const drawRidgeBand = (baseY, amp, stepX, phase, color, rimColor) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx0, cTop, spanW, VIRTUAL_H - cTop);
+        ctx.clip();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(cx0 - 8, VIRTUAL_H);
+        for (let sx = cx0 - 8; sx <= cx1 + stepX; sx += stepX) {
+          const wx = sx + intCamX * (0.28 + phase * 0.14);
+          const peak = Math.sin(wx * 0.017 + phase * 2.1) * amp + Math.cos(wx * 0.039 - phase) * (amp * 0.45);
+          ctx.lineTo(sx, Math.round(baseY + peak));
         }
+        ctx.lineTo(cx1 + 8, VIRTUAL_H);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = rimColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawRidgeBand(206, 13, 18, 0.0, "#2b2948", "rgba(138, 132, 188, 0.28)");
+      drawRidgeBand(228, 11, 14, 1.4, "#201f39", "rgba(124, 128, 184, 0.22)");
+      drawRidgeBand(248, 8, 12, 2.7, "#16152b", "rgba(152, 166, 212, 0.18)");
+
+      // Distant warm valley shrine lanterns twinkling far below on the gorge floor
+      for (const lampWorldX of [13038, 13128, 13294, 13384, 13486, 13556]) {
+        const lx = Math.round(lampWorldX - intCamX * 0.65);
+        if (lx < cx0 || lx > cx1) continue;
+        const ly = 232 + (Math.abs(lampWorldX * 7) % 18);
+        const pulse = 0.45 + 0.35 * Math.sin(runtime.time * 2.4 + lampWorldX * 0.1);
+        ctx.fillStyle = `rgba(250, 214, 114, ${(pulse * 0.35).toFixed(2)})`;
+        ctx.fillRect(lx - 2, ly - 2, 5, 5);
+        ctx.fillStyle = "#fad672";
+        ctx.fillRect(lx, ly, 1, 2);
       }
-      // Step 3: Layered moonlit canyon mist bands
-      ctx.fillStyle = "rgba(176, 174, 224, 0.14)";
+
+      // Step 3: Terraced cliff abutments with stone courses & hanging emerald vines on both canyon rims!
+      for (const [edgeX, side] of [[rawL - 6, -1], [rawR - 6, 1]]) {
+        if (edgeX + 16 < 0 || edgeX > VIRTUAL_W) continue;
+        ctx.fillStyle = PAL.inkDeep;
+        ctx.fillRect(edgeX - 1, cz.launchY + 3, 14, VIRTUAL_H - cz.launchY);
+        ctx.fillStyle = "#3a3854";
+        ctx.fillRect(edgeX + (side < 0 ? 0 : 1), cz.launchY + 4, 11, VIRTUAL_H - cz.launchY);
+        ctx.fillStyle = "#525274";
+        for (let cy = cz.launchY + 7; cy < VIRTUAL_H; cy += 9) {
+          ctx.fillRect(edgeX + 2, cy, 8, 4);
+        }
+        ctx.fillStyle = "#3f7a62";
+        ctx.fillRect(edgeX + (side < 0 ? 8 : 2), cz.launchY + 4, 2, 16);
+        ctx.fillRect(edgeX + (side < 0 ? 5 : 5), cz.launchY + 4, 2, 10);
+      }
+
+      // Step 4: Carved ancient stone aqueduct spire pier under 13196..13236 (flared capital, lancet candle niche & mossy base!)
+      const spX = Math.round(13196 - intCamX);
+      if (spX > -64 && spX < VIRTUAL_W + 64) {
+        // Flared stone corbel bracket right beneath the deck ledge
+        ctx.fillStyle = PAL.inkDeep;
+        ctx.fillRect(spX - 4, 149, 48, 9);
+        ctx.fillRect(spX - 1, 156, 42, VIRTUAL_H - 156);
+        ctx.fillStyle = "#2d3048";
+        ctx.fillRect(spX + 1, 156, 38, VIRTUAL_H - 156);
+        ctx.fillStyle = "#484e6e";
+        ctx.fillRect(spX - 2, 150, 44, 6);
+        ctx.fillStyle = "#626a8e";
+        ctx.fillRect(spX - 1, 151, 42, 2);
+        // Ashlar masonry courses with sunlit west edge highlight
+        for (let sy = 160; sy < VIRTUAL_H; sy += 10) {
+          ctx.fillStyle = "#3f4564";
+          ctx.fillRect(spX + 2, sy, 36, 5);
+          ctx.fillStyle = "#5c6588";
+          ctx.fillRect(spX + 2, sy, 6, 4);
+          ctx.fillStyle = "rgba(27, 18, 36, 0.42)";
+          ctx.fillRect(spX + 2, sy + 5, 36, 1);
+        }
+        // Arched lancet recess niche & faint warm ruin vigil candle
+        ctx.fillStyle = "#181529";
+        ctx.fillRect(spX + 14, 178, 12, 22);
+        ctx.fillRect(spX + 16, 174, 8, 4);
+        const candleGlow = ctx.createRadialGradient(spX + 20, 192, 1, spX + 20, 192, 14);
+        candleGlow.addColorStop(0, "rgba(250, 214, 114, 0.36)");
+        candleGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+        ctx.fillStyle = candleGlow;
+        ctx.beginPath(); ctx.arc(spX + 20, 192, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fad672";
+        ctx.fillRect(spX + 19, 191, 2, 3);
+        ctx.fillStyle = "#fff4e2";
+        ctx.fillRect(spX + 19, 190, 1, 1);
+        // Draped emerald ivy clinging to pier corners
+        ctx.fillStyle = "#3f7a62";
+        ctx.fillRect(spX + 1, 156, 3, 24);
+        ctx.fillRect(spX + 36, 156, 3, 18);
+      }
+
+      // Step 5: Soft rounded cloud/mist banks drifting gently across the chasm depths
       for (let mi = 0; mi < 4; mi++) {
-        const mx = cx0 + (((Math.floor(runtime.time * (10 + mi * 4) + mi * 97)) % Math.max(40, spanW + 48)) - 24);
-        const my = 208 + mi * 14;
-        const mw = Math.min(54, Math.max(18, cx1 - mx));
-        if (mx >= cx0 && mw > 4) ctx.fillRect(mx, my, mw, 3);
+        const mw = 48 + (mi % 2) * 18;
+        const mx = cx0 + (((Math.floor(runtime.time * (7 + mi * 2.5) + mi * 112)) % Math.max(64, spanW + 80)) - 40);
+        const my = 216 + mi * 12;
+        if (mx + mw < cx0 || mx > cx1) continue;
+        const drawL = Math.max(cx0, mx);
+        const drawR = Math.min(cx1, mx + mw);
+        if (drawR - drawL < 6) continue;
+        ctx.fillStyle = "rgba(186, 188, 228, 0.13)";
+        ctx.fillRect(drawL, my, drawR - drawL, 4);
+        ctx.fillRect(drawL + 6, my - 3, Math.max(0, drawR - drawL - 12), 3);
       }
     }
     // Warm amber takeoff lanterns on both stone lips
@@ -9343,22 +9442,32 @@ function drawCourseProps(camX, drawWorldPrompt = null) {
     if (bx1 < -16 || bx0 > VIRTUAL_W + 16) continue;
     const sag = Math.round((runtime.bannerSag?.[bn.id] || 0) * 12);
     const midY = bn.y + 5 + sag;
-    // Grounded canyon mooring posts supporting banner ends down into mist.
+    // Grounded canyon mooring posts with timber cap finials & diagonal braces down into mist.
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(bx0 - 3, bn.y - 4, 6, VIRTUAL_H - bn.y + 6);
-    ctx.fillRect(bx1 - 3, bn.y - 4, 6, VIRTUAL_H - bn.y + 6);
+    ctx.fillRect(bx0 - 3, bn.y - 6, 6, VIRTUAL_H - bn.y + 8);
+    ctx.fillRect(bx1 - 3, bn.y - 6, 6, VIRTUAL_H - bn.y + 8);
     ctx.fillStyle = "#5c3c2e";
-    ctx.fillRect(bx0 - 2, bn.y - 3, 4, VIRTUAL_H - bn.y + 4);
-    ctx.fillRect(bx1 - 2, bn.y - 3, 4, VIRTUAL_H - bn.y + 4);
-    // Outlined curved cloth span
+    ctx.fillRect(bx0 - 2, bn.y - 5, 4, VIRTUAL_H - bn.y + 6);
+    ctx.fillRect(bx1 - 2, bn.y - 5, 4, VIRTUAL_H - bn.y + 6);
+    ctx.fillStyle = PAL.goldGlow;
+    ctx.fillRect(bx0 - 2, bn.y - 6, 4, 2);
+    ctx.fillRect(bx1 - 2, bn.y - 6, 4, 2);
+    // Diagonal timber knee-braces supporting mooring posts
+    ctx.strokeStyle = "#4f2e2b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bx0 + 1, bn.y + 12); ctx.lineTo(bx0 + 12, bn.y + 2);
+    ctx.moveTo(bx1 - 1, bn.y + 12); ctx.lineTo(bx1 - 12, bn.y + 2);
+    ctx.stroke();
+    // Outlined curved festival cloth banner with diamond stitching & fluttering gold tassels
     ctx.strokeStyle = PAL.inkDeep;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.moveTo(bx0, bn.y);
     ctx.quadraticCurveTo((bx0 + bx1) * 0.5, midY, bx1, bn.y);
     ctx.stroke();
     ctx.strokeStyle = "#8a2d43";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(bx0, bn.y);
     ctx.quadraticCurveTo((bx0 + bx1) * 0.5, midY, bx1, bn.y);
@@ -9366,9 +9475,21 @@ function drawCourseProps(camX, drawWorldPrompt = null) {
     ctx.strokeStyle = PAL.goldGlow;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(bx0, bn.y - 1);
-    ctx.quadraticCurveTo((bx0 + bx1) * 0.5, midY - 1, bx1, bn.y - 1);
+    ctx.moveTo(bx0, bn.y - 1.5);
+    ctx.quadraticCurveTo((bx0 + bx1) * 0.5, midY - 1.5, bx1, bn.y - 1.5);
     ctx.stroke();
+    const spanLen = bx1 - bx0;
+    for (let tx = bx0 + 18; tx < bx1 - 14; tx += 22) {
+      const u = (tx - bx0) / Math.max(1, spanLen);
+      const cy = Math.round((1 - u) * (1 - u) * bn.y + 2 * (1 - u) * u * midY + u * u * bn.y);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(tx, cy - 1, 2, 2);
+      const sway = Math.round(Math.sin(runtime.time * 4.5 + tx * 0.08) * 1.4);
+      ctx.fillStyle = "#b82e34";
+      ctx.fillRect(tx + sway, cy + 3, 2, 5);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(tx + sway, cy + 7, 2, 2);
+    }
   }
   // Climbable wooden pier ladders & dangling braided ivy ropes
   for (const cl of COURSE_CLIMBABLES) {
@@ -9815,6 +9936,62 @@ function drawLighting(camX) {
   }
   // Live sky-sampled image-based atmosphere: hemisphere bounce, sun/moon key shaft & colored lantern spill!
   drawIblAtmospherePass(ctx, VIRTUAL_W, VIRTUAL_H, runtime.ibl, runtime.iblVisibleLights, runtime.rainAlpha);
+  // Living silver-indigo fog bank drifting across Twilight Ruin Terrace until Fog Forest (11528) is cleared!
+  const fogCleared = Boolean(runtime.stats?.memory?.festivalLights?.includes("fog_reunion"));
+  if (!fogCleared && camX + VIRTUAL_W >= 11020 && camX <= 11660) {
+    const pxW = runtime.player.x;
+    const distMix = Math.max(0, Math.min(1, (pxW - 11040) / 360));
+    const camMix = Math.max(0, Math.min(1, (camX + VIRTUAL_W - 11040) / 340));
+    const eastFade = Math.max(0, Math.min(1, (11660 - pxW) / 140));
+    const mistStrength = Math.max(distMix * 0.65, camMix * 0.42) * eastFade;
+    if (mistStrength > 0.04) {
+      ctx.save();
+      const xStart = Math.max(0, Math.round(11020 - camX));
+      const xEnd = Math.min(VIRTUAL_W, Math.round(11660 - camX));
+      const span = Math.max(1, xEnd - xStart);
+      const mistGrad = ctx.createLinearGradient(xStart, 0, xEnd, 0);
+      mistGrad.addColorStop(0.0, "rgba(140, 163, 209, 0)");
+      mistGrad.addColorStop(0.32, `rgba(116, 134, 178, ${(mistStrength * 0.56).toFixed(3)})`);
+      mistGrad.addColorStop(0.85, `rgba(74, 88, 134, ${(mistStrength * 0.68).toFixed(3)})`);
+      mistGrad.addColorStop(1.0, "rgba(74, 88, 134, 0)");
+      ctx.fillStyle = mistGrad;
+      ctx.fillRect(xStart, 20, span, VIRTUAL_H - 42);
+      // Scrolling misty ribbon banks close to the stone terrace
+      for (let mIdx = 0; mIdx < 7; mIdx++) {
+        const driftX = Math.round(((11080 + mIdx * 82 - runtime.time * (10 + (mIdx % 3) * 4)) - camX));
+        const my = 128 + (mIdx % 4) * 18;
+        ctx.fillStyle = mIdx % 2 === 0
+          ? `rgba(201, 224, 240, ${(mistStrength * 0.28).toFixed(3)})`
+          : `rgba(140, 163, 209, ${(mistStrength * 0.24).toFixed(3)})`;
+        ctx.fillRect(driftX - 24, my, 54 + (mIdx % 3) * 16, 8);
+      }
+      // Carve a warm lantern glow halo around Poppy inside the terrace fog
+      const pSx = Math.round(runtime.player.x - camX);
+      const pSy = Math.round(runtime.player.y - 20);
+      const lanternCut = ctx.createRadialGradient(pSx, pSy, 8, pSx, pSy, 52);
+      lanternCut.addColorStop(0, "rgba(250, 214, 114, 0.18)");
+      lanternCut.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = lanternCut;
+      ctx.beginPath();
+      ctx.arc(pSx, pSy, 52, 0, Math.PI * 2);
+      ctx.fill();
+      // Pulsing golden whistle rings beckoning straight from the FOG_GATE arch (x = 11528)!
+      const gateSx = Math.round(11528 - camX);
+      if (gateSx > -60 && gateSx < VIRTUAL_W + 60) {
+        const wp = (runtime.time * 0.72) % 1;
+        ctx.strokeStyle = "#fad672";
+        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = Math.max(0, (1 - wp) * 0.78);
+        ctx.beginPath();
+        ctx.arc(gateSx, 174, 8 + wp * 38, Math.PI * 0.7, Math.PI * 1.3);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(gateSx, 174, 8 + ((wp + 0.45) % 1) * 38, Math.PI * 0.7, Math.PI * 1.3);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
   if (prog > 0.30) {
     for (const ff of runtime.fireflies) {
       const alpha = 0.4 + 0.55 * Math.sin(runtime.time * ff.speed * 2 + ff.phase);
@@ -10142,31 +10319,33 @@ function render() {
         ctx.stroke();
       }
 
-      // Live local system time hands (snapped cleanly inside the r=19 cream face!)
+      // Live local system time hands (exact sub-pixel centered pivot, zero Math.round quantization error!)
       const towerNow = new Date();
       const towerSec = towerNow.getSeconds();
       const towerMinAng = -Math.PI * 0.5 + ((towerNow.getMinutes() + towerSec / 60) / 60) * Math.PI * 2;
-      const towerHourAng = -Math.PI * 0.5 + (((towerNow.getHours() % 12) + towerNow.getMinutes() / 60) / 12) * Math.PI * 2;
+      const towerHourAng = -Math.PI * 0.5 + (((towerNow.getHours() % 12) + towerNow.getMinutes() / 60 + towerSec / 3600) / 12) * Math.PI * 2;
       const towerSecAng = -Math.PI * 0.5 + (towerSec / 60) * Math.PI * 2;
       ctx.strokeStyle = PAL.inkDeep;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(gx, dialCy);
-      ctx.lineTo(Math.round(gx + Math.cos(towerHourAng) * 10), Math.round(dialCy + Math.sin(towerHourAng) * 10));
+      ctx.lineTo(gx + Math.cos(towerHourAng) * 10.5, dialCy + Math.sin(towerHourAng) * 10.5);
       ctx.stroke();
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(gx, dialCy);
-      ctx.lineTo(Math.round(gx + Math.cos(towerMinAng) * 15), Math.round(dialCy + Math.sin(towerMinAng) * 15));
+      ctx.lineTo(gx + Math.cos(towerMinAng) * 15, dialCy + Math.sin(towerMinAng) * 15);
       ctx.stroke();
       ctx.strokeStyle = "#d83e3b";
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.moveTo(gx, dialCy);
-      ctx.lineTo(Math.round(gx + Math.cos(towerSecAng) * 16), Math.round(dialCy + Math.sin(towerSecAng) * 16));
+      ctx.lineTo(gx + Math.cos(towerSecAng) * 16.2, dialCy + Math.sin(towerSecAng) * 16.2);
       ctx.stroke();
       ctx.fillStyle = PAL.goldGlow;
-      ctx.fillRect(gx - 1, dialCy - 1, 3, 3);
+      ctx.beginPath();
+      ctx.arc(gx, dialCy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
 
       // Grand arched cathedral oak portal doorway + warm flanking brass sconces
       ctx.fillStyle = PAL.inkDeep;
@@ -10494,24 +10673,28 @@ function render() {
     const imgSheet = isExt ? imgs.villageHousesExt : imgs.villageHouses;
     ctx.drawImage(imgSheet, vh.cell * 128, 0, 128, spriteH, hx, vh.y - (spriteH - 2), 128, spriteH);
     // Sync every Clock Apothecary attic dial (villageHousesExt cell 0) live to local system time!
+    // Exact cream dial bbox in village_houses_ext.png cell 0 is (58..70, 26..38) -> pixel center (64.5, 32.5).
     if (isExt && vh.cell === 0) {
       const nowTime = new Date();
-      const dialCx = hx + 64;
-      const dialCy = vh.y - (spriteH - 2) + 32;
+      const nowSec = nowTime.getSeconds();
+      const dialCx = hx + 64.5;
+      const dialCy = vh.y - (spriteH - 2) + 32.5;
       ctx.fillStyle = PAL.creamPaper;
       ctx.beginPath();
-      ctx.arc(dialCx, dialCy, 5.5, 0, Math.PI * 2);
+      ctx.arc(dialCx, dialCy, 5.2, 0, Math.PI * 2);
       ctx.fill();
-      const minuteAngle = ((nowTime.getMinutes() + nowTime.getSeconds() / 60) / 60) * Math.PI * 2 - Math.PI * 0.5;
-      const hourAngle = (((nowTime.getHours() % 12) + nowTime.getMinutes() / 60) / 12) * Math.PI * 2 - Math.PI * 0.5;
+      const minuteAngle = ((nowTime.getMinutes() + nowSec / 60) / 60) * Math.PI * 2 - Math.PI * 0.5;
+      const hourAngle = (((nowTime.getHours() % 12) + nowTime.getMinutes() / 60 + nowSec / 3600) / 12) * Math.PI * 2 - Math.PI * 0.5;
       ctx.strokeStyle = PAL.inkDeep;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.moveTo(dialCx, dialCy);
-      ctx.lineTo(Math.round(dialCx + Math.cos(hourAngle) * 3.2), Math.round(dialCy + Math.sin(hourAngle) * 3.2));
+      ctx.lineTo(dialCx + Math.cos(hourAngle) * 3.1, dialCy + Math.sin(hourAngle) * 3.1);
       ctx.moveTo(dialCx, dialCy);
-      ctx.lineTo(Math.round(dialCx + Math.cos(minuteAngle) * 4.8), Math.round(dialCy + Math.sin(minuteAngle) * 4.8));
+      ctx.lineTo(dialCx + Math.cos(minuteAngle) * 4.5, dialCy + Math.sin(minuteAngle) * 4.5);
       ctx.stroke();
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(hx + 64, vh.y - (spriteH - 2) + 32, 1, 1);
     }
     const hasChimney = (!isExt && (vh.cell === 0 || vh.cell === 2)) || (isExt && vh.cell === 1);
     if (hasChimney) {
@@ -11128,7 +11311,7 @@ function render() {
       ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, catX, runtime.cat.y - 44, 48, 48);
     }
     if (!runtime.cat.awake) drawPixelText(ctx, catX + 18, runtime.cat.y - 42 - Math.round(Math.sin(runtime.time * 2) * 2), "ZZZ", PAL.skyCream, PAL.inkPlum);
-    else if (!runtime.stats.bonusCatRead) drawPixelText(ctx, catX + 16, runtime.cat.y - 46, "E", PAL.goldGlow, PAL.inkPlum);
+    else if (!runtime.stats.bonusCatRead && !runtime.storyBridge) drawPixelText(ctx, catX + 16, runtime.cat.y - 46, "E", PAL.goldGlow, PAL.inkPlum);
   }
 
   const thornFrame = Math.floor(runtime.time * 3.5) % 2;
@@ -12358,7 +12541,7 @@ function render() {
       }
     }
     // Friendly befriended Barkus wagging happily by the east Wishing Tree root facing Poppy & R.!
-    if (runtime.stats.memory?.barkusBefriended && styledImgs.coupleDuet && runtime.player.x < FOREVER_PIER_X0) {
+    if ((runtime.stats.memory?.barkusBefriended || runtime.dogBoss?.defeated) && styledImgs.coupleDuet && runtime.player.x < FOREVER_PIER_X0) {
       const barkusX = Math.round(WISHING_BARKUS_X - camX);
       if (barkusX > -40 && barkusX < VIRTUAL_W + 40) {
         const bounceY = runtime.player.celebrating ? -Math.round(Math.abs(Math.sin(runtime.time * 7)) * 4) : 0;
@@ -12374,8 +12557,12 @@ function render() {
       const slx = Math.round(16224 - camX);
       const sly = Math.round(138 + Math.sin(runtime.time * 2.1) * 4);
       if (slx > -32 && slx < VIRTUAL_W + 32) {
-        ctx.fillStyle = "rgba(250, 214, 114, 0.24)";
-        ctx.beginPath(); ctx.arc(slx, sly, 16, 0, Math.PI * 2); ctx.fill();
+        const skyGlow = ctx.createRadialGradient(slx, sly, 1, slx, sly, 18);
+        skyGlow.addColorStop(0, "rgba(250, 214, 114, 0.34)");
+        skyGlow.addColorStop(0.55, "rgba(248, 188, 200, 0.14)");
+        skyGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+        ctx.fillStyle = skyGlow;
+        ctx.beginPath(); ctx.arc(slx, sly, 18, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = PAL.inkDeep;
         ctx.fillRect(slx - 5, sly - 6, 10, 12);
         ctx.fillStyle = "#f8bcc8";

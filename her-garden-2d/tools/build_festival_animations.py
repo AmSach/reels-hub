@@ -531,31 +531,55 @@ def draw_barkus_friendly(col: int) -> Image.Image:
 
 
 def draw_poppy_prone_crawl(col: int) -> Image.Image:
-    # Step 1: Crisp horizontal prone belly-crawl matching Poppy's exact colors & bow!
+    # Step 1: Cute RIGHT-facing prone elbow-slide crawl matching Poppy's exact colors, bob & bow!
+    # Right-facing matches ctx.scale(state.pFacing, 1): facing -1 mirrors her naturally WEST toward R.!
     cell = Image.new("RGBA", (64, 56), (0, 0, 0, 0))
     d = ImageDraw.Draw(cell)
-    reach = 4 if col == 5 else 0
-    # Reaching arm stretching west toward R.
-    d.line([(17 - reach, 45), (8 - reach, 47)], fill=rgba("sky_peach"), width=3)
-    d.ellipse(box(6 - reach, 45, 9 - reach, 48), fill=rgba("cloud_lit"))
-    # Cream pleated dress with cloud_mid fold & sakura hem horizontal along ice
-    d.polygon([(25, 42), (46, 41), (50, 49), (24, 49)], fill=rgba("cream_paper"))
-    d.line([(25, 47), (49, 47)], fill=rgba("cloud_mid"), width=2)
-    d.line([(46, 41), (48, 49)], fill=rgba("sakura_mid"), width=2)
-    d.line([(27, 42), (27, 49)], fill=rgba("poppy_red"), width=2)
-    # Trailing poppy scarf & bent red mary-janes
-    d.line([(28, 41), (36, 39), (43, 41)], fill=rgba("poppy_red"), width=3)
-    d.ellipse(box(49, 45, 56, 49), fill=rgba("poppy_red"))
-    d.point((51, 46), fill=rgba("sakura_lit"))
-    # Chestnut bob head & determined eyes facing left
-    d.ellipse(box(15 - reach, 37, 28 - reach, 49), fill=rgba("wood_dark"))
-    d.ellipse(box(15 - reach, 39, 25 - reach, 48), fill=rgba("sky_peach"))
-    d.ellipse(box(16 - reach, 40, 23 - reach, 46), fill=rgba("cloud_lit"))
-    d.pieslice(box(14 - reach, 35, 29 - reach, 46), 175, 360, fill=rgba("wood_dark"))
-    d.rectangle(box(17 - reach, 42, 18 - reach, 44), fill=rgba("ink_deep"))
-    d.point((17 - reach, 42), fill=rgba("cloud_lit"))
-    d.ellipse(box(22 - reach, 35, 27 - reach, 39), fill=rgba("poppy_red"))
-    d.ellipse(box(26 - reach, 35, 30 - reach, 38), fill=rgba("sakura_mid"))
+    stride = 3 if col == 5 else 0
+    # Trailing bent mary-jane shoes & ankle socks on the left (alternating crawl kick!)
+    left_boot_y = 44 if col == 4 else 41
+    right_boot_y = 41 if col == 4 else 45
+    d.ellipse(box(9 + stride // 2, left_boot_y, 16 + stride // 2, left_boot_y + 4), fill=rgba("wood_dark"))
+    d.ellipse(box(12 + stride // 2, left_boot_y + 1, 18 + stride // 2, left_boot_y + 4), fill=rgba("poppy_red"))
+    d.ellipse(box(11, right_boot_y, 19, right_boot_y + 5), fill=rgba("poppy_red"))
+    d.point((13, right_boot_y + 1), fill=rgba("sakura_lit"))
+    d.rectangle(box(17, 43, 21, 47), fill=rgba("cloud_lit"))
+    # Gently draped pleated cream skirt & crimson waist ribbon resting low along the ice
+    d.polygon(
+        [(18, 41), (34, 39), (38, 44), (36, 49), (17, 49)],
+        fill=rgba("cream_paper"),
+    )
+    d.line([(18, 47), (35, 47)], fill=rgba("cloud_mid"), width=2)
+    d.line([(19, 41), (19, 48)], fill=rgba("sakura_mid"), width=2)
+    d.line([(33, 40), (33, 48)], fill=rgba("poppy_red"), width=2)
+    # Warm crimson knit scarf draped across her shoulders and fluttering back
+    d.line([(34, 39), (26, 37), (19, 39)], fill=rgba("poppy_red"), width=3)
+    d.line([(33, 39), (27, 37)], fill=rgba("gold_glow"), width=1)
+    # Back forearm planted cleanly ON the ice under her chest
+    d.line([(36, 44), (44 + stride, 48)], fill=rgba("cloud_mid"), width=3)
+    d.ellipse(box(43 + stride, 47, 47 + stride, 49), fill=rgba("sky_peach"))
+    # Front forearm & hand reaching forward ON the ice surface (strictly below chin, zero nose-arm!)
+    d.line([(36, 43), (45 + stride, 46), (51 + stride, 48)], fill=rgba("cream_paper"), width=3)
+    d.ellipse(box(49 + stride, 46, 53 + stride, 49), fill=rgba("sky_peach"))
+    d.point((51 + stride, 47), fill=rgba("cloud_lit"))
+    # Determined upright tilted head facing right (bob, fringe, crisp dark eye, blush & bow!)
+    hx = 40 + (stride // 2)
+    hy = 36
+    d.ellipse(box(hx - 7, hy - 6, hx + 6, hy + 6), fill=rgba("wood_dark"))
+    d.ellipse(box(hx - 4, hy - 4, hx + 6, hy + 5), fill=rgba("sky_peach"))
+    d.ellipse(box(hx - 3, hy - 3, hx + 5, hy + 3), fill=rgba("cloud_lit"))
+    d.pieslice(box(hx - 8, hy - 8, hx + 7, hy + 3), 180, 360, fill=rgba("wood_dark"))
+    d.polygon([(hx - 7, hy - 1), (hx - 3, hy - 3), (hx - 5, hy + 5)], fill=rgba("wood_dark"))
+    d.line([(hx - 4, hy - 6), (hx + 2, hy - 6)], fill=rgba("soil_lit"), width=1)
+    # Crisp eye, tiny cheek dot, small determined smile
+    d.rectangle(box(hx + 2, hy - 1, hx + 3, hy + 1), fill=rgba("ink_deep"))
+    d.point((hx + 3, hy - 1), fill=rgba("cloud_lit"))
+    d.point((hx + 1, hy + 2), fill=rgba("sakura_mid"))
+    d.point((hx + 3, hy + 3), fill=rgba("ink_earth"))
+    # Signature poppy crimson + sakura hair bow on crown
+    d.ellipse(box(hx - 5, hy - 9, hx, hy - 5), fill=rgba("poppy_red"))
+    d.ellipse(box(hx - 1, hy - 9, hx + 3, hy - 6), fill=rgba("sakura_mid"))
+    d.point((hx - 1, hy - 7), fill=rgba("gold_glow"))
     return add_outline(cell)
 
 
@@ -683,12 +707,14 @@ def build_couple_duet_sheet() -> Image.Image:
                     d.polygon([(40, 46), (44, 39), (56, 43), (56, 46)], fill=rgba("water_foam"))
                     d.line([(16, 45), (48, 45)], fill=rgba("cloud_lit"), width=1)
                 else:
-                    # Snowbank tumble & Poppy wrapping warm scarf around R.!
-                    paste_sprite(cell, render_hero_orig(face="blush", kneel_mode="hero_kneel", arm_pose="offer", scarf_len=8), 20, fy, facing=1)
-                    paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="reach", crouch=3, scarf_len=8), 46, fy, facing=-1, is_poppy=True)
+                    # Snowbank warm scarf-wrap (softly draped knitted loop around R.'s collar, zero stiff plank!)
+                    paste_sprite(cell, render_hero_orig(face="blush", kneel_mode="hero_kneel", arm_pose="hold_hand", scarf_len=8), 20, fy, facing=1)
+                    paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="reach", crouch=2, scarf_len=8), 45, fy, facing=-1, is_poppy=True)
                     d = ImageDraw.Draw(cell)
-                    d.line([(26, 33), (38, 33)], fill=rgba("poppy_red"), width=3)
-                    d.line([(28, 33), (36, 33)], fill=rgba("gold_glow"), width=1)
+                    d.arc(box(15, 29, 38, 39), 12, 175, fill=rgba("poppy_red"), width=3)
+                    d.arc(box(16, 30, 37, 38), 20, 165, fill=rgba("gold_glow"), width=1)
+                    d.line([(23, 35), (27, 42)], fill=rgba("poppy_red"), width=3)
+                    d.line([(24, 36), (26, 41)], fill=rgba("gold_glow"), width=1)
 
             elif row == 3:
                 # Row 3: Clocktower Co-Op Boost, Balcony Dangle, Kite Tug & Cider Cart Apple Bonk!

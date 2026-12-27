@@ -318,7 +318,7 @@ export const BARKUS_POST_DEFEAT_RANGE_X = 14500;
 export const QUIET_SNOW_WALK_X0 = 15880;
 export const WISHING_TREE_X = 16188;
 export const WISHING_TREE_CENTER_X = 16268;
-export const WISHING_BARKUS_X = 16322;
+export const WISHING_BARKUS_X = 16296;
 export const WISHING_TREE_SPECTATORS = [
   { x: 15928, row: 0, col: 0, facing: 1 },
   { x: 16036, row: 0, col: 2, chatTurn: true },
@@ -431,8 +431,8 @@ export const FIREFLY_CHASE = {
   stage2Duration: 6.5,
 };
 
-// Sleepy Giant Calico Cat (wakes after Firefly Chase; loves Midnight Chamomile Tea!).
-export const GIANT_CAT = { x: 6544, y: 192, wokeX: 6652 };
+// Sleepy Giant Calico Cat (stays west of Bamboo Tea House porch & lantern poles; loves Midnight Chamomile Tea!).
+export const GIANT_CAT = { x: 6534, y: 192, wokeX: 6548 };
 
 // Act V Wisteria Lotus Pond Interactive Rainstorm Zone!
 export const RAIN_ZONE = { x0: 7216, x1: 8980 };

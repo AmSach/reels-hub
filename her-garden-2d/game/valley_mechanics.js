@@ -8,7 +8,7 @@ export const BROOK_SLUICE_POS = { x: 404, y: 208, dryStoneX: 528 };
 export const WINDMILL_VANE_POS = { x: 2196, y: 208 };
 export const WINDMILL_UPDRAFT_ZONE = { x: 2206, w: 42, topY: 108, baseY: 208 };
 export const CIDER_PRESS_POS = { x: 4280, y: 192 };
-export const SHISHI_ODOSHI_POS = { x: 6596, y: 192 };
+export const SHISHI_ODOSHI_POS = { x: 6772, y: 192 };
 export const BAMBOO_CHIME_SPOTS = [
   { id: "chime-1", x: 5552, y: 136 },
   { id: "chime-2", x: 5888, y: 136 },
@@ -86,8 +86,8 @@ export function getLocalSystemClockParts() {
   const hours24 = now.getHours();
   const minutes = now.getMinutes();
   const seconds = now.getSeconds();
-  // Exact formula: hourAngle = ((h % 12) + m / 60) / 12 * 2*PI - PI/2
-  const hourAngle = (((hours24 % 12) + minutes / 60) / 12) * Math.PI * 2 - Math.PI * 0.5;
+  // Exact formula: hourAngle = ((h % 12) + m / 60 + s / 3600) / 12 * 2*PI - PI/2
+  const hourAngle = (((hours24 % 12) + minutes / 60 + seconds / 3600) / 12) * Math.PI * 2 - Math.PI * 0.5;
   const minuteAngle = ((minutes + seconds / 60) / 60) * Math.PI * 2 - Math.PI * 0.5;
   const secondAngle = (seconds / 60) * Math.PI * 2 - Math.PI * 0.5;
   const label = `${String(hours24).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
@@ -102,7 +102,8 @@ export function getRuinMoatPillarTopY(mech, pillarIndex) {
 }
 
 export function triggerPierBarkusFetch(mech, runtime, audio) {
-  if (!mech?.pierBarkus || !runtime?.stats?.memory?.barkusBefriended) return false;
+  const hasBarkus = Boolean(runtime?.stats?.memory?.barkusBefriended || runtime?.dogBoss?.defeated);
+  if (!mech?.pierBarkus || !hasBarkus) return false;
   if (runtime.player.x < 16340) return false;
   const barkus = mech.pierBarkus;
   const throwDir = runtime.player.x > 16620 ? -1 : 1;
@@ -115,7 +116,8 @@ export function triggerPierBarkusFetch(mech, runtime, audio) {
 }
 
 export function triggerPierBarkusWhistle(mech, runtime, audio) {
-  if (!mech?.pierBarkus || !runtime?.stats?.memory?.barkusBefriended) return false;
+  const hasBarkus = Boolean(runtime?.stats?.memory?.barkusBefriended || runtime?.dogBoss?.defeated);
+  if (!mech?.pierBarkus || !hasBarkus) return false;
   if (runtime.player.x < 16340) return false;
   const barkus = mech.pierBarkus;
   barkus.mode = "whistle_bow";
@@ -181,7 +183,7 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
   }
 
   const barkus = mech.pierBarkus;
-  if (allow("E PLAY") && runtime.stats?.memory?.barkusBefriended && player.x >= 16340 && Math.abs(rx - barkus.x) < 40 && Math.abs(ry - 180) < 42) {
+  if (allow("E PLAY") && (runtime.stats?.memory?.barkusBefriended || runtime.dogBoss?.defeated) && player.x >= 16340 && Math.abs(rx - barkus.x) < 40 && Math.abs(ry - 180) < 42) {
     const tricks = ["hop_spin", "belly_rub", "macaron_catch", "sleep"];
     barkus.mode = tricks[barkus.trickIndex % tricks.length];
     barkus.trickIndex = (barkus.trickIndex + 1) % tricks.length;
@@ -211,7 +213,7 @@ export function drawValleyMechanicsPrompts(pxNow, mech, runtime, drawWorldPrompt
   if (Math.abs(pxNow - SHISHI_ODOSHI_POS.x) < 34) drawWorldPrompt(SHISHI_ODOSHI_POS.x, SHISHI_ODOSHI_POS.y - 28, "E TIP", 3);
   if (Math.abs(pxNow - GLASSHOUSE_VENT_POS.x) < 38) drawWorldPrompt(GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y - 34, "E VENT", 3);
   if (Math.abs(pxNow - RUIN_MOAT_LEVER_POS.x) < 38) drawWorldPrompt(RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y - 30, "E RAISE", 3);
-  if (runtime.stats?.memory?.barkusBefriended && pxNow >= 16340 && Math.abs(pxNow - mech.pierBarkus.x) < 38) {
+  if ((runtime.stats?.memory?.barkusBefriended || runtime.dogBoss?.defeated) && pxNow >= 16340 && Math.abs(pxNow - mech.pierBarkus.x) < 38) {
     drawWorldPrompt(mech.pierBarkus.x, 150, "E PLAY", 3);
   }
   if (Math.abs(pxNow - PIER_BRAZIER_POS.x) < 32) drawWorldPrompt(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 28, "E WARM", 2);
@@ -315,7 +317,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
 
   // Step 8: Forever Pier Barkus state machine.
   const barkus = mech.pierBarkus;
-  if (runtime.stats?.memory?.barkusBefriended && player.x >= 16340) {
+  if ((runtime.stats?.memory?.barkusBefriended || runtime.dogBoss?.defeated) && player.x >= 16340) {
     barkus.timer += dt;
     if ((player.dashTimer || 0) > 0.14 && barkus.mode !== "zoomies" && barkus.mode !== "fetch_out" && barkus.mode !== "fetch_return") {
       barkus.mode = "zoomies";
@@ -482,25 +484,30 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
     }
   }
 
-  // Act VIII: Pier Harbour Clock Post (col 7, row 0) + crisp 1px live hands
+  // Act VIII: Pier Harbour Clock Post (col 7, row 0) + crisp center-aligned live hands
   drawCell(7, 0, PIER_CLOCK_POS.x, PIER_CLOCK_POS.y);
   const clockX = Math.round(PIER_CLOCK_POS.x - camX);
   if (clockX > -40 && clockX < virtualW + 40) {
-    const dialY = PIER_CLOCK_POS.y - 34;
+    // Sprite cream dial bbox is (26..38, 20..32) inside 64x64 anchored at (x-32, y-60) -> exact center (clockX+0.5, y-33.5)
+    const dialCx = clockX + 0.5;
+    const dialCy = PIER_CLOCK_POS.y - 33.5;
     const clockParts = getLocalSystemClockParts();
     ctx.strokeStyle = INK_DARK;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(clockX, dialY);
-    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.hourAngle) * 2.6), Math.round(dialY + Math.sin(clockParts.hourAngle) * 2.6));
-    ctx.moveTo(clockX, dialY);
-    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.minuteAngle) * 4), Math.round(dialY + Math.sin(clockParts.minuteAngle) * 4));
+    ctx.moveTo(dialCx, dialCy);
+    ctx.lineTo(dialCx + Math.cos(clockParts.hourAngle) * 2.8, dialCy + Math.sin(clockParts.hourAngle) * 2.8);
+    ctx.moveTo(dialCx, dialCy);
+    ctx.lineTo(dialCx + Math.cos(clockParts.minuteAngle) * 4.2, dialCy + Math.sin(clockParts.minuteAngle) * 4.2);
     ctx.stroke();
     ctx.strokeStyle = POPPY_RED;
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
-    ctx.moveTo(clockX, dialY);
-    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.secondAngle) * 4), Math.round(dialY + Math.sin(clockParts.secondAngle) * 4));
+    ctx.moveTo(dialCx, dialCy);
+    ctx.lineTo(dialCx + Math.cos(clockParts.secondAngle) * 4.3, dialCy + Math.sin(clockParts.secondAngle) * 4.3);
     ctx.stroke();
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(clockX, PIER_CLOCK_POS.y - 34, 1, 1);
   }
 
   // Act VIII: Pier Hibachi Brazier (col 7, row 1) + ember sparks
@@ -539,7 +546,7 @@ export function drawValleyMechanicsFore(ctx, mech, runtime, camX, virtualW, imgs
   }
 
   const barkus = mech.pierBarkus;
-  if (runtime.stats?.memory?.barkusBefriended && runtime.player.x >= 16340) {
+  if ((runtime.stats?.memory?.barkusBefriended || runtime.dogBoss?.defeated) && runtime.player.x >= 16340) {
     const bx = Math.round(barkus.x - camX);
     const by = Math.round(barkus.y + barkus.jumpY);
     if (bx > -64 && bx < virtualW + 64) {

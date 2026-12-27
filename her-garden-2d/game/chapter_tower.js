@@ -60,7 +60,8 @@ const STATIC_LEDGES = [
   // High Ledge 2 (y = 636, 108px above 744 -> second Co-Op Boost at x = 112!)
   { x: 64, y: FLOOR3_CLOCK_DECK_Y, w: 142 },
 
-  // Floor 3 Giant Clock-Face Pivot & 12-o'clock Upper Landing
+  // Floor 3 Giant Clock-Face Pivot, Mid-Landing Maintenance Balcony & Floor 4 Belfry Landing
+  { x: 52, y: 502, w: 74 },
   { x: 184, y: FLOOR4_BELFRY_DECK_Y, w: 224 },
 
   // Floor 4 Belfry Ivy Steps up to Summit Coping
@@ -75,7 +76,18 @@ const ROTATING_GEARS = [
   { id: "gear-b", cx: 304, cy: 800, radius: 38, platW: 58, speed: -0.82 },
 ];
 
-const CLOCK_PIVOT = { cx: 256, cy: 516, handLength: 126 };
+const CLOCK_PIVOT = { cx: 282, cy: 506, handLength: 92 };
+const FLOOR3_LIFT_RAIL = { x: 158, w: 54, bottomY: FLOOR3_CLOCK_DECK_Y, topY: FLOOR4_BELFRY_DECK_Y };
+
+function computeLiftPlatformY(mechPhase, assistPause = false) {
+  // Smooth periodic vertical elevator cycle (bottom -> pause -> top -> pause) aligned EXACTLY with Floor 3 & Floor 4!
+  const cycle = (mechPhase * (assistPause ? 0.24 : 0.30)) % 2;
+  const seg = cycle <= 1 ? cycle : 2 - cycle;
+  // Hold flush at Floor 3 (seg <= 0.18) and Floor 4 (seg >= 0.82) so boarding and stepping off feel effortless.
+  const travel = Math.max(0, Math.min(1, (seg - 0.18) / 0.64));
+  const eased = travel * travel * (3 - 2 * travel);
+  return FLOOR3_LIFT_RAIL.bottomY + (FLOOR3_LIFT_RAIL.topY - FLOOR3_LIFT_RAIL.bottomY) * eased;
+}
 
 const IVY_GRIP_ZONES = [
   { x0: 100, x1: 340, y0: 196, y1: 336 },
@@ -118,7 +130,7 @@ function getSystemClockParts() {
     seconds,
     isNight: hours24 < 6 || hours24 >= 18,
     label: `${hh}:${mm}:${ss}`,
-    hourAngle: -Math.PI * 0.5 + ((hours12 + minutes / 60) * Math.PI * 2) / 12,
+    hourAngle: -Math.PI * 0.5 + ((hours12 + minutes / 60 + seconds / 3600) * Math.PI * 2) / 12,
     minuteAngle: -Math.PI * 0.5 + ((minutes + seconds / 60) * Math.PI * 2) / 60,
     secondAngle: -Math.PI * 0.5 + (seconds * Math.PI * 2) / 60,
   };
@@ -230,10 +242,13 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     hitstopTimer: 0,
     shakeTimer: 0,
 
-    // Giant brass sweeping catwalk arm (Floor 3 lift-beam, visually distinct from the real system-time clock hands!)
+    // Sweeping lift gondola phase + real system-time dial state
     handPhase: 0,
-    handAngle: Math.PI, // Math.PI = 9-o'clock left level; Math.PI * 1.5 = 12-o'clock top!
+    handAngle: Math.PI,
     handPauseTimer: 0,
+    liftY: FLOOR3_LIFT_RAIL.bottomY,
+    prevLiftY: FLOOR3_LIFT_RAIL.bottomY,
+    ridingLift: false,
 
     // Real coupled clockwork simulation synced to local system seconds!
     mechPhase: 0,
@@ -730,30 +745,11 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     audio?.playBell?.(guidance.tier);
   }
   if (guidance.shouldStorySave) {
-    // L5 Heroic Counterweight Lift Basket advances ONLY the stuck floor cleanly!
-    audio?.playUpdraftWhoosh?.();
-    if (state.beat < 4) {
-      const nextBeat = state.beat + 1;
-      const cp = checkpointForSavedBeat(nextBeat);
-      state.px = cp.x;
-      state.py = cp.y;
-      state.pvx = 0;
-      state.pvy = 0;
-      state.hx = cp.x - 22;
-      state.hy = cp.y;
-      if (nextBeat >= 2) state.rope1Dropped = true;
-      if (nextBeat >= 3) state.rope2Dropped = true;
-      advanceTowerFloor(state, nextBeat, audio, helpers);
-    } else {
-      state.px = 248;
-      state.py = BALCONY_SUMMIT_Y;
-      state.hx = 232;
-      state.hy = BALCONY_SUMMIT_Y;
-      state.finalePhase = "wrist_catch";
-      state.finaleTimer = 0;
-      audio?.playBridgeCrack?.();
+    // Never teleport players across floors! Instead widen Lift Gondola dwell assist & pulse gentle hint.
+    if (state.beat === 3 && state.heroLineTimer <= 0.2) {
+      state.heroLine = "Step onto the brass chain lift right here to ride straight up to Floor 4.";
+      state.heroLineTimer = 4.2;
     }
-    return;
   }
 
   // Step 3: Coupled Clockwork Heartbeat, Brake Calipers, Real System Second Tick, & Floor 3 Lift Beam!
@@ -799,24 +795,11 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     }
   }
 
-  // Sweeping Floor 3 Brass Catwalk Arm (distinct from real system-time clock hands so puzzle never locks!)
-  if (state.handPauseTimer > 0) {
-    state.handPauseTimer = Math.max(0, state.handPauseTimer - dt);
-  } else {
-    const prevCycle = Math.sin(state.handPhase);
-    const armRate = (guidance.shouldAssist ? 0.88 : 1.18) * mechSpeedScale;
-    state.handPhase += dt * armRate;
-    const nextCycle = Math.sin(state.handPhase);
-    const norm = (nextCycle + 1) * 0.5;
-    state.handAngle = Math.PI + norm * (Math.PI * 0.54);
-    if (guidance.shouldAssist && Math.sign(prevCycle) !== Math.sign(nextCycle)) {
-      state.handPauseTimer = 0.55;
-    }
-  }
-  const handTipX = CLOCK_PIVOT.cx + Math.cos(state.handAngle) * CLOCK_PIVOT.handLength;
-  const handTipY = CLOCK_PIVOT.cy + Math.sin(state.handAngle) * CLOCK_PIVOT.handLength;
-  const handMidX = CLOCK_PIVOT.cx + Math.cos(state.handAngle) * (CLOCK_PIVOT.handLength * 0.66);
-  const handMidY = CLOCK_PIVOT.cy + Math.sin(state.handAngle) * (CLOCK_PIVOT.handLength * 0.66);
+  // Vertical Clockwork Brass Counterweight Lift Gondola connecting Floor 3 (y=636) directly to Floor 4 (y=368)!
+  state.prevLiftY = state.liftY ?? FLOOR3_LIFT_RAIL.bottomY;
+  state.liftY = computeLiftPlatformY(state.mechPhase || 0, guidance.shouldAssist);
+  const handTipX = CLOCK_PIVOT.cx;
+  const handTipY = CLOCK_PIVOT.cy;
 
   // Step 4: Floor 4 Belfry Wind Gust Cycle + REAL Damped Pendulum Physics for Banners & Hanging Lanterns!
   if (state.py <= FLOOR4_BELFRY_DECK_Y + 24) {
@@ -879,7 +862,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (compassTick.shouldNudge && state.heroLineTimer <= 0.2) {
     state.heroLine =
       state.beat === 3
-        ? "Hop on the brass arm at 9 o'clock and ride it up."
+        ? "Step onto the brass chain lift beside the dial to ride straight up."
         : "Stand at the chalk mark so I can boost you up.";
     state.heroLineTimer = 4.4;
   }
@@ -905,12 +888,13 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   }
 
   if (jumpHeld && !state.jumpLatch && !state.grippingIvy) {
-    if (state.pOnGround || state.ridingHand || state.ridingPendulum || state.jumpsLeft > 0) {
-      state.pvy = state.pOnGround || state.ridingHand || state.ridingPendulum ? -224 : -204;
-      if (!state.pOnGround && !state.ridingHand && !state.ridingPendulum) state.jumpsLeft = Math.max(0, state.jumpsLeft - 1);
+    if (state.pOnGround || state.ridingHand || state.ridingLift || state.ridingPendulum || state.jumpsLeft > 0) {
+      state.pvy = state.pOnGround || state.ridingHand || state.ridingLift || state.ridingPendulum ? -224 : -204;
+      if (!state.pOnGround && !state.ridingHand && !state.ridingLift && !state.ridingPendulum) state.jumpsLeft = Math.max(0, state.jumpsLeft - 1);
       else state.jumpsLeft = 1;
       state.pOnGround = false;
       state.ridingHand = false;
+      state.ridingLift = false;
       state.ridingPendulum = false;
       audio?.playJump?.();
     }
@@ -928,17 +912,17 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     if (Math.abs(state.px - pendBob.x) > 28) {
       state.ridingPendulum = false;
     }
-  } else if (state.ridingHand) {
-    // Ride smoothly along the sweeping brass Minute Hand!
-    state.px = Math.max(64, Math.min(416, handMidX + moveDir * 16));
-    state.py = handMidY - 2;
+  } else if (state.ridingLift) {
+    // Ride smoothly on the wide vertical Brass Counterweight Lift Gondola straight to Floor 4!
+    state.px = Math.max(52, Math.min(428, state.px + state.pvx * dt));
+    state.py = state.liftY;
     state.pvy = 0;
     state.pOnGround = true;
     state.jumpsLeft = 2;
-    // Step seamlessly off onto Floor 4 Belfry Deck near 12-o'clock!
-    if (handMidY <= FLOOR4_BELFRY_DECK_Y + 14 && handMidX >= 184) {
-      state.ridingHand = false;
-      state.px = Math.max(204, Math.min(360, handMidX));
+    if (Math.abs(state.px - FLOOR3_LIFT_RAIL.x) > FLOOR3_LIFT_RAIL.w * 0.5 + 8) {
+      state.ridingLift = false;
+    } else if (state.liftY <= FLOOR4_BELFRY_DECK_Y + 2 && state.px >= 176) {
+      state.ridingLift = false;
       state.py = FLOOR4_BELFRY_DECK_Y;
     }
   } else {
@@ -947,9 +931,22 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     state.py += state.pvy * dt;
     state.pOnGround = false;
 
-    // Collide downward with static stone ledges (including generous 8px top-edge mantle forgiveness!)
+    // Collide downward / board the vertical Clockwork Brass Lift Gondola (CHECKED BEFORE STATIC_LEDGES so walking on works!).
     if (state.pvy >= 0) {
-      for (const ledge of STATIC_LEDGES) {
+      const halfLiftW = FLOOR3_LIFT_RAIL.w * 0.5 + 4;
+      if (state.beat >= 3 && Math.abs(state.px - FLOOR3_LIFT_RAIL.x) <= halfLiftW) {
+        if (sweepCrossedY(prevPy, state.py, state.liftY, 10, 8) || Math.abs(state.py - state.liftY) <= 6) {
+          state.ridingLift = true;
+          state.py = state.liftY;
+          state.pvy = 0;
+          state.pOnGround = true;
+          state.jumpsLeft = 2;
+          audio?.playNoteRing?.(3);
+        }
+      }
+
+      // Collide downward with static stone ledges (including generous 8px top-edge mantle forgiveness!)
+      if (!state.ridingLift) for (const ledge of STATIC_LEDGES) {
         if (state.px >= ledge.x - 6 && state.px <= ledge.x + ledge.w + 6) {
           if (sweepCrossedY(prevPy, state.py, ledge.y, 8, 2)) {
             state.py = ledge.y;
@@ -991,22 +988,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
         }
       }
 
-      // Collide downward with the Giant Brass Minute Hand bridge!
-      if (!state.pOnGround) {
-        for (const frac of [0.45, 0.66, 0.88]) {
-          const segX = CLOCK_PIVOT.cx + Math.cos(state.handAngle) * (CLOCK_PIVOT.handLength * frac);
-          const segY = CLOCK_PIVOT.cy + Math.sin(state.handAngle) * (CLOCK_PIVOT.handLength * frac);
-          if (Math.abs(state.px - segX) <= 24 && prevPy <= segY + 10 && state.py >= segY - 4) {
-            state.ridingHand = true;
-            state.py = segY - 2;
-            state.pvy = 0;
-            state.pOnGround = true;
-            state.jumpsLeft = 2;
-            audio?.playNoteRing?.(3);
-            break;
-          }
-        }
-      }
+      // Keep Floor 3 lift check clean; primary boarding already ran above STATIC_LEDGES.
     }
   }
 
@@ -1017,7 +999,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     triggerTowerSlipReset(
       state,
       state.beat === 3
-        ? "MISSED THE BRASS ARM! HOP ON AT 9-O'CLOCK WHEN IT SWINGS LEVEL!"
+        ? "MISSED THE CHAIN LIFT! BOARD RIGHT BESIDE THE DIAL TO RIDE UP!"
         : "SLIPPED IN THE BELFRY GUST! HOLD [S / E] ON IVY STONES!",
       audio,
       helpers
@@ -1107,8 +1089,11 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     return;
   }
 
-  // Smooth vertical camera tracking
-  const desiredCamY = Math.max(0, Math.min(SHAFT_HEIGHT - 270, state.py - 168));
+  // Smooth vertical camera tracking (frames the FULL Floor 3 Great Clock Dial cleanly below the top HUD bar!)
+  const onFloor3Dial = state.py >= 520 && state.py <= 646 && state.beat >= 3;
+  const desiredCamY = onFloor3Dial
+    ? 378
+    : Math.max(0, Math.min(SHAFT_HEIGHT - 270, state.py - 168));
   state.camY = expDamp(state.camY, desiredCamY, 6.5, dt);
   clampChapterActor(state, "px", "py", "pvx", "pvy", { minX: 48, maxX: 432, minY: 16, maxY: BASE_COURTYARD_Y + 4 }, 108, BASE_COURTYARD_Y);
   state.hudProgress = Math.max(
@@ -1854,88 +1839,86 @@ function drawTowerMasonryShell(ctx, imgs, time, camY, state) {
 }
 
 function drawGreatClockDial(ctx, cx, cy, time, state, drawPixelText) {
-  // Step 1: Monumental stained-glass cathedral clock face synced to REAL local system time (Hour, Minute, Second + HH:MM:SS plaque)
-  // plus the separate sweeping Floor 3 open-truss Brass Maintenance Catwalk Arm!
+  // Step 1: Pure, unobstructed monumental stained-glass cathedral clock face synced EXACTLY to local system time!
+  // Includes real meshing internal clockwork gears visible behind glass, rivets & live HH:MM:SS plaque (zero fake 4th arm!).
   const sysClock = getSystemClockParts();
-  const handAngle = state.handAngle ?? Math.PI;
-  const aura = ctx.createRadialGradient(cx, cy, 30, cx, cy, 148);
+  const outerR = 96;
+  const faceR = 82;
+  const gMain = state.gearAngleMain || 0;
+
+  const aura = ctx.createRadialGradient(cx, cy, 24, cx, cy, outerR + 30);
   aura.addColorStop(0, "rgba(255, 232, 168, 0.24)");
-  aura.addColorStop(0.65, "rgba(250, 214, 114, 0.10)");
+  aura.addColorStop(0.65, "rgba(250, 214, 114, 0.09)");
   aura.addColorStop(1, "rgba(250, 214, 114, 0)");
   ctx.fillStyle = aura;
   ctx.beginPath();
-  ctx.arc(cx, cy, 148, 0, Math.PI * 2);
+  ctx.arc(cx, cy, outerR + 30, 0, Math.PI * 2);
   ctx.fill();
 
-  // Outer stone surround & gilded bronze bezel
+  // Outer carved stone bezel with 16 burnished brass bolts
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
-  ctx.arc(cx, cy, 126, 0, Math.PI * 2);
+  ctx.arc(cx, cy, outerR + 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#565672";
   ctx.beginPath();
-  ctx.arc(cx, cy, 122, 0, Math.PI * 2);
+  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
   ctx.fill();
+  for (let b = 0; b < 16; b++) {
+    const ba = (b * Math.PI * 2) / 16;
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(Math.round(cx + Math.cos(ba) * (outerR - 6)) - 1, Math.round(cy + Math.sin(ba) * (outerR - 6)) - 1, 3, 3);
+  }
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
-  ctx.arc(cx, cy, 116, 0, Math.PI * 2);
+  ctx.arc(cx, cy, faceR + 4, 0, Math.PI * 2);
   ctx.fill();
 
-  // Warm backlit stained-glass alabaster dial gradient
-  const dialGrad = ctx.createRadialGradient(cx, cy - 12, 8, cx, cy, 112);
-  dialGrad.addColorStop(0.0, "rgba(255, 240, 194, 0.42)");
-  dialGrad.addColorStop(0.65, "rgba(229, 178, 92, 0.24)");
-  dialGrad.addColorStop(1.0, "rgba(62, 54, 92, 0.62)");
+  // Dark clockwork recess housing visible interlocking gears BEHIND the translucent glass face!
+  ctx.fillStyle = "#1e1a2e";
+  ctx.beginPath();
+  ctx.arc(cx, cy, faceR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, faceR - 2, 0, Math.PI * 2);
+  ctx.clip();
+  drawBrassGear(ctx, cx - 28, cy - 18, 28, -gMain * (34 / 28), true);
+  drawBrassGear(ctx, cx + 26, cy - 14, 24, gMain * (34 / 24), true);
+  drawBrassGear(ctx, cx + 10, cy + 28, 32, -gMain * (34 / 32), true);
+  drawBrassGear(ctx, cx - 32, cy + 24, 18, gMain * (34 / 18), true);
+  ctx.restore();
+
+  // Warm backlit stained-glass alabaster dial wash
+  const dialGrad = ctx.createRadialGradient(cx, cy - 10, 6, cx, cy, faceR);
+  dialGrad.addColorStop(0.0, "rgba(255, 240, 194, 0.34)");
+  dialGrad.addColorStop(0.62, "rgba(229, 178, 92, 0.16)");
+  dialGrad.addColorStop(1.0, "rgba(44, 38, 72, 0.56)");
   ctx.fillStyle = dialGrad;
   ctx.beginPath();
-  ctx.arc(cx, cy, 112, 0, Math.PI * 2);
+  ctx.arc(cx, cy, faceR, 0, Math.PI * 2);
   ctx.fill();
-
-  // 12 alternating jewel-toned stained-glass rose petals around inner dial
-  const petalCols = ["rgba(72, 108, 168, 0.22)", "rgba(229, 150, 56, 0.22)", "rgba(182, 86, 116, 0.20)"];
-  for (let p = 0; p < 12; p++) {
-    const a0 = (p * Math.PI) / 6 - Math.PI / 12;
-    const a1 = a0 + Math.PI / 6;
-    ctx.fillStyle = petalCols[p % petalCols.length];
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, 88, a0, a1);
-    ctx.closePath();
-    ctx.fill();
-  }
 
   // Inner concentric brass rings & gothic rose-window tracery
   ctx.strokeStyle = "#d9a86c";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+  ctx.arc(cx, cy, faceR - 14, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = "rgba(217, 168, 108, 0.55)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 64, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(250, 214, 114, 0.45)";
+  ctx.strokeStyle = "rgba(217, 168, 108, 0.45)";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 42, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 12 radial leaded mullion spokes + 60 minute ticks + Roman cardinal plaques!
+  // 60 precise minute ticks + 12 radial hour marks + Roman cardinal plaques (XII clearly uncovered!)
   for (let tick = 0; tick < 60; tick++) {
     const a = (tick * Math.PI * 2) / 60 - Math.PI * 0.5;
     const isHour = tick % 5 === 0;
     if (isHour) {
-      ctx.strokeStyle = "rgba(27, 18, 36, 0.65)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(a) * 112, cy + Math.sin(a) * 112);
-      ctx.stroke();
-      const tx = Math.round(cx + Math.cos(a) * 100);
-      const ty = Math.round(cy + Math.sin(a) * 100);
-      const isCard = tick % 15 === 0;
-      if (isCard && drawPixelText) {
+      const tx = Math.round(cx + Math.cos(a) * (faceR - 11));
+      const ty = Math.round(cy + Math.sin(a) * (faceR - 11));
+      if (tick % 15 === 0 && drawPixelText) {
         const roman = tick === 0 ? "XII" : tick === 15 ? "III" : tick === 30 ? "VI" : "IX";
         const rw = roman.length * 4 + 6;
         ctx.fillStyle = "#1b1224";
@@ -1947,126 +1930,137 @@ function drawGreatClockDial(ctx, cx, cy, time, state, drawPixelText) {
       } else {
         ctx.fillStyle = "#1b1224";
         ctx.fillRect(tx - 3, ty - 3, 6, 6);
-        ctx.fillStyle = "#d9a86c";
+        ctx.fillStyle = "#fad672";
         ctx.fillRect(tx - 2, ty - 2, 4, 4);
       }
     } else {
-      ctx.fillStyle = "rgba(250, 214, 114, 0.62)";
-      ctx.fillRect(Math.round(cx + Math.cos(a) * 106), Math.round(cy + Math.sin(a) * 106), 1, 1);
+      ctx.fillStyle = "rgba(250, 214, 114, 0.65)";
+      ctx.fillRect(Math.round(cx + Math.cos(a) * (faceR - 6)), Math.round(cy + Math.sin(a) * (faceR - 6)), 1, 1);
     }
   }
 
-  // Ornate riveted brass Chronometer Plaque inside lower dial showing live local system time HH:MM:SS!
+  // Ornate riveted brass Chronometer Plaque showing exact local system time HH:MM:SS
   if (drawPixelText) {
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(cx - 27, cy + 48, 54, 13);
+    ctx.fillRect(cx - 27, cy + 32, 54, 13);
     ctx.strokeStyle = "#d9a86c";
     ctx.lineWidth = 1;
-    ctx.strokeRect(cx - 26.5, cy + 48.5, 53, 12);
-    drawPixelText(ctx, cx - 16, cy + 52, sysClock.label, "#fad672", "#1b1224");
+    ctx.strokeRect(cx - 26.5, cy + 32.5, 53, 12);
+    drawPixelText(ctx, cx - 16, cy + 36, sysClock.label, "#fad672", "#1b1224");
     ctx.fillStyle = state.tickFlashTimer > 0 ? "#fad672" : "#3f7a62";
-    ctx.fillRect(cx - 23, cy + 53, 3, 3);
+    ctx.fillRect(cx - 23, cy + 37, 3, 3);
   }
 
-  // Real System-Time Hand 1: Burnished Bronze HOUR Hand (len = 58px)
+  // Real System-Time Hand 1: Burnished Bronze HOUR Hand (len = 44px, crisp pointed tip!)
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(sysClock.hourAngle);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-6, -4, 62, 8);
+  ctx.beginPath(); ctx.moveTo(-6, -4); ctx.lineTo(36, -3); ctx.lineTo(46, 0); ctx.lineTo(36, 3); ctx.lineTo(-6, 4); ctx.closePath(); ctx.fill();
   ctx.fillStyle = "#b0723b";
-  ctx.fillRect(-4, -3, 58, 6);
+  ctx.fillRect(-4, -2.5, 40, 5);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(8, -2, 44, 3);
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(40, -1, 6, 2);
+  ctx.beginPath(); ctx.moveTo(6, -1.5); ctx.lineTo(35, -1.5); ctx.lineTo(43, 0); ctx.lineTo(35, 1.5); ctx.lineTo(6, 1.5); ctx.closePath(); ctx.fill();
   ctx.restore();
 
-  // Real System-Time Hand 2: Slender Cathedral Silver-Gold MINUTE Hand (len = 88px)
+  // Real System-Time Hand 2: Slender Cathedral Silver-Gold MINUTE Hand (len = 66px, pointed!)
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(sysClock.minuteAngle);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-8, -3, 94, 6);
-  ctx.fillStyle = "#d9a86c";
-  ctx.fillRect(-6, -2, 90, 4);
+  ctx.beginPath(); ctx.moveTo(-8, -3); ctx.lineTo(56, -2); ctx.lineTo(68, 0); ctx.lineTo(56, 2); ctx.lineTo(-8, 3); ctx.closePath(); ctx.fill();
   ctx.fillStyle = "#fff4e2";
-  ctx.fillRect(6, -1, 78, 2);
+  ctx.beginPath(); ctx.moveTo(-4, -1); ctx.lineTo(55, -1); ctx.lineTo(64, 0); ctx.lineTo(55, 1); ctx.lineTo(-4, 1); ctx.closePath(); ctx.fill();
   ctx.restore();
 
-  // Real System-Time Hand 3: Crisp Crimson Counterweighted SECOND Hand (len = 98px, steps every real second!)
+  // Real System-Time Hand 3: Crisp Crimson Counterweighted SECOND Hand (len = 72px, steps every real second!)
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(sysClock.secondAngle);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-18, -2, 114, 4);
+  ctx.fillRect(-16, -2, 88, 4);
   ctx.fillStyle = "#d83e3b";
-  ctx.fillRect(-16, -1, 110, 2);
+  ctx.fillRect(-14, -1, 84, 2);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(-19, -3, 6, 6);
-  ctx.restore();
-
-  // Rideable Floor 3 Sweeping Brass Maintenance Catwalk Truss (open lattice bridge, visually distinct from clock hands!)
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(handAngle);
-  ctx.fillStyle = "#1b1224";
-  ctx.beginPath();
-  ctx.arc(-18, 0, 8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#d9a86c";
-  ctx.beginPath();
-  ctx.arc(-18, 0, 6, 0, Math.PI * 2);
-  ctx.fill();
-  // Open-truss upper & lower brass chords + diagonal lattice struts + sunlit catwalk tread
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-12, -8, CLOCK_PIVOT.handLength + 14, 16);
-  ctx.fillStyle = "#221a30";
-  ctx.fillRect(6, -4, CLOCK_PIVOT.handLength - 14, 8);
-  ctx.fillStyle = "#b0723b";
-  ctx.fillRect(-10, -7, CLOCK_PIVOT.handLength + 10, 3);
-  ctx.fillRect(-10, 4, CLOCK_PIVOT.handLength + 10, 3);
-  ctx.fillStyle = "#fad672";
-  ctx.fillRect(8, -7, CLOCK_PIVOT.handLength - 12, 2);
-  ctx.fillStyle = "#fff4e2";
-  ctx.fillRect(10, -7, CLOCK_PIVOT.handLength - 20, 1);
-  for (let dx = 12; dx < CLOCK_PIVOT.handLength - 12; dx += 16) {
-    ctx.strokeStyle = "#d9a86c";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(dx, -4); ctx.lineTo(dx + 12, 4);
-    ctx.moveTo(dx + 12, -4); ctx.lineTo(dx, 4);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "#1b1224";
-  ctx.beginPath();
-  ctx.moveTo(CLOCK_PIVOT.handLength - 4, -9);
-  ctx.lineTo(CLOCK_PIVOT.handLength + 14, 0);
-  ctx.lineTo(CLOCK_PIVOT.handLength - 4, 9);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "#fad672";
-  ctx.beginPath();
-  ctx.moveTo(CLOCK_PIVOT.handLength - 2, -6);
-  ctx.lineTo(CLOCK_PIVOT.handLength + 10, 0);
-  ctx.lineTo(CLOCK_PIVOT.handLength - 2, 6);
-  ctx.closePath();
-  ctx.fill();
+  ctx.fillRect(-17, -3, 6, 6);
   ctx.restore();
 
   // Ornate central sun-boss pivot cap
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
-  ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 10, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#d9a86c";
   ctx.beginPath();
-  ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#fad672";
   ctx.beginPath();
-  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
   ctx.fill();
+
+  // Subtle curved glass reflection sweep on upper-left quadrant
+  ctx.strokeStyle = "rgba(255, 244, 226, 0.14)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, faceR - 9, Math.PI * 1.08, Math.PI * 1.42);
+  ctx.stroke();
+
+  // Step 2: Vertical Brass Chain Counterweight Lift Gondola (Floor 3 y=636 <-> Floor 4 y=368, unmistakable climb!)
+  const rx = FLOOR3_LIFT_RAIL.x;
+  const rw = FLOOR3_LIFT_RAIL.w;
+  const railTop = FLOOR3_LIFT_RAIL.topY - 26;
+  const railBot = FLOOR3_LIFT_RAIL.bottomY + 6;
+  for (const sideOff of [-rw * 0.5 + 2, rw * 0.5 - 2]) {
+    const px = Math.round(rx + sideOff);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(px - 3, railTop, 6, railBot - railTop);
+    ctx.fillStyle = "#6e4e34";
+    ctx.fillRect(px - 2, railTop, 4, railBot - railTop);
+    ctx.fillStyle = "#8a603a";
+    const linkOff = Math.floor((state.mechPhase || 0) * 16) % 10;
+    for (let cyLink = railTop + linkOff; cyLink < railBot; cyLink += 10) {
+      ctx.fillRect(px - 1, cyLink, 2, 4);
+    }
+  }
+  // Upper sprocket drive pulley wheels at top of lift shaft
+  for (const sideOff of [-rw * 0.5 + 2, rw * 0.5 - 2]) {
+    drawBrassGear(ctx, rx + sideOff, railTop + 4, 9, (state.mechPhase || 0) * 1.6, false);
+  }
+  // Animated glowing golden up-chevron signposts showing the ride path from Floor 3 straight to Floor 4!
+  for (let ai = 0; ai < 3; ai++) {
+    const pulse = Math.sin(time * 4.5 - ai * 1.1) > 0.1;
+    const ay = Math.round(FLOOR3_LIFT_RAIL.bottomY - 52 - ai * 74);
+    ctx.strokeStyle = pulse ? "#fad672" : "rgba(250, 214, 114, 0.32)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(rx - 7, ay + 5);
+    ctx.lineTo(rx, ay - 2);
+    ctx.lineTo(rx + 7, ay + 5);
+    ctx.stroke();
+  }
+  // Rideable wooden-and-brass Gondola Deck with glowing lantern rail & riveted corner brackets
+  const ly = Math.round(state.liftY ?? FLOOR3_LIFT_RAIL.bottomY);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(rx - rw * 0.5 - 1, ly - 1, rw + 2, 12);
+  ctx.fillStyle = "#864f3b";
+  ctx.fillRect(rx - rw * 0.5, ly, rw, 9);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(rx - rw * 0.5, ly, rw, 3);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(rx - rw * 0.5 + 2, ly, rw - 4, 1);
+  // Corner lanterns & brass safety railing
+  for (const postOff of [-rw * 0.5 + 2, rw * 0.5 - 2]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(rx + postOff - 2, ly - 18, 4, 18);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(rx + postOff - 1, ly - 17, 2, 16);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(rx + postOff - 2, ly - 22, 4, 5);
+  }
+  if (drawPixelText && state.beat === 3 && Math.abs(state.py - FLOOR3_LIFT_RAIL.bottomY) <= 18 && !state.ridingLift) {
+    drawPixelText(ctx, rx - 14, Math.min(ly - 50, FLOOR3_LIFT_RAIL.bottomY - 56), "RIDE UP", "#fad672", "#1b1224");
+  }
 }
 
 function drawTowerLedgeSupports(ctx, ledge) {
@@ -2380,13 +2374,16 @@ export function drawTowerChapter(
   ctx.fillStyle = state.gustState === "calm" ? "#8ca3d1" : "#f26b4a";
   ctx.fillRect(396 - pennantWave, 234, pennantWave, 7);
   if (state.finalePhase === "none" && state.gustState !== "calm" && drawPixelText) {
+    // Centered crisp alert just beneath the HUD bar (never clipped by screen edges or pennant).
     const gw = 128;
+    const gx = Math.round(240 - gw * 0.5);
+    const gy = Math.round(camY + 31);
     ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
-    ctx.fillRect(262, 236, gw, 12);
+    ctx.fillRect(gx, gy, gw, 12);
     ctx.strokeStyle = "#fad672";
     ctx.lineWidth = 1;
-    ctx.strokeRect(262.5, 236.5, gw - 1, 11);
-    drawPixelText(ctx, 268, 240, "WIND GUST! HOLD [S / E] GRIP!", "#fad672", "#1b1224");
+    ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, 11);
+    drawPixelText(ctx, gx + 6, gy + 4, "WIND GUST! HOLD [S / E] GRIP!", "#fad672", "#1b1224");
   }
 
   // Static Stone Ledges with carved stone corbel supports!
@@ -2644,6 +2641,10 @@ export function drawTowerChapter(
     } else {
       const isTouch = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
       const ctrlText = isTouch ? "D-PAD MOVE  UP x2  A BOOST/ROPE  DOWN IVY" : "[A/D] MOVE  [W] x2  [E] BOOST/ROPE  [S] IVY";
+      const cw = ctrlText.length * 4 + 12;
+      const cx0 = Math.round(240 - cw * 0.5);
+      ctx.fillStyle = "rgba(27, 18, 36, 0.84)";
+      ctx.fillRect(cx0, 253, cw, 11);
       drawPixelText(
         ctx,
         Math.round(240 - ctrlText.length * 2),
