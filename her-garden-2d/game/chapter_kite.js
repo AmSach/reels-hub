@@ -372,6 +372,7 @@ function advanceKiteBeat(state, nextBeat, audio, helpers) {
   const statsObj = helpers?.stats || state._localStats;
   state.beat = nextBeat;
   state.beatTimer = 0;
+  state.stringCrossed = false;
   state.stringCrossTimer = 0;
   state.rings = [];
   recordBeatCleared(statsObj, "kite", nextBeat);
@@ -1151,21 +1152,23 @@ export function drawKiteChapter(
   const poppySag = (state.tugSmearTimer > 0 ? 11 : 22) + drawBreeze * 0.7;
   const poppyCurve = buildKiteStringCurve(poppyHandX, poppyHandY, state.poppyKiteX, state.poppyKiteY + 5, poppySag, -12, 6);
 
-  ctx.strokeStyle = state.stringCrossed ? "#f26b4a" : "#c9ebf2";
+  const showStringCross = Boolean(state.beat >= 2 && state.beat < 4 && state.stringCrossed);
+
+  ctx.strokeStyle = showStringCross ? "#f26b4a" : "#c9ebf2";
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(heroHandX, heroHandY);
   ctx.quadraticCurveTo(heroCurve.ctrlX, heroCurve.ctrlY, state.heroKiteX, state.heroKiteY + 5);
   ctx.stroke();
 
-  ctx.strokeStyle = state.stringCrossed ? "#fad672" : "rgba(255, 244, 226, 0.86)";
+  ctx.strokeStyle = showStringCross ? "#fad672" : "rgba(255, 244, 226, 0.86)";
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(poppyHandX, poppyHandY);
   ctx.quadraticCurveTo(poppyCurve.ctrlX, poppyCurve.ctrlY, state.poppyKiteX, state.poppyKiteY + 5);
   ctx.stroke();
 
-  if (state.stringCrossed) {
+  if (showStringCross) {
     const cx = Math.round(state.stringCrossX);
     const cy = Math.round(state.stringCrossY);
     const pulseR = 6 + Math.sin(time * 24) * 2.5;
@@ -1266,7 +1269,7 @@ export function drawKiteChapter(
       const heroWalking = Math.abs(state.hvx || 0) > 5;
       const heroCol = sittingAfterglow
         ? 4
-        : isHurt || state.stringCrossed
+        : isHurt || showStringCross
           ? 6
           : heroWalking
             ? 1 + (Math.floor(state.hWalkPhase || 0) % 2)

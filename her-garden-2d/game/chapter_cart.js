@@ -1170,19 +1170,20 @@ export function drawCartChapter(
     }
   }
 
-  // Painted dirt chevron curve indicators lifted into a crisp dark pill above the cart (never overlaps wheels!).
+  // Painted dirt chevron curve indicators tucked on the dirt cross-section below the wheels (never overlaps riders or bubbles!).
   for (const cz of CURVE_ZONES) {
     if (state.trackX >= cz.startX - 130 && state.trackX <= cz.endX) {
       const chevX = Math.max(48, Math.min(432, Math.round(worldToScreenX(Math.max(cz.startX, state.trackX + 54)))));
       if (drawPixelText) {
         const leanLbl = cz.pushDir > 0 ? "<< LEAN [A]" : "LEAN [D] >>";
         const lw = leanLbl.length * 4 + 10;
+        const pillY = BASE_GROUND_Y + 14;
         ctx.fillStyle = "rgba(27, 18, 36, 0.90)";
-        ctx.fillRect(Math.round(chevX - lw * 0.5), BASE_GROUND_Y - 82, lw, 10);
+        ctx.fillRect(Math.round(chevX - lw * 0.5), pillY, lw, 10);
         ctx.strokeStyle = "#fad672";
         ctx.lineWidth = 1;
-        ctx.strokeRect(Math.round(chevX - lw * 0.5) + 0.5, BASE_GROUND_Y - 81.5, lw - 1, 9);
-        drawPixelText(ctx, Math.round(chevX - leanLbl.length * 2), BASE_GROUND_Y - 79, leanLbl, "#fad672", "#1b1224");
+        ctx.strokeRect(Math.round(chevX - lw * 0.5) + 0.5, pillY + 0.5, lw - 1, 9);
+        drawPixelText(ctx, Math.round(chevX - leanLbl.length * 2), pillY + 3, leanLbl, "#fad672", "#1b1224");
       }
     }
   }

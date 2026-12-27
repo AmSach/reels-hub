@@ -7501,7 +7501,8 @@ function physicsStep(rawDt) {
       }
     }
   }
-  if (runtime.cat.awake && runtime.cat.x < GIANT_CAT.wokeX) {
+  const br04bDone = Boolean(runtime.stats?.memory?.bridgesSeen?.includes?.("BR-04b") || runtime.player.x > 6692);
+  if (!runtime.storyBridge && br04bDone && runtime.cat.awake && runtime.cat.x < GIANT_CAT.wokeX) {
     runtime.cat.x = Math.min(GIANT_CAT.wokeX, runtime.cat.x + 28 * dt);
     runtime.cat.wakeTimer = Math.max(0, runtime.cat.wakeTimer - dt);
   }
@@ -12885,7 +12886,7 @@ function render() {
   const goalEl = document.getElementById("goalTracker");
   if (goalEl) {
     const chaseHudVisible = Boolean(document.getElementById("chaseHud") && !document.getElementById("chaseHud").hidden);
-    const showGoal = !runtime.titleOpen && !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor && !runtime.spyglassView && !chaseHudVisible;
+    const showGoal = !runtime.titleOpen && !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.storyBridge && !runtime.indoor && !runtime.spyglassView && !chaseHudVisible;
     goalEl.hidden = !showGoal;
     goalEl.classList.toggle("glitch", false);
     if (showGoal) {
@@ -12895,15 +12896,15 @@ function render() {
   }
   const stealthEl = document.getElementById("stealthHud");
   if (stealthEl) {
-    const showStealth = !runtime.cutscene && !runtime.opening && !runtime.indoor && runtime.player.x >= 6380 && runtime.player.x < 6760 && !runtime.cat?.awake;
+    const showStealth = !runtime.cutscene && !runtime.opening && !runtime.storyBridge && !runtime.indoor && runtime.player.x >= 6380 && runtime.player.x < 6760 && !runtime.cat?.awake;
     stealthEl.hidden = !showStealth;
     if (showStealth) {
       const fill = document.getElementById("stealthFill");
       if (fill) fill.style.width = `${Math.round(Math.min(100, (runtime.noiseLevel || 0) * 100))}%`;
     }
   }
-  // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars).
-  if (!runtime.cutscene && !runtime.opening) {
+  // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars & story bridges).
+  if (!runtime.cutscene && !runtime.opening && !runtime.storyBridge) {
     const curBiome = biomeAt(runtime.player.x);
     const label = `${curBiome.act}: ${curBiome.name}`;
     const lw = label.length * 4 + 12;
@@ -12951,7 +12952,7 @@ function render() {
       ctx.fillRect(chipX + 3, 28, 2, 2);
     }
     // Contextual Poppy / Crystal task chip (superseded cleanly by top-left #goalTracker when active!).
-    const goalShown = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.indoor;
+    const goalShown = !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.storyBridge && !runtime.indoor;
     const popCount = Number(runtime.stats.items.poppies || 0);
     if (!goalShown && runtime.player.x < 1850 && popCount < 3) {
       drawPixelText(ctx, 10, 42, `POPPIES ${popCount}/3`, PAL.goldGlow, PAL.inkDeep);
