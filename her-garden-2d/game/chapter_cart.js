@@ -318,13 +318,13 @@ function advanceCartStage(state, nextBeat, audio, helpers) {
     state.stageBanner = "STAGE 2/4: ORCHARD FORK SIGNS";
     state.stageBannerTimer = 2.4;
     state.hudTitle = "CIDER CART - STAGE 2/4: FORK SIGNS";
-    state.heroLine = "Fork coming up - follow the chalk arrows!";
+    state.heroLine = "Track splits up ahead. Trust the chalk on the dirt, not the signs.";
     state.heroLineTimer = 4.6;
   } else if (nextBeat === 3) {
     state.stageBanner = "STAGE 3/4: CIDER-MILL TRESTLE";
     state.stageBannerTimer = 2.4;
     state.hudTitle = "CIDER CART - STAGE 3/4: MILL TRESTLE";
-    state.heroLine = "Low tunnel ahead - duck, then jump the gap!";
+    state.heroLine = "Mill roof's low ahead. Keep your head down, then jump the broken trestle.";
     state.heroLineTimer = 4.6;
   } else if (nextBeat === 4) {
     state.finalePhase = "one_wheel";
@@ -332,7 +332,7 @@ function advanceCartStage(state, nextBeat, audio, helpers) {
     state.stageBanner = "STAGE 4/4: HAY BALES AHEAD";
     state.stageBannerTimer = 2.2;
     state.hudTitle = "CIDER CART - STAGE 4/4: SAFE LANDING!";
-    state.heroLine = "Whoa - one wheel! Hold tight, hay bales right ahead!";
+    state.heroLine = "We just lost a wheel, hold on, aiming for the hay!";
     state.heroLineTimer = 2.6;
   }
 }
@@ -679,8 +679,8 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     if (state.heroLineTimer <= 0.4) {
       state.heroLine =
         activeFork.trueLane === "high"
-          ? "Chalk arrow points UP - take the High Lane!"
-          : "Chalk arrow points DOWN - stay on the Low Lane!";
+          ? "Chalk points up, go high!"
+          : "Chalk points down, stay low!";
       state.heroLineTimer = 2.2;
     }
   }

@@ -229,7 +229,7 @@ function triggerHeavePull(state, audio, helpers) {
   if (state.pullCount === 1) {
     state.hy = 212;
     state.px = Math.min(1845, state.px + 9);
-    state.heroLine = "Got the scarf - pull with me!";
+    state.heroLine = "Got the end, pull!";
     state.heroLineTimer = 2.4;
     setChapterPopup(state, "HEAVE 1/3 - KEEP PULLING!", 1.3);
     audio?.playSnowScoop?.(false);
@@ -307,7 +307,7 @@ export function interactIceChapter(state, audio, helpers) {
       state.pFacing = -1;
       state.poppyLine = state.broomExtended && !state.branchHookReady
         ? "Grab the scarf looped on your broom handle!"
-        : "Catch the scarf - both hands!";
+        : "Grab my scarf, both hands!";
       state.poppyLineTimer = 2.4;
       setChapterPopup(state, "SCARF CAUGHT!", 1.2);
       audio?.playCatchSnap?.();

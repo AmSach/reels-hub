@@ -26,7 +26,7 @@ export const MISSION_GUIDANCE_BANK = {
     tier3: "Got your wrist. Pulling you up onto the cliff.",
   },
   cart: {
-    tier1: "Wind spun that sign - check the chalk arrow on the dirt below it.",
+    tier1: "Wind spun the wooden sign. Check the chalk arrow on the dirt below it.",
     tier2: "Leaning out to steady the cart. Listen for my callouts.",
     tier3: "Hold on, cutting through the hay bale onto the mill track.",
   },
@@ -36,7 +36,7 @@ export const MISSION_GUIDANCE_BANK = {
     tier3: "The last fireflies followed the lantern in.",
   },
   rain_dance: {
-    tier1: "Watch the four puddles - whichever one lights up gold is next.",
+    tier1: "Watch the four puddles. Whichever one shimmers gold is next.",
     tier2: "I'll count the steps out loud with you.",
     tier3: "Caught you on that slip and turned it into the dip.",
   },
@@ -66,7 +66,7 @@ export const MISSION_GUIDANCE_BANK = {
     tier3: "Lowered the lift basket. Hop in beside me.",
   },
   coop: {
-    tier1: "Keep it simple - move together.",
+    tier1: "Stay right beside me and move together.",
     tier2: "Stay on my side of the path.",
     tier3: "Made it through.",
   },
@@ -76,7 +76,7 @@ export const MISSION_GUIDANCE_BANK = {
     tier3: "Hooked the scarf around a pine branch. Pull once.",
   },
   barkus: {
-    tier1: "Hit him when he stops to shake snow off - the gold rim does double.",
+    tier1: "Throw while he pauses to shake snow off. Gold snowballs hit twice as hard.",
     tier2: "Keeping his eyes on my broom and kicking snowballs your way.",
     tier3: "He tripped in the snowbank. Hit him with one more.",
   },

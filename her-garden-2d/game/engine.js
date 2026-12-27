@@ -304,6 +304,18 @@ import {
   drawMinigameWorldProps,
   stepRainNotes,
 } from "./minigames.js";
+import {
+  BROOK_SLUICE_POS,
+  GLASSHOUSE_THERMAL_ZONE,
+  RUIN_MOAT_PILLARS,
+  WINDMILL_UPDRAFT_ZONE,
+  createValleyMechanicsState,
+  drawValleyMechanicsBack,
+  drawValleyMechanicsFore,
+  getRuinMoatPillarTopY,
+  interactValleyMechanics,
+  stepValleyMechanics,
+} from "./valley_mechanics.js";
 
 // Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
 let VIRTUAL_W = 480;
@@ -1169,6 +1181,7 @@ const runtime = {
   afterimageCd: 0,
   ripples: [],
   skyLanterns: [],
+  valleyMechanics: createValleyMechanicsState(),
   djFireflies: [],
   gramoNoteTimer: 0,
   gramoBanner: "",
@@ -3327,6 +3340,9 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
+  if (interactValleyMechanics(runtime.valleyMechanics, runtime, rx, ry, allow, audio, { spawnRing, buzz, maxHeartsFor })) {
+    return;
+  }
   // 4) Wishing Well -> strictly 3 special wishes (with 1.6s pause) so coins & lanterns stay magical!
   for (const well of WISHING_WELLS) {
     if (allow("E WISH") && Math.abs(rx - (well.x + 20)) < 54 && Math.abs(ry - (well.y - 20)) < 44) {
@@ -5071,6 +5087,7 @@ function physicsStep(rawDt) {
   const targetMillRpm = (runtime.stats.memory?.windmillCranked ? 10.5 : 4.2) + (runtime.gust?.strength || 0) * 5.5;
   runtime.windmillRpm = (runtime.windmillRpm ?? 4.2) + (targetMillRpm - (runtime.windmillRpm ?? 4.2)) * Math.min(1, dt * 1.8);
   runtime.windmillPhase = ((runtime.windmillPhase || 0) + dt * runtime.windmillRpm) % 8;
+  stepValleyMechanics(runtime.valleyMechanics, runtime, dt, audio, { spawnRing });
   const targetCrank = runtime.stats.memory?.windmillCranked ? 0.65 : -0.55;
   runtime.windmillCrankAngle = (runtime.windmillCrankAngle ?? targetCrank) + (targetCrank - (runtime.windmillCrankAngle ?? targetCrank)) * Math.min(1, dt * 6.5);
   // Spring-damper vertical bounce for umbrella echo note catches.
@@ -6915,7 +6932,10 @@ function physicsStep(rawDt) {
   }
   // Vertical Updraft Wind Thermals (step/jump inside to SOAR skyward across rooftops & canyons!).
   runtime.updraftSoundCd = Math.max(0, runtime.updraftSoundCd - dt);
-  for (const up of UPDRAFTS) {
+  const activeUpdrafts = [...UPDRAFTS];
+  if (runtime.stats?.memory?.windmillCranked) activeUpdrafts.push(WINDMILL_UPDRAFT_ZONE);
+  if ((runtime.valleyMechanics?.ventOpenProg || 0) > 0.35) activeUpdrafts.push(GLASSHOUSE_THERMAL_ZONE);
+  for (const up of activeUpdrafts) {
     if (p.x >= up.x && p.x <= up.x + up.w && p.y >= up.topY && p.y <= up.baseY + 8) {
       const targetVy = holdJump ? -258 : -198;
       p.vy += (targetVy - p.vy) * Math.min(1, dt * 11);
@@ -7154,6 +7174,16 @@ function physicsStep(rawDt) {
         audio.playFrog();
         triggerMagicCleanse(p.x, p.y, "FROG FRIEND!", false);
         awardItem("pond_calm", 3 - Number(runtime.stats.items.pond_calm || 0), "Note 08 unlocked.");
+      }
+    }
+    if (!p.onGround && (runtime.valleyMechanics?.sluiceAnim || 0) > 0.35 && water && water.x0 === 416) {
+      if (p.x >= BROOK_SLUICE_POS.dryStoneX - 4 && p.x <= BROOK_SLUICE_POS.dryStoneX + 20) tryLand(207);
+    }
+    if (!p.onGround && runtime.valleyMechanics) {
+      for (let pi = 0; pi < RUIN_MOAT_PILLARS.length; pi++) {
+        const pillar = RUIN_MOAT_PILLARS[pi];
+        const topY = getRuinMoatPillarTopY(runtime.valleyMechanics, pi);
+        if (topY < 236 && p.x >= pillar.x - 4 && p.x <= pillar.x + pillar.w + 4 && tryLand(topY)) break;
       }
     }
     if (!p.onGround && water && water.stones.length > 0) {
@@ -8137,7 +8167,7 @@ function physicsStep(rawDt) {
         },
         onCrowCaw: (letter) => {
           audio.playBirdFlush?.();
-          runtime.magicPopups.push({ x: letter.x, y: letter.y - 22, text: "Now - jump.", timer: 0.85, maxLife: 0.85, color: PAL.goldGlow });
+          runtime.magicPopups.push({ x: letter.x, y: letter.y - 22, text: "JUMP NOW!", timer: 0.85, maxLife: 0.85, color: PAL.goldGlow });
         },
       });
       if (ne.t > 1.0 && Math.random() < 0.34) spawnDust(ne.x, ne.y, 1, PAL.goldGlow, "spark", 1);
@@ -10926,7 +10956,9 @@ function render() {
     ctx.fillRect(kx - 10, ky + 4 + Math.round(Math.sin(runtime.time * 8) * 2), 6, 2);
   }
   // Proximity [E] prompts for ALL interactive toys & landmarks!
+  drawValleyMechanicsBack(ctx, runtime.valleyMechanics, runtime, camX, VIRTUAL_W);
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
+  drawValleyMechanicsFore(ctx, runtime.valleyMechanics, runtime, camX, VIRTUAL_W);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
   // Subtle warm pixel pollen/firefly dust motes fading smoothly across the valley!
   for (let ai = 0; ai < 12; ai++) {
@@ -11111,7 +11143,7 @@ function render() {
     ctx.drawImage(imgs.envelope, -10, -8);
     ctx.restore();
     if (ne.t > 0.65 && !(runtime.openingHost?.active && runtime.openingHost.lineTimer > 0 && Math.abs(ne.x - runtime.openingHost.x) < 110)) {
-      drawWorldPrompt(ne.x, ne.y - 20, ne.crowState === "caw" || ne.crowState === "swoop" ? "Now - jump." : (ne.teasesLeft > 0 ? "JUMP / SHIFT!" : "WAIT FOR CAW!"), 5);
+      drawWorldPrompt(ne.x, ne.y - 20, ne.crowState === "caw" || ne.crowState === "swoop" ? "JUMP NOW!" : (ne.teasesLeft > 0 ? "JUMP / SHIFT!" : "WAIT FOR CAW!"), 5);
     }
   }
   const pxNow = runtime.player.x;
@@ -11924,7 +11956,7 @@ function render() {
       }
     }
     // Friendly befriended Barkus wagging happily by the east Wishing Tree root facing Poppy & R.!
-    if (runtime.stats.memory?.barkusBefriended && styledImgs.coupleDuet && runtime.player.x < FOREVER_PIER_X0 + 24) {
+    if (runtime.stats.memory?.barkusBefriended && styledImgs.coupleDuet) {
       const barkusX = Math.round(WISHING_BARKUS_X - camX);
       if (barkusX > -40 && barkusX < VIRTUAL_W + 40) {
         const bounceY = runtime.player.celebrating ? -Math.round(Math.abs(Math.sin(runtime.time * 7)) * 4) : 0;
@@ -12150,7 +12182,7 @@ function render() {
         enterDuet: [3, 7],
         exitDuet: [3, 8],
         enterBeats: [
-          { who: "R.", text: "Brake rope's gone - hop on the back!" },
+          { who: "R.", text: "Brake rope just snapped, hop on the back!" },
           { who: "Poppy", text: "Hold onto the crates, don't tip it!" },
         ],
         exitBeats: [
@@ -12174,7 +12206,7 @@ function render() {
         enterDuet: [2, 0],
         exitDuet: [1, 8],
         enterBeats: [
-          { who: "R.", text: "Mist is thick in here - stay close to my coat." },
+          { who: "R.", text: "Mist got thick fast. Stay close to my coat." },
           { who: "Poppy", text: "Don't walk ahead where I can't see you." },
         ],
         exitBeats: [

@@ -359,7 +359,7 @@ export const STORY_BRIDGES = [
         sfx: "bell",
         bellNote: 3,
         speaker: "hero",
-        line: "Hold still - bamboo leaf.",
+        line: "Hold still a sec, bamboo leaf in your hair.",
       },
       {
         from: 7.4,
@@ -619,7 +619,7 @@ export const STORY_BRIDGES = [
         heroFacing: -1,
         heroFrame: 3,
         speaker: "hero",
-        line: "Edge looks thick. Slow steps - grab my hand.",
+        line: "Ice looks thick enough by the bank. Go slow and take my hand.",
       },
     ],
   },

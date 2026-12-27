@@ -746,7 +746,7 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
           state.pvx = 0;
           state.emoteCol = 4;
           state.emoteTimer = 1.1;
-          state.poppyLine = "Walked in a circle - back at the lantern.";
+          state.poppyLine = "Wait, I looped right back to the lantern.";
           state.poppyLineTimer = 1.6;
           audio?.playWind?.();
 

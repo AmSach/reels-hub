@@ -69,7 +69,7 @@ export function createStoneDuel(spot, groundYAtFn = null) {
     hearts: [],
     windIdx: 0,
     comicPlopT: 0,
-    heroLine: "Bet you can't beat mine. Loser owes an IOU - yeah, I already owe you two.",
+    heroLine: "Bet you can't beat mine. Loser owes an IOU, and yeah, I already owe you two.",
     heroLineTimer: 3.6,
     bannerText: "",
     bannerTimer: 0,

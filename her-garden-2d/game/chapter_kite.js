@@ -104,11 +104,11 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     // Dialogue & top HUD fields matched accurately to resumed beat (never shows Stage 1 copy on Stage 4!)
     heroLine:
       initialBeat === 4
-        ? "Whoa wind just dropped, pull up!"
+        ? "Air just dropped out, pull up quick!"
         : initialBeat === 3
           ? "Watch that crow, it keeps diving at the tails."
           : initialBeat === 2
-            ? "Wind's pulling mine right - skip the high ones if they're sketchy."
+            ? "Gusts keep pulling mine sideways. Skip any high ring that crosses our strings."
             : "First kites go up together, try not to cross strings.",
     heroLineTimer: 4.8,
     poppyLine: "",
@@ -389,7 +389,7 @@ function advanceKiteBeat(state, nextBeat, audio, helpers) {
   if (nextBeat === 2) {
     state.stageBanner = "STAGE 2/4: THERMAL CLIMB & TANGLE LANES";
     state.stageBannerTimer = 2.8;
-    state.heroLine = "Wind's pulling mine right - skip the high ones if they're sketchy.";
+    state.heroLine = "Gusts keep pulling mine sideways. Skip any high ring that crosses our strings.";
     state.heroLineTimer = 4.6;
   } else if (nextBeat === 3) {
     state.stageBanner = "STAGE 3/4: STORM-CROW RIDGE DUEL";
@@ -403,7 +403,7 @@ function advanceKiteBeat(state, nextBeat, audio, helpers) {
     state.stageBannerTimer = 2.6;
     state.finalePhase = "downdraft";
     state.finaleTimer = 0;
-    state.heroLine = "Whoa wind just dropped, pull up!";
+    state.heroLine = "Air just dropped out, pull up quick!";
     state.heroLineTimer = 4.2;
     audio?.playGustBlast?.();
   }

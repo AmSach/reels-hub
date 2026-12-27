@@ -1051,7 +1051,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       helpers.hitstop?.(0.06);
       helpers.addShake?.(0.22, 3.0);
       audio.playBroomBlock?.();
-      dog.heroLine = "Yes! Got him!";
+      dog.heroLine = "Ha, that got him.";
     }
 
     if (Math.hypot(sb.x - dog.dogX, sb.y - (dog.dogY - 26)) < (sb.mega ? 42 : 34)) {
@@ -1178,7 +1178,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         helpers.onZoom?.(0.08, 0.85, dog.heroX, DOG_ARENA.groundY - 24);
         audio.playVictorySwell?.();
       } else if (wasMidAir || sb.mega || isFlank) {
-        dog.heroLine = "Oh nice shot! He definitely felt that.";
+        dog.heroLine = "Clean hit, he felt that one.";
       } else {
         dog.heroLineIdx = (dog.heroLineIdx + 1) % HERO_GUARD_LINES.length;
         dog.heroLine = HERO_GUARD_LINES[dog.heroLineIdx];

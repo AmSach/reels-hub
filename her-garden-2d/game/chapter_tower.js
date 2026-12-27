@@ -135,7 +135,7 @@ const WISH_OPTIONS = [
   {
     key: "stay_like_this",
     label: "[1 / A] Wish we stay just like this",
-    poppyText: "I wished we get to stay right like this - laughing through every detour.",
+    poppyText: "I wished every detour tonight ends up feeling like this.",
   },
   {
     key: "never_rush",
@@ -367,7 +367,7 @@ export function interactTowerChapter(state, audio, helpers) {
       spawnMeteorShower(state);
       pushTowerSparks(state, 256, 92, allLampsLit ? 42 : 24, ["#fad672", "#fff4e2", "#f8bcc8"]);
       state.poppyLine = allLampsLit
-        ? "Wait - every lamp inside lit the whole sky too!"
+        ? "Hey, lighting all the wall lamps woke the roof beacons up too."
         : "Whoa, you can see the whole street light up from here.";
       state.poppyLineTimer = 2.9;
     }
@@ -389,7 +389,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.shakeTimer = 0.14;
     audio?.playThud?.();
     pushTowerSparks(state, DOOR_KNOCKER_POS.x, DOOR_KNOCKER_POS.y - 42, 10, ["#8f5932", "#a6a5ba", "#4c4d66"]);
-    state.heroLine = "Still rusted shut from outside. Up to the bell we go.";
+    state.heroLine = "Yeah, rusted solid. Guess we're climbing.";
     state.heroLineTimer = 3.2;
     return true;
   }
@@ -400,8 +400,12 @@ export function interactTowerChapter(state, audio, helpers) {
     state.brakeTimer = state.brakeActive ? 6.5 : 0;
     audio?.playStoneClack?.(state.brakeActive ? 0 : 1);
     pushTowerSparks(state, BRAKE_LEVER_POS.x, BRAKE_LEVER_POS.y - 16, 14, ["#fad672", "#f26b4a", "#fff4e2"]);
-    state.poppyLine = state.brakeActive ? "Brake clamped - gears slowed!" : "Brake released.";
-    state.poppyLineTimer = 2.0;
+    state.poppyLine = "";
+    if (state.brakeActive && !state.brakeCommented) {
+      state.brakeCommented = true;
+      state.heroLine = "Oh nice, that slowed the big wheel right down.";
+      state.heroLineTimer = 2.0;
+    }
     return true;
   }
 
@@ -412,10 +416,12 @@ export function interactTowerChapter(state, audio, helpers) {
     audio?.playThud?.();
     audio?.playStoneClack?.(2);
     pushTowerSparks(state, 240, 260, 14, ["#c9ebf2", "#767691", "#fad672"]);
-    state.heroLine = state.shutterClosed
-      ? "Nice - storm louvers shut! Wind's way gentler now."
-      : "Opened the middle belfry shutters back up.";
-    state.heroLineTimer = 2.6;
+    state.poppyLine = "";
+    if (state.shutterClosed && !state.shutterCommented) {
+      state.shutterCommented = true;
+      state.heroLine = "Way less drafty with those closed.";
+      state.heroLineTimer = 2.0;
+    }
     return true;
   }
 
@@ -458,7 +464,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.pendingClimb = { ropeId: 1, ropeX: 270, fromY: 1076, toY: 972, duration: 1.08 };
     audio?.playNoteRing?.(2);
     pushTowerSparks(state, 270, 972, 12, ["#fad672", "#d9a86c", "#fff4e2"]);
-    state.poppyLine = "Catch the rope, R.!";
+    state.poppyLine = "Dropping the rope down.";
     state.poppyLineTimer = 1.6;
     return true;
   }
@@ -491,7 +497,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.pendingClimb = { ropeId: 2, ropeX: 132, fromY: 744, toY: FLOOR3_CLOCK_DECK_Y, duration: 1.08 };
     audio?.playNoteRing?.(4);
     pushTowerSparks(state, 132, FLOOR3_CLOCK_DECK_Y, 12, ["#fad672", "#d9a86c", "#fff4e2"]);
-    state.poppyLine = "Rope's down - climb on up!";
+    state.poppyLine = "Tossed the rope down for you.";
     state.poppyLineTimer = 1.6;
     return true;
   }
@@ -540,7 +546,7 @@ function advanceTowerFloor(state, nextBeat, audio, helpers) {
       "Wait for the brass arm to line up level, then hop on.";
     state.heroLineTimer = 4.8;
   } else if (nextBeat === 4) {
-    state.heroLine = "Wind's crazy up here - hang onto the ivy when the flag snaps.";
+    state.heroLine = "Wind hits hard up here. Grab the ivy whenever that flag whips out.";
     state.heroLineTimer = 4.8;
   }
 }

@@ -272,7 +272,7 @@ export function interactMarketChapter(state, audio, helpers) {
     } else if (stop.id === "candy_apple") {
       state.candyTimer = 0;
       state.candyBiteTaken = false;
-      state.heroLine = "One caramel candy apple left - ready on three?";
+      state.heroLine = "Last candy apple on the tray. Count of three?";
       state.heroLineTimer = 3.0;
     } else if (stop.id === "photo_booth") {
       state.boothTimer = 0;
@@ -866,7 +866,7 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
       const stallsLit = countCompletedStalls(state);
       state.heroLine = stallsLit < 2
         ? "Try Goldfish, Ring Toss, or Lantern Painting with E."
-        : "The East Arch is glowing - walk right to head back toward Glasshouse Road!";
+        : "East gate's open whenever you're ready to head out.";
       state.heroLineTimer = 3.8;
     }
 

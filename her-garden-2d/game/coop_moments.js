@@ -414,7 +414,7 @@ export function interactCoopMoments(cm, player, audio, helpers) {
       audio?.playSplash?.();
       helpers?.addShake?.(0.18, 2.0);
       helpers?.buzz?.([22, 16]);
-      tea.heroLine = overfilled ? "Hot splash! Steady the tray [A/D] and keep moving!" : "Half-cup pour! Keep the tray level [A/D]!";
+      tea.heroLine = overfilled ? "Hot splash, watch the rim!" : "Easy, keep the tray level.";
       tea.heroLineTimer = 2.5;
     }
     return true;
@@ -462,7 +462,7 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     player.vx = 0;
     // Face Poppy warmly toward R. across the lantern between them!
     player.facing = -1;
-    lt.heroLine = "Cup your hands under the paper with me - watch it catch.";
+    lt.heroLine = "Hold the bottom rim with me for a sec while the candle catches.";
     lt.heroLineTimer = 2.4;
     addRing(lt.rings, LANTERN_TOSS.spotX - 2, LANTERN_TOSS.groundY - 26, 30, "#fad672");
     audio?.playBell?.(2);
@@ -743,7 +743,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
           addParticles(br.bursts, player.x, BRIDGE_RUN.groundY, 12, "#fff4e2", "dust");
           addRing(br.rings, player.x, BRIDGE_RUN.groundY - 4, 30, "#fad672");
         }
-        br.heroLine = "Phew! Keep sprinting east - almost across!";
+        br.heroLine = "Don't look down, keep running, almost across!";
         br.heroLineTimer = 2.2;
       }
     } else {
@@ -943,7 +943,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
           tea.gustDir = Math.random() > 0.5 ? 1 : -1;
           tea.gustTimer = tea.stage >= 2 ? 2.2 : 1.9;
           audio?.playWind?.();
-          tea.heroLine = tea.gustDir > 0 ? "East gust! Lean slightly left [A]!" : "Headwind! Keep it level [D]!";
+          tea.heroLine = tea.gustDir > 0 ? "Gust from the east, lean into it!" : "Headwind, steady the tray!";
           tea.heroLineTimer = 1.8;
         } else {
           tea.gustDir = 0;

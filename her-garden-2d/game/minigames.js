@@ -30,7 +30,7 @@ export const POINT_COMMENTS = [
   { x: 2210, y: 150, r: 44, who: "R.", text: "Big creaky mill. Try that brass lever." },
   { x: 5212, y: 182, r: 36, who: "R.", text: "Oven smells way too good out here." },
   { x: 6692, y: 162, r: 32, who: "R.", text: "Quiet back here. Hear the leaves?" },
-  { x: 9480, y: 142, r: 42, who: "R.", text: "Clock tower's still five minutes late." },
+  { x: 9480, y: 142, r: 42, who: "R.", text: "Clock tower's finally keeping real time up there." },
   { x: 10312, y: 182, r: 34, who: "R.", text: "Take a look through that spyglass." },
   { x: 16268, y: 152, r: 48, who: "R.", text: "Wishing Tree's right here. Come over when you're ready." },
 ];
