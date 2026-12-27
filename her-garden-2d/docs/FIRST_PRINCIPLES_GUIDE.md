@@ -49,3 +49,12 @@ Every screen, minigame, chapter, modal, and tool in `her-garden-2d` is 100% play
 - **Letter 11 (`11. 5:24 AM TO 6:34 AM`):** Woven from the real 5:24 AM - 6:34 AM fake-breakup chat (`Feviquick on broken glass`, `sent to 6 others`, oxygen-tank / entire-sky, crashing planes, `u win`, and taking the leap -> building this console gift).
 - **Letter 12 (`12. RIGHT UNDER THE TREE`):** Loving present-tense version of the 5:49 AM `"You are my home / You are my shade"` line right before the Wishing Tree.
 - **Names & Hygiene:** Kept `Poppy` & `R.` untouched, removed `"simulated"` everywhere, and verified `opencode` `8/10 VERDICT: HUMAN`.
+
+
+---
+
+## REQ-177 Addendum: Starlight Clocktower Working Mechanisms & System-Time Sync (`?v=20261227q`)
+- **Live System-Time Clock (`getSystemClockParts()`):** Reads `new Date()` every frame and converts hours, minutes, and seconds into exact angles (`theta = -pi/2 + 2*pi * t / T`), driving the Hour, Minute, and Second hands plus the lower-dial `HH:MM:SS` chronometer plaque and 1-second escapement ticks.
+- **Coupled Gear Train & Brake Lever:** Background horology gears mesh via inverse radius ratios (`omega_2 = -omega_1 * (r_1 / r_2)`). Pulling the Floor 2 brass brake lever (`[E]`) clamps the caliper shoes and scales `mechSpeedScale` to `0.42x`, visibly slowing the gear train, copper drive chains, pendulum, and Floor 3 sweeping brass catwalk truss.
+- **Rideable Pendulum Bob & Counterweights:** `computePendulumBob(pendulumAngle)` drives both the rendered brass cap and Poppy's standing collision, while Floor 1/2 stone counterweights rise as ropes unroll.
+- **Floor 4 Storm-Shutter Winch & Damped Lanterns:** Closing the middle belfry iron louvers (`[E]`) cuts `shutterWindFactor` to `0.48x` (halving wind push) and dims wind streaks; summit lanterns and banners follow damped pendulum physics (`theta'' = -k*theta - c*theta' + F_wind`) and kick outward on the summit bell shockwave.

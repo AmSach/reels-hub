@@ -80,6 +80,57 @@ const IVY_GRIP_ZONES = [
   { x0: 100, x1: 340, y0: 196, y1: 336 },
 ];
 
+// Interactive mechanical fixtures wired into REAL gameplay physics & lighting (zero fake props!).
+const DOOR_KNOCKER_POS = { x: 222, y: BASE_COURTYARD_Y };
+const BRAKE_LEVER_POS = { x: 222, y: FLOOR2_DECK_Y };
+const SHUTTER_LEVER_POS = { x: 344, y: FLOOR4_BELFRY_DECK_Y };
+const PENDULUM_LEN = 496;
+const PENDULUM_PIVOT_X = CLOCK_PIVOT.cx;
+const PENDULUM_PIVOT_Y = CLOCK_PIVOT.cy + 16;
+
+// 8 interactive wall sconces: start dim blue-white and ignite permanently when Poppy passes or presses [E]!
+const TOWER_SCONCE_POSITIONS = [
+  { id: "s0", x: 58, y: 1126 },
+  { id: "s1", x: 422, y: 1126 },
+  { id: "s2", x: 58, y: 996 },
+  { id: "s3", x: 422, y: 996 },
+  { id: "s4", x: 58, y: 862 },
+  { id: "s5", x: 422, y: 862 },
+  { id: "s6", x: 58, y: 696 },
+  { id: "s7", x: 422, y: 696 },
+];
+
+function getSystemClockParts() {
+  // Step 1: Read real local system clock for true Hour/Minute/Second hand sync & brass plaque readout.
+  const now = new Date();
+  const hours24 = now.getHours();
+  const hours12 = hours24 % 12;
+  const minutes = now.getMinutes();
+  const seconds = now.getSeconds();
+  const hh = String(hours24).padStart(2, "0");
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(seconds).padStart(2, "0");
+  return {
+    hours24,
+    hours12,
+    minutes,
+    seconds,
+    isNight: hours24 < 6 || hours24 >= 18,
+    label: `${hh}:${mm}:${ss}`,
+    hourAngle: -Math.PI * 0.5 + ((hours12 + minutes / 60) * Math.PI * 2) / 12,
+    minuteAngle: -Math.PI * 0.5 + ((minutes + seconds / 60) * Math.PI * 2) / 60,
+    secondAngle: -Math.PI * 0.5 + (seconds * Math.PI * 2) / 60,
+  };
+}
+
+function computePendulumBob(pendulumAngle) {
+  // Single source of truth for BOTH rendering and rideable brass pendulum collision!
+  return {
+    x: PENDULUM_PIVOT_X - Math.sin(pendulumAngle) * PENDULUM_LEN,
+    y: PENDULUM_PIVOT_Y + Math.cos(pendulumAngle) * PENDULUM_LEN,
+  };
+}
+
 const WISH_OPTIONS = [
   {
     key: "stay_like_this",
@@ -178,10 +229,34 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     hitstopTimer: 0,
     shakeTimer: 0,
 
-    // Giant brass Minute Hand sweep state (sweeps from 8:30 through 9:00 up to 12:00 and back)
+    // Giant brass sweeping catwalk arm (Floor 3 lift-beam, visually distinct from the real system-time clock hands!)
     handPhase: 0,
     handAngle: Math.PI, // Math.PI = 9-o'clock left level; Math.PI * 1.5 = 12-o'clock top!
     handPauseTimer: 0,
+
+    // Real coupled clockwork simulation synced to local system seconds!
+    mechPhase: 0,
+    pendulumAngle: 0,
+    prevPendulumX: PENDULUM_PIVOT_X,
+    ridingPendulum: false,
+    escapementRock: 1,
+    lastRealSecond: -1,
+    tickFlashTimer: 0,
+    gearAngleMain: 0,
+    brakeActive: false,
+    brakeTimer: 0,
+    shutterClosed: false,
+    shutterCloseProg: 0,
+    knockerTimer: 0,
+    litSconces: {},
+    lanternAngles: [0, 0],
+    lanternVels: [0, 0],
+    bannerAngles: [0, 0, 0, 0],
+    bannerVels: [0, 0, 0, 0],
+    oilDrips: [
+      { x: 186, y: 690, vy: 28 },
+      { x: 326, y: 740, vy: 34 },
+    ],
 
     // Floor 4 belfry wind gust state
     gustCycleTimer: 1.2,
@@ -193,6 +268,7 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     finaleTimer: 0,
     bellRung: false,
     bellSwingTimer: 0,
+    bellStrikerTimer: 0,
     bellWaveRadius: 0,
     selectedWishIdx: 0,
     wishChosen: false,
@@ -279,15 +355,21 @@ export function interactTowerChapter(state, audio, helpers) {
     if (!state.bellRung) {
       state.bellRung = true;
       state.bellSwingTimer = 3.4;
+      state.bellStrikerTimer = 0.52;
       state.bellWaveRadius = 6;
       state.hitstopTimer = 0.065;
       state.shakeTimer = 0.22;
+      // Blast both summit hanging lanterns physically outward on the bell chime shockwave!
+      state.lanternVels = [-4.6, 4.6];
+      const allLampsLit = Object.keys(state.litSconces || {}).length >= TOWER_SCONCE_POSITIONS.length;
       audio?.playBell?.(5);
       audio?.playVictorySwell?.();
       spawnMeteorShower(state);
-      pushTowerSparks(state, 256, 92, 24, ["#fad672", "#fff4e2", "#f8bcc8"]);
-      state.poppyLine = "Whoa, you can see the whole street light up from here.";
-      state.poppyLineTimer = 2.6;
+      pushTowerSparks(state, 256, 92, allLampsLit ? 42 : 24, ["#fad672", "#fff4e2", "#f8bcc8"]);
+      state.poppyLine = allLampsLit
+        ? "Wait - every lamp inside lit the whole sky too!"
+        : "Whoa, you can see the whole street light up from here.";
+      state.poppyLineTimer = 2.9;
     }
     return true;
   }
@@ -301,7 +383,54 @@ export function interactTowerChapter(state, audio, helpers) {
     return true;
   }
 
-  // Step 2: Co-Op Stirrup Boost #1 (x = 286, y = 1076 -> launches Poppy up to y = 972!).
+  // Step 2a: Interactive Rusted Entrance Door Knockers (Floor 1)!
+  if (Math.abs(state.px - DOOR_KNOCKER_POS.x) <= 32 && Math.abs(state.py - DOOR_KNOCKER_POS.y) <= 14) {
+    state.knockerTimer = 0.55;
+    state.shakeTimer = 0.14;
+    audio?.playThud?.();
+    pushTowerSparks(state, DOOR_KNOCKER_POS.x, DOOR_KNOCKER_POS.y - 42, 10, ["#8f5932", "#a6a5ba", "#4c4d66"]);
+    state.heroLine = "Still rusted shut from outside. Up to the bell we go.";
+    state.heroLineTimer = 3.2;
+    return true;
+  }
+
+  // Step 2b: Working Floor 2 Brass Brake Lever (engages calipers onto coupled gears & slows crane arm to 0.45x!).
+  if (Math.abs(state.px - BRAKE_LEVER_POS.x) <= 28 && Math.abs(state.py - BRAKE_LEVER_POS.y) <= 14) {
+    state.brakeActive = !state.brakeActive;
+    state.brakeTimer = state.brakeActive ? 6.5 : 0;
+    audio?.playStoneClack?.(state.brakeActive ? 0 : 1);
+    pushTowerSparks(state, BRAKE_LEVER_POS.x, BRAKE_LEVER_POS.y - 16, 14, ["#fad672", "#f26b4a", "#fff4e2"]);
+    state.poppyLine = state.brakeActive ? "Brake clamped - gears slowed!" : "Brake released.";
+    state.poppyLineTimer = 2.0;
+    return true;
+  }
+
+  // Step 2c: Working Floor 4 Storm-Shutter Lever (slams iron louvers across middle arch, cutting wind push by 50%!).
+  if (Math.abs(state.px - SHUTTER_LEVER_POS.x) <= 30 && Math.abs(state.py - SHUTTER_LEVER_POS.y) <= 14) {
+    state.shutterClosed = !state.shutterClosed;
+    state.shakeTimer = 0.18;
+    audio?.playThud?.();
+    audio?.playStoneClack?.(2);
+    pushTowerSparks(state, 240, 260, 14, ["#c9ebf2", "#767691", "#fad672"]);
+    state.heroLine = state.shutterClosed
+      ? "Nice - storm louvers shut! Wind's way gentler now."
+      : "Opened the middle belfry shutters back up.";
+    state.heroLineTimer = 2.6;
+    return true;
+  }
+
+  // Step 2d: Manual wall-sconce ignition shortcut if Poppy stands right by a dim lamp!
+  for (const sc of TOWER_SCONCE_POSITIONS) {
+    if (!state.litSconces?.[sc.id] && Math.hypot(state.px - sc.x, state.py - 18 - sc.y) <= 46) {
+      if (!state.litSconces) state.litSconces = {};
+      state.litSconces[sc.id] = true;
+      audio?.playNoteRing?.(Object.keys(state.litSconces).length % 6);
+      pushTowerSparks(state, sc.x, sc.y - 2, 12, ["#fad672", "#fff4e2", "#f26b4a"]);
+      return true;
+    }
+  }
+
+  // Step 2e: Co-Op Stirrup Boost #1 (x = 286, y = 1076 -> launches Poppy up to y = 972!).
   if (
     Math.abs(state.px - 284) <= 34 &&
     Math.abs(state.py - 1076) <= 14 &&
@@ -408,7 +537,7 @@ function advanceTowerFloor(state, nextBeat, audio, helpers) {
   state.stageBannerTimer = 2.3;
   if (nextBeat === 3) {
     state.heroLine =
-      "Wait for the minute hand to line up level, then hop on.";
+      "Wait for the brass arm to line up level, then hop on.";
     state.heroLineTimer = 4.8;
   } else if (nextBeat === 4) {
     state.heroLine = "Wind's crazy up here - hang onto the ivy when the flag snaps.";
@@ -620,17 +749,60 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     return;
   }
 
-  // Step 3: Sweep the Giant Brass Minute Hand between 9-o'clock (Math.PI) and 12:30 (Math.PI * 1.56)!
+  // Step 3: Coupled Clockwork Heartbeat, Brake Calipers, Real System Second Tick, & Floor 3 Lift Beam!
+  const sysNow = new Date();
+  const realSec = sysNow.getSeconds();
+  if (state.lastRealSecond !== -1 && realSec !== state.lastRealSecond) {
+    // True real-world escapement impulse every local system second!
+    state.escapementRock = -(state.escapementRock || 1);
+    state.tickFlashTimer = 0.22;
+    if (Math.abs(state.py - FLOOR3_CLOCK_DECK_Y) <= 320) {
+      audio?.playStoneClack?.(state.escapementRock > 0 ? 0 : 1);
+    }
+  }
+  state.lastRealSecond = realSec;
+  state.tickFlashTimer = Math.max(0, (state.tickFlashTimer || 0) - dt);
+  state.knockerTimer = Math.max(0, (state.knockerTimer || 0) - dt);
+  state.bellStrikerTimer = Math.max(0, (state.bellStrikerTimer || 0) - dt);
+
+  if (state.brakeActive) {
+    state.brakeTimer = Math.max(0, (state.brakeTimer || 0) - dt);
+    if (state.brakeTimer <= 0) state.brakeActive = false;
+  }
+  const mechSpeedScale = state.brakeActive ? 0.42 : 1.0;
+  state.mechPhase = (state.mechPhase || 0) + dt * mechSpeedScale;
+  state.gearAngleMain = (state.gearAngleMain || 0) + dt * 0.9 * mechSpeedScale;
+  state.pendulumAngle = Math.sin(state.mechPhase * 1.48) * 0.23;
+  const pendBob = computePendulumBob(state.pendulumAngle);
+  const pendDx = pendBob.x - (state.prevPendulumX ?? pendBob.x);
+  state.prevPendulumX = pendBob.x;
+
+  // Smoothly animate heavy iron storm-shutter louvers closing across middle Floor 4 belfry arch
+  const targetShutter = state.shutterClosed ? 1 : 0;
+  state.shutterCloseProg = (state.shutterCloseProg || 0) + (targetShutter - (state.shutterCloseProg || 0)) * Math.min(1, dt * 6.5);
+
+  // Animate falling amber oil droplets inside Floor 2 copper lubrication pipes
+  if (Array.isArray(state.oilDrips)) {
+    for (const drop of state.oilDrips) {
+      drop.y += (drop.vy || 30) * dt;
+      if (drop.y > 904) {
+        drop.y = 664;
+        drop.vy = 26 + Math.random() * 14;
+      }
+    }
+  }
+
+  // Sweeping Floor 3 Brass Catwalk Arm (distinct from real system-time clock hands so puzzle never locks!)
   if (state.handPauseTimer > 0) {
     state.handPauseTimer = Math.max(0, state.handPauseTimer - dt);
   } else {
     const prevCycle = Math.sin(state.handPhase);
-    state.handPhase += dt * (guidance.shouldAssist ? 0.88 : 1.18);
+    const armRate = (guidance.shouldAssist ? 0.88 : 1.18) * mechSpeedScale;
+    state.handPhase += dt * armRate;
     const nextCycle = Math.sin(state.handPhase);
-    const norm = (nextCycle + 1) * 0.5; // 0.0 -> 1.0 -> 0.0
+    const norm = (nextCycle + 1) * 0.5;
     state.handAngle = Math.PI + norm * (Math.PI * 0.54);
     if (guidance.shouldAssist && Math.sign(prevCycle) !== Math.sign(nextCycle)) {
-      // L4 Assist: gear brake pauses the minute hand briefly at 9-o'clock and 12-o'clock!
       state.handPauseTimer = 0.55;
     }
   }
@@ -639,7 +811,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   const handMidX = CLOCK_PIVOT.cx + Math.cos(state.handAngle) * (CLOCK_PIVOT.handLength * 0.66);
   const handMidY = CLOCK_PIVOT.cy + Math.sin(state.handAngle) * (CLOCK_PIVOT.handLength * 0.66);
 
-  // Step 4: Floor 4 Belfry Wind Gust Cycle (calm -> 0.9s fluttering-pennant telegraph -> 1.15s gust).
+  // Step 4: Floor 4 Belfry Wind Gust Cycle + REAL Damped Pendulum Physics for Banners & Hanging Lanterns!
   if (state.py <= FLOOR4_BELFRY_DECK_Y + 24) {
     state.gustCycleTimer -= dt;
     if (state.gustState === "calm" && state.gustCycleTimer <= 0) {
@@ -657,6 +829,38 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     state.gustState = "calm";
   }
 
+  const shutterWindFactor = 1.0 - (state.shutterCloseProg || 0) * 0.52;
+  const liveWindForce = (state.gustState === "blowing" ? -2.8 : state.gustState === "telegraph" ? -1.1 : Math.sin(state.animTime * 1.1) * 0.16) * shutterWindFactor;
+  if (!Array.isArray(state.lanternAngles)) {
+    state.lanternAngles = [0, 0];
+    state.lanternVels = [0, 0];
+  }
+  for (let i = 0; i < 2; i++) {
+    const acc = -16 * state.lanternAngles[i] - 2.6 * state.lanternVels[i] + liveWindForce * (i === 0 ? 1.15 : 0.95);
+    state.lanternVels[i] += acc * dt;
+    state.lanternAngles[i] = Math.max(-0.55, Math.min(0.55, state.lanternAngles[i] + state.lanternVels[i] * dt));
+  }
+  if (!Array.isArray(state.bannerAngles)) {
+    state.bannerAngles = [0, 0, 0, 0];
+    state.bannerVels = [0, 0, 0, 0];
+  }
+  for (let i = 0; i < 4; i++) {
+    const localWind = Math.sin(state.animTime * 1.8 + i * 1.3) * 0.25 + (state.tickFlashTimer > 0 ? 0.12 : 0);
+    const acc = -11 * state.bannerAngles[i] - 3.0 * state.bannerVels[i] + localWind * 4.0;
+    state.bannerVels[i] += acc * dt;
+    state.bannerAngles[i] = Math.max(-0.35, Math.min(0.35, state.bannerAngles[i] + state.bannerVels[i] * dt));
+  }
+
+  // Auto-ignite wall sconces when Poppy walks or jumps close with her back-lantern!
+  if (!state.litSconces) state.litSconces = {};
+  for (const sc of TOWER_SCONCE_POSITIONS) {
+    if (!state.litSconces[sc.id] && Math.hypot(state.px - sc.x, state.py - 18 - sc.y) <= 44) {
+      state.litSconces[sc.id] = true;
+      audio?.playNoteRing?.(Object.keys(state.litSconces).length % 6);
+      pushTowerSparks(state, sc.x, sc.y - 2, 10, ["#fad672", "#fff4e2", "#f26b4a"]);
+    }
+  }
+
   // Step 5: Poppy Movement, Double-Jump, Ivy Grip & Platform Collisions!
   const leftHeld = keys?.has?.("KeyA") || keys?.has?.("ArrowLeft");
   const rightHeld = keys?.has?.("KeyD") || keys?.has?.("ArrowRight");
@@ -668,7 +872,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (compassTick.shouldNudge && state.heroLineTimer <= 0.2) {
     state.heroLine =
       state.beat === 3
-        ? "Hop on the minute hand at 9 o'clock and ride it up."
+        ? "Hop on the brass arm at 9 o'clock and ride it up."
         : "Stand at the chalk mark so I can boost you up.";
     state.heroLineTimer = 4.4;
   }
@@ -687,26 +891,37 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     state.pWalkPhase = (state.pWalkPhase || 0) + (Math.abs(state.pvx) / 14.0) * dt;
   }
 
-  // Belfry wind push if not gripping ivy!
+  // Belfry wind push if not gripping ivy (physically halved when Floor 4 storm shutters are closed!).
   if (state.gustState === "blowing" && !state.grippingIvy) {
-    const gustPush = guidance.shouldAssist ? -46 : -92;
-    state.pvx += gustPush * dt * 5.2;
+    const baseGust = guidance.shouldAssist ? -46 : -92;
+    state.pvx += baseGust * shutterWindFactor * dt * 5.2;
   }
 
   if (jumpHeld && !state.jumpLatch && !state.grippingIvy) {
-    if (state.pOnGround || state.ridingHand || state.jumpsLeft > 0) {
-      state.pvy = state.pOnGround || state.ridingHand ? -224 : -204;
-      if (!state.pOnGround && !state.ridingHand) state.jumpsLeft = Math.max(0, state.jumpsLeft - 1);
+    if (state.pOnGround || state.ridingHand || state.ridingPendulum || state.jumpsLeft > 0) {
+      state.pvy = state.pOnGround || state.ridingHand || state.ridingPendulum ? -224 : -204;
+      if (!state.pOnGround && !state.ridingHand && !state.ridingPendulum) state.jumpsLeft = Math.max(0, state.jumpsLeft - 1);
       else state.jumpsLeft = 1;
       state.pOnGround = false;
       state.ridingHand = false;
+      state.ridingPendulum = false;
       audio?.playJump?.();
     }
   }
   state.jumpLatch = Boolean(jumpHeld);
 
   const prevPy = state.py;
-  if (state.ridingHand) {
+  if (state.ridingPendulum) {
+    // Ride smoothly atop the swinging brass pendulum bob across Floor 1/2!
+    state.px = Math.max(52, Math.min(428, state.px + pendDx + moveDir * 96 * dt));
+    state.py = pendBob.y - 24;
+    state.pvy = 0;
+    state.pOnGround = true;
+    state.jumpsLeft = 2;
+    if (Math.abs(state.px - pendBob.x) > 28) {
+      state.ridingPendulum = false;
+    }
+  } else if (state.ridingHand) {
     // Ride smoothly along the sweeping brass Minute Hand!
     state.px = Math.max(64, Math.min(416, handMidX + moveDir * 16));
     state.py = handMidY - 2;
@@ -739,7 +954,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
         }
       }
 
-      // Collide downward with Floor 2 rotating brass gears!
+      // Collide downward with Floor 2 rotating brass gears (coupled to brake lever!).
       if (!state.pOnGround) {
         for (const gear of ROTATING_GEARS) {
           const topY = gear.cy - 6;
@@ -749,10 +964,23 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
               state.pvy = 0;
               state.pOnGround = true;
               state.jumpsLeft = 2;
-              state.px = Math.max(54, Math.min(426, state.px + gear.speed * 16 * dt));
+              state.px = Math.max(54, Math.min(426, state.px + gear.speed * 16 * mechSpeedScale * dt));
               break;
             }
           }
+        }
+      }
+
+      // Collide downward with the swinging Floor 1/2 Giant Brass Pendulum Bob cap!
+      if (!state.pOnGround) {
+        const bobTopY = pendBob.y - 24;
+        if (Math.abs(state.px - pendBob.x) <= 24 && prevPy <= bobTopY + 10 && state.py >= bobTopY - 4) {
+          state.ridingPendulum = true;
+          state.py = bobTopY;
+          state.pvy = 0;
+          state.pOnGround = true;
+          state.jumpsLeft = 2;
+          audio?.playNoteRing?.(1);
         }
       }
 
@@ -782,7 +1010,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     triggerTowerSlipReset(
       state,
       state.beat === 3
-        ? "MISSED THE CLOCK HAND! HOP ON AT 9-O'CLOCK WHEN IT SWINGS LEVEL!"
+        ? "MISSED THE BRASS ARM! HOP ON AT 9-O'CLOCK WHEN IT SWINGS LEVEL!"
         : "SLIPPED IN THE BELFRY GUST! HOLD [S / E] ON IVY STONES!",
       audio,
       helpers
@@ -960,29 +1188,50 @@ function drawBrassGear(ctx, cx, cy, radius, angle, isBackground = false) {
   ctx.restore();
 }
 
-function drawTowerSconce(ctx, sx, sy, time, seed = 0) {
-  // Step 1: Draw wrought-iron bracketed torch/lantern sconce with layered flickering flame & warm amber pool.
-  const flicker = Math.sin(time * 9 + seed * 2.1) * 0.06 + Math.cos(time * 15 + seed) * 0.03;
+function drawTowerSconce(ctx, sx, sy, time, seed = 0, isLit = true) {
+  // Step 1: Draw ornate wrought-iron bracketed sconce; unlit lamps stay cool slate-blue until Poppy's lantern ignites them!
   const wallDir = sx < 240 ? -1 : 1;
-  // Bracket arm into pilaster
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(wallDir < 0 ? sx - 10 : sx, sy - 1, 10, 3);
-  ctx.fillRect(sx - 4, sy - 7, 8, 12);
+  ctx.fillRect(wallDir < 0 ? sx - 11 : sx, sy - 1, 11, 3);
+  ctx.fillRect(sx - 4, sy - 9, 8, 15);
+  // Scrolled iron bracket curl above & below
   ctx.fillStyle = "#524c64";
-  ctx.fillRect(wallDir < 0 ? sx - 9 : sx + 1, sy, 8, 1);
+  ctx.fillRect(wallDir < 0 ? sx - 10 : sx + 1, sy, 9, 1);
+  ctx.fillRect(wallDir < 0 ? sx - 8 : sx + 4, sy - 4, 3, 2);
+  ctx.fillRect(wallDir < 0 ? sx - 8 : sx + 4, sy + 2, 3, 2);
   ctx.fillRect(sx - 3, sy - 6, 6, 10);
-  // Warm glass cage & dancing flame core
+  // Brass lantern cap & finial
+  ctx.fillStyle = "#8f5932";
+  ctx.fillRect(sx - 4, sy - 8, 8, 2);
   ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(sx - 2, sy - 10, 4, 2);
+
+  if (!isLit) {
+    ctx.fillStyle = "#2f3954";
+    ctx.fillRect(sx - 2, sy - 5, 4, 7);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(sx - 1, sy - 2, 2, 3);
+    const cool = ctx.createRadialGradient(sx, sy - 2, 1, sx, sy - 2, 12);
+    cool.addColorStop(0, "rgba(140, 163, 209, 0.14)");
+    cool.addColorStop(1, "rgba(140, 163, 209, 0)");
+    ctx.fillStyle = cool;
+    ctx.beginPath();
+    ctx.arc(sx, sy - 2, 12, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  const flicker = Math.sin(time * 9 + seed * 2.1) * 0.06 + Math.cos(time * 15 + seed) * 0.03;
+  ctx.fillStyle = "#f26b4a";
   ctx.fillRect(sx - 2, sy - 5, 4, 7);
   ctx.fillStyle = "#fad672";
   ctx.fillRect(sx - 2, sy - 4, 4, 5);
   ctx.fillStyle = "#fff4e2";
   ctx.fillRect(sx - 1, sy - 3 + (flicker > 0.02 ? -1 : 0), 2, 3);
-  // Soft warm radial pool across ashlar stone
-  const glowR = 44 + flicker * 26;
+  const glowR = 50 + flicker * 26;
   const glow = ctx.createRadialGradient(sx, sy - 1, 2, sx, sy - 1, glowR);
-  glow.addColorStop(0, "rgba(255, 224, 130, 0.30)");
-  glow.addColorStop(0.45, "rgba(229, 150, 56, 0.14)");
+  glow.addColorStop(0, "rgba(255, 224, 130, 0.34)");
+  glow.addColorStop(0.45, "rgba(229, 150, 56, 0.15)");
   glow.addColorStop(1, "rgba(229, 150, 56, 0)");
   ctx.fillStyle = glow;
   ctx.beginPath();
@@ -990,9 +1239,9 @@ function drawTowerSconce(ctx, sx, sy, time, seed = 0) {
   ctx.fill();
 }
 
-function drawTowerBanner(ctx, bx, by, bannerH, clothHex, time, phase = 0) {
-  // Step 1: Draw swaying heraldic festival banner hung from a brass crossbar with gold swallowtail hem.
-  const sway = Math.round(Math.sin(time * 2.2 + phase) * 1.6);
+function drawTowerBanner(ctx, bx, by, bannerH, clothHex, physAngle = 0) {
+  // Step 1: Draw swaying heraldic festival banner driven by damped wind/tick physics, with gold brocade & astrolabe motif.
+  const sway = Math.round((physAngle || 0) * 28);
   ctx.fillStyle = "#1b1224";
   ctx.fillRect(bx - 9, by - 2, 19, 4);
   ctx.fillStyle = "#d9a86c";
@@ -1001,7 +1250,6 @@ function drawTowerBanner(ctx, bx, by, bannerH, clothHex, time, phase = 0) {
   ctx.fillRect(bx - 10, by - 2, 3, 4);
   ctx.fillRect(bx + 8, by - 2, 3, 4);
 
-  // Cloth body + dark outline
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
   ctx.moveTo(bx - 7, by + 2);
@@ -1022,20 +1270,26 @@ function drawTowerBanner(ctx, bx, by, bannerH, clothHex, time, phase = 0) {
   ctx.closePath();
   ctx.fill();
 
-  // Embroidered gold stripe & diamond star motif
+  // Gold brocade border stitching, astrolabe ring & hanging fringe tassels
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(bx - 3, by + 5, 1, bannerH - 12);
-  ctx.fillRect(bx + 3, by + 5, 1, bannerH - 12);
-  ctx.fillRect(bx - 1 + Math.round(sway * 0.4), by + 16, 3, 3);
-  ctx.fillRect(bx + Math.round(sway * 0.4), by + 14, 1, 7);
+  ctx.fillRect(bx - 4, by + 5, 1, bannerH - 13);
+  ctx.fillRect(bx + 4, by + 5, 1, bannerH - 13);
+  const midSway = Math.round(sway * 0.4);
+  ctx.fillRect(bx - 2 + midSway, by + 15, 5, 1);
+  ctx.fillRect(bx - 2 + midSway, by + 19, 5, 1);
+  ctx.fillRect(bx - 2 + midSway, by + 15, 1, 5);
+  ctx.fillRect(bx + 2 + midSway, by + 15, 1, 5);
+  ctx.fillRect(bx + midSway, by + 13, 1, 9);
+  for (const txOff of [-5, 0, 5]) {
+    ctx.fillRect(bx + txOff + sway, by + bannerH - (txOff === 0 ? 9 : 1), 1, 3);
+  }
 }
 
-function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive = false) {
-  // Step 1: Draw carved Gothic pointed arch window revealing moonlit night sky, stars, and diagonal light shaft!
+function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive = false, shutterProg = 0) {
+  // Step 1: Draw carved Gothic pointed arch window with stained-glass diamond lattice or working iron storm shutters!
   const halfW = w * 0.5;
   const springY = wy + Math.round(w * 0.52);
 
-  // Recessed dark stone frame
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
   ctx.moveTo(wx - 4, wy + h + 2);
@@ -1046,7 +1300,6 @@ function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive =
   ctx.closePath();
   ctx.fill();
 
-  // Beveled stone arch surround
   ctx.fillStyle = "#4f526f";
   ctx.beginPath();
   ctx.moveTo(wx - 2, wy + h);
@@ -1057,7 +1310,6 @@ function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive =
   ctx.closePath();
   ctx.fill();
 
-  // Deep moonlit sky aperture inside the arch
   const winGrad = ctx.createLinearGradient(0, wy, 0, wy + h);
   winGrad.addColorStop(0.0, "#10162f");
   winGrad.addColorStop(0.55, openSky ? "#263664" : "#222f58");
@@ -1072,7 +1324,6 @@ function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive =
   ctx.closePath();
   ctx.fill();
 
-  // Clip distant stars & wind streaks cleanly inside arch opening
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(wx + 2, wy + h);
@@ -1083,14 +1334,12 @@ function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive =
   ctx.closePath();
   ctx.clip();
 
-  // Twinkling stars visible outside tower
   for (let st = 0; st < 8; st++) {
     const sx = wx + 5 + ((st * 17 + wy) % Math.max(8, w - 10));
     const sy = wy + 6 + ((st * 23) % Math.max(12, h - 14));
     ctx.fillStyle = (st + Math.floor(time * 2)) % 3 === 0 ? "#fad672" : "#fff4e2";
     ctx.fillRect(sx, sy, 1, 1);
   }
-  // Distant misty ridge line along bottom of tall open arch
   ctx.fillStyle = "#19213c";
   ctx.beginPath();
   ctx.moveTo(wx, wy + h);
@@ -1101,22 +1350,50 @@ function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive =
   ctx.closePath();
   ctx.fill();
 
-  // Swirling wind streaks rushing across open Floor 4 belfry arches
   if (openSky) {
     const speed = gustActive ? 190 : 54;
-    ctx.fillStyle = gustActive ? "rgba(255, 244, 226, 0.55)" : "rgba(201, 235, 242, 0.25)";
+    const streakAlpha = (gustActive ? 0.55 : 0.25) * (1 - shutterProg * 0.78);
+    ctx.fillStyle = gustActive ? `rgba(255, 244, 226, ${streakAlpha.toFixed(2)})` : `rgba(201, 235, 242, ${streakAlpha.toFixed(2)})`;
     for (let ws = 0; ws < 4; ws++) {
       const yLine = wy + 18 + ws * 24;
       const xOff = w - (((Math.round(time * speed + ws * 37)) % (w + 34)) - 17);
       ctx.fillRect(wx + xOff, yLine, gustActive ? 22 : 12, 1);
     }
+    // Working riveted iron storm-shutter louvers closing across the arch when shutterProg > 0!
+    if (shutterProg > 0.01) {
+      const slatPitch = 24;
+      const slatH = Math.max(2, Math.round(2 + shutterProg * 22));
+      for (let sy = wy + 8; sy < wy + h; sy += slatPitch) {
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(wx + 1, sy - 1, w - 2, slatH + 2);
+        ctx.fillStyle = "#3c4059";
+        ctx.fillRect(wx + 2, sy, w - 4, slatH);
+        ctx.fillStyle = "#626685";
+        ctx.fillRect(wx + 2, sy, w - 4, 2);
+        ctx.fillStyle = "#d9a86c";
+        ctx.fillRect(wx + 4, sy + 1, 2, 2);
+        ctx.fillRect(wx + w - 6, sy + 1, 2, 2);
+      }
+      // Central vertical iron pull-rod
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(wx + halfW - 1, wy + 6, 3, h - 6);
+    }
   } else {
-    // Slender Gothic stone mullion + transom bars for stained-glass feel on Floors 1-2
+    // Gothic trefoil stone tracery & diagonal leaded stained-glass diamond lattice
+    ctx.strokeStyle = "rgba(27, 18, 36, 0.42)";
+    ctx.lineWidth = 1;
+    for (let dy = 0; dy < h + w; dy += 16) {
+      ctx.beginPath();
+      ctx.moveTo(wx, wy + dy);
+      ctx.lineTo(wx + w, wy + dy - w);
+      ctx.moveTo(wx + w, wy + dy);
+      ctx.lineTo(wx, wy + dy - w);
+      ctx.stroke();
+    }
     ctx.fillStyle = "#1b1224";
     ctx.fillRect(wx + halfW - 1, wy + 2, 2, h);
     ctx.fillRect(wx + 2, wy + Math.round(h * 0.45), w - 4, 2);
     ctx.fillRect(wx + 2, wy + Math.round(h * 0.74), w - 4, 2);
-    // Warm amber rose diamond near arch crown
     ctx.fillStyle = "rgba(250, 214, 114, 0.35)";
     ctx.fillRect(wx + halfW - 4, wy + 12, 8, 8);
     ctx.fillStyle = "#fff4e2";
@@ -1124,15 +1401,14 @@ function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive =
   }
   ctx.restore();
 
-  // Stone window sill lip
   ctx.fillStyle = "#1b1224";
   ctx.fillRect(wx - 6, wy + h, w + 12, 5);
   ctx.fillStyle = "#767691";
   ctx.fillRect(wx - 5, wy + h + 1, w + 10, 2);
 
-  // Diagonal cool-silver moonlight beam pouring diagonally down onto the tower masonry!
+  const beamAlpha = (openSky ? 0.085 : 0.055) * (1 - shutterProg * 0.78);
   ctx.save();
-  ctx.fillStyle = openSky ? "rgba(220, 234, 255, 0.085)" : "rgba(220, 234, 255, 0.055)";
+  ctx.fillStyle = `rgba(220, 234, 255, ${beamAlpha.toFixed(3)})`;
   ctx.beginPath();
   ctx.moveTo(wx + 4, wy + h - 4);
   ctx.lineTo(wx + w - 4, springY + 6);
@@ -1178,7 +1454,7 @@ function drawTowerMasonryShell(ctx, imgs, time, camY, state) {
     ctx.fillRect(wallLeft + 8, rowY, wallW - 16, 1);
   }
 
-  // Carved stone floor stringcourses & brass trim friezes dividing all 4 grand chambers!
+  // Carved stone floor stringcourses & brass trim friezes + ribbed Gothic spandrel arches & iron tie-rods!
   for (const corniceY of [FLOOR2_DECK_Y, FLOOR3_CLOCK_DECK_Y, FLOOR4_BELFRY_DECK_Y]) {
     ctx.fillStyle = "#1b1224";
     ctx.fillRect(wallLeft - 4, corniceY + 8, wallW + 8, 8);
@@ -1186,39 +1462,75 @@ function drawTowerMasonryShell(ctx, imgs, time, camY, state) {
     ctx.fillRect(wallLeft - 2, corniceY + 9, wallW + 4, 4);
     ctx.fillStyle = "#d9a86c";
     ctx.fillRect(wallLeft + 8, corniceY + 13, wallW - 16, 2);
+    // Corbelled stone spandrel arches + wrought-iron tie-rod & S-scroll wall anchor plates
+    ctx.fillStyle = "#2b2c42";
+    ctx.fillRect(wallLeft + 8, corniceY + 15, 22, 12);
+    ctx.fillRect(wallLeft + wallW - 30, corniceY + 15, 22, 12);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(wallLeft + 14, corniceY + 20, 404 - 12, 2);
+    ctx.fillStyle = "#524c64";
+    ctx.fillRect(wallLeft + 14, corniceY + 20, 404 - 12, 1);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(wallLeft + 10, corniceY + 16, 4, 9);
+    ctx.fillRect(wallLeft + wallW - 14, corniceY + 16, 4, 9);
   }
 
-  // Swinging Giant Brass Pendulum descending down the rear center shaft (ties Floors 1-3 together visually!)
-  const pendSwing = Math.sin(time * 1.48) * 0.22;
+  // Curved brass calibration degree scale behind the swinging pendulum bob arc
+  ctx.strokeStyle = "rgba(217, 168, 108, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(PENDULUM_PIVOT_X, PENDULUM_PIVOT_Y, PENDULUM_LEN, Math.PI * 0.40, Math.PI * 0.60);
+  ctx.stroke();
+
+  // Swinging Rideable Giant Brass Pendulum descending down the rear center shaft (exact sync with computePendulumBob!)
+  const pendSwing = state.pendulumAngle || 0;
   ctx.save();
-  ctx.translate(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy + 16);
+  ctx.translate(PENDULUM_PIVOT_X, PENDULUM_PIVOT_Y);
   ctx.rotate(pendSwing);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-3, 0, 7, 560);
+  ctx.fillRect(-3, 0, 7, PENDULUM_LEN + 26);
   ctx.fillStyle = "#6c4830";
-  ctx.fillRect(-2, 0, 5, 560);
+  ctx.fillRect(-2, 0, 5, PENDULUM_LEN + 24);
   ctx.fillStyle = "#b58548";
-  ctx.fillRect(-1, 0, 2, 558);
-  // Sculpted brass pendulum bob swinging across Floor 1/2!
+  ctx.fillRect(-1, 0, 2, PENDULUM_LEN + 22);
+  // Sculpted brass pendulum bob with concentric sun-ray rings, rivets & bottom plumb spike
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
-  ctx.arc(0, 496, 26, 0, Math.PI * 2);
+  ctx.arc(0, PENDULUM_LEN, 26, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#8a5a32";
   ctx.beginPath();
-  ctx.arc(0, 496, 23, 0, Math.PI * 2);
+  ctx.arc(0, PENDULUM_LEN, 23, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#d9a86c";
   ctx.beginPath();
-  ctx.arc(-2, 494, 18, 0, Math.PI * 2);
+  ctx.arc(-2, PENDULUM_LEN - 2, 18, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#fad672";
   ctx.beginPath();
-  ctx.arc(-7, 488, 7, 0, Math.PI * 2);
+  ctx.arc(-7, PENDULUM_LEN - 8, 7, 0, Math.PI * 2);
   ctx.fill();
+  // Pointed bottom brass plumb spike
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-2, PENDULUM_LEN + 25, 4, 8);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(-1, PENDULUM_LEN + 25, 2, 7);
   ctx.restore();
 
-  // Floor 1 Grand Arched Entrance Doorway ("Door's rusted shut"), placed in the wide-open arch bay right of the y=1126 ledge!
+  // Horizontal riveted brass foot-platform cap atop the pendulum bob (world space so Poppy stands flat!)
+  const pendBobWorld = computePendulumBob(pendSwing);
+  const capX = Math.round(pendBobWorld.x - 18);
+  const capY = Math.round(pendBobWorld.y - 26);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(capX - 1, capY - 1, 38, 7);
+  ctx.fillStyle = "#b0723b";
+  ctx.fillRect(capX, capY, 36, 5);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(capX + 1, capY, 34, 2);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(capX + 2, capY, 32, 1);
+
+  // Floor 1 Grand Arched Entrance Doorway ("Door's rusted shut") with voussoirs, iron studs & rattling bronze knockers!
   const doorX = 188;
   const doorW = 68;
   const doorTopY = BASE_COURTYARD_Y - 82;
@@ -1252,7 +1564,7 @@ function drawTowerMasonryShell(ctx, imgs, time, camY, state) {
   for (let plankX = doorX + 10; plankX < doorX + doorW - 6; plankX += 11) {
     ctx.fillRect(plankX, doorTopY + 14, 1, BASE_COURTYARD_Y - doorTopY - 14);
   }
-  // Rusted iron strap hinges & big crossbar latch
+  // Rusted iron strap hinges, nail studs & big crossbar latch
   ctx.fillStyle = "#3a3846";
   ctx.fillRect(doorX + 2, BASE_COURTYARD_Y - 56, doorW - 4, 5);
   ctx.fillRect(doorX + 2, BASE_COURTYARD_Y - 26, doorW - 4, 5);
@@ -1261,39 +1573,159 @@ function drawTowerMasonryShell(ctx, imgs, time, camY, state) {
   ctx.fillStyle = "#fad672";
   ctx.fillRect(doorX + 24, BASE_COURTYARD_Y - 41, 4, 4);
   ctx.fillRect(doorX + 40, BASE_COURTYARD_Y - 41, 4, 4);
+  // Twin interactive bronze ring knockers that rattle when tested with [E]!
+  const knockerJolt = (state.knockerTimer || 0) > 0 ? Math.round(Math.sin(state.knockerTimer * 45) * 3) : 0;
+  for (const kx of [doorX + 20, doorX + 48]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(kx - 4, BASE_COURTYARD_Y - 44, 8, 8);
+    ctx.fillStyle = "#8f5932";
+    ctx.fillRect(kx - 3, BASE_COURTYARD_Y - 43, 6, 6);
+    ctx.strokeStyle = "#d9a86c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(kx + knockerJolt, BASE_COURTYARD_Y - 38, 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Twin tall Gothic lancet windows on Floors 1 & 2 revealing real stars outside (cleared east of pendulum bob!)
-  drawLancetWindow(ctx, 336, 1020, 48, 112, time, false, false);
-  drawLancetWindow(ctx, 94, 774, 44, 108, time, false, false);
-  drawLancetWindow(ctx, 342, 774, 44, 108, time, false, false);
+  drawLancetWindow(ctx, 336, 1020, 48, 112, time, false, false, 0);
+  drawLancetWindow(ctx, 94, 774, 44, 108, time, false, false, 0);
+  drawLancetWindow(ctx, 342, 774, 44, 108, time, false, false, 0);
 
-  // Three soaring open belfry arches on Floor 4 letting sky & swirling wind rush directly across the ivy!
+  // Three soaring open belfry arches on Floor 4 (middle arch seals with working iron storm shutters!)
   const gustActive = state.gustState !== "calm";
-  drawLancetWindow(ctx, 72, 186, 86, 152, time, true, gustActive);
-  drawLancetWindow(ctx, 196, 178, 88, 160, time, true, gustActive);
-  drawLancetWindow(ctx, 322, 186, 86, 152, time, true, gustActive);
+  drawLancetWindow(ctx, 72, 186, 86, 152, time, true, gustActive, 0);
+  drawLancetWindow(ctx, 196, 178, 88, 160, time, true, gustActive, state.shutterCloseProg || 0);
+  drawLancetWindow(ctx, 322, 186, 86, 152, time, true, gustActive, 0);
 
-  // Swaying royal crimson & midnight-teal heraldic festival banners hanging across Floors 1 & 2!
-  drawTowerBanner(ctx, 76, 956, 56, "#9e2d3b", time, 0.2);
-  drawTowerBanner(ctx, 404, 956, 56, "#2c5f6e", time, 1.4);
-  drawTowerBanner(ctx, 224, 956, 48, "#9e2d3b", time, 2.2);
-  drawTowerBanner(ctx, 412, 678, 52, "#9e2d3b", time, 0.9);
+  // Swaying royal crimson & midnight-teal heraldic festival banners driven by damped wind/tick physics!
+  drawTowerBanner(ctx, 76, 956, 56, "#9e2d3b", state.bannerAngles?.[0] || 0);
+  drawTowerBanner(ctx, 404, 956, 56, "#2c5f6e", state.bannerAngles?.[1] || 0);
+  drawTowerBanner(ctx, 224, 956, 48, "#9e2d3b", state.bannerAngles?.[2] || 0);
+  drawTowerBanner(ctx, 412, 678, 52, "#9e2d3b", state.bannerAngles?.[3] || 0);
 
-  // Grand background interlocking dusky-bronze clockwork gear train (adds depth without gameplay confusion!)
-  drawBrassGear(ctx, 104, 836, 42, -time * 0.24, true);
-  drawBrassGear(ctx, 250, 774, 52, time * 0.19, true);
-  drawBrassGear(ctx, 366, 858, 38, -time * 0.28, true);
-  drawBrassGear(ctx, 356, 1084, 34, time * 0.21, true);
-  // Taut vertical copper drive chains connecting Floor 2 horology up toward the Clock Dial!
+  // Grand background interlocking dusky-bronze clockwork gear train with TRUE inverse radius ratios!
+  // Exact formula: omega_2 = -omega_1 * (r_1 / r_2)
+  const gMain = state.gearAngleMain || 0;
+  drawBrassGear(ctx, 104, 836, 42, -gMain * (34 / 42), true);
+  drawBrassGear(ctx, 250, 774, 52, gMain * (34 / 52), true);
+  drawBrassGear(ctx, 366, 858, 38, -gMain * (34 / 38), true);
+  drawBrassGear(ctx, 356, 1084, 34, gMain, true);
+
+  // Escapement Wheel & Graham Deadbeat Anchor Fork at (256, 614) rocking every real system second!
+  const escAngle = (state.lastRealSecond || 0) * (Math.PI / 30);
+  drawBrassGear(ctx, 256, 614, 16, escAngle, true);
+  ctx.save();
+  ctx.translate(256, 594);
+  ctx.rotate((state.escapementRock || 1) * 0.20);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-15, -2, 30, 4);
+  ctx.fillRect(-15, 0, 4, 8);
+  ctx.fillRect(11, 0, 4, 8);
+  ctx.fillStyle = state.tickFlashTimer > 0 ? "#fad672" : "#767691";
+  ctx.fillRect(-14, -1, 28, 2);
+  ctx.fillRect(-14, 1, 2, 6);
+  ctx.fillRect(12, 1, 2, 6);
+  ctx.restore();
+
+  // Taut vertical copper drive chains coupled to mechPhase (slows down when brake is pulled!)
   ctx.fillStyle = "#3f2e2c";
   ctx.fillRect(216, 616, 3, 294);
   ctx.fillRect(302, 616, 3, 294);
   for (let cy = 620; cy < 906; cy += 10) {
-    const linkOff = Math.floor(time * 12) % 10;
+    const linkOff = Math.floor((state.mechPhase || 0) * 14) % 10;
     ctx.fillStyle = "#8a603a";
     ctx.fillRect(216, cy + linkOff, 3, 4);
     ctx.fillRect(302, cy + (10 - linkOff), 3, 4);
   }
+
+  // Twin vertical copper lubrication pipes with glass sight-windows, brass pressure gauges & live oil drips!
+  for (const pipeX of [186, 326]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(pipeX - 3, 656, 6, 252);
+    ctx.fillStyle = "#8f5932";
+    ctx.fillRect(pipeX - 2, 656, 4, 252);
+    // Glass sight window + round brass pressure gauge
+    ctx.fillStyle = "#223447";
+    ctx.fillRect(pipeX - 2, 740, 4, 34);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(pipeX - 4, 738, 8, 2);
+    ctx.fillRect(pipeX - 4, 774, 8, 2);
+    ctx.fillStyle = "#1b1224";
+    ctx.beginPath();
+    ctx.arc(pipeX, 720, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff4e2";
+    ctx.beginPath();
+    ctx.arc(pipeX, 720, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = state.brakeActive ? "#d83e3b" : "#3f7a62";
+    ctx.fillRect(pipeX, 717, 1, 3);
+  }
+  if (Array.isArray(state.oilDrips)) {
+    for (const drop of state.oilDrips) {
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(Math.round(drop.x) - 1, Math.round(drop.y), 2, 4);
+    }
+  }
+
+  // Counterbalanced Hanging Stone Weights in side pulley channels (rise visibly when Poppy drops ropes!)
+  const w1Y = 1048 - Math.round((state.rope1Unroll || 0) * 58);
+  const w2Y = 724 - Math.round((state.rope2Unroll || 0) * 62);
+  for (const [wx, ceilY, wy] of [[64, 926, w1Y], [416, 652, w2Y]]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(wx - 1, ceilY, 2, wy - ceilY);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(wx - 4, ceilY - 4, 8, 8);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(wx - 7, wy, 14, 18);
+    ctx.fillStyle = "#4c4d66";
+    ctx.fillRect(wx - 6, wy + 1, 12, 16);
+    ctx.fillStyle = "#8f5932";
+    ctx.fillRect(wx - 6, wy + 4, 12, 2);
+    ctx.fillRect(wx - 6, wy + 12, 12, 2);
+  }
+
+  // Floor 2 Working Brass Brake Lever & Caliper Shoes clamping the (250, 774) master gear!
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(BRAKE_LEVER_POS.x - 10, BRAKE_LEVER_POS.y - 6, 20, 6);
+  ctx.fillStyle = "#524c64";
+  ctx.fillRect(BRAKE_LEVER_POS.x - 8, BRAKE_LEVER_POS.y - 5, 16, 4);
+  ctx.save();
+  ctx.translate(BRAKE_LEVER_POS.x, BRAKE_LEVER_POS.y - 5);
+  ctx.rotate(state.brakeActive ? 0.46 : -0.42);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-2, -18, 4, 18);
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(-1, -17, 2, 16);
+  ctx.fillStyle = state.brakeActive ? "#f26b4a" : "#fad672";
+  ctx.fillRect(-3, -21, 6, 5);
+  ctx.restore();
+  // Steel brake cable & caliper shoes on master gear (250, 774)
+  ctx.strokeStyle = "#3a3846";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(BRAKE_LEVER_POS.x, BRAKE_LEVER_POS.y - 6);
+  ctx.lineTo(250, 826);
+  ctx.stroke();
+  ctx.fillStyle = state.brakeActive ? "#f26b4a" : "#524c64";
+  ctx.fillRect(238, 823, 24, 5);
+
+  // Floor 4 Working Storm-Shutter Winch Lever!
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(SHUTTER_LEVER_POS.x - 10, SHUTTER_LEVER_POS.y - 6, 20, 6);
+  ctx.fillStyle = "#524c64";
+  ctx.fillRect(SHUTTER_LEVER_POS.x - 8, SHUTTER_LEVER_POS.y - 5, 16, 4);
+  ctx.save();
+  ctx.translate(SHUTTER_LEVER_POS.x, SHUTTER_LEVER_POS.y - 5);
+  ctx.rotate(state.shutterClosed ? 0.48 : -0.42);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-2, -18, 4, 18);
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(-1, -17, 2, 16);
+  ctx.fillStyle = state.shutterClosed ? "#8ce0d2" : "#fad672";
+  ctx.fillRect(-3, -21, 6, 5);
+  ctx.restore();
 
   // Heavy exterior buttressed stone walls with beveled quoins & corner pilasters
   for (let wallY = 148; wallY < SHAFT_HEIGHT; wallY += 64) {
@@ -1379,16 +1811,13 @@ function drawTowerMasonryShell(ctx, imgs, time, camY, state) {
     ctx.fillRect(mx, 143, 10, 9);
   }
 
-  // Warm flickering iron wall sconces flanking every floor chamber!
-  const sconcePairs = [
-    [58, 1126], [422, 1126],
-    [58, 996], [422, 996],
-    [58, 862], [422, 862],
-    [58, 696], [422, 696],
-    [58, 520], [422, 520],
-    [58, 294], [422, 294],
-  ];
-  sconcePairs.forEach(([sx, sy], idx) => drawTowerSconce(ctx, sx, sy, time, idx));
+  // Interactive wall sconces (light up as Poppy's lantern passes nearby) + upper Floor 3/4 architectural sconces!
+  TOWER_SCONCE_POSITIONS.forEach((sc, idx) => {
+    drawTowerSconce(ctx, sc.x, sc.y, time, idx, Boolean(state.litSconces?.[sc.id]));
+  });
+  [[58, 520], [422, 520], [58, 294], [422, 294]].forEach(([sx, sy], idx) => {
+    drawTowerSconce(ctx, sx, sy, time, idx + 8, true);
+  });
 
   // Twin wrought-iron standing courtyard braziers framing Floor 1's grand entry!
   for (const bx of [170, 274]) {
@@ -1416,9 +1845,11 @@ function drawTowerMasonryShell(ctx, imgs, time, camY, state) {
   void camY;
 }
 
-function drawGreatClockDial(ctx, cx, cy, time, handAngle) {
-  // Step 1: Monumental glowing stained-glass cathedral clock face with rose tracery, Roman marks & ornate rideable Minute Hand!
-  // Soft atmospheric outer moonlit aura
+function drawGreatClockDial(ctx, cx, cy, time, state, drawPixelText) {
+  // Step 1: Monumental stained-glass cathedral clock face synced to REAL local system time (Hour, Minute, Second + HH:MM:SS plaque)
+  // plus the separate sweeping Floor 3 open-truss Brass Maintenance Catwalk Arm!
+  const sysClock = getSystemClockParts();
+  const handAngle = state.handAngle ?? Math.PI;
   const aura = ctx.createRadialGradient(cx, cy, 30, cx, cy, 148);
   aura.addColorStop(0, "rgba(255, 232, 168, 0.24)");
   aura.addColorStop(0.65, "rgba(250, 214, 114, 0.10)");
@@ -1452,6 +1883,19 @@ function drawGreatClockDial(ctx, cx, cy, time, handAngle) {
   ctx.arc(cx, cy, 112, 0, Math.PI * 2);
   ctx.fill();
 
+  // 12 alternating jewel-toned stained-glass rose petals around inner dial
+  const petalCols = ["rgba(72, 108, 168, 0.22)", "rgba(229, 150, 56, 0.22)", "rgba(182, 86, 116, 0.20)"];
+  for (let p = 0; p < 12; p++) {
+    const a0 = (p * Math.PI) / 6 - Math.PI / 12;
+    const a1 = a0 + Math.PI / 6;
+    ctx.fillStyle = petalCols[p % petalCols.length];
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, 88, a0, a1);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   // Inner concentric brass rings & gothic rose-window tracery
   ctx.strokeStyle = "#d9a86c";
   ctx.lineWidth = 2;
@@ -1461,12 +1905,17 @@ function drawGreatClockDial(ctx, cx, cy, time, handAngle) {
   ctx.strokeStyle = "rgba(217, 168, 108, 0.55)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 64, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(250, 214, 114, 0.45)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 28, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 12 radial leaded mullion spokes + minute ticks + bright cardinal brass numerals
+  // 12 radial leaded mullion spokes + 60 minute ticks + Roman cardinal plaques!
   for (let tick = 0; tick < 60; tick++) {
-    const a = (tick * Math.PI * 2) / 60;
+    const a = (tick * Math.PI * 2) / 60 - Math.PI * 0.5;
     const isHour = tick % 5 === 0;
     if (isHour) {
       ctx.strokeStyle = "rgba(27, 18, 36, 0.65)";
@@ -1475,34 +1924,84 @@ function drawGreatClockDial(ctx, cx, cy, time, handAngle) {
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx + Math.cos(a) * 112, cy + Math.sin(a) * 112);
       ctx.stroke();
-      const tx = Math.round(cx + Math.cos(a) * 102);
-      const ty = Math.round(cy + Math.sin(a) * 102);
+      const tx = Math.round(cx + Math.cos(a) * 100);
+      const ty = Math.round(cy + Math.sin(a) * 100);
       const isCard = tick % 15 === 0;
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(tx - (isCard ? 5 : 3), ty - (isCard ? 5 : 3), isCard ? 10 : 6, isCard ? 10 : 6);
-      ctx.fillStyle = isCard ? "#fad672" : "#d9a86c";
-      ctx.fillRect(tx - (isCard ? 4 : 2), ty - (isCard ? 4 : 2), isCard ? 8 : 4, isCard ? 8 : 4);
+      if (isCard && drawPixelText) {
+        const roman = tick === 0 ? "XII" : tick === 15 ? "III" : tick === 30 ? "VI" : "IX";
+        const rw = roman.length * 4 + 6;
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(tx - Math.round(rw * 0.5), ty - 5, rw, 10);
+        ctx.strokeStyle = "#fad672";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(tx - Math.round(rw * 0.5) + 0.5, ty - 4.5, rw - 1, 9);
+        drawPixelText(ctx, tx - roman.length * 2, ty - 2, roman, "#fad672", "#1b1224");
+      } else {
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(tx - 3, ty - 3, 6, 6);
+        ctx.fillStyle = "#d9a86c";
+        ctx.fillRect(tx - 2, ty - 2, 4, 4);
+      }
     } else {
-      ctx.fillStyle = "rgba(250, 214, 114, 0.55)";
+      ctx.fillStyle = "rgba(250, 214, 114, 0.62)";
       ctx.fillRect(Math.round(cx + Math.cos(a) * 106), Math.round(cy + Math.sin(a) * 106), 1, 1);
     }
   }
 
-  // Slow background skeleton Hour Hand (points gently near XI/XII)
+  // Ornate riveted brass Chronometer Plaque inside lower dial showing live local system time HH:MM:SS!
+  if (drawPixelText) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(cx - 27, cy + 48, 54, 13);
+    ctx.strokeStyle = "#d9a86c";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 26.5, cy + 48.5, 53, 12);
+    drawPixelText(ctx, cx - 16, cy + 52, sysClock.label, "#fad672", "#1b1224");
+    ctx.fillStyle = state.tickFlashTimer > 0 ? "#fad672" : "#3f7a62";
+    ctx.fillRect(cx - 23, cy + 53, 3, 3);
+  }
+
+  // Real System-Time Hand 1: Burnished Bronze HOUR Hand (len = 58px)
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(Math.PI * 1.38 + Math.sin(time * 0.15) * 0.04);
-  ctx.fillStyle = "rgba(27, 18, 36, 0.55)";
-  ctx.fillRect(-4, -3, 76, 6);
-  ctx.fillStyle = "rgba(217, 168, 108, 0.5)";
-  ctx.fillRect(0, -1, 70, 2);
+  ctx.rotate(sysClock.hourAngle);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-6, -4, 62, 8);
+  ctx.fillStyle = "#b0723b";
+  ctx.fillRect(-4, -3, 58, 6);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(8, -2, 44, 3);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(40, -1, 6, 2);
   ctx.restore();
 
-  // Giant Ornate Rideable Brass Minute Hand Bridge!
+  // Real System-Time Hand 2: Slender Cathedral Silver-Gold MINUTE Hand (len = 88px)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(sysClock.minuteAngle);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-8, -3, 94, 6);
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(-6, -2, 90, 4);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(6, -1, 78, 2);
+  ctx.restore();
+
+  // Real System-Time Hand 3: Crisp Crimson Counterweighted SECOND Hand (len = 98px, steps every real second!)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(sysClock.secondAngle);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-18, -2, 114, 4);
+  ctx.fillStyle = "#d83e3b";
+  ctx.fillRect(-16, -1, 110, 2);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(-19, -3, 6, 6);
+  ctx.restore();
+
+  // Rideable Floor 3 Sweeping Brass Maintenance Catwalk Truss (open lattice bridge, visually distinct from clock hands!)
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(handAngle);
-  // Counterweight scroll tail
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
   ctx.arc(-18, 0, 8, 0, Math.PI * 2);
@@ -1511,25 +2010,26 @@ function drawGreatClockDial(ctx, cx, cy, time, handAngle) {
   ctx.beginPath();
   ctx.arc(-18, 0, 6, 0, Math.PI * 2);
   ctx.fill();
-  // Main structural hand girder with crisp sunlit top walking rim
+  // Open-truss upper & lower brass chords + diagonal lattice struts + sunlit catwalk tread
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-14, -7, CLOCK_PIVOT.handLength + 16, 14);
+  ctx.fillRect(-12, -8, CLOCK_PIVOT.handLength + 14, 16);
+  ctx.fillStyle = "#221a30";
+  ctx.fillRect(6, -4, CLOCK_PIVOT.handLength - 14, 8);
   ctx.fillStyle = "#b0723b";
-  ctx.fillRect(-12, -5, CLOCK_PIVOT.handLength + 12, 10);
-  ctx.fillStyle = "#e59638";
-  ctx.fillRect(8, -4, CLOCK_PIVOT.handLength - 12, 6);
+  ctx.fillRect(-10, -7, CLOCK_PIVOT.handLength + 10, 3);
+  ctx.fillRect(-10, 4, CLOCK_PIVOT.handLength + 10, 3);
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(10, -5, CLOCK_PIVOT.handLength - 14, 3);
+  ctx.fillRect(8, -7, CLOCK_PIVOT.handLength - 12, 2);
   ctx.fillStyle = "#fff4e2";
-  ctx.fillRect(12, -5, CLOCK_PIVOT.handLength - 22, 1);
-  // Pierced ornamental diamonds along girder
-  for (let dx = 24; dx < CLOCK_PIVOT.handLength - 16; dx += 22) {
-    ctx.fillStyle = "#1b1224";
-    ctx.fillRect(dx, -1, 8, 3);
-    ctx.fillStyle = "#fce4bc";
-    ctx.fillRect(dx + 2, 0, 4, 1);
+  ctx.fillRect(10, -7, CLOCK_PIVOT.handLength - 20, 1);
+  for (let dx = 12; dx < CLOCK_PIVOT.handLength - 12; dx += 16) {
+    ctx.strokeStyle = "#d9a86c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(dx, -4); ctx.lineTo(dx + 12, 4);
+    ctx.moveTo(dx + 12, -4); ctx.lineTo(dx, 4);
+    ctx.stroke();
   }
-  // Spear-point brass finial tip
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
   ctx.moveTo(CLOCK_PIVOT.handLength - 4, -9);
@@ -1633,24 +2133,27 @@ function drawSummitBelfry(ctx, state, time) {
   ctx.fillRect(252, 5, 8, 2);
   ctx.fillRect(166, 45, 180, 3);
 
-  // Two swaying crimson & gold paper lanterns hanging from roof eaves!
-  for (const [lx, ph] of [[182, 0.3], [330, 1.9]]) {
-    const sw = Math.round(Math.sin(time * 2.6 + ph) * 2);
+  // Two swaying crimson & gold paper lanterns hung on TRUE damped pendulum physics (reacts to wind gusts & bell shockwave!)
+  [[182, state.lanternAngles?.[0] || 0], [330, state.lanternAngles?.[1] || 0]].forEach(([lx, ang]) => {
+    ctx.save();
+    ctx.translate(lx, 48);
+    ctx.rotate(ang);
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(lx, 48, 1, 8);
-    ctx.fillRect(lx - 4 + sw, 55, 9, 12);
+    ctx.fillRect(0, 0, 1, 8);
+    ctx.fillRect(-4, 7, 9, 12);
     ctx.fillStyle = "#d83e3b";
-    ctx.fillRect(lx - 3 + sw, 56, 7, 10);
+    ctx.fillRect(-3, 8, 7, 10);
     ctx.fillStyle = "#fad672";
-    ctx.fillRect(lx - 1 + sw, 58, 3, 6);
-    const lGlow = ctx.createRadialGradient(lx + sw, 61, 2, lx + sw, 61, 24);
+    ctx.fillRect(-1, 10, 3, 6);
+    const lGlow = ctx.createRadialGradient(0, 13, 2, 0, 13, 24);
     lGlow.addColorStop(0, "rgba(250, 214, 114, 0.36)");
     lGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
     ctx.fillStyle = lGlow;
     ctx.beginPath();
-    ctx.arc(lx + sw, 61, 24, 0, Math.PI * 2);
+    ctx.arc(0, 13, 24, 0, Math.PI * 2);
     ctx.fill();
-  }
+    ctx.restore();
+  });
 
   // Ornate wrought-iron summit balustrade & glowing stone corner newel lamps
   for (let railX = 192; railX <= 396; railX += 10) {
@@ -1706,6 +2209,19 @@ function drawSummitBelfry(ctx, state, time) {
   ctx.fillRect(-5, 9, 2, 13);
   ctx.fillStyle = "#d9a86c";
   ctx.fillRect(-3, 25, 6, 4);
+  ctx.restore();
+
+  // Mechanical brass bell-striker hammer pivoted beside the bell skirt!
+  const strikerSwing = (state.bellStrikerTimer || 0) > 0 ? Math.sin(state.bellStrikerTimer * 22) * 0.48 : -0.35;
+  ctx.save();
+  ctx.translate(284, 72);
+  ctx.rotate(strikerSwing);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-16, -2, 16, 4);
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(-14, -1, 14, 2);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(-18, -4, 5, 8);
   ctx.restore();
 
   if (state.bellWaveRadius > 0) {
@@ -1815,12 +2331,12 @@ export function drawTowerChapter(
 
   drawTowerMasonryShell(ctx, imgs, time, camY, state);
 
-  // Giant Illuminated Stained-Glass Clock Dial at Floor 3 + Ornate Rideable Brass Minute Hand!
-  drawGreatClockDial(ctx, CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, time, state.handAngle);
+  // Giant Illuminated Stained-Glass Clock Dial at Floor 3 (synced to local system time!) + Sweeping Brass Catwalk Truss!
+  drawGreatClockDial(ctx, CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, time, state, drawPixelText);
 
-  // Floor 2 Foreground Rotating Brass Gears (clearly brighter gold than rear bronze gear train!)
+  // Floor 2 Foreground Rotating Brass Gears (coupled to brake lever mechPhase!)
   for (const gear of ROTATING_GEARS) {
-    drawBrassGear(ctx, gear.cx, gear.cy, gear.radius, time * gear.speed, false);
+    drawBrassGear(ctx, gear.cx, gear.cy, gear.radius, (state.mechPhase || 0) * gear.speed, false);
     ctx.fillStyle = "#1b1224";
     ctx.fillRect(Math.round(gear.cx - gear.platW * 0.5) - 1, gear.cy - 9, gear.platW + 2, 6);
     ctx.fillStyle = "#d9a86c";
@@ -1858,11 +2374,11 @@ export function drawTowerChapter(
   if (state.finalePhase === "none" && state.gustState !== "calm" && drawPixelText) {
     const gw = 128;
     ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
-    ctx.fillRect(262, 220, gw, 12);
+    ctx.fillRect(262, 236, gw, 12);
     ctx.strokeStyle = "#fad672";
     ctx.lineWidth = 1;
-    ctx.strokeRect(262.5, 220.5, gw - 1, 11);
-    drawPixelText(ctx, 268, 224, "WIND GUST! HOLD [S / E] GRIP!", "#fad672", "#1b1224");
+    ctx.strokeRect(262.5, 236.5, gw - 1, 11);
+    drawPixelText(ctx, 268, 240, "WIND GUST! HOLD [S / E] GRIP!", "#fad672", "#1b1224");
   }
 
   // Static Stone Ledges with carved stone corbel supports!
@@ -1938,6 +2454,14 @@ export function drawTowerChapter(
       drawPixelText(ctx, 82, 690, "E CO-OP BOOST!", "#fad672", "#1b1224");
     } else if (!state.rope2Dropped && Math.abs(state.px - 132) <= 46 && Math.abs(state.py - FLOOR3_CLOCK_DECK_Y) <= 18) {
       drawPixelText(ctx, 98, FLOOR3_CLOCK_DECK_Y - 50, "E DROP ROPE FOR R.", "#fad672", "#1b1224");
+    } else if (Math.abs(state.px - DOOR_KNOCKER_POS.x) <= 28 && Math.abs(state.py - DOOR_KNOCKER_POS.y) <= 16) {
+      drawPixelText(ctx, DOOR_KNOCKER_POS.x - 36, DOOR_KNOCKER_POS.y - 52, "E TEST RUSTED DOOR", "#fad672", "#1b1224");
+    } else if (Math.abs(state.px - BRAKE_LEVER_POS.x) <= 28 && Math.abs(state.py - BRAKE_LEVER_POS.y) <= 16) {
+      const bLbl = state.brakeActive ? "E RELEASE GEAR BRAKE" : "E PULL GEAR BRAKE";
+      drawPixelText(ctx, BRAKE_LEVER_POS.x - bLbl.length * 2, BRAKE_LEVER_POS.y - 54, bLbl, "#fad672", "#1b1224");
+    } else if (Math.abs(state.px - SHUTTER_LEVER_POS.x) <= 30 && Math.abs(state.py - SHUTTER_LEVER_POS.y) <= 16) {
+      const sLbl = state.shutterClosed ? "E OPEN STORM SHUTTERS" : "E CLOSE STORM SHUTTERS";
+      drawPixelText(ctx, SHUTTER_LEVER_POS.x - sLbl.length * 2, SHUTTER_LEVER_POS.y - 54, sLbl, "#8ce0d2", "#1b1224");
     }
   }
 
@@ -2061,6 +2585,20 @@ export function drawTowerChapter(
     ctx.fillRect(barX + 8, 20, Math.round((barW - 16) * (state.hudProgress || 0)), 3);
 
     drawPixelText(ctx, 10, 11, "ESC BREATHER", "#f2d6cc", "#1b1224");
+
+    // 8 tiny brass wall-lamp indicator pips beside top HUD showing lit sconces!
+    for (let sIdx = 0; sIdx < TOWER_SCONCE_POSITIONS.length; sIdx++) {
+      const pipX = barX + barW + 6 + sIdx * 6;
+      const lit = Boolean(state.litSconces?.[TOWER_SCONCE_POSITIONS[sIdx].id]);
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(pipX, 13, 5, 7);
+      ctx.fillStyle = lit ? "#fad672" : "#3a384d";
+      ctx.fillRect(pipX + 1, 14, 3, 5);
+      if (lit) {
+        ctx.fillStyle = "#d83e3b";
+        ctx.fillRect(pipX + 2, 15, 1, 2);
+      }
+    }
 
     if (state.finalePhase === "wish_choice") {
       ctx.fillStyle = "rgba(27, 18, 36, 0.94)";
