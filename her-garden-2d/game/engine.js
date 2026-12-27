@@ -1648,8 +1648,9 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
   if (itemKey === "poppies" && prev < 3 && next >= 3 && !runtime.craftScene && !runtime.opening) {
     // Inherit R.'s EXACT live spot (never dash from the opposite side of the screen!).
     const liveHero = getLiveHeroPosition(runtime.player.x, 560);
-    const startX = liveHero ? liveHero.x : (runtime.player.x - 92);
-    const startY = liveHero ? liveHero.y : runtime.player.y;
+    const offLeftX = Math.max(20, Math.round(runtime.camX - 32));
+    const startX = liveHero ? liveHero.x : (groundYAt(offLeftX) !== null ? offLeftX : Math.max(20, Math.round(runtime.camX + VIRTUAL_W + 32)));
+    const startY = liveHero ? liveHero.y : (groundYAt(startX) ?? runtime.player.y);
     const activeCameo = runtime.cameos.find((c) => c.active && Math.abs(c.curX - runtime.player.x) < 320);
     if (activeCameo) {
       activeCameo.active = false;
@@ -7899,17 +7900,18 @@ function physicsStep(rawDt) {
   }
   if (!companionBusyElsewhere && runtime.companionEntity) {
     if (!runtime.companionEntity.active && runtime.player.x > 580) {
-      let startX = Math.max(540, runtime.player.x - 42);
+      // Enter smoothly from off the left edge of the camera (never pop in visibly right behind Poppy!).
+      const edgeX = Math.max(540, Math.round(runtime.camX - 28));
+      let startX = edgeX;
       let startGy = groundYAt(startX);
       if (startGy === null) {
-        for (let off = 16; off <= 360; off += 12) {
-          const leftGy = groundYAt(Math.max(540, runtime.player.x - off));
-          if (leftGy !== null) { startX = Math.max(540, runtime.player.x - off); startGy = leftGy; break; }
-          const rightGy = groundYAt(runtime.player.x + off);
-          if (rightGy !== null) { startX = runtime.player.x + off; startGy = rightGy; break; }
+        for (let off = 12; off <= 220; off += 12) {
+          const probeLeft = Math.max(540, edgeX - off);
+          const leftGy = groundYAt(probeLeft);
+          if (leftGy !== null) { startX = probeLeft; startGy = leftGy; break; }
         }
       }
-      adoptCompanionAt(runtime.companionEntity, startX, startGy ?? runtime.player.y, 1);
+      adoptCompanionAt(runtime.companionEntity, startX, startGy ?? runtime.player.y, 1, -1);
     }
     if (runtime.companionEntity.active) {
       stepCompanionEntity(
@@ -7921,7 +7923,9 @@ function physicsStep(rawDt) {
         runtime.windField,
         runtime.time,
         (gateId) => Boolean(runtime.stats.memory?.festivalLights?.includes(gateId)),
-        spawnDust
+        spawnDust,
+        runtime.camX,
+        VIRTUAL_W
       );
       // Guarantee Wishing Ribbon gift unlocks reliably when walking with R. into Twilight Ruins!
       if (!runtime.stats.items.wishing_ribbon && runtime.player.x >= 12760 && Math.abs(runtime.player.x - runtime.companionEntity.x) < 120) {

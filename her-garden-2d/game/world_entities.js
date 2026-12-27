@@ -823,7 +823,7 @@ function findJumpableLandingX(startX, dir, maxDist, groundYAtFn, refY) {
   return null;
 }
 
-export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, windField, time, isGateCompletedFn, onDustFn) {
+export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, windField, time, isGateCompletedFn, onDustFn, camX = null, virtualW = 480) {
   // Step 1: Real player-style physics teammate AI!
   // Follows Poppy warmly across the whole valley, vaults red spikes, leaps reachable gaps,
   // hops stone/grass terraces, and waits waving beside nearby mission gates!
@@ -923,29 +923,31 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     if (entity.waitLineTimer <= 0) entity.waitLine = "";
   }
 
-  // Only use the cross-pond fade catch-up when Poppy stands cleanly ON dry land after crossing a water gap (> 540px).
-  // Prevents catching up mid-jump over open water!
+  // Off-screen edge catch-up when Poppy crosses a huge water gap (> 540px) so R. jogs in naturally instead of popping in mid-frame!
   const rawDistToPlayer = Math.abs(player.x - entity.x);
   const playerIsDry = groundYAtFn(player.x) !== null;
   if (rawDistToPlayer > 540 && playerIsDry) {
-    let spawnX = player.x - (player.facing >= 0 ? 1 : -1) * 44;
+    const enterFromLeft = player.x >= entity.x;
+    const edgeBaseX = camX !== null
+      ? (enterFromLeft ? camX - 28 : camX + virtualW + 28)
+      : (player.x + (enterFromLeft ? -260 : 260));
+    let spawnX = Math.max(20, edgeBaseX);
     let spawnGy = groundYAtFn(spawnX);
     if (spawnGy === null) {
-      for (let off = 16; off <= 280; off += 12) {
-        const leftGy = groundYAtFn(player.x - off);
-        if (leftGy !== null) { spawnX = player.x - off; spawnGy = leftGy; break; }
-        const rightGy = groundYAtFn(player.x + off);
-        if (rightGy !== null) { spawnX = player.x + off; spawnGy = rightGy; break; }
+      for (let off = 12; off <= 180; off += 12) {
+        const probeX = enterFromLeft ? Math.max(20, edgeBaseX - off) : edgeBaseX + off;
+        const probeGy = groundYAtFn(probeX);
+        if (probeGy !== null) { spawnX = probeX; spawnGy = probeGy; break; }
       }
     }
-    if (spawnGy !== null) {
-      entity.x = spawnX;
-      entity.y = spawnGy;
-      entity.vx = 0;
-      entity.vy = 0;
-      entity.onGround = true;
-      entity.alphaFade = 0.0;
-    }
+    entity.x = spawnX;
+    entity.y = spawnGy ?? player.y;
+    entity.vx = 0;
+    entity.vy = 0;
+    entity.facing = enterFromLeft ? 1 : -1;
+    entity.side = enterFromLeft ? -1 : 1;
+    entity.onGround = true;
+    entity.alphaFade = 1.0;
   }
   entity.alphaFade = Math.min(1, (entity.alphaFade ?? 1) + stepDt * 3.0);
 
