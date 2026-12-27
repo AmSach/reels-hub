@@ -875,7 +875,7 @@ const OPENING_SCRIPT = [
   { who: "R.", text: "Hey. Don't roast the pixel art, I stayed up way too late building this." },
   { who: "Poppy", text: "Wait, seriously? You built a whole game? When did you sleep?" },
   { who: "R.", text: "Barely. Hid twelve notes around the valley. No rush.", giveLetter: true },
-  { who: "R.", text: "Go catch that first one before the wind steals it." },
+  { who: "R.", text: "First one's right there. Open it whenever." },
 ];
 
 const runtime = {
@@ -8038,7 +8038,7 @@ function physicsStep(rawDt) {
             runtime.openingHost.reactVy = -112;
             runtime.openingHost.facing = 1;
             runtime.openingHost.phase = "wave";
-            runtime.openingHost.line = "Whoa, wait, wind just grabbed it! Go after it!";
+            runtime.openingHost.line = "No way - wind just stole it. Go grab it!";
             runtime.openingHost.lineTimer = 4.2;
           }
           showToast("A gust took Note 01. Run east to catch it.", 3.6);
