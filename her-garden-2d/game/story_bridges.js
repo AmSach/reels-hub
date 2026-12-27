@@ -338,7 +338,7 @@ export const STORY_BRIDGES = [
         from: 0.0,
         to: 3.6,
         focusX: 6634,
-        heroX0: 6618,
+        heroX0: 6628,
         heroX1: 6628,
         heroFacing: 1,
         heroFrame: 0,
@@ -1322,159 +1322,25 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   }
 
   if (propKind === "firefly_street_ignite") {
-    // Ghibli-grade Bamboo Lane Ignition: sagging dark cord + 7 multi-ribbed crimson/gold/peach paper lanterns
-    // lighting in a cascading domino wave with iron caps, swaying silk tassels, golden ground/water glow pools & firefly heart!
-    const cordY = heroScreenY - 94;
-    const cordStartX = heroScreenX - 66;
-    const cordEndX = heroScreenX + 86;
-    // Two grounded bamboo lantern poles anchored solidly on dry grass (no floating mid-air cord ends!).
-    for (const [postX, postTopY] of [[cordStartX, cordY], [cordEndX, cordY - 2]]) {
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(postX - 3, postTopY - 4, 6, heroScreenY - postTopY + 5);
-      ctx.fillStyle = "#6e4622";
-      ctx.fillRect(postX - 2, postTopY - 3, 4, heroScreenY - postTopY + 4);
-      ctx.fillStyle = "#c89442";
-      ctx.fillRect(postX - 1, postTopY - 2, 1, heroScreenY - postTopY + 2);
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(postX - 5, postTopY - 5, 10, 3);
-      ctx.fillStyle = "#d9a86c";
-      ctx.fillRect(postX - 4, postTopY - 4, 8, 1);
-    }
-    // Sagging dark lantern cord framed cleanly between both bamboo poles.
-    ctx.strokeStyle = "#1b1224";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cordStartX, cordY);
-    ctx.quadraticCurveTo((cordStartX + cordEndX) * 0.5, cordY + 13, cordEndX, cordY - 2);
-    ctx.stroke();
-
-    // 7 handcrafted multi-ribbed paper lanterns cascading left -> right!
-    const lanternColors = [
-      ["#d83e3b", "#f26b4a", "#fad672"],
-      ["#f8bcc8", "#f4d0cc", "#fff4e2"],
-      ["#e59638", "#fad672", "#fff4e2"],
-      ["#d83e3b", "#fad672", "#fff4e2"],
-      ["#8ce0d2", "#c9ebf2", "#fff4e2"],
-      ["#f8bcc8", "#f09b7c", "#fff4e2"],
-      ["#e59638", "#fad672", "#fff4e2"],
-    ];
-    for (let lampIndex = 0; lampIndex < 7; lampIndex++) {
-      const u = (lampIndex + 0.5) / 7;
-      const lx = Math.round(cordStartX + (cordEndX - cordStartX) * u);
-      const sag = Math.round(Math.sin(u * Math.PI) * 10);
-      const sway = Math.round(Math.sin(time * 2.4 + lampIndex * 1.1) * 1.8);
-      const ly = cordY + sag + 8;
-      const igniteAt = 0.35 + lampIndex * 0.38;
-      const isLit = elapsed >= igniteAt;
-      const ignitePop = isLit ? Math.max(0, 1 - (elapsed - igniteAt) * 2.0) : 0;
-      const pal = lanternColors[lampIndex % lanternColors.length];
-
-      // Hanging twine
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(lx, cordY + sag, 1, 6);
-
-      if (isLit) {
-        const glowR = 26 + ignitePop * 20 + Math.sin(time * 4 + lampIndex) * 2;
-        const glow = ctx.createRadialGradient(lx + sway, ly + 6, 2, lx + sway, ly + 6, glowR);
-        glow.addColorStop(0, "rgba(255, 244, 226, 0.72)");
-        glow.addColorStop(0.45, "rgba(250, 214, 114, 0.36)");
-        glow.addColorStop(1, "rgba(250, 214, 114, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(lx + sway, ly + 6, glowR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Ignition shock ring burst popping right as each lantern catches light!
-        if (ignitePop > 0.05) {
-          ctx.save();
-          ctx.strokeStyle = `rgba(250, 214, 114, ${(ignitePop * 0.85).toFixed(2)})`;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(lx + sway, ly + 6, 8 + (1 - ignitePop) * 18, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Warm golden lantern pool reflecting on grass & bamboo water below!
-        const pool = ctx.createRadialGradient(lx + sway, heroScreenY + 4, 1, lx + sway, heroScreenY + 4, 24);
-        pool.addColorStop(0, "rgba(250, 214, 114, 0.24)");
-        pool.addColorStop(1, "rgba(250, 214, 114, 0)");
-        ctx.fillStyle = pool;
-        ctx.fillRect(lx + sway - 24, heroScreenY - 12, 48, 28);
-      }
-
-      // Iron top cap & outlined ribbed paper globe (warm pre-ember tint before ignition so zero dead black boxes!)
-      const gx = lx + sway;
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(gx - 4, ly - 1, 9, 2);
-      ctx.fillRect(gx - 6, ly + 1, 13, 12);
-      ctx.fillRect(gx - 4, ly + 13, 9, 2);
-      ctx.fillStyle = isLit ? pal[0] : "#5c4048";
-      ctx.fillRect(gx - 5, ly + 2, 11, 10);
-      ctx.fillStyle = isLit ? pal[1] : "#7a585c";
-      ctx.fillRect(gx - 4, ly + 3, 9, 8);
-      if (isLit) {
-        ctx.fillStyle = pal[2];
-        ctx.fillRect(gx - 2, ly + 4, 5, 6);
-      } else {
-        ctx.fillStyle = "#e59638";
-        ctx.fillRect(gx - 1, ly + 6, 3, 2);
-      }
-      // Subtle horizontal paper ribs
-      ctx.fillStyle = "rgba(27, 18, 36, 0.35)";
-      ctx.fillRect(gx - 5, ly + 5, 11, 1);
-      ctx.fillRect(gx - 5, ly + 9, 11, 1);
-
-      // Swaying crimson/gold silk tassel underneath
-      ctx.fillStyle = isLit ? "#fad672" : "#3a384e";
-      ctx.fillRect(gx, ly + 15, 1, 4);
-      ctx.fillStyle = isLit ? "#d83e3b" : "#2b283c";
-      ctx.fillRect(gx + Math.round(Math.sin(time * 4.2 + lampIndex) * 1.4), ly + 19, 2, 4);
-    }
-
-    // Travelling golden spark comet racing down the cord lighting lanterns 1 -> 7!
-    const cometU = (elapsed - 0.15) / (7 * 0.38);
-    if (cometU >= 0 && cometU <= 1.05) {
-      const clampedU = Math.max(0, Math.min(1, cometU));
-      const comX = Math.round(cordStartX + (cordEndX - cordStartX) * clampedU);
-      const comY = Math.round(cordY + Math.sin(clampedU * Math.PI) * 10);
-      for (let tail = 0; tail < 6; tail++) {
-        const tu = Math.max(0, clampedU - tail * 0.025);
-        const tx = Math.round(cordStartX + (cordEndX - cordStartX) * tu);
-        const ty = Math.round(cordY + Math.sin(tu * Math.PI) * 10);
-        ctx.fillStyle = tail === 0 ? "#fff4e2" : tail < 3 ? "#fad672" : "rgba(248, 188, 200, 0.6)";
-        ctx.fillRect(tx - (tail === 0 ? 2 : 1), ty - (tail === 0 ? 2 : 1), tail === 0 ? 5 : 3, tail === 0 ? 5 : 3);
-      }
-      ctx.fillStyle = "rgba(255, 244, 226, 0.45)";
-      ctx.beginPath();
-      ctx.arc(comX, comY, 10, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 22 organic golden fireflies rising gently in soft sine streams from the bamboo grass up toward the 7 lanterns.
-    const riseBlend = Math.min(1, elapsed / 2.6);
+    // Only tiny gentle rising sparkles stay in front; poles, lanterns & glow pools live in drawStoryBridgeBackProps!
     const rawCenterX = Number.isFinite(poppyScreenX)
       ? Math.round((heroScreenX + poppyScreenX) * 0.5)
       : heroScreenX + 14;
     const heartCenterX = Math.max(heroScreenX - 18, Math.min(heroScreenX + 22, rawCenterX));
-    for (let index = 0; index < 22; index++) {
-      const streamProg = ((elapsed * 0.24) + index * 0.045) % 1;
-      const fx = Math.round(heartCenterX - 58 + (index * 5.6) + Math.sin(time * 2.1 + index * 0.9) * 9);
-      const fy = Math.round(heroScreenY - 8 - streamProg * (64 + riseBlend * 22));
+    for (let index = 0; index < 14; index++) {
+      const streamProg = ((elapsed * 0.24) + index * 0.071) % 1;
+      const fx = Math.round(heartCenterX - 54 + (index * 8.2) + Math.sin(time * 2.1 + index * 0.9) * 6);
+      const fy = Math.round(heroScreenY - 12 - streamProg * 72);
       const alpha = Math.sin(streamProg * Math.PI);
-      if (alpha <= 0.08) continue;
-      ctx.fillStyle = `rgba(250, 214, 114, ${(alpha * 0.28).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(fx + 1, fy + 1, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = index % 4 === 0 ? "#fff4e2" : index % 3 === 0 ? BRIDGE_PALETTE.sakuraLit : BRIDGE_PALETTE.goldGlow;
+      if (alpha <= 0.16) continue;
+      ctx.globalAlpha = Math.min(0.85, alpha);
+      ctx.fillStyle = index % 3 === 0 ? "#fff4e2" : index % 2 === 0 ? BRIDGE_PALETTE.sakuraLit : BRIDGE_PALETTE.goldGlow;
       ctx.fillRect(fx, fy, 2, 2);
     }
-
-    // Gentle upward festival petal cascade once the final lantern catches glow!
+    ctx.globalAlpha = 1;
     if (elapsed >= 4.8) {
-      for (let pi = 0; pi < 14; pi++) {
-        const px = Math.round(heartCenterX - 78 + ((pi * 17 + Math.round(time * 18)) % 176));
+      for (let pi = 0; pi < 10; pi++) {
+        const px = Math.round(heartCenterX - 72 + ((pi * 19 + Math.round(time * 18)) % 156));
         const py = Math.round(heroScreenY - ((elapsed - 4.8) * 26 + pi * 11) % 108);
         ctx.fillStyle = pi % 2 === 0 ? "#f8bcc8" : "#fad672";
         ctx.fillRect(px, py, 3, 2);
@@ -1719,6 +1585,96 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
 }
 
 // Step 8: Render warm spotlight vignette, R. / coupleDuet pose, bridge props, 14px letterbox, skip hint, and active bubble.
+export function drawStoryBridgeBackProps(ctx, bridgeState, camX, time) {
+  // Draw architectural hanging cords, lanterns & ground light pools strictly BEHIND Poppy and R.!
+  if (!ctx || !bridgeState || bridgeState.done || bridgeState.propKind !== "firefly_street_ignite") return;
+  const elapsed = bridgeState.t;
+  const heroScreenX = Math.round(bridgeState.heroX - camX);
+  const heroScreenY = Math.round(bridgeState.heroY);
+  const cordY = heroScreenY - 88;
+  // Widen poles past the Giant Cat and Bamboo Tea House doorway so nothing cuts across them.
+  const cordStartX = heroScreenX - 88;
+  const cordEndX = heroScreenX + 108;
+
+  for (const [postX, postTopY] of [[cordStartX, cordY], [cordEndX, cordY - 2]]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(postX - 2, postTopY - 4, 4, heroScreenY - postTopY + 5);
+    ctx.fillStyle = "#6e4622";
+    ctx.fillRect(postX - 1, postTopY - 3, 2, heroScreenY - postTopY + 4);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(postX - 4, postTopY - 5, 8, 3);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(postX - 3, postTopY - 4, 6, 1);
+  }
+  ctx.strokeStyle = "#1b1224";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cordStartX, cordY);
+  ctx.quadraticCurveTo((cordStartX + cordEndX) * 0.5, cordY + 12, cordEndX, cordY - 2);
+  ctx.stroke();
+
+  const lanternColors = [
+    ["#d83e3b", "#f26b4a", "#fad672"],
+    ["#f8bcc8", "#f4d0cc", "#fff4e2"],
+    ["#e59638", "#fad672", "#fff4e2"],
+    ["#d83e3b", "#fad672", "#fff4e2"],
+    ["#8ce0d2", "#c9ebf2", "#fff4e2"],
+    ["#f8bcc8", "#f09b7c", "#fff4e2"],
+    ["#e59638", "#fad672", "#fff4e2"],
+  ];
+  for (let lampIndex = 0; lampIndex < 7; lampIndex++) {
+    const u = (lampIndex + 0.5) / 7;
+    const lx = Math.round(cordStartX + (cordEndX - cordStartX) * u);
+    const sag = Math.round(Math.sin(u * Math.PI) * 9);
+    const sway = Math.round(Math.sin(time * 2.4 + lampIndex * 1.1) * 1.6);
+    const ly = cordY + sag + 7;
+    const igniteAt = 0.35 + lampIndex * 0.38;
+    const isLit = elapsed >= igniteAt;
+    const ignitePop = isLit ? Math.max(0, 1 - (elapsed - igniteAt) * 2.0) : 0;
+    const pal = lanternColors[lampIndex % lanternColors.length];
+
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(lx, cordY + sag, 1, 6);
+
+    if (isLit) {
+      const glowR = 22 + ignitePop * 14 + Math.sin(time * 4 + lampIndex) * 1.5;
+      const glow = ctx.createRadialGradient(lx + sway, ly + 6, 2, lx + sway, ly + 6, glowR);
+      glow.addColorStop(0, "rgba(255, 244, 226, 0.52)");
+      glow.addColorStop(0.5, "rgba(250, 214, 114, 0.24)");
+      glow.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx + sway, ly + 6, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const pool = ctx.createRadialGradient(lx + sway, heroScreenY + 2, 1, lx + sway, heroScreenY + 2, 20);
+      pool.addColorStop(0, "rgba(250, 214, 114, 0.16)");
+      pool.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = pool;
+      ctx.fillRect(lx + sway - 20, heroScreenY - 10, 40, 20);
+    }
+
+    const gx = lx + sway;
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(gx - 4, ly - 1, 9, 2);
+    ctx.fillRect(gx - 6, ly + 1, 13, 12);
+    ctx.fillRect(gx - 4, ly + 13, 9, 2);
+    ctx.fillStyle = isLit ? pal[0] : "#5c4048";
+    ctx.fillRect(gx - 5, ly + 2, 11, 10);
+    ctx.fillStyle = isLit ? pal[1] : "#7a585c";
+    ctx.fillRect(gx - 4, ly + 3, 9, 8);
+    ctx.fillStyle = isLit ? pal[2] : "#e59638";
+    ctx.fillRect(gx - 2, ly + 4, 5, isLit ? 6 : 2);
+    ctx.fillStyle = "rgba(27, 18, 36, 0.35)";
+    ctx.fillRect(gx - 5, ly + 5, 11, 1);
+    ctx.fillRect(gx - 5, ly + 9, 11, 1);
+    ctx.fillStyle = isLit ? "#fad672" : "#3a384e";
+    ctx.fillRect(gx, ly + 15, 1, 4);
+    ctx.fillStyle = isLit ? "#d83e3b" : "#2b283c";
+    ctx.fillRect(gx + Math.round(Math.sin(time * 4.2 + lampIndex) * 1.2), ly + 19, 2, 4);
+  }
+}
+
 export function drawStoryBridge(
   ctx,
   bridgeState,

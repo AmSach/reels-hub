@@ -201,6 +201,7 @@ import {
 import {
   checkStoryBridgeTrigger,
   drawStoryBridge,
+  drawStoryBridgeBackProps,
   skipStoryBridge,
   stepStoryBridge,
 } from "./story_bridges.js";
@@ -327,6 +328,14 @@ import {
   drawIblLitSprite,
   sampleSkyEnvironment,
 } from "./ibl_lighting.js";
+import {
+  computeCornerNudgeX,
+  computeWallSlideSafeMove,
+  enforceActorInvariants,
+  expDamp,
+  sweepCrossedY,
+  sweepOneWayLanding,
+} from "./physics_guard.js";
 
 // Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
 let VIRTUAL_W = 480;
@@ -1199,6 +1208,7 @@ const runtime = {
   valleyMechanics: createValleyMechanicsState(),
   ibl: createIblLightingState(),
   iblVisibleLights: [],
+  physicsGuardStats: { nanFixes: 0, boundFixes: 0, unstuckFixes: 0, cornerNudges: 0 },
   djFireflies: [],
   gramoNoteTimer: 0,
   gramoBanner: "",
@@ -3175,13 +3185,20 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  // Enter cozy Village Tea & Letter Shop doorway!
+  // Enter cozy Village Tea & Letter Shop doorway (remembers exact pre-entry spot for Poppy & R.!).
   if (allow("E ENTER") && Math.hypot(INDOOR_DOOR.x - rx, INDOOR_DOOR.y - 20 - ry) < 40) {
     if (runtime.player.dirt > 0.25) {
       runtime.stats.memory.muddyShopVisits += 1;
       saveProgress();
     }
-    runtime.indoor = createIndoorState(INDOOR_DOOR.x, INDOOR_DOOR.y);
+    const liveShopHero = getLiveHeroPosition(runtime.player.x, 380);
+    runtime.indoor = createIndoorState(runtime.player.x, runtime.player.y);
+    runtime.indoor.returnPlayerX = runtime.player.x;
+    runtime.indoor.returnPlayerY = runtime.player.y;
+    runtime.indoor.returnPlayerFacing = runtime.player.facing >= 0 ? 1 : -1;
+    runtime.indoor.returnHeroX = liveShopHero ? liveShopHero.x : runtime.player.x - 28;
+    runtime.indoor.returnHeroY = liveShopHero ? liveShopHero.y : runtime.player.y;
+    runtime.indoor.returnHeroFacing = runtime.companionEntity?.facing >= 0 ? 1 : -1;
     toggleStyleDrawer(false);
     const sb = document.getElementById("speechBubble");
     if (sb) sb.hidden = true;
@@ -3218,6 +3235,9 @@ function handleInteract(worldX = null, worldY = null) {
         savedBeat,
         returnX: runtime.player.x,
         returnY: runtime.player.y,
+        returnFacing: runtime.player.facing >= 0 ? 1 : -1,
+        returnHeroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
+        returnHeroY: liveGateHero ? liveGateHero.y : runtime.player.y,
         gateX: entry.gate.x,
         gateY: entry.gate.y,
         heroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
@@ -4511,8 +4531,9 @@ window.addEventListener("keydown", (event) => {
         const solidGround = groundYAt(p.x);
         const onOneWay = solidGround === null || p.y < solidGround - 8;
         if (onOneWay) {
-          // Drop cleanly through floating moss ledges or lilypads (S + Space)!
+          // Drop cleanly through the specific floating moss ledge or lilypad Poppy stepped off (S + Space)!
           p.dropThroughTimer = 0.24;
+          p.dropThroughIgnoreY = p.y;
           p.onGround = false;
           p.vy = 48;
           p.coyote = 0;
@@ -4583,11 +4604,11 @@ window.addEventListener("keydown", (event) => {
     triggerBroomClash(runtime.dogBoss, runtime.player, audio, { addShake, buzz });
   } else if (code === "KeyU") {
     if (inBlockingScene || runtime.indoor) return;
-    if (runtime.stats.secretsFound.has("rainy-bench")) {
+    if (runtime.stats.items?.umbrella_charm || runtime.stats.secretsFound.has("rainy-bench")) {
       runtime.player.manualUmbrella = !runtime.player.manualUmbrella;
       showToast(runtime.player.manualUmbrella ? "Umbrella open." : "Umbrella folded away.", 1.6);
     } else {
-      showToast("Sit under the pond willow if you want to keep the red umbrella.", 2.4);
+      showToast("No umbrella yet. Maybe R. has a spare up ahead.", 2.2);
     }
   } else if ((code === "KeyS" || code === "ArrowDown") && !inBlockingScene) {
     if (runtime.skipGame) {
@@ -4660,7 +4681,7 @@ window.addEventListener("keydown", (event) => {
     }
     if (!inBlockingScene && !runtime.indoor && !event.repeat && triggerPierBarkusWhistle(runtime.valleyMechanics, runtime, audio)) return;
     // Physical L bumper toggles Secret II Red Umbrella once unlocked outside combat/duels!
-    if (!inBlockingScene && !runtime.indoor && !event.repeat && runtime.stats.secretsFound.has("rainy-bench")) {
+    if (!inBlockingScene && !runtime.indoor && !event.repeat && (runtime.stats.items?.umbrella_charm || runtime.stats.secretsFound.has("rainy-bench"))) {
       runtime.player.manualUmbrella = !runtime.player.manualUmbrella;
       syncHeaderCounters();
       showToast(runtime.player.manualUmbrella ? "Red umbrella opened." : "Umbrella folded away.", 1.5);
@@ -4960,7 +4981,7 @@ document.getElementById("openingSkipBtn")?.addEventListener("click", () => {
   // Dead cut-content listener slots cleared (Stone Duel & Shy Lantern run directly on fixed 6-button console A/B/L/R).
 document.getElementById("umbrellaBtn")?.addEventListener("click", () => {
   audio.unlock();
-  if (runtime.indoor || !runtime.stats.secretsFound.has("rainy-bench")) return;
+  if (runtime.indoor || (!runtime.stats.items?.umbrella_charm && !runtime.stats.secretsFound.has("rainy-bench"))) return;
   runtime.player.manualUmbrella = !runtime.player.manualUmbrella;
   syncHeaderCounters();
   showToast(runtime.player.manualUmbrella ? "Red umbrella opened." : "Umbrella folded away.", 1.5);
@@ -5338,6 +5359,20 @@ function physicsStep(rawDt) {
       stepIndoorRoom(runtime.indoor, dt, keys);
     }
     if (runtime.indoor.exitDone) {
+      const rx = Number.isFinite(runtime.indoor.returnPlayerX) ? runtime.indoor.returnPlayerX : INDOOR_DOOR.x;
+      const ry = groundYAt(rx) ?? (Number.isFinite(runtime.indoor.returnPlayerY) ? runtime.indoor.returnPlayerY : INDOOR_DOOR.y);
+      const hx = Number.isFinite(runtime.indoor.returnHeroX) ? runtime.indoor.returnHeroX : rx - 28;
+      const hy = groundYAt(hx) ?? (Number.isFinite(runtime.indoor.returnHeroY) ? runtime.indoor.returnHeroY : ry);
+      runtime.player.x = rx;
+      runtime.player.y = ry;
+      runtime.player.vx = 0;
+      runtime.player.vy = 0;
+      runtime.player.onGround = true;
+      runtime.player.facing = runtime.indoor.returnPlayerFacing ?? 1;
+      runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, rx - VIRTUAL_W * 0.42));
+      if (runtime.companionEntity?.active || rx > 620) {
+        adoptCompanionAt(runtime.companionEntity, hx, hy, runtime.indoor.returnHeroFacing ?? 1);
+      }
       runtime.indoor = null;
       runtime.doorFade = 1.0;
       showToast("Stepped back out to Orchard Village.", 1.6);
@@ -5376,47 +5411,61 @@ function physicsStep(rawDt) {
         runtime.player.animTime += dt;
       }
       const focusCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, ct.gateX - VIRTUAL_W * 0.46));
-      runtime.camX += (focusCam - runtime.camX) * Math.min(1, dt * 6.5);
+      runtime.camX = expDamp(runtime.camX, focusCam, 6.5, dt);
       if (ct.t >= ct.duration) {
         runtime.player.vx = 0;
         const currentIous = (runtime.stats.items?.pond_charm || 0) > 0 ? 3 : 2;
+        const chState = entry.create(ct.returnX, ct.returnY, ct.savedBeat, currentIous);
+        // Preserve exact pre-entry Poppy & R. coordinates so exit returns RIGHT where they stood!
+        if (chState && typeof chState === "object") {
+          chState.returnX = ct.returnX;
+          chState.returnY = ct.returnY;
+          chState.returnFacing = ct.returnFacing ?? 1;
+          chState.returnHeroX = ct.returnHeroX;
+          chState.returnHeroY = ct.returnHeroY;
+        }
         runtime.activeChapter = {
           kind: entry.kind,
-          state: entry.create(ct.returnX, ct.returnY, ct.savedBeat, currentIous),
+          state: chState,
         };
         runtime.chapterTransition = null;
       }
       return;
     }
     if (ct.phase === "exit") {
-      // Poppy & R. step smoothly out of the landmark onto solid valley ground with a clear eastbound cue!
-      const rawOutTarget = (ct.won ? entry.gate.exitX : ct.gateX) + (ct.won ? 14 : -10);
-      const outTargetX = groundYAt(rawOutTarget) !== null ? rawOutTarget : (ct.won ? entry.gate.exitX : ct.gateX);
+      // Return Poppy & R. smoothly right back onto their exact saved pre-entry location (win OR abort!).
+      const rawOutTarget = Number.isFinite(ct.returnX) ? ct.returnX : entry.gate.x;
+      const outTargetX = groundYAt(rawOutTarget) !== null ? rawOutTarget : entry.gate.x;
       const dx = outTargetX - runtime.player.x;
-      const stepPx = Math.sign(dx) * Math.min(Math.abs(dx), 56 * dt);
+      const stepPx = Math.sign(dx) * Math.min(Math.abs(dx), 68 * dt);
       runtime.player.x += stepPx;
       runtime.player.vx = dt > 0 ? stepPx / dt : 0;
-      runtime.player.y = groundYAt(runtime.player.x) ?? entry.gate.exitY;
+      runtime.player.y = groundYAt(runtime.player.x) ?? (Number.isFinite(ct.returnY) ? ct.returnY : entry.gate.y);
       runtime.player.onGround = true;
-      runtime.player.facing = ct.won ? 1 : -1;
-      if (ct.won && ct.t > 0.45) {
-        const nextHeroX = ct.heroX + 64 * dt;
-        if (groundYAt(nextHeroX) !== null && groundYAt(nextHeroX + 14) !== null) {
-          ct.heroX = nextHeroX;
-          ct.heroWalking = true;
+      runtime.player.facing = ct.returnFacing ?? (ct.won ? 1 : -1);
+      if (Number.isFinite(ct.returnHeroX)) {
+        const hDx = ct.returnHeroX - ct.heroX;
+        if (Math.abs(hDx) > 2) {
+          const nextHeroX = ct.heroX + Math.sign(hDx) * Math.min(Math.abs(hDx), 76 * dt);
+          if (groundYAt(nextHeroX) !== null) {
+            ct.heroX = nextHeroX;
+            ct.heroWalking = true;
+          } else {
+            ct.heroWalking = false;
+          }
         } else {
           ct.heroWalking = false;
         }
       }
       const focusCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
-      runtime.camX += (focusCam - runtime.camX) * Math.min(1, dt * 6.5);
+      runtime.camX = expDamp(runtime.camX, focusCam, 6.5, dt);
       if (ct.t >= ct.duration) {
+        runtime.player.x = outTargetX;
+        runtime.player.y = groundYAt(outTargetX) ?? (Number.isFinite(ct.returnY) ? ct.returnY : runtime.player.y);
         runtime.player.vx = 0;
-        const rawHandoffX = outTargetX + (ct.won ? 28 : -24);
-        const handoffX = (groundYAt(rawHandoffX) !== null && groundYAt(rawHandoffX + 14) !== null)
-          ? rawHandoffX
-          : (groundYAt(outTargetX - 24) !== null ? outTargetX - 24 : outTargetX);
-        const handoffY = groundYAt(handoffX) ?? runtime.player.y;
+        const savedHX = Number.isFinite(ct.returnHeroX) ? ct.returnHeroX : (outTargetX + 20);
+        const handoffX = groundYAt(savedHX) !== null ? savedHX : (groundYAt(outTargetX - 24) !== null ? outTargetX - 24 : outTargetX);
+        const handoffY = groundYAt(handoffX) ?? (Number.isFinite(ct.returnHeroY) ? ct.returnHeroY : runtime.player.y);
         adoptCompanionAt(runtime.companionEntity, handoffX, handoffY, ct.won ? 1 : -1);
         runtime.chapterTransition = null;
       }
@@ -5447,8 +5496,9 @@ function physicsStep(rawDt) {
           tower: "Not telling you my wish yet. Ask under the tree.",
           ice: "Hands are freezing. Only the shrine pass left.",
         };
-        const outX = chState.won ? entry.gate.exitX : (chState.returnX ?? entry.gate.x);
-        const outY = groundYAt(outX) ?? (chState.won ? entry.gate.exitY : (chState.returnY ?? entry.gate.y));
+        // Always remember & return Poppy and R. right back to where they stood before entering!
+        const outX = Number.isFinite(chState.returnX) ? chState.returnX : entry.gate.x;
+        const outY = groundYAt(outX) ?? (Number.isFinite(chState.returnY) ? chState.returnY : entry.gate.y);
         runtime.player.x = outX;
         runtime.player.y = outY;
         runtime.player.vx = 0;
@@ -5456,13 +5506,19 @@ function physicsStep(rawDt) {
         runtime.player.onGround = true;
         runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
         runtime.activeChapter = null;
-        const safeExitHeroX = (groundYAt(outX + 20) !== null && groundYAt(outX + 34) !== null)
-          ? outX + 20
+        const savedExitHeroX = Number.isFinite(chState.returnHeroX) ? chState.returnHeroX : (outX + 20);
+        const safeExitHeroX = groundYAt(savedExitHeroX) !== null
+          ? savedExitHeroX
           : (groundYAt(outX - 24) !== null ? outX - 24 : outX);
         runtime.chapterTransition = {
           phase: "exit",
           kind: entry.kind,
           won: Boolean(chState.won),
+          returnX: outX,
+          returnY: outY,
+          returnFacing: chState.returnFacing ?? (chState.won ? 1 : -1),
+          returnHeroX: safeExitHeroX,
+          returnHeroY: groundYAt(safeExitHeroX) ?? (Number.isFinite(chState.returnHeroY) ? chState.returnHeroY : outY),
           gateX: entry.gate.x,
           gateY: entry.gate.y,
           heroX: safeExitHeroX,
@@ -5880,11 +5936,13 @@ function physicsStep(rawDt) {
     runtime.player.manualUmbrella = false;
   }
   const cRainCheck = runtime.cameos.find((cm) => cm.id === "c-rain");
-  const underHeroUmbrella = Boolean(cRainCheck?.active && cRainCheck.umbrellaProg > 0.2 && Math.abs(runtime.player.x - cRainCheck.curX) < 58);
+  const hasUmbrella = Boolean(runtime.stats.items?.umbrella_charm || runtime.stats.secretsFound?.has?.("rainy-bench"));
+  const underHeroUmbrella = Boolean(!hasUmbrella && cRainCheck?.active && cRainCheck.umbrellaProg > 0.2 && Math.abs(runtime.player.x - cRainCheck.curX) < 58);
   if (underHeroUmbrella) {
     runtime.player.wetness = Math.max(0, runtime.player.wetness - dt * 1.8);
   }
-  const wantUmbrella = (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella && !runtime.stoneDuel?.active;
+  // Poppy gets drenched naturally in the rain until R. gives her the red umbrella on Lotus Island!
+  const wantUmbrella = hasUmbrella && (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella && !runtime.stoneDuel?.active;
   const rp = runtime.player;
   if (wantUmbrella && !rp.umbrellaOpen) {
     rp.umbrellaOpen = true;
@@ -6533,8 +6591,19 @@ function physicsStep(rawDt) {
   if (p.exprTimer <= 0 && !p.celebrating) p.expr = null;
   if (p.emoteTimer <= 0) p.emoteIdx = -1;
   p.animTime += dt;
-  p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 15);
-  p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 15);
+  p.scaleX = expDamp(p.scaleX, 1, 15, dt);
+  p.scaleY = expDamp(p.scaleY, 1, 15, dt);
+
+  // Pre-tick finite/velocity guard so corrupt NaN/Infinity or huge spikes never move Poppy 1px before clamping.
+  if (!runtime.deathSeq && !runtime.storyBridge && !runtime.cutscene && !runtime.activeChapter && !runtime.indoor) {
+    enforceActorInvariants(
+      p,
+      { minX: 20, maxX: WORLD_WIDTH - 28, minY: -80, maxY: 310, maxAbsVx: 460, maxAbsVy: 560 },
+      groundYAt,
+      runtime.checkpoint || { x: 152, y: 208 },
+      runtime.physicsGuardStats
+    );
+  }
 
   p.raftVx = 0;
   if (p.ridingId) {
@@ -6847,8 +6916,8 @@ function physicsStep(rawDt) {
     const tgt = runtime.ledgeGrabTarget;
     p.vx = 0;
     p.vy = 0;
-    p.x += (tgt.x - p.x) * Math.min(1, dt * 18);
-    p.y += (tgt.y - p.y) * Math.min(1, dt * 18);
+    p.x = expDamp(p.x, tgt.x, 18, dt);
+    p.y = expDamp(p.y, tgt.y, 18, dt);
     p.onGround = false;
     if (runtime.ledgeGrabTimer <= 0) {
       p.x = tgt.x;
@@ -6970,15 +7039,20 @@ function physicsStep(rawDt) {
       p.airDashReady = true;
       spawnDust(p.x, probeGround, 4, PAL.waterFoam);
     } else {
-      // Solid cliff wall collision using capsule half-width (zero clipping into stone edges!).
-      p.vx = 0; p.x = prevX;
+      // Swept multi-sample cliff wall collision using capsule half-width (zero diagonal corner tunneling!).
+      const safeMove = computeWallSlideSafeMove(prevX, nextX, prevY, halfW, groundYAt, 10);
+      p.x = safeMove.x;
+      if (safeMove.blocked) p.vx = 0;
+      else if (safeMove.stepUpY !== null && p.onGround) p.y = safeMove.stepUpY;
     }
   } else if (probeGround !== null && p.onGround && prevY > probeGround && prevY - probeGround <= 10) {
     // Smooth natural lip step-up forgiveness on tiny rises.
     p.x = nextX;
     p.y = probeGround;
   } else {
-    p.x = nextX;
+    const safeMove = computeWallSlideSafeMove(prevX, nextX, prevY, halfW, groundYAt, 10);
+    p.x = safeMove.x;
+    if (safeMove.blocked) p.vx = 0;
   }
   p.y += p.vy * dt;
   p.onGround = false;
@@ -6986,7 +7060,7 @@ function physicsStep(rawDt) {
   // Bouncy red mushrooms (+ reset lantern bounce combo!).
   for (const mush of runtime.mushrooms) {
     mush.squash = Math.max(0, mush.squash - dt * 5);
-    if (Math.abs(p.x - (mush.x + 8)) < 14 && p.vy >= 0 && prevY <= mush.y + 6 && p.y >= mush.y + 1) {
+    if (Math.abs(p.x - (mush.x + 8)) < 14 && p.vy >= 0 && sweepCrossedY(prevY, p.y, mush.y + 1, 6, 4)) {
       p.vy = -308; p.y = mush.y + 1; p.airJumps = maxAirJumpsFor(runtime.stats);
       p.scaleX = 0.70; p.scaleY = 1.34; mush.squash = 1.0;
       addShake(0.11, 1.5); buzz(22);
@@ -7005,7 +7079,7 @@ function physicsStep(rawDt) {
   for (const up of activeUpdrafts) {
     if (p.x >= up.x && p.x <= up.x + up.w && p.y >= up.topY && p.y <= up.baseY + 8) {
       const targetVy = holdJump ? -258 : -198;
-      p.vy += (targetVy - p.vy) * Math.min(1, dt * 11);
+      p.vy = expDamp(p.vy, targetVy, 11, dt);
       p.onGround = false;
       p.airJumps = maxAirJumpsFor(runtime.stats);
       if (runtime.updraftSoundCd <= 0) {
@@ -7021,7 +7095,7 @@ function physicsStep(rawDt) {
     const swayX = bl.swingAmp ? Math.sin(runtime.time * 1.9 + bl.x * 0.04) * bl.swingAmp : 0;
     const lx = bl.x + swayX;
     const bobY = bl.y + Math.sin(runtime.time * 2.8 + bl.x * 0.05) * 3;
-    if (Math.abs(p.x - lx) < 17 && p.vy >= -20 && prevY <= bobY + 12 && p.y >= bobY - 8) {
+    if (Math.abs(p.x - lx) < 17 && p.vy >= -20 && sweepCrossedY(prevY, p.y, bobY, 12, 8)) {
       p.vy = -256;
       p.y = bobY - 6;
       p.airJumps = maxAirJumpsFor(runtime.stats);
@@ -7167,10 +7241,15 @@ function physicsStep(rawDt) {
     if (ss.life >= ss.maxLife) runtime.shootingStars.splice(i, 1);
   }
 
-  // One-way platform landing pass (respects S + Space dropThroughTimer!).
-  if (p.vy >= 0 && p.dropThroughTimer <= 0) {
+  // Clear smart drop-through ignore flag as soon as feet pass cleanly below the dropped ledge.
+  if (p.dropThroughIgnoreY !== null && Number.isFinite(p.dropThroughIgnoreY) && p.y > p.dropThroughIgnoreY + 8) {
+    p.dropThroughIgnoreY = null;
+    p.dropThroughTimer = 0;
+  }
+  // Swept one-way platform landing pass (smart drop-through clears cleanly per ledge!).
+  if (p.vy >= 0 && (p.dropThroughIgnoreY !== null || p.dropThroughTimer <= 0)) {
     const tryLand = (surfY, rideId = null, onLand = null) => {
-      if (prevY <= surfY + 9 && p.y >= surfY) {
+      if (sweepOneWayLanding(prevY, p.y, surfY, p.vy, p.dropThroughIgnoreY, 9, 2)) {
         if (p.vy > 110) {
           p.landTimer = p.vy > 260 ? 0.16 : 0.11;
           p.scaleX = p.vy > 260 ? 1.28 : 1.18;
@@ -7191,6 +7270,14 @@ function physicsStep(rawDt) {
     };
     for (const sp of STATIC_PLATFORMS) {
       if (p.x >= sp.x - 6 && p.x <= sp.x + sp.w + 6 && tryLand(sp.y)) break;
+      if (p.vy > 0 && !p.onGround) {
+        const nudge = computeCornerNudgeX(p.x, p.y, sp.x, sp.w, sp.y, 7);
+        if (nudge !== 0 && sweepOneWayLanding(prevY, p.y, sp.y, p.vy, p.dropThroughIgnoreY, 8, 2)) {
+          p.x += nudge;
+          if (runtime.physicsGuardStats) runtime.physicsGuardStats.cornerNudges += 1;
+          if (tryLand(sp.y)) break;
+        }
+      }
     }
     if (!p.onGround) {
       for (const mp of runtime.moving) {
@@ -7264,7 +7351,7 @@ function physicsStep(rawDt) {
   // Terrain ground spans.
   const groundTop = groundYAt(p.x);
   if (groundTop !== null) {
-    if (p.vy >= 0 && prevY <= groundTop + 14 && p.y >= groundTop) {
+    if (p.vy >= 0 && sweepCrossedY(prevY, p.y, groundTop, 14, 2)) {
       if (p.vy > 110) {
         const heavy = p.vy > 250;
         p.landTimer = heavy ? 0.16 : 0.11;
@@ -7313,7 +7400,7 @@ function physicsStep(rawDt) {
   if (p.vy >= 0 && p.x >= COURSE_CANAL_SKIFF.x0 - 12 && p.x <= COURSE_CANAL_SKIFF.x1 + 12) {
     const skX = runtime.canalSkiffX ?? 10540;
     const skY = COURSE_CANAL_SKIFF.y + Math.sin(runtime.time * 2.1) * 1.5;
-    if (p.x >= skX - 4 && p.x <= skX + COURSE_CANAL_SKIFF.w + 4 && prevY <= skY + 8 && p.y >= skY - 2) {
+    if (p.x >= skX - 4 && p.x <= skX + COURSE_CANAL_SKIFF.w + 4 && sweepCrossedY(prevY, p.y, skY, 8, 2)) {
       p.y = skY - 2;
       p.vy = 0;
       p.onGround = true;
@@ -7322,7 +7409,7 @@ function physicsStep(rawDt) {
     }
   }
   for (const aw of COURSE_AWNINGS) {
-    if (p.vy >= 0 && p.x >= aw.x0 - 4 && p.x <= aw.x1 + 4 && prevY <= aw.y + 8 && p.y >= aw.y - 2) {
+    if (p.vy >= 0 && p.x >= aw.x0 - 4 && p.x <= aw.x1 + 4 && sweepCrossedY(prevY, p.y, aw.y, 8, 2)) {
       p.y = aw.y - 2;
       p.vy = aw.bounceVy;
       p.onGround = false;
@@ -7338,7 +7425,7 @@ function physicsStep(rawDt) {
   }
   // Zero-death Course 2 rescues: two taut festival banners sagging 12px and launching Poppy right back up!
   for (const bn of COURSE_BANNERS) {
-    if (p.vy >= 0 && p.x >= bn.x0 - 2 && p.x <= bn.x1 + 2 && prevY <= bn.y + 10 && p.y >= bn.y - 2) {
+    if (p.vy >= 0 && p.x >= bn.x0 - 2 && p.x <= bn.x1 + 2 && sweepCrossedY(prevY, p.y, bn.y, 10, 2)) {
       p.y = bn.y - 2;
       p.vy = bn.bounceVy;
       p.onGround = false;
@@ -8322,6 +8409,16 @@ function physicsStep(rawDt) {
     }
   }
 
+  // Final end-of-tick physics safety guard (finite coordinates, clamped speed, buried-ground recovery!).
+  if (!runtime.deathSeq && !runtime.storyBridge && !runtime.cutscene && !runtime.activeChapter && !runtime.indoor) {
+    enforceActorInvariants(
+      p,
+      { minX: 20, maxX: WORLD_WIDTH - 28, minY: -80, maxY: 310, maxAbsVx: 460, maxAbsVy: 560 },
+      groundYAt,
+      runtime.checkpoint || { x: 152, y: 208 },
+      runtime.physicsGuardStats
+    );
+  }
   // Smooth crouch-peek dip + sprint speed-lookahead & cumulative parallax surge!
   const crouchGoal = p.crouch && p.onGround ? 1 : 0;
   runtime.crouchCam += (crouchGoal - runtime.crouchCam) * (1 - Math.exp(-dt * 8.5));
@@ -12232,6 +12329,10 @@ function render() {
     || ctOwnsPoppy
     || (runtime.cutscene && runtime.cutscene.arrived && runtime.cutscene.kneelT >= 0.4 && imgs.coupleDuet)
   );
+  // Draw architectural hanging lantern cords behind Poppy & R. during BR-04b (zero washed-out faces!).
+  if (runtime.storyBridge) {
+    drawStoryBridgeBackProps(ctx, runtime.storyBridge, camX, runtime.time);
+  }
   if (!runtime.specialCutscene && !hidePoppyForDuet) drawPoppy(ctx, camX, true, !bridgeHidesPoppyUmbrella);
 
   if (runtime.rainDance?.active) {

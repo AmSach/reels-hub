@@ -174,9 +174,11 @@ function stepStoneArc(stone, dt, duel, audio, isPoppy) {
 
 export function stepStoneDuel(duel, dt, audio, helpers) {
   if (!duel || !duel.active) return;
-  duel.phaseT += dt;
-  if (duel.heroLineTimer > 0) duel.heroLineTimer = Math.max(0, duel.heroLineTimer - dt);
-  if (duel.bannerTimer > 0) duel.bannerTimer = Math.max(0, duel.bannerTimer - dt);
+  const safeDt = Math.min(0.1, Math.max(0, Number(dt) || 0));
+  if (!Number.isFinite(duel.power)) duel.power = 0.25;
+  duel.phaseT += safeDt;
+  if (duel.heroLineTimer > 0) duel.heroLineTimer = Math.max(0, duel.heroLineTimer - safeDt);
+  if (duel.bannerTimer > 0) duel.bannerTimer = Math.max(0, duel.bannerTimer - safeDt);
 
   for (let i = duel.ripples.length - 1; i >= 0; i--) {
     const rp = duel.ripples[i];
@@ -217,7 +219,7 @@ export function stepStoneDuel(duel, dt, audio, helpers) {
       duel.bannerTimer = 2.8;
     }
   } else if (duel.phase === "poppy_aim") {
-    duel.power += duel.powerDir * dt * 0.92;
+    duel.power += duel.powerDir * safeDt * 0.92;
     if (duel.power >= 1) { duel.power = 1; duel.powerDir = -1; }
     if (duel.power <= 0.1) { duel.power = 0.1; duel.powerDir = 1; }
   } else if (duel.phase === "poppy_fly") {

@@ -34,6 +34,7 @@ import {
   drawActorBacklightRim,
   drawOutlinedEmote15x,
 } from "./photo_reel.js";
+import { clampChapterActor, expDamp } from "./physics_guard.js";
 
 export const FOG_GATE = {
   id: "ch-fog",
@@ -871,7 +872,8 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
 
   // Smooth camera tracking ahead of Poppy
   const targetCamX = Math.max(0, Math.min(FOREST_WIDTH - 480, state.px - 168));
-  state.camX += (targetCamX - state.camX) * Math.min(1, clampedDt * 5.6);
+  state.camX = expDamp(state.camX, targetCamX, 5.6, clampedDt);
+  clampChapterActor(state, "px", "py", "pvx", "pvy", { minX: 24, maxX: FOREST_WIDTH - 28, minY: 20, maxY: LOWER_FLOOR_Y + 6 }, 80, LOWER_FLOOR_Y);
 }
 
 function drawFogForestBackdrop(ctx, state, imgs, time, virtualW, virtualH) {

@@ -10,6 +10,8 @@
 //      Multi-ribbed paper lanterns w/ swaying silk tassels, shimmering Mirror Lake water reflections,
 //      dual wind-up toss choreography, compass-tick timing ring, double starburst PERFECT burst!
 
+import { expDamp } from "./physics_guard.js";
+
 export const BRIDGE_RUN = {
   x0: 3412,
   x1: 3656,
@@ -691,7 +693,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
   const br = cm.bridge;
   if (br.heroLineTimer > 0) br.heroLineTimer = Math.max(0, br.heroLineTimer - dt);
   stepEffects(br, dt, 180);
-  if (!br.done && !br.active && player.x >= BRIDGE_RUN.x0 - 8 && player.x <= BRIDGE_RUN.x1 - 30) {
+  if (!br.done && !br.active && player.x >= BRIDGE_RUN.x0 + 8 && player.x <= BRIDGE_RUN.x1 - 30) {
     // Query live R. position BEFORE setting br.active = true so getLiveHeroPosition never reads stale waitHeroX!
     const liveBrX = helpers?.getLiveHeroX?.(player.x);
     br.active = true;
@@ -757,16 +759,22 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
     } else {
       const prevHX = br.heroX;
-      const targetHeroX = Math.min(BRIDGE_RUN.x1 - 2, player.x + 36);
+      const rawTargetHeroX = Math.min(BRIDGE_RUN.x1 - 2, Math.max(BRIDGE_RUN.x0 + 6, player.x + 36));
+      // Target only intact bridge planks or solid cliff ends inside stepCoopMoments (never fight drawCoopMoments!).
+      const targetHeroX = isBridgeSafeAt(br, rawTargetHeroX) ? rawTargetHeroX : nearestSafeBridgeX(br, rawTargetHeroX);
       const dxBr = targetHeroX - br.heroX;
-      br.heroX += Math.sign(dxBr) * Math.min(Math.abs(dxBr), 152 * dt);
+      if (Math.abs(dxBr) > 1.5) {
+        const nextHX = br.heroX + Math.sign(dxBr) * Math.min(Math.abs(dxBr), 152 * dt);
+        br.heroX = isBridgeSafeAt(br, nextHX) ? nextHX : br.heroX;
+      }
       br.heroY = BRIDGE_RUN.groundY;
-      br.heroVx = dt > 0 ? Math.abs(br.heroX - prevHX) / dt : 0;
-      br.heroMoving = br.heroVx > 8;
+      const movedPx = Math.abs(br.heroX - prevHX);
+      br.heroVx = dt > 0 ? movedPx / dt : 0;
+      br.heroMoving = br.heroVx > 10;
       if (br.heroMoving) br.heroWalkPhase = (br.heroWalkPhase || 0) + dt * Math.max(2.6, Math.min(9.5, br.heroVx * 0.09));
       br.heroDir = br.heroMoving ? (br.heroX >= prevHX ? 1 : -1) : (player.x < br.heroX ? -1 : 1);
-      if (br.heroVx > 80 && Math.random() < 0.28) {
-        br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: 0, dir: 1, life: 0, maxLife: 0.16 });
+      if (br.heroVx > 110 && movedPx > 1.2 && Math.random() < 0.28) {
+        br.heroTrail.push({ x: br.heroX, y: br.heroY, frame: 0, dir: br.heroDir, life: 0, maxLife: 0.16 });
       }
       for (let pi = 0; pi < br.planks.length; pi++) {
         const pl = br.planks[pi];
@@ -1582,18 +1590,10 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
           ctx.restore();
         }
       }
-      // Keep R. grounded even visually over the chasm bridge when idle/waiting (no sudden snap across planks!).
+      // Pure read-only render of R.'s position (physics owns br.heroX clamping so R. never oscillates on the lip!).
       const hx = Math.round(br.heroX - camX);
       const hy = Math.round(br.heroY);
-      if (br.active && !br.catching) {
-        // Ease R. smoothly onto nearest safe cliff/plank when a plank snaps beneath him instead of teleporting in 1 frame.
-        if (!isBridgeSafeAt(br, br.heroX)) {
-          const safeTargetX = nearestSafeBridgeX(br, br.heroX);
-          const dxSafe = safeTargetX - br.heroX;
-          br.heroX += Math.sign(dxSafe) * Math.min(Math.abs(dxSafe), 10);
-          br.heroMoving = true;
-        }
-      }
+      void expDamp;
       if (br.active && br.catching) {
         // Golden silk catch arc linking R.'s outstretched hand straight to Poppy!
         const px = Math.round(player.x - camX);

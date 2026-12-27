@@ -88,6 +88,8 @@ export function triggerIndoorCatPet(room, hintText) {
   }
 }
 
+import { clampChapterActor, expDamp } from "./physics_guard.js";
+
 export function stepIndoorRoom(room, dt, keys) {
   // Step 1: Smooth doorway fade-in (enter) and fade-out (exit) over ~0.5s.
   if (room.exiting) {
@@ -123,13 +125,19 @@ export function stepIndoorRoom(room, dt, keys) {
   const moveL = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveR = keys.has("KeyD") || keys.has("ArrowRight");
   const dir = (moveR ? 1 : 0) - (moveL ? 1 : 0);
-  room.vx = dir * 108;
+  const safeDt = Math.min(0.1, Math.max(0, Number(dt) || 0));
+  const targetVx = dir * 108;
+  room.vx = expDamp(room.vx || 0, targetVx, dir === 0 ? 18 : 14, safeDt);
+  if (dir === 0 && Math.abs(room.vx) < 1.5) room.vx = 0;
   if (dir !== 0) {
     room.facing = dir;
-    // Scale walk cycle FPS smoothly with actual indoor horizontal speed.
-    room.walkPhase = (room.walkPhase || 0) + dt * (Math.abs(room.vx) / 108) * 7.2;
   }
-  room.x = Math.max(58, Math.min(364, room.x + room.vx * dt));
+  if (Math.abs(room.vx) > 4) {
+    // Scale walk cycle FPS smoothly with actual indoor horizontal speed.
+    room.walkPhase = (room.walkPhase || 0) + safeDt * (Math.abs(room.vx) / 108) * 7.2;
+  }
+  room.x += room.vx * safeDt;
+  clampChapterActor(room, "x", null, "vx", null, { minX: 58, maxX: 364, maxAbsVx: 140 }, 180, 0);
 }
 
 export function nearestIndoorStation(room) {

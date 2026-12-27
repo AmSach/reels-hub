@@ -23,6 +23,7 @@ import {
   drawOutlinedEmote15x,
   drawFestivalBackLantern,
 } from "./photo_reel.js";
+import { clampChapterActor, expDamp } from "./physics_guard.js";
 
 export const CART_GATE = {
   id: "ch-cart",
@@ -647,7 +648,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   const turboMult = state.turboTimer > 0 ? 1.26 : 1.0;
   const targetSpeed = (state.beat === 1 ? 142 : state.beat === 2 ? 152 : 164) * launchRamp * turboMult;
   const speedFactor = guidance.shouldAssist ? 0.88 : 1.0;
-  state.scrollSpeed += (targetSpeed * speedFactor - state.scrollSpeed) * Math.min(1, dt * 3.8);
+  state.scrollSpeed = expDamp(state.scrollSpeed, targetSpeed * speedFactor, 3.8, dt);
   state.trackX = Math.min(TRACK_TOTAL_LENGTH, state.trackX + state.scrollSpeed * dt);
   state.wheelAngle += (state.scrollSpeed * dt) / 9.0;
   state.hudProgress = Math.max(0, Math.min(1, state.trackX / TRACK_TOTAL_LENGTH));
@@ -874,6 +875,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   } else if (state.beat === 3 && state.trackX >= STAGE_START_X[4]) {
     advanceCartStage(state, 4, audio, helpers);
   }
+  clampChapterActor(state, "trackX", "py", "cartTilt", "cartVy", { minX: 0, maxX: TRACK_TOTAL_LENGTH, minY: 20, maxY: LOW_LANE_Y + 24, maxAbsVx: 2.0, maxAbsVy: 460 }, 0, LOW_LANE_Y);
 }
 
 function drawSpokedWheel(ctx, cx, cy, radius, angle, damaged = false) {

@@ -21,6 +21,7 @@ import {
   drawFestivalBackLantern,
   awardFestivalLight,
 } from "./photo_reel.js";
+import { clampChapterActor, expDamp } from "./physics_guard.js";
 
 export const ICE_GATE = {
   id: "ch-ice",
@@ -767,7 +768,9 @@ export function stepIceChapter(state, dt, keys, audio, helpers) {
     ? (state.px + state.hx) * 0.5
     : state.px + 42;
   const targetCamX = Math.max(0, Math.min(CHAPTER_WIDTH - 480, focusTargetX - 240));
-  state.camX += (targetCamX - state.camX) * Math.min(1, dt * 6.8);
+  state.camX = expDamp(state.camX, targetCamX, 6.8, dt);
+  clampChapterActor(state, "px", "py", "pvx", "pvy", { minX: 24, maxX: CHAPTER_WIDTH - 24, minY: ICE_SURFACE_Y - 130, maxY: ICE_SURFACE_Y + 26 }, 96, ICE_SURFACE_Y);
+  clampChapterActor(state, "hx", "hy", "hvx", null, { minX: 16, maxX: CHAPTER_WIDTH - 16, minY: ICE_SURFACE_Y - 130, maxY: ICE_SURFACE_Y + 34 }, 72, ICE_SURFACE_Y);
 }
 
 function drawTiledLayer(ctx, img, scrollX, destY, virtualW, destH = null) {

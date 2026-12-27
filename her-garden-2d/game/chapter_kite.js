@@ -20,6 +20,7 @@ import {
   drawOutlinedEmote15x,
   drawFestivalBackLantern,
 } from "./photo_reel.js";
+import { clampChapterActor, expDamp } from "./physics_guard.js";
 
 export const KITE_GATE = {
   id: "ch-kite",
@@ -251,17 +252,26 @@ function findCurvedStringIntersection(curveA, curveB) {
 }
 
 function stepKiteTailChain(tailKnots, anchorX, anchorY, dt, windTime, flutterAmp = 3.2) {
-  // Step 1: Update 5-knot trailing ribbon tail with natural progressive gravity drape & wind wave.
+  // Step 1: Update 5-knot trailing ribbon tail with exact expDamp and rigid max segment length (zero lag-stretch!).
+  const segLen = 7.5;
   let leaderX = anchorX;
   let leaderY = anchorY;
-  const followRate = Math.min(1, dt * 15.0);
   for (let knotIdx = 0; knotIdx < tailKnots.length; knotIdx++) {
     const knot = tailKnots[knotIdx];
-    const droop = 2.6 + knotIdx * 2.0;
-    const targetX = leaderX - 8 - knotIdx * 0.5;
-    const targetY = leaderY + droop + Math.sin(windTime * 6.8 - knotIdx * 1.15) * (flutterAmp + knotIdx * 0.45);
-    knot.x += (targetX - knot.x) * followRate;
-    knot.y += (targetY - knot.y) * followRate;
+    const droop = 2.4 + knotIdx * 1.4;
+    const targetX = leaderX - segLen;
+    const targetY = leaderY + droop + Math.sin(windTime * 6.4 - knotIdx * 1.1) * (flutterAmp + knotIdx * 0.35);
+    knot.x = expDamp(knot.x, targetX, 22, dt);
+    knot.y = expDamp(knot.y, targetY, 22, dt);
+    // Hard physical ribbon constraint so knots can never drift behind or detach during fast climbs!
+    const deltaX = knot.x - leaderX;
+    const deltaY = knot.y - leaderY;
+    const dist = Math.hypot(deltaX, deltaY);
+    if (dist > segLen * 1.15 && dist > 0.001) {
+      const clampedDist = segLen * 1.15;
+      knot.x = leaderX + (deltaX / dist) * clampedDist;
+      knot.y = leaderY + (deltaY / dist) * clampedDist;
+    }
     leaderX = knot.x;
     leaderY = knot.y;
   }
@@ -717,7 +727,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   } else if (letOutHeld && !reelInHeld) {
     state.px = Math.min(130, state.px + 18 * dt);
   } else {
-    state.px += (112 - state.px) * Math.min(1, dt * 2.2);
+    state.px = expDamp(state.px, 112, 2.2, dt);
   }
   state.pvx = dt > 0 ? (state.px - prevPx) / dt : 0;
   state.hvx = dt > 0 ? (state.hx - prevHx) / dt : 0;
@@ -728,20 +738,39 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     state.hWalkPhase = (state.hWalkPhase || 0) + (Math.abs(state.hvx) / 14.0) * dt;
   }
 
-  // Poppy crimson diamond kite velocity & smooth damped response
+  // Poppy crimson diamond kite: snappy steering + crisp braking on key release (zero laggy overshoot!).
   const verticalInput = (diveHeld ? 1 : 0) - (climbHeld ? 1 : 0);
   const horizontalInput = (letOutHeld ? 1 : 0) - (reelInHeld ? 1 : 0);
-  const naturalBreezeBob = Math.sin(state.animTime * 2.4) * 10;
-  const targetVy = verticalInput * 112 + (verticalInput === 0 ? naturalBreezeBob : 0);
-  const targetVx = horizontalInput * 96;
+  const naturalBreezeBob = Math.sin(state.animTime * 2.4) * 5;
+  const targetVy = verticalInput * 124 + (verticalInput === 0 ? naturalBreezeBob : 0);
+  const targetVx = horizontalInput * 108;
 
-  state.poppyKiteVy += (targetVy - state.poppyKiteVy) * Math.min(1, dt * 7.5);
-  state.poppyKiteVx += (targetVx - state.poppyKiteVx) * Math.min(1, dt * 7.0);
-  state.poppyKiteX = Math.max(208, Math.min(404, state.poppyKiteX + state.poppyKiteVx * dt));
-  state.poppyKiteY = Math.max(62, Math.min(154, state.poppyKiteY + state.poppyKiteVy * dt));
+  // Higher damping rate when releasing keys so the kite stops immediately where you aimed it!
+  const dampY = verticalInput === 0 ? 20.0 : 15.5;
+  const dampX = horizontalInput === 0 ? 20.0 : 15.0;
+  state.poppyKiteVy = expDamp(state.poppyKiteVy, targetVy, dampY, dt);
+  state.poppyKiteVx = expDamp(state.poppyKiteVx, targetVx, dampX, dt);
+  if (verticalInput === 0 && Math.abs(state.poppyKiteVy) < 1.5) state.poppyKiteVy = 0;
+  if (horizontalInput === 0 && Math.abs(state.poppyKiteVx) < 1.5) state.poppyKiteVx = 0;
+
+  let nextKiteX = Math.max(208, Math.min(404, state.poppyKiteX + state.poppyKiteVx * dt));
+  let nextKiteY = Math.max(62, Math.min(154, state.poppyKiteY + state.poppyKiteVy * dt));
+  // Soft physical line-length clamp anchored to Poppy's hand so kite never outruns its tether.
+  const lineOriginX = state.px + 7;
+  const lineOriginY = state.py - 22;
+  const lineDx = nextKiteX - lineOriginX;
+  const lineDy = nextKiteY - lineOriginY;
+  const lineDist = Math.hypot(lineDx, lineDy);
+  const maxLineLen = 315;
+  if (lineDist > maxLineLen && lineDist > 0.001) {
+    nextKiteX = lineOriginX + (lineDx / lineDist) * maxLineLen;
+    nextKiteY = lineOriginY + (lineDy / lineDist) * maxLineLen;
+  }
+  state.poppyKiteX = nextKiteX;
+  state.poppyKiteY = nextKiteY;
   state.pCrouch = climbHeld && state.gustStrength > 0.35;
 
-  // R.'s teal swallow kite cruises calmly on a lower lane so Poppy flies clearly above without accidental launch crosses!
+  // R.'s teal swallow kite cruises calmly on a lower lane with frame-rate-independent smoothing.
   state.heroPhase += dt * (state.beat >= 2 ? (Math.PI * 2) / 5.2 : (Math.PI * 2) / 5.8);
   const assistShortLine = guidance.shouldAssist;
   const targetHeroKiteX = assistShortLine
@@ -749,8 +778,8 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     : (state.beat >= 2 ? 228 + Math.cos(state.heroPhase * 0.75) * 18 : 216 + Math.cos(state.heroPhase * 0.6) * 14);
   const waveAmpY = assistShortLine ? 10 : (state.beat >= 2 ? 16 : 12);
   const targetHeroKiteY = (assistShortLine ? 128 : 120) + Math.sin(state.heroPhase) * waveAmpY;
-  state.heroKiteX += (targetHeroKiteX - state.heroKiteX) * Math.min(1, dt * 4.0);
-  state.heroKiteY += (targetHeroKiteY - state.heroKiteY) * Math.min(1, dt * 4.0);
+  state.heroKiteX = expDamp(state.heroKiteX, targetHeroKiteX, 6.5, dt);
+  state.heroKiteY = expDamp(state.heroKiteY, targetHeroKiteY, 6.5, dt);
 
   state.gustStrength = state.beat >= 2 ? 0.35 + 0.25 * Math.abs(Math.sin(state.heroPhase)) : 0.18;
 
@@ -759,10 +788,11 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   const poppyHandY = state.py - 22;
   const heroHandX = state.hx + 7;
   const heroHandY = state.hy - 22;
-  const breezeBreathe = Math.sin(state.animTime * 3.1) * 4.5;
-  const poppySag = (state.tugSmearTimer > 0 ? 11 : 22) + breezeBreathe * 0.7;
-  const heroSag = 24 - breezeBreathe * 0.6;
-  const poppyCurve = buildKiteStringCurve(poppyHandX, poppyHandY, state.poppyKiteX, state.poppyKiteY + 5, poppySag, -12, 6);
+  const breezeBreathe = Math.sin(state.animTime * 3.1) * 3.0;
+  const pullingHard = Math.hypot(state.poppyKiteVx || 0, state.poppyKiteVy || 0) > 26 || state.tugSmearTimer > 0;
+  const poppySag = (pullingHard ? 8 : 18) + breezeBreathe * 0.6;
+  const heroSag = 20 - breezeBreathe * 0.5;
+  const poppyCurve = buildKiteStringCurve(poppyHandX, poppyHandY, state.poppyKiteX, state.poppyKiteY + 5, poppySag, -8, 6);
   const heroCurve = buildKiteStringCurve(heroHandX, heroHandY, state.heroKiteX, state.heroKiteY + 5, heroSag, 6, 6);
   const crossHit =
     state.beat >= 2 && state.beatTimer >= 0.95
@@ -841,7 +871,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     state.crowTimer -= dt;
     if (state.crowState === "idle") {
       state.crowX = 442 + Math.cos(state.animTime * 3.0) * 10;
-      state.crowY += (state.poppyKiteY - state.crowY) * Math.min(1, dt * 2.6);
+      state.crowY = expDamp(state.crowY, state.poppyKiteY, 3.2, dt);
       if (state.crowTimer <= 0) {
         state.crowState = "caw";
         state.crowTimer = 0.82; // 0.8s L1 telegraph!
@@ -892,6 +922,9 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
 
   stepKiteTailChain(state.poppyTail, state.poppyKiteX, state.poppyKiteY, dt, state.animTime, 3.4 + state.gustStrength * 2.0);
   stepKiteTailChain(state.heroTail, state.heroKiteX, state.heroKiteY, dt, state.animTime + 1.2, 3.0 + state.gustStrength * 1.6);
+  clampChapterActor(state, "px", "py", "pvx", "pvy", { minX: 48, maxX: 160, minY: RIDGE_GROUND_Y - 110, maxY: RIDGE_GROUND_Y + 4 }, 112, RIDGE_GROUND_Y);
+  clampChapterActor(state, "poppyKiteX", "poppyKiteY", "poppyKiteVx", "poppyKiteVy", { minX: 44, maxX: 444, minY: 24, maxY: RIDGE_GROUND_Y - 16 }, 296, 78);
+  clampChapterActor(state, "heroKiteX", "heroKiteY", "heroKiteVx", "heroKiteVy", { minX: 44, maxX: 444, minY: 24, maxY: RIDGE_GROUND_Y - 16 }, 226, 122);
 }
 
 function drawDiamondKite(ctx, kiteX, kiteY, tailKnots, isPoppy, imgs, time, smearTimer = 0) {
@@ -1147,10 +1180,11 @@ export function drawKiteChapter(
   const heroHandY = Math.round(state.hy - (sittingAfterglow ? 12 : 22));
 
   // Graceful wind-bowed catenary silk strings (same exact curve parameters & clock as collision sampling!).
-  const drawBreeze = Math.sin(state.animTime * 3.1) * 4.5;
-  const heroCurve = buildKiteStringCurve(heroHandX, heroHandY, state.heroKiteX, state.heroKiteY + 5, 24 - drawBreeze * 0.6, 6, 6);
-  const poppySag = (state.tugSmearTimer > 0 ? 11 : 22) + drawBreeze * 0.7;
-  const poppyCurve = buildKiteStringCurve(poppyHandX, poppyHandY, state.poppyKiteX, state.poppyKiteY + 5, poppySag, -12, 6);
+  const drawBreeze = Math.sin(state.animTime * 3.1) * 3.0;
+  const drawPulling = Math.hypot(state.poppyKiteVx || 0, state.poppyKiteVy || 0) > 26 || state.tugSmearTimer > 0;
+  const heroCurve = buildKiteStringCurve(heroHandX, heroHandY, state.heroKiteX, state.heroKiteY + 5, 20 - drawBreeze * 0.5, 6, 6);
+  const poppySag = (drawPulling ? 8 : 18) + drawBreeze * 0.6;
+  const poppyCurve = buildKiteStringCurve(poppyHandX, poppyHandY, state.poppyKiteX, state.poppyKiteY + 5, poppySag, -8, 6);
 
   const showStringCross = Boolean(state.beat >= 2 && state.beat < 4 && state.stringCrossed);
 

@@ -216,6 +216,8 @@ export function drawValleyMechanicsPrompts(pxNow, mech, runtime, drawWorldPrompt
   if (Math.abs(pxNow - PIER_BRAZIER_POS.x) < 32) drawWorldPrompt(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 28, "E WARM", 2);
 }
 
+import { expDamp } from "./physics_guard.js";
+
 export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
   if (!mech || !runtime) return;
   const player = runtime.player;
@@ -223,12 +225,12 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
 
   // Step 1: Act I Sluice & Mailbox Flag spring physics.
   const targetSluice = mech.sluiceOpen ? 1 : 0;
-  mech.sluiceAnim += (targetSluice - mech.sluiceAnim) * Math.min(1, dt * 6.5);
+  mech.sluiceAnim = expDamp(mech.sluiceAnim, targetSluice, 6.5, dt);
 
   const hasTrailNotes = (runtime.stats?.pickedSideIds?.size || 0) > 0 || runtime.stats?.sidequestsDone?.has("sq-postcards");
   const targetFlagAngle = hasTrailNotes ? -Math.PI * 0.48 : 0;
   const flagAccel = (targetFlagAngle - mech.mailboxFlagAngle) * 42 - mech.mailboxFlagVel * 7.5;
-  mech.mailboxFlagVel += flagAccel * dt;
+  mech.mailboxFlagVel = Math.max(-18, Math.min(18, mech.mailboxFlagVel + flagAccel * dt));
   mech.mailboxFlagAngle += mech.mailboxFlagVel * dt;
   mech.weathervaneAngle = Math.sin(runtime.time * 1.4) * 0.25 + gustStrength * 0.65;
 
@@ -236,7 +238,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
   for (const platform of runtime.moving || []) {
     const riding = player.onGround && player.ridingId === platform.id;
     const targetDip = riding ? 3.2 : 0;
-    platform.raftDip = (platform.raftDip || 0) + (targetDip - (platform.raftDip || 0)) * Math.min(1, dt * 9.0);
+    platform.raftDip = expDamp(platform.raftDip || 0, targetDip, 9.0, dt);
   }
 
   // Step 3: Act III Wishing Well bucket settle & splash timer.
@@ -273,8 +275,8 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
     }
     const windTorque = Math.sin(runtime.time * 2.2 + chime.x * 0.01) * 0.14 + gustStrength * 0.35;
     const springAccel = (windTorque - chime.angle) * 26 - chime.angularVel * 3.4;
-    chime.angularVel += springAccel * dt;
-    chime.angle += chime.angularVel * dt;
+    chime.angularVel = Math.max(-14, Math.min(14, chime.angularVel + springAccel * dt));
+    chime.angle = Math.max(-1.1, Math.min(1.1, chime.angle + chime.angularVel * dt));
   }
 
   // Step 5: Act V Pavilion Rainwater Gutter Spout droplets when raining.
@@ -299,7 +301,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
 
   // Step 6: Act VI Conservatory Roof-Vent Louver progress.
   const targetVent = mech.ventOpen ? 1 : 0;
-  mech.ventOpenProg += (targetVent - mech.ventOpenProg) * Math.min(1, dt * 5.0);
+  mech.ventOpenProg = expDamp(mech.ventOpenProg, targetVent, 5.0, dt);
 
   // Step 7: Act VII Counterweighted Ruin Moat Stepping Pillars.
   const litCount = runtime.stats?.pedestalsLit?.size || 0;
@@ -307,7 +309,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
     const pillar = RUIN_MOAT_PILLARS[idx];
     const shouldRaise = mech.moatLeverPulled || litCount >= pillar.minPedestals;
     const targetHeight = shouldRaise ? 1 : 0;
-    mech.moatPillarHeights[idx] += (targetHeight - mech.moatPillarHeights[idx]) * Math.min(1, dt * 3.8);
+    mech.moatPillarHeights[idx] = expDamp(mech.moatPillarHeights[idx], targetHeight, 3.8, dt);
   }
 
   // Step 8: Forever Pier Barkus state machine.

@@ -536,6 +536,8 @@ export function onRainDanceKey(rd, code, audio, helpers) {
   return true;
 }
 
+import { clampChapterActor, expDamp } from "./physics_guard.js";
+
 export function stepRainDance(rd, dt, player, audio, helpers) {
   if (!rd || !rd.active) return;
 
@@ -550,7 +552,7 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
   if (rd.poppyLineTimer > 0) rd.poppyLineTimer = Math.max(0, rd.poppyLineTimer - clampedDt);
   if (rd.popupTimer > 0) rd.popupTimer = Math.max(0, rd.popupTimer - clampedDt);
 
-  rd.glideX += (rd.targetGlideX - rd.glideX) * Math.min(1, clampedDt * 10.5);
+  rd.glideX = expDamp(rd.glideX || 0, rd.targetGlideX || 0, 10.5, clampedDt);
   rd.introStepX = (rd.introStepX || 0) * Math.exp(-clampedDt * 5.2);
 
   // Expressive vertical hop & sway curves for varied dance moves!
@@ -569,11 +571,12 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
           : rd.poseKind === "center" && rd.moveVariant === 1
             ? -0.055
             : 0;
-    rd.leanAngle += (targetLean - (rd.leanAngle || 0)) * Math.min(1, clampedDt * 14);
+    rd.leanAngle = expDamp(rd.leanAngle || 0, targetLean, 14, clampedDt);
   } else {
     rd.hopY = (rd.hopY || 0) * Math.exp(-clampedDt * 12);
     rd.leanAngle = (rd.leanAngle || 0) * Math.exp(-clampedDt * 12);
   }
+  clampChapterActor(rd, "glideX", "hopY", null, null, { minX: -28, maxX: 28, minY: -18, maxY: 6 }, 0, 0);
 
   if (Array.isArray(rd.notes)) {
     for (let nIdx = rd.notes.length - 1; nIdx >= 0; nIdx--) {

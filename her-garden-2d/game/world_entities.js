@@ -201,8 +201,11 @@ export function stepKiteEntity(kite, dt, windField, time) {
 
   kite.vx += forceX * stepDt;
   kite.vy += (forceY + gravityY + liftY) * stepDt;
-  kite.vx *= Math.exp(-stepDt * 1.9);
-  kite.vy *= Math.exp(-stepDt * 1.9);
+  // Crisp aerodynamic damping + speed ceiling so wind gusts never slingshot or overshoot the spool tether.
+  kite.vx *= Math.exp(-stepDt * 3.4);
+  kite.vy *= Math.exp(-stepDt * 3.4);
+  kite.vx = clampValue(kite.vx, -68, 68);
+  kite.vy = clampValue(kite.vy, -62, 62);
 
   kite.x += kite.vx * stepDt;
   kite.y += kite.vy * stepDt;
@@ -240,14 +243,14 @@ export function stepKiteEntity(kite, dt, windField, time) {
   const targetAngle = clampValue(kite.vx * 0.011 + kite.vy * 0.004, -0.45, 0.45);
   kite.angle += (targetAngle - kite.angle) * Math.min(1, stepDt * 6.5);
 
-  // Step 3: Update 5-knot physics ribbon tail reacting to the same turbulent wind field!
+  // Step 3: Update 5-knot physics ribbon tail with taut segment clamping and ground clearance!
   let leaderX = kite.x - Math.sin(kite.angle) * 6;
   let leaderY = kite.y + 8;
   for (let knotIdx = 0; knotIdx < kite.tail.length; knotIdx++) {
     const knot = kite.tail[knotIdx];
-    const drag = Math.exp(-stepDt * 5.2);
-    knot.vx = knot.vx * drag + (localWind.windX * -0.32 + Math.sin(time * 6.2 - knotIdx * 1.1 + kite.phaseSeed) * 14) * stepDt;
-    knot.vy = knot.vy * drag + (18 + Math.cos(time * 5.4 - knotIdx * 0.9 + kite.phaseSeed) * 10) * stepDt;
+    const drag = Math.exp(-stepDt * 7.0);
+    knot.vx = knot.vx * drag + (localWind.windX * -0.22 + Math.sin(time * 5.6 - knotIdx * 1.05 + kite.phaseSeed) * 10) * stepDt;
+    knot.vy = knot.vy * drag + (16 + Math.cos(time * 5.0 - knotIdx * 0.85 + kite.phaseSeed) * 7) * stepDt;
     knot.x += knot.vx * stepDt;
     knot.y += knot.vy * stepDt;
 
@@ -259,6 +262,7 @@ export function stepKiteEntity(kite, dt, windField, time) {
       knot.x = leaderX + (kdx / kDist) * segLen;
       knot.y = leaderY + (kdy / kDist) * segLen;
     }
+    if (knot.y > spoolY - 12) knot.y = spoolY - 12;
     leaderX = knot.x;
     leaderY = knot.y;
   }
@@ -283,10 +287,12 @@ export function drawKiteEntity(ctx, kite, imgs, camX, time) {
     ctx.fillRect(spoolScreenX - 3, spoolScreenY - 12, 6, 2);
   }
 
-  // Step 2: Draw subtle sky-bowed silk tether string from taller bamboo pole above heads to kite!
+  // Step 2: Draw natural gravity-sagged silk tether string (tightens dynamically with wind pull, never bows upward!).
   const spoolTopY = spoolScreenY - 22;
+  const kiteSpeed = Math.hypot(kite.vx || 0, kite.vy || 0);
+  const stringSag = Math.max(4, 15 - kiteSpeed * 0.14);
   const midX = (spoolScreenX + kiteScreenX) * 0.5;
-  const midY = Math.min(spoolTopY, kiteScreenY) - 24;
+  const midY = (spoolTopY + kiteScreenY) * 0.5 + stringSag;
   ctx.strokeStyle = kite.kind === "teal" ? "rgba(201, 235, 242, 0.28)" : "rgba(255, 244, 226, 0.30)";
   ctx.lineWidth = 1;
   ctx.beginPath();

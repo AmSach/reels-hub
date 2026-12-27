@@ -26,6 +26,7 @@ import {
   drawFestivalBackLantern,
   awardFestivalLight,
 } from "./photo_reel.js";
+import { clampChapterActor, expDamp, sweepCrossedY } from "./physics_guard.js";
 
 export const TOWER_GATE = {
   id: "ch-tower",
@@ -950,7 +951,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     if (state.pvy >= 0) {
       for (const ledge of STATIC_LEDGES) {
         if (state.px >= ledge.x - 6 && state.px <= ledge.x + ledge.w + 6) {
-          if (prevPy <= ledge.y + 8 && state.py >= ledge.y) {
+          if (sweepCrossedY(prevPy, state.py, ledge.y, 8, 2)) {
             state.py = ledge.y;
             state.pvy = 0;
             state.pOnGround = true;
@@ -965,7 +966,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
         for (const gear of ROTATING_GEARS) {
           const topY = gear.cy - 6;
           if (Math.abs(state.px - gear.cx) <= gear.platW * 0.5) {
-            if (prevPy <= topY + 8 && state.py >= topY) {
+            if (sweepCrossedY(prevPy, state.py, topY, 8, 2)) {
               state.py = topY;
               state.pvy = 0;
               state.pOnGround = true;
@@ -980,7 +981,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
       // Collide downward with the swinging Floor 1/2 Giant Brass Pendulum Bob cap!
       if (!state.pOnGround) {
         const bobTopY = pendBob.y - 24;
-        if (Math.abs(state.px - pendBob.x) <= 24 && prevPy <= bobTopY + 10 && state.py >= bobTopY - 4) {
+        if (Math.abs(state.px - pendBob.x) <= 24 && sweepCrossedY(prevPy, state.py, bobTopY, 10, 4)) {
           state.ridingPendulum = true;
           state.py = bobTopY;
           state.pvy = 0;
@@ -1108,7 +1109,8 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
 
   // Smooth vertical camera tracking
   const desiredCamY = Math.max(0, Math.min(SHAFT_HEIGHT - 270, state.py - 168));
-  state.camY += (desiredCamY - state.camY) * Math.min(1, dt * 6.5);
+  state.camY = expDamp(state.camY, desiredCamY, 6.5, dt);
+  clampChapterActor(state, "px", "py", "pvx", "pvy", { minX: 48, maxX: 432, minY: 16, maxY: BASE_COURTYARD_Y + 4 }, 108, BASE_COURTYARD_Y);
   state.hudProgress = Math.max(
     0,
     Math.min(1, (BASE_COURTYARD_Y - state.py) / (BASE_COURTYARD_Y - BALCONY_SUMMIT_Y))

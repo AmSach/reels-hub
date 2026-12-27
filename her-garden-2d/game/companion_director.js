@@ -156,10 +156,10 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
     }
   };
 
-  // Umbrella opens smoothly as soon as R. is out in the Lotus rain (even while stepping into position).
-  if (c.pose === "rain_umbrella" && c.phase !== "exit") {
+  // Umbrella stays open until R. hands it over to Poppy (c.gifted), then smoothly lowers so she holds it!
+  if (c.pose === "rain_umbrella" && c.phase !== "exit" && !c.gifted) {
     c.umbrellaProg = Math.min(1, (c.umbrellaProg || 0) + dt / 0.36);
-  } else if (c.phase === "exit") {
+  } else if (c.phase === "exit" || c.gifted) {
     c.umbrellaProg = Math.max(0, (c.umbrellaProg || 0) - dt / 0.3);
   }
 

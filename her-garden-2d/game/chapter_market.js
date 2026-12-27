@@ -21,6 +21,7 @@ import {
   drawFestivalBackLantern,
   awardFestivalLight,
 } from "./photo_reel.js";
+import { clampChapterActor, expDamp } from "./physics_guard.js";
 
 export const NIGHT_MARKET_GATE = {
   id: "ch-market",
@@ -856,7 +857,7 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
     // R. strolls warmly side-by-side at (px - 28) throughout the compact 960px bazaar!
     const targetHeroX = state.px - 28;
     state.hvx = (targetHeroX - state.hx) * 8.5;
-    state.hx += (targetHeroX - state.hx) * Math.min(1, dt * 10);
+    state.hx = expDamp(state.hx, targetHeroX, 10, dt);
     state.hy = MARKET_FLOOR_Y;
     state.hFacing = Math.abs(state.pvx) > 4 ? state.pFacing : 1;
 
@@ -893,7 +894,9 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
   state.hudProgress = state.finaleStarted ? 1.0 : Math.min(0.92, 0.1 + stallsLit * 0.28 + (state.px / MARKET_WIDTH) * 0.12);
 
   const desiredCamX = Math.max(0, Math.min(MARKET_WIDTH - 480, state.px - 220));
-  state.camX += (desiredCamX - state.camX) * Math.min(1, dt * 7.2);
+  state.camX = expDamp(state.camX, desiredCamX, 7.2, dt);
+  clampChapterActor(state, "px", "py", "pvx", "pvy", { minX: 28, maxX: MARKET_WIDTH - 36, minY: MARKET_FLOOR_Y - 120, maxY: MARKET_FLOOR_Y + 4 }, 96, MARKET_FLOOR_Y);
+  clampChapterActor(state, "hx", "hy", "hvx", null, { minX: 16, maxX: MARKET_WIDTH - 24, minY: MARKET_FLOOR_Y - 120, maxY: MARKET_FLOOR_Y + 4 }, 68, MARKET_FLOOR_Y);
 }
 
 function drawLanternMotifPreview(ctx, leftX, topY, motif, time) {
