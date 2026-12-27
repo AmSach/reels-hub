@@ -197,7 +197,7 @@ export const LANTERNS = [
   { id: "l-cliff-2", x: 2746, y: 192, lit: false },
   { id: "l-orchard-1", x: 3738, y: 192, lit: false },
   { id: "l-bamboo-1", x: 5460, y: 208, lit: false },
-  { id: "l-lotus-1", x: 7248, y: 208, lit: false },
+  { id: "l-lotus-1", x: 7268, y: 208, lit: false },
   { id: "l-lotus-2", x: 8248, y: 192, lit: false },
   { id: "l-glass-1", x: 9072, y: 208, lit: false },
   { id: "l-glass-course", x: 10406, y: 192, lit: false },

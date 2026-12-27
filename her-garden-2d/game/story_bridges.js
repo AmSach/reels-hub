@@ -1457,8 +1457,10 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       const fy = Math.round(heroScreenY - 8 - streamProg * (64 + riseBlend * 22));
       const alpha = Math.sin(streamProg * Math.PI);
       if (alpha <= 0.08) continue;
-      ctx.fillStyle = `rgba(250, 214, 114, ${(alpha * 0.34).toFixed(2)})`;
-      ctx.fillRect(fx - 2, fy - 2, 6, 6);
+      ctx.fillStyle = `rgba(250, 214, 114, ${(alpha * 0.28).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(fx + 1, fy + 1, 4, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = index % 4 === 0 ? "#fff4e2" : index % 3 === 0 ? BRIDGE_PALETTE.sakuraLit : BRIDGE_PALETTE.goldGlow;
       ctx.fillRect(fx, fy, 2, 2);
     }

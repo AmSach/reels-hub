@@ -227,9 +227,11 @@ def render_poppy_orig(
         elif face == "blush":
             d.rectangle(box(ex, head_y - 2, ex + 1, head_y + 1), fill=rgba("ink_deep"))
             d.point((ex + 1, head_y - 2), fill=rgba("cloud_lit"))
-            d.rectangle(box(ex - 2, head_y + 1, ex + 3, head_y + 2), fill=rgba("sakura_mid"))
-            d.point((ex - 1, head_y + 1), fill=rgba("poppy_coral"))
-            d.point((ex + 2, head_y + 1), fill=rgba("poppy_coral"))
+            # Soft rosy cheek dots strictly below the eye (never overlapping the iris!).
+            d.point((ex - 1, head_y + 2), fill=rgba("sakura_mid"))
+            d.point((ex, head_y + 2), fill=rgba("sakura_mid"))
+            d.point((ex + 2, head_y + 2), fill=rgba("sakura_mid"))
+            d.point((ex + 3, head_y + 2), fill=rgba("sakura_mid"))
             d.point((ex + 3, head_y + 3), fill=rgba("ink_earth"))
         elif face == "sparkle":
             d.rectangle(box(ex - 1, head_y - 2, ex + 2, head_y + 1), fill=rgba("ink_deep"))
@@ -399,7 +401,10 @@ def render_hero_orig(
     if face == "blush":
         d.rectangle(box(ex + 1, hy - 2, ex + 2, hy + 1), fill=rgba("ink_deep"))
         d.point((ex + 2, hy - 2), fill=rgba("cloud_lit"))
-        d.rectangle(box(ex - 1, hy + 1, ex + 4, hy + 2), fill=rgba("sakura_mid"))
+        # Soft rosy cheek pixels strictly below the eye (never cutting across the iris!).
+        d.point((ex, hy + 2), fill=rgba("sakura_mid"))
+        d.point((ex + 1, hy + 2), fill=rgba("sakura_mid"))
+        d.point((ex + 3, hy + 2), fill=rgba("sakura_mid"))
         d.point((ex + 2, hy + 3), fill=rgba("ink_earth"))
     elif face == "care":
         d.line([(ex + 1, hy), (ex + 2, hy - 1), (ex + 3, hy)], fill=rgba("ink_deep"))
@@ -724,7 +729,11 @@ def build_couple_duet_sheet() -> Image.Image:
                     paste_sprite(cell, render_hero_orig(face="blush", arm_pose="offer", scarf_len=8), 19, fy, facing=1)
                     paste_sprite(cell, render_poppy_orig(face="blush", arm_pose="heart", scarf_len=8), 46, fy, facing=-1, is_poppy=True)
                     d = ImageDraw.Draw(cell)
-                    d.ellipse(box(35, 16, 39, 20), fill=rgba("sakura_lit"))
+                    # Tiny delicate bamboo leaf tucked at her hair edge (no big pink blob across her face!).
+                    leaf_shift = 0 if col == 2 else 2
+                    d.point((39 - leaf_shift, 12), fill=rgba("ink_deep"))
+                    d.line([(39 - leaf_shift, 11), (42 - leaf_shift, 10)], fill=rgba("gold_glow"))
+                    d.point((40 - leaf_shift, 12), fill=rgba("gold_glow"))
                 elif col in (4, 5, 6, 7):
                     kneel_now = col >= 5
                     paste_sprite(

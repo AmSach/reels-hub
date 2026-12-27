@@ -570,10 +570,10 @@ const ASSET_MANIFEST = {
   wardrobeMirror: "./assets/world/wardrobe_mirror.png",
   groundStrata: "./assets/world/ground_strata.png",
   groundStrataStone: "./assets/world/ground_strata_stone.png",
-  coupleDuet: "./assets/world/couple_duet_sheet.png",
+  coupleDuet: "./assets/world/couple_duet_sheet.png?v=20261227g",
   coupleDuetMask: "./assets/world/couple_duet_poppy_mask.png",
   festivalActors: "./assets/world/festival_actors_sheet.png",
-  interactExt: "./assets/world/poppy_interact_ext_sheet.png",
+  interactExt: "./assets/world/poppy_interact_ext_sheet.png?v=20261227g",
 };
 
 const CHAPTER_GATE_LIST = [
