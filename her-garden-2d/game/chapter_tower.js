@@ -885,34 +885,838 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   void handTipY;
 }
 
-function drawBrassGear(ctx, cx, cy, radius, angle) {
+function drawBrassGear(ctx, cx, cy, radius, angle, isBackground = false) {
+  // Step 1: Draw sculpted interlocking clockwork gear with beveled teeth, pierced spokes, rivets & brass sheen.
   ctx.save();
   ctx.translate(Math.round(cx), Math.round(cy));
   ctx.rotate(angle);
-  ctx.fillStyle = "#1b1224";
-  for (let tooth = 0; tooth < 8; tooth++) {
+  const toothCount = radius >= 46 ? 12 : radius >= 30 ? 10 : 8;
+  const inkCol = isBackground ? "#191529" : "#1b1224";
+  const rimCol = isBackground ? "#4b3838" : "#d9a86c";
+  const rimDark = isBackground ? "#32252e" : "#8f5932";
+  const rimHi = isBackground ? "#715246" : "#fad672";
+
+  // Teeth around perimeter
+  for (let tooth = 0; tooth < toothCount; tooth++) {
     ctx.save();
-    ctx.rotate((tooth * Math.PI) / 4);
-    ctx.fillRect(-5, -radius - 4, 10, 8);
-    ctx.fillStyle = "#e59638";
-    ctx.fillRect(-4, -radius - 3, 8, 6);
+    ctx.rotate((tooth * Math.PI * 2) / toothCount);
+    ctx.fillStyle = inkCol;
+    ctx.fillRect(-5, -radius - 6, 10, 9);
+    ctx.fillStyle = rimDark;
+    ctx.fillRect(-4, -radius - 5, 8, 7);
+    ctx.fillStyle = rimCol;
+    ctx.fillRect(-3, -radius - 5, 6, 4);
+    ctx.fillStyle = rimHi;
+    ctx.fillRect(-2, -radius - 5, 4, 2);
     ctx.restore();
   }
-  ctx.fillStyle = "#1b1224";
+
+  // Outer brass ring
+  ctx.fillStyle = inkCol;
   ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.arc(0, 0, radius + 1, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#d9a86c";
+  ctx.fillStyle = rimDark;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = rimCol;
   ctx.beginPath();
   ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#2c1b33";
+  ctx.fillStyle = isBackground ? "#1e1a2e" : "#221a30";
   ctx.beginPath();
-  ctx.arc(0, 0, Math.max(6, radius - 11), 0, Math.PI * 2);
+  ctx.arc(0, 0, Math.max(7, radius - 8), 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pierced radial spokes + inner boss ring
+  const spokeCount = radius >= 30 ? 6 : 4;
+  for (let sp = 0; sp < spokeCount; sp++) {
+    ctx.save();
+    ctx.rotate((sp * Math.PI * 2) / spokeCount);
+    ctx.fillStyle = rimDark;
+    ctx.fillRect(-3, -radius + 7, 6, radius - 11);
+    ctx.fillStyle = rimCol;
+    ctx.fillRect(-1.5, -radius + 8, 3, radius - 13);
+    if (!isBackground) {
+      ctx.fillStyle = rimHi;
+      ctx.fillRect(-1, -radius + 10, 2, 2);
+    }
+    ctx.restore();
+  }
+
+  // Center axle hub with highlight rivets
+  const hubR = Math.max(6, Math.round(radius * 0.24));
+  ctx.fillStyle = inkCol;
+  ctx.beginPath();
+  ctx.arc(0, 0, hubR + 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = rimCol;
+  ctx.beginPath();
+  ctx.arc(0, 0, hubR - 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = rimHi;
+  ctx.fillRect(-2, -2, 4, 4);
+  ctx.restore();
+}
+
+function drawTowerSconce(ctx, sx, sy, time, seed = 0) {
+  // Step 1: Draw wrought-iron bracketed torch/lantern sconce with layered flickering flame & warm amber pool.
+  const flicker = Math.sin(time * 9 + seed * 2.1) * 0.06 + Math.cos(time * 15 + seed) * 0.03;
+  const wallDir = sx < 240 ? -1 : 1;
+  // Bracket arm into pilaster
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(wallDir < 0 ? sx - 10 : sx, sy - 1, 10, 3);
+  ctx.fillRect(sx - 4, sy - 7, 8, 12);
+  ctx.fillStyle = "#524c64";
+  ctx.fillRect(wallDir < 0 ? sx - 9 : sx + 1, sy, 8, 1);
+  ctx.fillRect(sx - 3, sy - 6, 6, 10);
+  // Warm glass cage & dancing flame core
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(sx - 2, sy - 5, 4, 7);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(sx - 2, sy - 4, 4, 5);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(sx - 1, sy - 3 + (flicker > 0.02 ? -1 : 0), 2, 3);
+  // Soft warm radial pool across ashlar stone
+  const glowR = 44 + flicker * 26;
+  const glow = ctx.createRadialGradient(sx, sy - 1, 2, sx, sy - 1, glowR);
+  glow.addColorStop(0, "rgba(255, 224, 130, 0.30)");
+  glow.addColorStop(0.45, "rgba(229, 150, 56, 0.14)");
+  glow.addColorStop(1, "rgba(229, 150, 56, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(sx, sy - 1, glowR, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawTowerBanner(ctx, bx, by, bannerH, clothHex, time, phase = 0) {
+  // Step 1: Draw swaying heraldic festival banner hung from a brass crossbar with gold swallowtail hem.
+  const sway = Math.round(Math.sin(time * 2.2 + phase) * 1.6);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(bx - 9, by - 2, 19, 4);
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(bx - 8, by - 1, 17, 2);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(bx - 10, by - 2, 3, 4);
+  ctx.fillRect(bx + 8, by - 2, 3, 4);
+
+  // Cloth body + dark outline
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(bx - 7, by + 2);
+  ctx.lineTo(bx + 8, by + 2);
+  ctx.lineTo(bx + 8 + sway, by + bannerH);
+  ctx.lineTo(bx + sway, by + bannerH - 8);
+  ctx.lineTo(bx - 7 + sway, by + bannerH);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = clothHex;
+  ctx.beginPath();
+  ctx.moveTo(bx - 5, by + 3);
+  ctx.lineTo(bx + 6, by + 3);
+  ctx.lineTo(bx + 6 + sway, by + bannerH - 2);
+  ctx.lineTo(bx + sway, by + bannerH - 10);
+  ctx.lineTo(bx - 5 + sway, by + bannerH - 2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Embroidered gold stripe & diamond star motif
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(bx - 3, by + 5, 1, bannerH - 12);
+  ctx.fillRect(bx + 3, by + 5, 1, bannerH - 12);
+  ctx.fillRect(bx - 1 + Math.round(sway * 0.4), by + 16, 3, 3);
+  ctx.fillRect(bx + Math.round(sway * 0.4), by + 14, 1, 7);
+}
+
+function drawLancetWindow(ctx, wx, wy, w, h, time, openSky = false, gustActive = false) {
+  // Step 1: Draw carved Gothic pointed arch window revealing moonlit night sky, stars, and diagonal light shaft!
+  const halfW = w * 0.5;
+  const springY = wy + Math.round(w * 0.52);
+
+  // Recessed dark stone frame
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(wx - 4, wy + h + 2);
+  ctx.lineTo(wx - 4, springY);
+  ctx.quadraticCurveTo(wx - 4, wy - 4, wx + halfW, wy - 8);
+  ctx.quadraticCurveTo(wx + w + 4, wy - 4, wx + w + 4, springY);
+  ctx.lineTo(wx + w + 4, wy + h + 2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Beveled stone arch surround
+  ctx.fillStyle = "#4f526f";
+  ctx.beginPath();
+  ctx.moveTo(wx - 2, wy + h);
+  ctx.lineTo(wx - 2, springY);
+  ctx.quadraticCurveTo(wx - 2, wy - 1, wx + halfW, wy - 5);
+  ctx.quadraticCurveTo(wx + w + 2, wy - 1, wx + w + 2, springY);
+  ctx.lineTo(wx + w + 2, wy + h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Deep moonlit sky aperture inside the arch
+  const winGrad = ctx.createLinearGradient(0, wy, 0, wy + h);
+  winGrad.addColorStop(0.0, "#10162f");
+  winGrad.addColorStop(0.55, openSky ? "#263664" : "#222f58");
+  winGrad.addColorStop(1.0, openSky ? "#494670" : "#3a3860");
+  ctx.fillStyle = winGrad;
+  ctx.beginPath();
+  ctx.moveTo(wx + 2, wy + h);
+  ctx.lineTo(wx + 2, springY + 1);
+  ctx.quadraticCurveTo(wx + 2, wy + 2, wx + halfW, wy - 1);
+  ctx.quadraticCurveTo(wx + w - 2, wy + 2, wx + w - 2, springY + 1);
+  ctx.lineTo(wx + w - 2, wy + h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Clip distant stars & wind streaks cleanly inside arch opening
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(wx + 2, wy + h);
+  ctx.lineTo(wx + 2, springY + 1);
+  ctx.quadraticCurveTo(wx + 2, wy + 2, wx + halfW, wy - 1);
+  ctx.quadraticCurveTo(wx + w - 2, wy + 2, wx + w - 2, springY + 1);
+  ctx.lineTo(wx + w - 2, wy + h);
+  ctx.closePath();
+  ctx.clip();
+
+  // Twinkling stars visible outside tower
+  for (let st = 0; st < 8; st++) {
+    const sx = wx + 5 + ((st * 17 + wy) % Math.max(8, w - 10));
+    const sy = wy + 6 + ((st * 23) % Math.max(12, h - 14));
+    ctx.fillStyle = (st + Math.floor(time * 2)) % 3 === 0 ? "#fad672" : "#fff4e2";
+    ctx.fillRect(sx, sy, 1, 1);
+  }
+  // Distant misty ridge line along bottom of tall open arch
+  ctx.fillStyle = "#19213c";
+  ctx.beginPath();
+  ctx.moveTo(wx, wy + h);
+  ctx.lineTo(wx + Math.round(w * 0.35), wy + h - 18);
+  ctx.lineTo(wx + Math.round(w * 0.72), wy + h - 10);
+  ctx.lineTo(wx + w, wy + h - 22);
+  ctx.lineTo(wx + w, wy + h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Swirling wind streaks rushing across open Floor 4 belfry arches
+  if (openSky) {
+    const speed = gustActive ? 190 : 54;
+    ctx.fillStyle = gustActive ? "rgba(255, 244, 226, 0.55)" : "rgba(201, 235, 242, 0.25)";
+    for (let ws = 0; ws < 4; ws++) {
+      const yLine = wy + 18 + ws * 24;
+      const xOff = w - (((Math.round(time * speed + ws * 37)) % (w + 34)) - 17);
+      ctx.fillRect(wx + xOff, yLine, gustActive ? 22 : 12, 1);
+    }
+  } else {
+    // Slender Gothic stone mullion + transom bars for stained-glass feel on Floors 1-2
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(wx + halfW - 1, wy + 2, 2, h);
+    ctx.fillRect(wx + 2, wy + Math.round(h * 0.45), w - 4, 2);
+    ctx.fillRect(wx + 2, wy + Math.round(h * 0.74), w - 4, 2);
+    // Warm amber rose diamond near arch crown
+    ctx.fillStyle = "rgba(250, 214, 114, 0.35)";
+    ctx.fillRect(wx + halfW - 4, wy + 12, 8, 8);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(wx + halfW - 1, wy + 15, 2, 2);
+  }
+  ctx.restore();
+
+  // Stone window sill lip
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(wx - 6, wy + h, w + 12, 5);
+  ctx.fillStyle = "#767691";
+  ctx.fillRect(wx - 5, wy + h + 1, w + 10, 2);
+
+  // Diagonal cool-silver moonlight beam pouring diagonally down onto the tower masonry!
+  ctx.save();
+  ctx.fillStyle = openSky ? "rgba(220, 234, 255, 0.085)" : "rgba(220, 234, 255, 0.055)";
+  ctx.beginPath();
+  ctx.moveTo(wx + 4, wy + h - 4);
+  ctx.lineTo(wx + w - 4, springY + 6);
+  ctx.lineTo(wx + w - 58, wy + h + 96);
+  ctx.lineTo(wx - 54, wy + h + 96);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTowerMasonryShell(ctx, imgs, time, camY, state) {
+  // Step 1: Solid opaque stone clocktower shaft (eliminates ghost-mountains bleeding through bricks!) + grand exterior silhouette!
+  const wallLeft = 36;
+  const wallW = 408;
+  const shaftGrad = ctx.createLinearGradient(0, 152, 0, SHAFT_HEIGHT);
+  shaftGrad.addColorStop(0.0, "#1d223b");
+  shaftGrad.addColorStop(0.32, "#191c31");
+  shaftGrad.addColorStop(0.68, "#18182b");
+  shaftGrad.addColorStop(1.0, "#141222");
+  ctx.fillStyle = shaftGrad;
+  ctx.fillRect(wallLeft, 152, wallW, SHAFT_HEIGHT - 152);
+
+  // Coursed shaded ashlar masonry blocks with deterministic variation (zero noisy flickering!)
+  for (let rowY = 160; rowY < SHAFT_HEIGHT; rowY += 16) {
+    const rowIdx = Math.floor(rowY / 16);
+    const stagger = (rowIdx % 2) * 16;
+    for (let bx = wallLeft + 8 - stagger; bx < wallLeft + wallW - 8; bx += 32) {
+      const hash = Math.abs(Math.imul(bx * 37 + rowIdx * 91, 2654435761)) % 10;
+      if (hash < 3) {
+        ctx.fillStyle = "rgba(76, 77, 102, 0.19)";
+        ctx.fillRect(Math.max(wallLeft + 8, bx + 1), rowY + 1, Math.min(30, wallLeft + wallW - 8 - Math.max(wallLeft + 8, bx + 1)), 14);
+      } else if (hash === 7) {
+        ctx.fillStyle = "rgba(18, 12, 28, 0.34)";
+        ctx.fillRect(Math.max(wallLeft + 8, bx + 1), rowY + 1, Math.min(30, wallLeft + wallW - 8 - Math.max(wallLeft + 8, bx + 1)), 14);
+      }
+      // Faint highlight along top stone edge
+      if (hash < 5) {
+        ctx.fillStyle = "rgba(166, 165, 186, 0.08)";
+        ctx.fillRect(Math.max(wallLeft + 8, bx + 1), rowY + 1, Math.min(28, wallLeft + wallW - 8 - Math.max(wallLeft + 8, bx + 1)), 1);
+      }
+    }
+    ctx.fillStyle = "rgba(12, 9, 20, 0.55)";
+    ctx.fillRect(wallLeft + 8, rowY, wallW - 16, 1);
+  }
+
+  // Carved stone floor stringcourses & brass trim friezes dividing all 4 grand chambers!
+  for (const corniceY of [FLOOR2_DECK_Y, FLOOR3_CLOCK_DECK_Y, FLOOR4_BELFRY_DECK_Y]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(wallLeft - 4, corniceY + 8, wallW + 8, 8);
+    ctx.fillStyle = "#484966";
+    ctx.fillRect(wallLeft - 2, corniceY + 9, wallW + 4, 4);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(wallLeft + 8, corniceY + 13, wallW - 16, 2);
+  }
+
+  // Swinging Giant Brass Pendulum descending down the rear center shaft (ties Floors 1-3 together visually!)
+  const pendSwing = Math.sin(time * 1.48) * 0.22;
+  ctx.save();
+  ctx.translate(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy + 16);
+  ctx.rotate(pendSwing);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-3, 0, 7, 560);
+  ctx.fillStyle = "#6c4830";
+  ctx.fillRect(-2, 0, 5, 560);
+  ctx.fillStyle = "#b58548";
+  ctx.fillRect(-1, 0, 2, 558);
+  // Sculpted brass pendulum bob swinging across Floor 1/2!
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.arc(0, 496, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#8a5a32";
+  ctx.beginPath();
+  ctx.arc(0, 496, 23, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#d9a86c";
+  ctx.beginPath();
+  ctx.arc(-2, 494, 18, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#fad672";
-  ctx.fillRect(-3, -3, 6, 6);
+  ctx.beginPath();
+  ctx.arc(-7, 488, 7, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
+
+  // Floor 1 Grand Arched Entrance Doorway ("Door's rusted shut"), placed in the wide-open arch bay right of the y=1126 ledge!
+  const doorX = 188;
+  const doorW = 68;
+  const doorTopY = BASE_COURTYARD_Y - 82;
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(doorX - 8, BASE_COURTYARD_Y);
+  ctx.lineTo(doorX - 8, doorTopY + 34);
+  ctx.arc(doorX + doorW * 0.5, doorTopY + 34, doorW * 0.5 + 8, Math.PI, 0);
+  ctx.lineTo(doorX + doorW + 8, BASE_COURTYARD_Y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#4c4d66";
+  ctx.beginPath();
+  ctx.moveTo(doorX - 4, BASE_COURTYARD_Y);
+  ctx.lineTo(doorX - 4, doorTopY + 34);
+  ctx.arc(doorX + doorW * 0.5, doorTopY + 34, doorW * 0.5 + 4, Math.PI, 0);
+  ctx.lineTo(doorX + doorW + 4, BASE_COURTYARD_Y);
+  ctx.closePath();
+  ctx.fill();
+  // Heavy iron-bound oak double door planks
+  ctx.fillStyle = "#472924";
+  ctx.beginPath();
+  ctx.moveTo(doorX, BASE_COURTYARD_Y);
+  ctx.lineTo(doorX, doorTopY + 34);
+  ctx.arc(doorX + doorW * 0.5, doorTopY + 34, doorW * 0.5, Math.PI, 0);
+  ctx.lineTo(doorX + doorW, BASE_COURTYARD_Y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#2c1718";
+  ctx.fillRect(doorX + doorW * 0.5 - 1, doorTopY + 4, 2, BASE_COURTYARD_Y - doorTopY - 4);
+  for (let plankX = doorX + 10; plankX < doorX + doorW - 6; plankX += 11) {
+    ctx.fillRect(plankX, doorTopY + 14, 1, BASE_COURTYARD_Y - doorTopY - 14);
+  }
+  // Rusted iron strap hinges & big crossbar latch
+  ctx.fillStyle = "#3a3846";
+  ctx.fillRect(doorX + 2, BASE_COURTYARD_Y - 56, doorW - 4, 5);
+  ctx.fillRect(doorX + 2, BASE_COURTYARD_Y - 26, doorW - 4, 5);
+  ctx.fillStyle = "#8f4e36";
+  ctx.fillRect(doorX + 14, BASE_COURTYARD_Y - 42, doorW - 28, 4);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(doorX + 24, BASE_COURTYARD_Y - 41, 4, 4);
+  ctx.fillRect(doorX + 40, BASE_COURTYARD_Y - 41, 4, 4);
+
+  // Twin tall Gothic lancet windows on Floors 1 & 2 revealing real stars outside (cleared east of pendulum bob!)
+  drawLancetWindow(ctx, 336, 1020, 48, 112, time, false, false);
+  drawLancetWindow(ctx, 94, 774, 44, 108, time, false, false);
+  drawLancetWindow(ctx, 342, 774, 44, 108, time, false, false);
+
+  // Three soaring open belfry arches on Floor 4 letting sky & swirling wind rush directly across the ivy!
+  const gustActive = state.gustState !== "calm";
+  drawLancetWindow(ctx, 72, 186, 86, 152, time, true, gustActive);
+  drawLancetWindow(ctx, 196, 178, 88, 160, time, true, gustActive);
+  drawLancetWindow(ctx, 322, 186, 86, 152, time, true, gustActive);
+
+  // Swaying royal crimson & midnight-teal heraldic festival banners hanging across Floors 1 & 2!
+  drawTowerBanner(ctx, 76, 956, 56, "#9e2d3b", time, 0.2);
+  drawTowerBanner(ctx, 404, 956, 56, "#2c5f6e", time, 1.4);
+  drawTowerBanner(ctx, 224, 956, 48, "#9e2d3b", time, 2.2);
+  drawTowerBanner(ctx, 412, 678, 52, "#9e2d3b", time, 0.9);
+
+  // Grand background interlocking dusky-bronze clockwork gear train (adds depth without gameplay confusion!)
+  drawBrassGear(ctx, 104, 836, 42, -time * 0.24, true);
+  drawBrassGear(ctx, 250, 774, 52, time * 0.19, true);
+  drawBrassGear(ctx, 366, 858, 38, -time * 0.28, true);
+  drawBrassGear(ctx, 356, 1084, 34, time * 0.21, true);
+  // Taut vertical copper drive chains connecting Floor 2 horology up toward the Clock Dial!
+  ctx.fillStyle = "#3f2e2c";
+  ctx.fillRect(216, 616, 3, 294);
+  ctx.fillRect(302, 616, 3, 294);
+  for (let cy = 620; cy < 906; cy += 10) {
+    const linkOff = Math.floor(time * 12) % 10;
+    ctx.fillStyle = "#8a603a";
+    ctx.fillRect(216, cy + linkOff, 3, 4);
+    ctx.fillRect(302, cy + (10 - linkOff), 3, 4);
+  }
+
+  // Heavy exterior buttressed stone walls with beveled quoins & corner pilasters
+  for (let wallY = 148; wallY < SHAFT_HEIGHT; wallY += 64) {
+    if (imgs?.groundStrataStone) {
+      ctx.drawImage(imgs.groundStrataStone, 0, 0, 16, Math.min(64, SHAFT_HEIGHT - wallY), 28, wallY, 16, Math.min(64, SHAFT_HEIGHT - wallY));
+      ctx.drawImage(imgs.groundStrataStone, 16, 0, 16, Math.min(64, SHAFT_HEIGHT - wallY), 436, wallY, 16, Math.min(64, SHAFT_HEIGHT - wallY));
+    } else {
+      ctx.fillStyle = "#4c4d66";
+      ctx.fillRect(28, wallY, 16, 64);
+      ctx.fillRect(436, wallY, 16, 64);
+    }
+  }
+  // Outer buttress stepping edges & carved stone quoin trim
+  for (let qy = 160; qy < SHAFT_HEIGHT; qy += 32) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(24, qy, 5, 16);
+    ctx.fillRect(451, qy, 5, 16);
+    ctx.fillStyle = "#626480";
+    ctx.fillRect(25, qy + 1, 4, 14);
+    ctx.fillRect(451, qy + 1, 4, 14);
+  }
+  // Inner crisp shadow & warm highlight framing the left/right shaft edges
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(43, 152, 2, SHAFT_HEIGHT - 152);
+  ctx.fillRect(435, 152, 2, SHAFT_HEIGHT - 152);
+
+  // Twin carved summit corner turrets & crenellated stone parapet along y = 152 (replaces blunt flat box top!)
+  for (const tx of [24, 424]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(tx - 2, 134, 36, 22);
+    ctx.fillStyle = "#4f526f";
+    ctx.fillRect(tx, 136, 32, 18);
+    ctx.fillStyle = "#767691";
+    ctx.fillRect(tx, 136, 32, 4);
+    // Pointed patinated-copper finial cap + gold beacon sphere
+    ctx.fillStyle = "#1b1224";
+    ctx.beginPath();
+    ctx.moveTo(tx - 4, 136);
+    ctx.lineTo(tx + 16, 108);
+    ctx.lineTo(tx + 36, 136);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#2d5f59";
+    ctx.beginPath();
+    ctx.moveTo(tx - 1, 135);
+    ctx.lineTo(tx + 16, 111);
+    ctx.lineTo(tx + 33, 135);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#4e8e82";
+    ctx.beginPath();
+    ctx.moveTo(tx + 4, 134);
+    ctx.lineTo(tx + 16, 114);
+    ctx.lineTo(tx + 16, 134);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(tx + 14, 104, 4, 6);
+    // Warm glowing beacon window inside turret
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(tx + 13, 141, 6, 8);
+    const tGlow = ctx.createRadialGradient(tx + 16, 145, 2, tx + 16, 145, 24);
+    tGlow.addColorStop(0, "rgba(250, 214, 114, 0.36)");
+    tGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = tGlow;
+    ctx.beginPath();
+    ctx.arc(tx + 16, 145, 24, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Crenellated stone merlons flanking summit parapet on left/right wings
+  for (let mx = 62; mx <= 170; mx += 22) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(mx - 1, 142, 16, 12);
+    ctx.fillStyle = "#626480";
+    ctx.fillRect(mx, 143, 14, 9);
+    ctx.fillStyle = "#a6a5ba";
+    ctx.fillRect(mx, 143, 14, 2);
+  }
+  for (let mx = 404; mx <= 416; mx += 12) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(mx - 1, 142, 12, 12);
+    ctx.fillStyle = "#626480";
+    ctx.fillRect(mx, 143, 10, 9);
+  }
+
+  // Warm flickering iron wall sconces flanking every floor chamber!
+  const sconcePairs = [
+    [58, 1126], [422, 1126],
+    [58, 996], [422, 996],
+    [58, 862], [422, 862],
+    [58, 696], [422, 696],
+    [58, 520], [422, 520],
+    [58, 294], [422, 294],
+  ];
+  sconcePairs.forEach(([sx, sy], idx) => drawTowerSconce(ctx, sx, sy, time, idx));
+
+  // Twin wrought-iron standing courtyard braziers framing Floor 1's grand entry!
+  for (const bx of [170, 274]) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(bx - 7, BASE_COURTYARD_Y - 22, 14, 22);
+    ctx.fillStyle = "#524c64";
+    ctx.fillRect(bx - 5, BASE_COURTYARD_Y - 16, 10, 14);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(bx - 6, BASE_COURTYARD_Y - 20, 12, 3);
+    const fl = Math.round(Math.sin(time * 12 + bx) * 2);
+    ctx.fillStyle = "#f26b4a";
+    ctx.fillRect(bx - 4, BASE_COURTYARD_Y - 27 - Math.abs(fl), 8, 7 + Math.abs(fl));
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(bx - 3, BASE_COURTYARD_Y - 25, 6, 5);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(bx - 1, BASE_COURTYARD_Y - 24, 2, 3);
+    const bGlow = ctx.createRadialGradient(bx, BASE_COURTYARD_Y - 24, 2, bx, BASE_COURTYARD_Y - 24, 38);
+    bGlow.addColorStop(0, "rgba(250, 198, 96, 0.30)");
+    bGlow.addColorStop(1, "rgba(250, 198, 96, 0)");
+    ctx.fillStyle = bGlow;
+    ctx.beginPath();
+    ctx.arc(bx, BASE_COURTYARD_Y - 24, 38, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  void camY;
+}
+
+function drawGreatClockDial(ctx, cx, cy, time, handAngle) {
+  // Step 1: Monumental glowing stained-glass cathedral clock face with rose tracery, Roman marks & ornate rideable Minute Hand!
+  // Soft atmospheric outer moonlit aura
+  const aura = ctx.createRadialGradient(cx, cy, 30, cx, cy, 148);
+  aura.addColorStop(0, "rgba(255, 232, 168, 0.24)");
+  aura.addColorStop(0.65, "rgba(250, 214, 114, 0.10)");
+  aura.addColorStop(1, "rgba(250, 214, 114, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 148, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer stone surround & gilded bronze bezel
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 126, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#565672";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 122, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 116, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm backlit stained-glass alabaster dial gradient
+  const dialGrad = ctx.createRadialGradient(cx, cy - 12, 8, cx, cy, 112);
+  dialGrad.addColorStop(0.0, "rgba(255, 240, 194, 0.42)");
+  dialGrad.addColorStop(0.65, "rgba(229, 178, 92, 0.24)");
+  dialGrad.addColorStop(1.0, "rgba(62, 54, 92, 0.62)");
+  ctx.fillStyle = dialGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 112, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner concentric brass rings & gothic rose-window tracery
+  ctx.strokeStyle = "#d9a86c";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(217, 168, 108, 0.55)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 12 radial leaded mullion spokes + minute ticks + bright cardinal brass numerals
+  for (let tick = 0; tick < 60; tick++) {
+    const a = (tick * Math.PI * 2) / 60;
+    const isHour = tick % 5 === 0;
+    if (isHour) {
+      ctx.strokeStyle = "rgba(27, 18, 36, 0.65)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * 112, cy + Math.sin(a) * 112);
+      ctx.stroke();
+      const tx = Math.round(cx + Math.cos(a) * 102);
+      const ty = Math.round(cy + Math.sin(a) * 102);
+      const isCard = tick % 15 === 0;
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(tx - (isCard ? 5 : 3), ty - (isCard ? 5 : 3), isCard ? 10 : 6, isCard ? 10 : 6);
+      ctx.fillStyle = isCard ? "#fad672" : "#d9a86c";
+      ctx.fillRect(tx - (isCard ? 4 : 2), ty - (isCard ? 4 : 2), isCard ? 8 : 4, isCard ? 8 : 4);
+    } else {
+      ctx.fillStyle = "rgba(250, 214, 114, 0.55)";
+      ctx.fillRect(Math.round(cx + Math.cos(a) * 106), Math.round(cy + Math.sin(a) * 106), 1, 1);
+    }
+  }
+
+  // Slow background skeleton Hour Hand (points gently near XI/XII)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.PI * 1.38 + Math.sin(time * 0.15) * 0.04);
+  ctx.fillStyle = "rgba(27, 18, 36, 0.55)";
+  ctx.fillRect(-4, -3, 76, 6);
+  ctx.fillStyle = "rgba(217, 168, 108, 0.5)";
+  ctx.fillRect(0, -1, 70, 2);
+  ctx.restore();
+
+  // Giant Ornate Rideable Brass Minute Hand Bridge!
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(handAngle);
+  // Counterweight scroll tail
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.arc(-18, 0, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#d9a86c";
+  ctx.beginPath();
+  ctx.arc(-18, 0, 6, 0, Math.PI * 2);
+  ctx.fill();
+  // Main structural hand girder with crisp sunlit top walking rim
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-14, -7, CLOCK_PIVOT.handLength + 16, 14);
+  ctx.fillStyle = "#b0723b";
+  ctx.fillRect(-12, -5, CLOCK_PIVOT.handLength + 12, 10);
+  ctx.fillStyle = "#e59638";
+  ctx.fillRect(8, -4, CLOCK_PIVOT.handLength - 12, 6);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(10, -5, CLOCK_PIVOT.handLength - 14, 3);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(12, -5, CLOCK_PIVOT.handLength - 22, 1);
+  // Pierced ornamental diamonds along girder
+  for (let dx = 24; dx < CLOCK_PIVOT.handLength - 16; dx += 22) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(dx, -1, 8, 3);
+    ctx.fillStyle = "#fce4bc";
+    ctx.fillRect(dx + 2, 0, 4, 1);
+  }
+  // Spear-point brass finial tip
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(CLOCK_PIVOT.handLength - 4, -9);
+  ctx.lineTo(CLOCK_PIVOT.handLength + 14, 0);
+  ctx.lineTo(CLOCK_PIVOT.handLength - 4, 9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#fad672";
+  ctx.beginPath();
+  ctx.moveTo(CLOCK_PIVOT.handLength - 2, -6);
+  ctx.lineTo(CLOCK_PIVOT.handLength + 10, 0);
+  ctx.lineTo(CLOCK_PIVOT.handLength - 2, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Ornate central sun-boss pivot cap
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#d9a86c";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fad672";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawTowerLedgeSupports(ctx, ledge) {
+  // Step 1: Paint carved stone corbel brackets & riveted underside trim so ledges look physically anchored to masonry!
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(ledge.x - 1, ledge.y + 9, ledge.w + 2, 5);
+  ctx.fillStyle = "#3e405b";
+  ctx.fillRect(ledge.x, ledge.y + 10, ledge.w, 3);
+  const step = ledge.w >= 180 ? 52 : 40;
+  for (let bx = ledge.x + 12; bx <= ledge.x + ledge.w - 18; bx += step) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(bx, ledge.y + 12, 10, 11);
+    ctx.fillStyle = "#4c4d66";
+    ctx.fillRect(bx + 1, ledge.y + 12, 8, 8);
+    ctx.fillStyle = "#767691";
+    ctx.fillRect(bx + 1, ledge.y + 12, 8, 2);
+    ctx.fillStyle = "#2c1b33";
+    ctx.fillRect(bx + 2, ledge.y + 19, 6, 4);
+  }
+}
+
+function drawSummitBelfry(ctx, state, time) {
+  // Step 1: Grand curved patinated-copper belfry canopy roof, hanging festival lanterns, cross-braced timber frame & sculpted bell!
+  // Cross-braced timber posts
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(190, 50, 9, 102);
+  ctx.fillRect(313, 50, 9, 102);
+  ctx.fillRect(180, 44, 152, 10);
+  ctx.fillStyle = "#6e4236";
+  ctx.fillRect(192, 52, 5, 100);
+  ctx.fillRect(315, 52, 5, 100);
+  ctx.fillRect(182, 46, 148, 6);
+  ctx.fillStyle = "#a3684a";
+  ctx.fillRect(193, 52, 2, 98);
+  ctx.fillRect(316, 52, 2, 98);
+  // Diagonal timber knee braces
+  ctx.strokeStyle = "#1b1224";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(194, 80); ctx.lineTo(222, 50);
+  ctx.moveTo(318, 80); ctx.lineTo(290, 50);
+  ctx.stroke();
+  ctx.strokeStyle = "#6e4236";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Curved patinated-copper bell-tower pagoda/gothic canopy roof crowning the summit
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(164, 48);
+  ctx.quadraticCurveTo(212, 34, 256, 8);
+  ctx.quadraticCurveTo(300, 34, 348, 48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#2d5f59";
+  ctx.beginPath();
+  ctx.moveTo(170, 46);
+  ctx.quadraticCurveTo(214, 33, 256, 12);
+  ctx.quadraticCurveTo(298, 33, 342, 46);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#4f9486";
+  ctx.beginPath();
+  ctx.moveTo(178, 44);
+  ctx.quadraticCurveTo(218, 33, 256, 14);
+  ctx.lineTo(256, 44);
+  ctx.closePath();
+  ctx.fill();
+  // Golden ridge finial spire
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(254, 1, 4, 11);
+  ctx.fillRect(252, 5, 8, 2);
+  ctx.fillRect(166, 45, 180, 3);
+
+  // Two swaying crimson & gold paper lanterns hanging from roof eaves!
+  for (const [lx, ph] of [[182, 0.3], [330, 1.9]]) {
+    const sw = Math.round(Math.sin(time * 2.6 + ph) * 2);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(lx, 48, 1, 8);
+    ctx.fillRect(lx - 4 + sw, 55, 9, 12);
+    ctx.fillStyle = "#d83e3b";
+    ctx.fillRect(lx - 3 + sw, 56, 7, 10);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(lx - 1 + sw, 58, 3, 6);
+    const lGlow = ctx.createRadialGradient(lx + sw, 61, 2, lx + sw, 61, 24);
+    lGlow.addColorStop(0, "rgba(250, 214, 114, 0.36)");
+    lGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = lGlow;
+    ctx.beginPath();
+    ctx.arc(lx + sw, 61, 24, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ornate wrought-iron summit balustrade & glowing stone corner newel lamps
+  for (let railX = 192; railX <= 396; railX += 10) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(railX - 1, BALCONY_SUMMIT_Y - 12, 4, 12);
+    ctx.fillStyle = "#48455c";
+    ctx.fillRect(railX, BALCONY_SUMMIT_Y - 11, 2, 11);
+  }
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(188, BALCONY_SUMMIT_Y - 14, 214, 4);
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(190, BALCONY_SUMMIT_Y - 13, 210, 2);
+
+  // Sculpted Great Brass Festival Bell swinging from wooden yoke
+  const bellSwing = state.bellSwingTimer > 0 ? Math.sin(time * 9.5) * 0.28 * (state.bellSwingTimer / 3.4) : Math.sin(time * 1.4) * 0.03;
+  ctx.save();
+  ctx.translate(256, 54);
+  ctx.rotate(bellSwing);
+  // Heavy wooden yoke beam
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-16, -2, 32, 7);
+  ctx.fillStyle = "#864f3b";
+  ctx.fillRect(-14, -1, 28, 5);
+  // Braided crimson pull-rope hanging down to balcony hand height
+  ctx.fillStyle = "#d83e3b";
+  ctx.fillRect(-1, 28, 2, 56);
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(-3, 79, 6, 6);
+  // Flared 16-bit bronze bell body + glowing rim sheen
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(-11, 5);
+  ctx.lineTo(11, 5);
+  ctx.lineTo(14, 21);
+  ctx.lineTo(18, 27);
+  ctx.lineTo(-18, 27);
+  ctx.lineTo(-14, 21);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#b0723b";
+  ctx.beginPath();
+  ctx.moveTo(-9, 7);
+  ctx.lineTo(9, 7);
+  ctx.lineTo(12, 21);
+  ctx.lineTo(15, 25);
+  ctx.lineTo(-15, 25);
+  ctx.lineTo(-12, 21);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#fad672";
+  ctx.fillRect(-7, 8, 5, 16);
+  ctx.fillStyle = "#fff4e2";
+  ctx.fillRect(-5, 9, 2, 13);
+  ctx.fillStyle = "#d9a86c";
+  ctx.fillRect(-3, 25, 6, 4);
+  ctx.restore();
+
+  if (state.bellWaveRadius > 0) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(250, 214, 114, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(256, 82, state.bellWaveRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export function drawTowerChapter(
@@ -932,12 +1736,12 @@ export function drawTowerChapter(
   const sceneOffsetX = Math.round((virtualW - 480) * 0.5);
   const camY = Math.round(state.camY);
 
-  // Step 1: Composite ORIGINAL sky_moonlit.png, clouds, and bg_winter.png panorama at open summit balcony!
+  // Step 1: Deep moonlit alpine panorama with TRUE vertical climb parallax (mountains sink beneath balcony as you ascend!).
   if (imgs?.skyMoonlit) {
     ctx.drawImage(imgs.skyMoonlit, 0, 0, virtualW, virtualH);
   } else {
     const skyGrad = ctx.createLinearGradient(0, 0, 0, virtualH);
-    skyGrad.addColorStop(0.0, "#12172e");
+    skyGrad.addColorStop(0.0, "#10162f");
     skyGrad.addColorStop(0.55, "#232d54");
     skyGrad.addColorStop(1.0, "#3f3861");
     ctx.fillStyle = skyGrad;
@@ -945,19 +1749,21 @@ export function drawTowerChapter(
   }
   if (imgs?.clouds) {
     const cOff = -(((Math.round(time * 3) % imgs.clouds.width) + imgs.clouds.width) % imgs.clouds.width);
+    const cloudYShift = Math.round((1 - camY / Math.max(1, SHAFT_HEIGHT - 270)) * 22);
     for (let cx = cOff; cx < virtualW + imgs.clouds.width; cx += imgs.clouds.width) {
-      ctx.drawImage(imgs.clouds, cx, 0, imgs.clouds.width, virtualH);
+      ctx.drawImage(imgs.clouds, cx, cloudYShift - 10, imgs.clouds.width, virtualH);
     }
   }
   if (imgs?.bgWinter) {
     const bw = imgs.bgWinter.width;
+    const elevDrop = Math.round((1 - camY / Math.max(1, SHAFT_HEIGHT - 270)) * 38);
     for (let bx = 0; bx < virtualW + bw; bx += bw) {
-      ctx.drawImage(imgs.bgWinter, bx, virtualH - 128);
+      ctx.drawImage(imgs.bgWinter, bx, virtualH - 142 + elevDrop);
     }
   }
 
   // Twinkling stars
-  for (let s = 0; s < 32; s++) {
+  for (let s = 0; s < 36; s++) {
     const sx = ((s * 67 + 19) % Math.max(480, virtualW));
     const sy = ((s * 41 + 11) % 190);
     ctx.fillStyle = (s + Math.floor(time * 3)) % 4 === 0 ? "#fad672" : "#fff4e2";
@@ -967,7 +1773,7 @@ export function drawTowerChapter(
   ctx.save();
   ctx.translate(sceneOffsetX, 0);
 
-  // Distant Valley Festival Lantern Panorama visible once near the open Summit Balcony!
+  // Distant Valley Festival Lantern Panorama visible near the Summit Balcony!
   if (camY < 260) {
     const vistaAlpha = Math.max(0, Math.min(1, (260 - camY) / 180));
     ctx.save();
@@ -1003,99 +1809,30 @@ export function drawTowerChapter(
     ctx.fillRect(Math.round(m.x) - 1, Math.round(m.y) - 1, 3, 3);
   }
 
-  // Step 2: Stone Clocktower Interior Walls (below y = 165) opening into Open Starlight Balcony at Summit!
+  // Step 2: Grand Solid Stone Clocktower Interior, Gothic Arches, Interlocking Gears, Rose Clock Dial & Summit Belfry!
   ctx.save();
   ctx.translate(0, -camY);
 
-  // Textured stone clocktower shaft using coursed ashlar brick joints & glowing wall sconces!
-  ctx.fillStyle = "rgba(22, 16, 32, 0.84)";
-  ctx.fillRect(36, 152, 408, SHAFT_HEIGHT - 152);
-  ctx.fillStyle = "rgba(86, 86, 118, 0.22)";
-  for (let rowY = 160; rowY < SHAFT_HEIGHT; rowY += 16) {
-    ctx.fillRect(44, rowY, 392, 1);
-    const stagger = (Math.floor(rowY / 16) % 2) * 16;
-    for (let brickX = 44 + stagger; brickX < 436; brickX += 32) {
-      ctx.fillRect(brickX, rowY, 1, 16);
-    }
-  }
-  for (let wallY = 148; wallY < SHAFT_HEIGHT; wallY += 64) {
-    if (imgs?.groundStrataStone) {
-      ctx.drawImage(imgs.groundStrataStone, 0, 0, 12, Math.min(64, SHAFT_HEIGHT - wallY), 32, wallY, 12, Math.min(64, SHAFT_HEIGHT - wallY));
-      ctx.drawImage(imgs.groundStrataStone, 16, 0, 12, Math.min(64, SHAFT_HEIGHT - wallY), 436, wallY, 12, Math.min(64, SHAFT_HEIGHT - wallY));
-    } else {
-      ctx.fillStyle = "#4c4d66";
-      ctx.fillRect(32, wallY, 12, 64);
-      ctx.fillRect(436, wallY, 12, 64);
-    }
-  }
-  // Warm iron wall sconces casting soft radial amber pools along the ascent!
-  for (const sconceY of [1128, 920, 712, 480, 290]) {
-    for (const sx of [56, 424]) {
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(sx - 3, sconceY - 5, 6, 9);
-      ctx.fillStyle = "#fad672";
-      ctx.fillRect(sx - 2, sconceY - 3, 4, 4);
-      const glow = ctx.createRadialGradient(sx, sconceY - 1, 2, sx, sconceY - 1, 34);
-      glow.addColorStop(0, "rgba(250, 214, 114, 0.24)");
-      glow.addColorStop(1, "rgba(250, 214, 114, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(sx, sconceY - 1, 34, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  drawTowerMasonryShell(ctx, imgs, time, camY, state);
 
-  // Giant Illuminated Stained-Glass Clock Dial at Floor 3 with leaded mullion spokes!
-  ctx.fillStyle = "#1b1224";
-  ctx.beginPath();
-  ctx.arc(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, 118, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(250, 214, 114, 0.16)";
-  ctx.beginPath();
-  ctx.arc(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, 110, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#d9a86c";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, 88, 0, Math.PI * 2);
-  ctx.stroke();
-  for (let hr = 0; hr < 12; hr++) {
-    const a = (hr * Math.PI) / 6;
-    ctx.strokeStyle = "rgba(27, 18, 36, 0.65)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy);
-    ctx.lineTo(CLOCK_PIVOT.cx + Math.cos(a) * 110, CLOCK_PIVOT.cy + Math.sin(a) * 110);
-    ctx.stroke();
-    const tx = Math.round(CLOCK_PIVOT.cx + Math.cos(a) * 98);
-    const ty = Math.round(CLOCK_PIVOT.cy + Math.sin(a) * 98);
-    ctx.fillStyle = "#fad672";
-    ctx.fillRect(tx - 3, ty - 3, 6, 6);
-  }
+  // Giant Illuminated Stained-Glass Clock Dial at Floor 3 + Ornate Rideable Brass Minute Hand!
+  drawGreatClockDial(ctx, CLOCK_PIVOT.cx, CLOCK_PIVOT.cy, time, state.handAngle);
 
-  // Floor 2 Rotating Brass Gears
+  // Floor 2 Foreground Rotating Brass Gears (clearly brighter gold than rear bronze gear train!)
   for (const gear of ROTATING_GEARS) {
-    drawBrassGear(ctx, gear.cx, gear.cy, gear.radius, time * gear.speed);
+    drawBrassGear(ctx, gear.cx, gear.cy, gear.radius, time * gear.speed, false);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(Math.round(gear.cx - gear.platW * 0.5) - 1, gear.cy - 9, gear.platW + 2, 6);
+    ctx.fillStyle = "#d9a86c";
+    ctx.fillRect(Math.round(gear.cx - gear.platW * 0.5), gear.cy - 8, gear.platW, 4);
     ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(Math.round(gear.cx - gear.platW * 0.5), gear.cy - 7, gear.platW, 3);
+    ctx.fillRect(Math.round(gear.cx - gear.platW * 0.5) + 1, gear.cy - 8, gear.platW - 2, 2);
   }
 
-  // Giant Rideable Brass Minute Hand Bridge!
-  ctx.save();
-  ctx.translate(CLOCK_PIVOT.cx, CLOCK_PIVOT.cy);
-  ctx.rotate(state.handAngle);
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-6, -6, CLOCK_PIVOT.handLength + 10, 12);
-  ctx.fillStyle = "#e59638";
-  ctx.fillRect(-4, -4, CLOCK_PIVOT.handLength + 6, 8);
-  ctx.fillStyle = "#fad672";
-  ctx.fillRect(10, -4, CLOCK_PIVOT.handLength - 10, 3);
-  ctx.restore();
-
-  // Floor 4 Leafy Hanging Ivy Vines with pixel leaf clusters!
+  // Floor 4 Lush Hanging Emerald Ivy Vines with pixel leaf clusters!
   for (const iz of IVY_GRIP_ZONES) {
     const midX = Math.round((iz.x0 + iz.x1) * 0.5);
-    for (let strandOff of [-10, 0, 10]) {
+    for (const strandOff of [-14, 0, 14]) {
       const vx = midX + strandOff;
       ctx.fillStyle = "#1b1224";
       ctx.fillRect(vx - 1, iz.y0, 3, iz.y1 - iz.y0);
@@ -1112,16 +1849,25 @@ export function drawTowerChapter(
   }
   // Fluttering belfry pennant at (396, 248)
   const pennantWave = state.gustState === "calm" ? 4 : state.gustState === "telegraph" ? 13 : 22;
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(395, 231, 5, 36);
   ctx.fillStyle = "#864f3b";
   ctx.fillRect(396, 232, 3, 34);
   ctx.fillStyle = state.gustState === "calm" ? "#8ca3d1" : "#f26b4a";
   ctx.fillRect(396 - pennantWave, 234, pennantWave, 7);
-  if (state.gustState !== "calm" && drawPixelText) {
+  if (state.finalePhase === "none" && state.gustState !== "calm" && drawPixelText) {
+    const gw = 128;
+    ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
+    ctx.fillRect(262, 220, gw, 12);
+    ctx.strokeStyle = "#fad672";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(262.5, 220.5, gw - 1, 11);
     drawPixelText(ctx, 268, 224, "WIND GUST! HOLD [S / E] GRIP!", "#fad672", "#1b1224");
   }
 
-  // Static Stone Ledges using REAL tiles_world.png Row 4 ruin stone tiles!
+  // Static Stone Ledges with carved stone corbel supports!
   for (const ledge of STATIC_LEDGES) {
+    drawTowerLedgeSupports(ctx, ledge);
     if (imgs?.tiles) {
       for (let lx = ledge.x; lx < ledge.x + ledge.w; lx += 16) {
         const segW = Math.min(16, ledge.x + ledge.w - lx);
@@ -1134,55 +1880,21 @@ export function drawTowerChapter(
       ctx.fillStyle = "#767691";
       ctx.fillRect(ledge.x, ledge.y, ledge.w, 10);
     }
+    // Crisp top moonlit rim on every platform edge so jump clearances read effortlessly!
+    ctx.fillStyle = "rgba(255, 244, 226, 0.25)";
+    ctx.fillRect(ledge.x + 1, ledge.y, ledge.w - 2, 1);
   }
 
-  // Summit Belfry Timber Arch & Great Hanging Brass Festival Bell at (256, 86)!
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(190, 56, 8, 96);
-  ctx.fillRect(314, 56, 8, 96);
-  ctx.fillRect(182, 48, 148, 10);
-  ctx.fillStyle = "#6e4236";
-  ctx.fillRect(192, 57, 4, 94);
-  ctx.fillRect(316, 57, 4, 94);
-  ctx.fillRect(184, 50, 144, 6);
-  // Decorative summit parapet iron balustrade
-  for (let railX = 192; railX <= 396; railX += 12) {
-    ctx.fillStyle = "#2c1b33";
-    ctx.fillRect(railX, BALCONY_SUMMIT_Y - 11, 2, 11);
+  // Soft golden drifting dust motes floating inside the clocktower beams
+  ctx.fillStyle = "rgba(255, 244, 226, 0.42)";
+  for (let dm = 0; dm < 18; dm++) {
+    const mx = 56 + ((dm * 73 + Math.round(time * 5 + dm * 3)) % 368);
+    const my = 180 + ((dm * 97 + Math.round(Math.sin(time * 0.9 + dm) * 14)) % (SHAFT_HEIGHT - 220));
+    ctx.fillRect(mx, my, dm % 3 === 0 ? 2 : 1, dm % 3 === 0 ? 2 : 1);
   }
-  ctx.fillStyle = "#864f3b";
-  ctx.fillRect(190, BALCONY_SUMMIT_Y - 12, 210, 2);
 
-  const bellSwing = state.bellSwingTimer > 0 ? Math.sin(time * 9.5) * 0.28 * (state.bellSwingTimer / 3.4) : Math.sin(time * 1.4) * 0.03;
-  ctx.save();
-  ctx.translate(256, 58);
-  ctx.rotate(bellSwing);
-  // Braided crimson pull-rope hanging down to balcony hand height
-  ctx.fillStyle = "#d83e3b";
-  ctx.fillRect(-1, 24, 2, 54);
-  ctx.fillStyle = "#fad672";
-  ctx.fillRect(-2, 74, 4, 5);
-  // Outlined 16-bit Great Brass Summit Bell
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-11, 4, 22, 18);
-  ctx.fillRect(-14, 19, 28, 6);
-  ctx.fillStyle = "#d9a86c";
-  ctx.fillRect(-9, 6, 18, 15);
-  ctx.fillRect(-12, 20, 24, 4);
-  ctx.fillStyle = "#fad672";
-  ctx.fillRect(-6, 7, 5, 13);
-  ctx.fillRect(-2, 23, 4, 4);
-  ctx.restore();
-
-  if (state.bellWaveRadius > 0) {
-    ctx.save();
-    ctx.strokeStyle = "rgba(250, 214, 114, 0.65)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(256, 82, state.bellWaveRadius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
+  // Grand Summit Belfry Canopy Roof, Lanterns, Balustrade & Great Brass Bell
+  drawSummitBelfry(ctx, state, time);
 
   // Co-Op Stirrup Boost Chalk Marks, Wooden Rope Spools & Animated Unrolling Hemp Ropes!
   ctx.fillStyle = "#fad672";
@@ -1374,7 +2086,15 @@ export function drawTowerChapter(
         );
       }
     } else if (state.finalePhase === "stargaze" && state.finaleTimer >= 1.2) {
-      drawPixelText(ctx, 178, 224, "E DESCEND TOGETHER", "#fad672", "#1b1224");
+      const descTxt = "E DESCEND TOGETHER";
+      const dw = descTxt.length * 4 + 14;
+      const dx = Math.round(240 - dw * 0.5);
+      ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
+      ctx.fillRect(dx, 220, dw, 12);
+      ctx.strokeStyle = "#fad672";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(dx + 0.5, 220.5, dw - 1, 11);
+      drawPixelText(ctx, dx + 7, 224, descTxt, "#fad672", "#1b1224");
     } else {
       const isTouch = typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900);
       const ctrlText = isTouch ? "D-PAD MOVE  UP x2  A BOOST/ROPE  DOWN IVY" : "[A/D] MOVE  [W] x2  [E] BOOST/ROPE  [S] IVY";
