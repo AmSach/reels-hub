@@ -8038,7 +8038,7 @@ function physicsStep(rawDt) {
             runtime.openingHost.reactVy = -112;
             runtime.openingHost.facing = 1;
             runtime.openingHost.phase = "wave";
-            runtime.openingHost.line = "No way - wind just stole it. Go grab it!";
+            runtime.openingHost.line = "Oh come on, the wind really just took it?";
             runtime.openingHost.lineTimer = 4.2;
           }
           showToast("A gust took Note 01. Run east to catch it.", 3.6);
