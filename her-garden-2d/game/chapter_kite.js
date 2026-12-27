@@ -1386,7 +1386,7 @@ export function drawKiteChapter(
     ctx.fillRect(barX + 8, 20, Math.round((barW - 16) * (state.hudProgress || 0)), 3);
 
     drawPixelText(ctx, 10, 11, "ESC BREATHER", "#f2d6cc", "#1b1224");
-    const isTouch = typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900);
+    const isTouch = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
     const ctrlText = isTouch ? "UP CLIMB  DOWN DIVE  L/R TRIM  A TUG" : "[W] CLIMB  [S] DIVE  [A/D] TRIM  [E] TUG";
     drawPixelText(ctx, Math.round(240 - ctrlText.length * 2), 256, ctrlText, "#fff4e2", "#1b1224");
 

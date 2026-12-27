@@ -175,6 +175,7 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     mech.moatLeverPulled = !mech.moatLeverPulled;
     audio?.playStoneClack?.(0);
     helpers?.spawnRing?.(RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y - 16, WATER_FOAM, 24);
+    helpers?.showToast?.(mech.moatLeverPulled ? "Moat pillars raised!" : "Moat pillars lowered.", 2.2);
     helpers?.buzz?.(14);
     return true;
   }
@@ -460,8 +461,17 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
     }
   }
 
-  // Act VII: Ruin Echo Lever (col 6, row 1) + 3 Moss-Capped Ruin Moat Pillars (col 6, row 0)
-  drawCell(6, 1, RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y);
+  // Act VII: Ruin Echo Lever (col 6, row 1) flips visually & lights rune pip + 3 Moss-Capped Ruin Moat Pillars (col 6, row 0)
+  const leverX = Math.round(RUIN_MOAT_LEVER_POS.x - camX);
+  if (leverX > -48 && leverX < virtualW + 48 && sheet) {
+    ctx.save();
+    ctx.translate(leverX, RUIN_MOAT_LEVER_POS.y);
+    if (mech.moatLeverPulled) ctx.scale(-1, 1);
+    ctx.drawImage(sheet, 6 * 64, 64, 64, 64, -32, -60, 64, 64);
+    ctx.restore();
+    ctx.fillStyle = mech.moatLeverPulled ? GOLD_BRIGHT : WATER_FOAM;
+    ctx.fillRect(leverX - 2, RUIN_MOAT_LEVER_POS.y - 19, 4, 4);
+  }
   for (let idx = 0; idx < RUIN_MOAT_PILLARS.length; idx++) {
     const pillar = RUIN_MOAT_PILLARS[idx];
     const px = Math.round(pillar.x - camX);

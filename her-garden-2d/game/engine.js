@@ -1838,7 +1838,7 @@ function collectLetterQuietly(letter) {
     syncHeaderCounters();
   }
   runtime.lingeringLetter = { letter, timer: 6.5 };
-  const isTouch = window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 900;
+  const isTouch = window.matchMedia?.("(pointer: coarse)")?.matches;
   showMiniCard({
     title: `Saved: ${letter.title}`,
     body: isTouch ? "Tap here or press A to read" : "Click here or press E to read",
@@ -3417,7 +3417,7 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  if (interactValleyMechanics(runtime.valleyMechanics, runtime, rx, ry, allow, audio, { spawnRing, buzz, maxHeartsFor })) {
+  if (interactValleyMechanics(runtime.valleyMechanics, runtime, rx, ry, allow, audio, { spawnRing, buzz, maxHeartsFor, showToast })) {
     return;
   }
   // 4) Wishing Well -> strictly 3 special wishes (with 1.6s pause) so coins & lanterns stay magical!
@@ -4373,6 +4373,7 @@ function launchSkipStone(spot, stoneIdx, power, angleDeg) {
 window.addEventListener("keydown", (event) => {
   hasUserGesture = true;
   const code = event.code;
+  setKeyboardDeckCode(code, true);
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
     event.preventDefault();
   }
@@ -4774,6 +4775,7 @@ window.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("keyup", (event) => {
+  setKeyboardDeckCode(event.code, false);
   keys.delete(event.code);
   if (event.code === "KeyF" && runtime.dogBoss && runtime.dogBoss.charging) {
     const charge = runtime.dogBoss.chargeTime || 0;
@@ -4932,10 +4934,56 @@ function dismissTitleOverlay() {
 document.getElementById("beginWalkBtn")?.addEventListener("click", dismissTitleOverlay);
 
 // Multi-touch safe virtual thumb controls dispatching standard key events (zero logic drift!).
+// Also mirrors physical keyboard keys (WASD/Arrows/Space/Q/F/Shift/Esc/E/Enter) onto the deck lights.
+const DECK_KEY_MAP = {
+  KeyW: "KeyW",
+  ArrowUp: "KeyW",
+  Space: "KeyW",
+  KeyA: "KeyA",
+  ArrowLeft: "KeyA",
+  KeyS: "KeyS",
+  ArrowDown: "KeyS",
+  KeyD: "KeyD",
+  ArrowRight: "KeyD",
+  KeyQ: "KeyQ",
+  KeyF: "KeyF",
+  ShiftLeft: "ShiftLeft",
+  ShiftRight: "ShiftLeft",
+  Escape: "ShiftLeft",
+  KeyE: "KeyE",
+  Enter: "KeyE",
+};
 const activeTouchCodes = new Map();
+const activeKeyboardCodes = new Set();
+const deckButtonsByCode = new Map();
+document.querySelectorAll("#touchControls .touch-btn[data-code]").forEach((btn) => {
+  const code = btn.getAttribute("data-code");
+  if (code) deckButtonsByCode.set(code, btn);
+});
+function syncDeckButtonLights() {
+  deckButtonsByCode.forEach((btn, btnCode) => {
+    let lit = activeTouchCodes.has(btnCode);
+    if (!lit) {
+      for (const rawCode of activeKeyboardCodes) {
+        if (DECK_KEY_MAP[rawCode] === btnCode) {
+          lit = true;
+          break;
+        }
+      }
+    }
+    btn.classList.toggle("is-down", lit);
+  });
+}
+function setKeyboardDeckCode(code, isDown) {
+  if (!DECK_KEY_MAP[code]) return;
+  if (isDown) activeKeyboardCodes.add(code);
+  else activeKeyboardCodes.delete(code);
+  syncDeckButtonLights();
+}
 function clearAllTouchButtons() {
   activeTouchCodes.clear();
-  document.querySelectorAll("#touchControls .touch-btn.is-down").forEach((el) => el.classList.remove("is-down"));
+  activeKeyboardCodes.clear();
+  syncDeckButtonLights();
 }
 function releaseTouchPointer(btn, code, pointerId) {
   const ptrSet = activeTouchCodes.get(code);
@@ -4943,8 +4991,8 @@ function releaseTouchPointer(btn, code, pointerId) {
   ptrSet.delete(pointerId);
   if (ptrSet.size > 0) return;
   activeTouchCodes.delete(code);
-  btn.classList.remove("is-down");
   window.dispatchEvent(new KeyboardEvent("keyup", { code, cancelable: true }));
+  syncDeckButtonLights();
 }
 document.querySelectorAll("#touchControls .touch-btn").forEach((btn) => {
   const code = btn.getAttribute("data-code");
@@ -4964,7 +5012,7 @@ document.querySelectorAll("#touchControls .touch-btn").forEach((btn) => {
     }
     const alreadyDown = ptrSet.size > 0;
     ptrSet.add(ev.pointerId);
-    btn.classList.add("is-down");
+    syncDeckButtonLights();
     try { btn.setPointerCapture(ev.pointerId); } catch (_err) { /* ignore capture quirks */ }
     if (!alreadyDown) {
       window.dispatchEvent(new KeyboardEvent("keydown", { code, cancelable: true }));
@@ -6221,7 +6269,7 @@ function physicsStep(rawDt) {
       document.getElementById("whisperBar")?.classList.remove("on");
       document.getElementById("toast")?.classList.remove("on");
       const sd = runtime.stoneDuel;
-      const isTouchHud = window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900;
+      const isTouchHud = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
       const duelCtrlHint = isTouchHud ? "A Throw · L Stone · B Exit" : "E Throw · Q Stone · Shift Exit";
       document.getElementById("chaseHudTitle").textContent = `SKIP DUEL  ${sd.poppyWins} - ${sd.heroWins}  (${duelCtrlHint})`;
       document.getElementById("chaseFill").style.width = `${Math.max(0, Math.min(100, sd.power * 100)).toFixed(1)}%`;
@@ -8335,7 +8383,7 @@ function physicsStep(rawDt) {
           runtime.magicPopups.push({
             x: letter.x,
             y: letter.y - 18,
-            text: letter.teasesLeft === 1 ? "WHOOSH! JUMP!" : (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900 ? "DASH! (B)" : "DASH! [SHIFT]"),
+            text: letter.teasesLeft === 1 ? "WHOOSH! JUMP!" : (window.matchMedia?.("(pointer: coarse)")?.matches ? "DASH! (B)" : "DASH! [SHIFT]"),
             timer: 1.0,
             maxLife: 1.0,
             color: PAL.goldGlow,
@@ -9875,7 +9923,7 @@ function render() {
   // Single-winner floating [E] prompt queue: prevents two yellow boxes from EVER overlapping anywhere!
   const promptQueue = [];
   const drawWorldPrompt = (worldX, worldY, label, priority = 0) => {
-    const isHandheld = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900);
+    const isHandheld = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
     let shownLabel = label;
     if (isHandheld && typeof shownLabel === "string") {
       shownLabel = shownLabel
@@ -9943,108 +9991,200 @@ function render() {
     const sway = Math.round(Math.sin(runtime.time * 3.4 + entry.gate.x) * 1.5);
 
     if (entry.kind === "tower") {
-      // FULL OUTERWORLD STARLIGHT CLOCKTOWER BUILDING (148px tall stone masonry, glowing clock dial, slate spire & arched oak door!)
+      // MONUMENTAL OUTERWORLD STARLIGHT CLOCKTOWER (195px tall, 114px wide with buttresses, belfry bell & giant r=23 live dial!)
       ctx.save();
-      // Spire roof & brass weathervane finial
-      ctx.fillStyle = PAL.inkDeep;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy - 148);
-      ctx.lineTo(gx + 31, gy - 114);
-      ctx.lineTo(gx - 31, gy - 114);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#2b3252";
-      ctx.beginPath();
-      ctx.moveTo(gx, gy - 145);
-      ctx.lineTo(gx + 28, gy - 115);
-      ctx.lineTo(gx - 28, gy - 115);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#3f4a73";
-      ctx.beginPath();
-      ctx.moveTo(gx, gy - 145);
-      ctx.lineTo(gx, gy - 115);
-      ctx.lineTo(gx - 28, gy - 115);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = PAL.goldGlow;
-      ctx.fillRect(gx - 1, gy - 154, 2, 7);
-      ctx.fillRect(gx - 3, gy - 152, 6, 2);
+      const baseW = 72;
+      const halfW = 36;
+      const shaftTopY = gy - 144;
+      const dialCy = gy - 104;
+      const dialR = 23;
 
-      // Stone tower shaft & belfry cornice
+      // Grounded stone plinth & twin flanking Gothic flying buttresses (anchors wide heroic silhouette!)
       ctx.fillStyle = PAL.inkDeep;
-      ctx.fillRect(gx - 26, gy - 115, 52, 115);
-      ctx.fillRect(gx - 29, gy - 116, 58, 7);
-      ctx.fillStyle = "#4c4d66";
-      ctx.fillRect(gx - 24, gy - 113, 48, 113);
+      ctx.fillRect(gx - 56, gy - 12, 112, 12);
+      ctx.fillRect(gx - 52, gy - 54, 18, 44);
+      ctx.fillRect(gx + 34, gy - 54, 18, 44);
+      ctx.fillStyle = "#3f4158";
+      ctx.fillRect(gx - 54, gy - 10, 108, 10);
+      ctx.fillRect(gx - 50, gy - 52, 14, 42);
+      ctx.fillRect(gx + 36, gy - 52, 14, 42);
+      ctx.fillStyle = "#626480";
+      ctx.fillRect(gx - 50, gy - 52, 5, 42);
+      ctx.fillRect(gx + 36, gy - 52, 5, 42);
+      // Sloped stone buttress caps
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.beginPath(); ctx.moveTo(gx - 54, gy - 52); ctx.lineTo(gx - 35, gy - 72); ctx.lineTo(gx - 35, gy - 52); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(gx + 54, gy - 52); ctx.lineTo(gx + 35, gy - 72); ctx.lineTo(gx + 35, gy - 52); ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#767691";
-      ctx.fillRect(gx - 27, gy - 115, 54, 5);
-      // Ashlar stone courses & corner quoins
-      ctx.fillStyle = "rgba(27, 18, 36, 0.38)";
-      for (let sy = gy - 104; sy < gy; sy += 12) {
-        ctx.fillRect(gx - 24, sy, 48, 1);
+      ctx.beginPath(); ctx.moveTo(gx - 51, gy - 53); ctx.lineTo(gx - 36, gy - 69); ctx.lineTo(gx - 36, gy - 53); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(gx + 51, gy - 53); ctx.lineTo(gx + 36, gy - 69); ctx.lineTo(gx + 36, gy - 53); ctx.closePath(); ctx.fill();
+
+      // Main towering stone masonry shaft
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - halfW - 2, shaftTopY, baseW + 4, gy - shaftTopY);
+      ctx.fillStyle = "#4c4d66";
+      ctx.fillRect(gx - halfW, shaftTopY + 2, baseW, gy - shaftTopY - 2);
+      // Shaded east wall plane for crisp 3D depth
+      ctx.fillStyle = "#3a3c54";
+      ctx.fillRect(gx + 14, shaftTopY + 2, halfW - 14, gy - shaftTopY - 2);
+      // Ashlar stone course lines & alternating corner quoins
+      ctx.fillStyle = "rgba(27, 18, 36, 0.34)";
+      for (let sy = shaftTopY + 14; sy < gy - 4; sy += 12) {
+        ctx.fillRect(gx - halfW, sy, baseW, 1);
       }
       ctx.fillStyle = "#626480";
-      for (let qy = gy - 108; qy < gy - 8; qy += 16) {
-        ctx.fillRect(gx - 24, qy, 6, 8);
-        ctx.fillRect(gx + 18, qy + 8, 6, 8);
+      for (let qy = shaftTopY + 8; qy < gy - 12; qy += 16) {
+        ctx.fillRect(gx - halfW, qy, 8, 8);
+        ctx.fillStyle = "#464860";
+        ctx.fillRect(gx + halfW - 8, qy + 8, 8, 8);
+        ctx.fillStyle = "#626480";
       }
-      // Climbing ivy vine on west stone buttress
+      // Tall climbing ivy vines draping up the sunlit west face
+      ctx.fillStyle = "#2d5f4c";
+      for (let iy = gy - 118; iy < gy - 10; iy += 9) {
+        const wobble = ((iy % 18 === 0) ? 3 : 0);
+        ctx.fillRect(gx - 33 + wobble, iy, 6, 6);
+        if (iy > gy - 82) ctx.fillRect(gx - 28 - (wobble ? 2 : 0), iy + 3, 4, 4);
+      }
       ctx.fillStyle = "#3f7a62";
-      for (let iy = gy - 76; iy < gy - 8; iy += 9) {
-        ctx.fillRect(gx - 21 + ((iy % 18 === 0) ? 2 : 0), iy, 5, 5);
+      for (let iy = gy - 116; iy < gy - 12; iy += 18) {
+        ctx.fillRect(gx - 32, iy, 4, 4);
       }
 
-      // Illuminated golden stained-glass Clock Face at gy - 88 with live brass hands!
-      const dialGlow = ctx.createRadialGradient(gx, gy - 88, 2, gx, gy - 88, 22);
-      dialGlow.addColorStop(0, "rgba(250, 214, 114, 0.42)");
+      // Open arched stone belfry deck above the clock dial with swaying bronze Great Bell!
+      const belfryTopY = gy - 166;
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 39, shaftTopY - 3, 78, 8);
+      ctx.fillStyle = "#767691";
+      ctx.fillRect(gx - 37, shaftTopY - 1, 74, 4);
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 30, belfryTopY, 60, 24);
+      ctx.fillStyle = "#23263d";
+      ctx.fillRect(gx - 26, belfryTopY + 3, 52, 20);
+      // Warm belfry interior lantern glow & swaying bronze bell
+      const bellGlow = ctx.createRadialGradient(gx, belfryTopY + 14, 2, gx, belfryTopY + 14, 20);
+      bellGlow.addColorStop(0, "rgba(250, 214, 114, 0.35)");
+      bellGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = bellGlow;
+      ctx.fillRect(gx - 22, belfryTopY + 2, 44, 22);
+      const bellSway = Math.round(Math.sin(runtime.time * 2.1) * 1.4);
+      ctx.fillStyle = "#c89442";
+      ctx.fillRect(gx - 6 + bellSway, belfryTopY + 7, 12, 10);
+      ctx.fillRect(gx - 8 + bellSway, belfryTopY + 15, 16, 4);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 4 + bellSway, belfryTopY + 9, 3, 7);
+      // Twin slender belfry corner columns
+      ctx.fillStyle = "#626480";
+      ctx.fillRect(gx - 29, belfryTopY + 2, 5, 22);
+      ctx.fillRect(gx + 24, belfryTopY + 2, 5, 22);
+      ctx.fillRect(gx - 2, belfryTopY + 2, 4, 22);
+
+      // Steep Gothic slate spire + twin corner turret pinnacles + gleaming brass finial (apex y = gy - 196)!
+      for (const txOff of [-33, 33]) {
+        ctx.fillStyle = PAL.inkDeep;
+        ctx.beginPath(); ctx.moveTo(gx + txOff, shaftTopY - 22); ctx.lineTo(gx + txOff + 7, shaftTopY - 2); ctx.lineTo(gx + txOff - 7, shaftTopY - 2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#2b3252";
+        ctx.beginPath(); ctx.moveTo(gx + txOff, shaftTopY - 19); ctx.lineTo(gx + txOff + 5, shaftTopY - 3); ctx.lineTo(gx + txOff - 5, shaftTopY - 3); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = PAL.goldGlow;
+        ctx.fillRect(gx + txOff, shaftTopY - 24, 1, 3);
+      }
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.beginPath(); ctx.moveTo(gx, gy - 194); ctx.lineTo(gx + 36, belfryTopY + 2); ctx.lineTo(gx - 36, belfryTopY + 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#2b3252";
+      ctx.beginPath(); ctx.moveTo(gx, gy - 191); ctx.lineTo(gx + 32, belfryTopY + 1); ctx.lineTo(gx - 32, belfryTopY + 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#3f4a73";
+      ctx.beginPath(); ctx.moveTo(gx, gy - 191); ctx.lineTo(gx, belfryTopY + 1); ctx.lineTo(gx - 32, belfryTopY + 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 1, gy - 201, 2, 8);
+      ctx.fillRect(gx - 4, gy - 198, 8, 2);
+
+      // Pair of tall mullioned stained-glass lancet windows flanking below the clock face
+      for (const winOff of [-22, 16]) {
+        ctx.fillStyle = PAL.inkDeep;
+        ctx.fillRect(gx + winOff - 1, gy - 68, 8, 26);
+        ctx.fillStyle = "#e8b45c";
+        ctx.fillRect(gx + winOff, gy - 66, 6, 22);
+        ctx.fillStyle = "#fff4e2";
+        ctx.fillRect(gx + winOff + 1, gy - 64, 4, 8);
+        ctx.fillStyle = PAL.inkDeep;
+        ctx.fillRect(gx + winOff + 2, gy - 66, 1, 22);
+        ctx.fillRect(gx + winOff, gy - 55, 6, 1);
+      }
+
+      // GIANT illuminated stained-glass Clock Face (r = 23px) with 12 gold ticks & exact live local time!
+      const dialGlow = ctx.createRadialGradient(gx, dialCy, 6, gx, dialCy, 36);
+      dialGlow.addColorStop(0, "rgba(250, 214, 114, 0.44)");
       dialGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
       ctx.fillStyle = dialGlow;
-      ctx.beginPath(); ctx.arc(gx, gy - 88, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(gx, dialCy, 36, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = PAL.inkDeep;
-      ctx.beginPath(); ctx.arc(gx, gy - 88, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(gx, dialCy, dialR + 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#c89442";
+      ctx.beginPath(); ctx.arc(gx, dialCy, dialR, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.beginPath(); ctx.arc(gx, dialCy, dialR - 3, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#fff4e2";
-      ctx.beginPath(); ctx.arc(gx, gy - 88, 13, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#d9a86c";
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(gx, gy - 88, 11, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(gx, dialCy, dialR - 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#e2c391";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(gx, dialCy, dialR - 8, 0, Math.PI * 2); ctx.stroke();
+
+      // 12 crisp hour tick marks (cardinals slightly bolder!)
+      for (let tickIdx = 0; tickIdx < 12; tickIdx++) {
+        const tickAng = -Math.PI * 0.5 + (tickIdx / 12) * Math.PI * 2;
+        const innerR = tickIdx % 3 === 0 ? dialR - 8 : dialR - 6;
+        const outerR = dialR - 4.5;
+        ctx.strokeStyle = tickIdx % 3 === 0 ? PAL.inkDeep : "#8f6742";
+        ctx.lineWidth = tickIdx % 3 === 0 ? 1.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(gx + Math.cos(tickAng) * innerR, dialCy + Math.sin(tickAng) * innerR);
+        ctx.lineTo(gx + Math.cos(tickAng) * outerR, dialCy + Math.sin(tickAng) * outerR);
+        ctx.stroke();
+      }
+
+      // Live local system time hands (snapped cleanly inside the r=19 cream face!)
       const towerNow = new Date();
-      const towerSec = towerNow.getSeconds() + towerNow.getMilliseconds() / 1000;
+      const towerSec = towerNow.getSeconds();
       const towerMinAng = -Math.PI * 0.5 + ((towerNow.getMinutes() + towerSec / 60) / 60) * Math.PI * 2;
       const towerHourAng = -Math.PI * 0.5 + (((towerNow.getHours() % 12) + towerNow.getMinutes() / 60) / 12) * Math.PI * 2;
-      const towerSecAng = -Math.PI * 0.5 + (Math.floor(towerSec) / 60) * Math.PI * 2;
+      const towerSecAng = -Math.PI * 0.5 + (towerSec / 60) * Math.PI * 2;
       ctx.strokeStyle = PAL.inkDeep;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gx, dialCy);
+      ctx.lineTo(Math.round(gx + Math.cos(towerHourAng) * 10), Math.round(dialCy + Math.sin(towerHourAng) * 10));
+      ctx.stroke();
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(gx, gy - 88);
-      ctx.lineTo(gx + Math.cos(towerMinAng) * 9, gy - 88 + Math.sin(towerMinAng) * 9);
-      ctx.moveTo(gx, gy - 88);
-      ctx.lineTo(gx + Math.cos(towerHourAng) * 6, gy - 88 + Math.sin(towerHourAng) * 6);
+      ctx.moveTo(gx, dialCy);
+      ctx.lineTo(Math.round(gx + Math.cos(towerMinAng) * 15), Math.round(dialCy + Math.sin(towerMinAng) * 15));
       ctx.stroke();
       ctx.strokeStyle = "#d83e3b";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(gx, gy - 88);
-      ctx.lineTo(gx + Math.cos(towerSecAng) * 9.5, gy - 88 + Math.sin(towerSecAng) * 9.5);
+      ctx.moveTo(gx, dialCy);
+      ctx.lineTo(Math.round(gx + Math.cos(towerSecAng) * 16), Math.round(dialCy + Math.sin(towerSecAng) * 16));
       ctx.stroke();
-
-      // Arched oak clocktower entrance doorway + warm flanking brass sconces
-      ctx.fillStyle = PAL.inkDeep;
-      ctx.fillRect(gx - 11, gy - 30, 22, 30);
-      ctx.beginPath(); ctx.arc(gx, gy - 30, 11, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = "#6e4236";
-      ctx.fillRect(gx - 9, gy - 29, 18, 29);
-      ctx.beginPath(); ctx.arc(gx, gy - 29, 9, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = PAL.inkDeep;
-      ctx.fillRect(gx, gy - 37, 1, 37);
       ctx.fillStyle = PAL.goldGlow;
-      ctx.fillRect(gx - 4, gy - 15, 2, 2);
-      ctx.fillRect(gx + 3, gy - 15, 2, 2);
-      for (const sOff of [-17, 15]) {
+      ctx.fillRect(gx - 1, dialCy - 1, 3, 3);
+
+      // Grand arched cathedral oak portal doorway + warm flanking brass sconces
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx - 15, gy - 34, 30, 34);
+      ctx.beginPath(); ctx.arc(gx, gy - 34, 15, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = "#6e4236";
+      ctx.fillRect(gx - 12, gy - 32, 24, 32);
+      ctx.beginPath(); ctx.arc(gx, gy - 32, 12, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(gx, gy - 43, 1, 43);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(gx - 5, gy - 16, 2, 2);
+      ctx.fillRect(gx + 3, gy - 16, 2, 2);
+      for (const sOff of [-22, 18]) {
         ctx.fillStyle = PAL.inkDeep;
-        ctx.fillRect(gx + sOff - 1, gy - 34, 5, 7);
+        ctx.fillRect(gx + sOff - 1, gy - 36, 5, 8);
         ctx.fillStyle = PAL.goldGlow;
-        ctx.fillRect(gx + sOff, gy - 33, 3, 4);
+        ctx.fillRect(gx + sOff, gy - 35, 3, 5);
       }
       ctx.restore();
     } else if (entry.kind === "kite") {
@@ -13144,7 +13284,7 @@ function render() {
   ) {
     const p = runtime.player;
     const facing = p.facing >= 0 ? 1 : -1;
-    const jumpKeyLbl = (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900) ? "UP" : "W";
+    const jumpKeyLbl = (window.matchMedia?.("(pointer: coarse)")?.matches) ? "UP" : "W";
     let spaceLabel = null;
     if (p.inWater) {
       spaceLabel = `${jumpKeyLbl} SWIM`;

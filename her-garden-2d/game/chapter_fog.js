@@ -1455,7 +1455,7 @@ export function drawFogChapter(
 
   // Subtle chapter top plate & [E] call hint
   if (typeof drawPixelText === "function" && !state.reunionStarted) {
-    const actBtn = (typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900)) ? "A" : "E";
+    const actBtn = (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches) ? "A" : "E";
     const banner = state.silenceActive ? "SILENCE IN THE MIST..." : `THE FOG FOREST - [${actBtn}] CALL FOR R.`;
     const boxW = banner.length * 4 + 12;
     const bx = Math.round((virtualW - boxW) * 0.5);

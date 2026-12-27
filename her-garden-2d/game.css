@@ -1693,7 +1693,13 @@ kbd {
 }
 .touch-btn.deck-shoulder.is-down {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 #140e1c;
+  background: #59466e;
+  border-top-color: #fad672;
+  color: #fff4e2;
+  box-shadow: 0 1px 0 #140e1c, inset 0 0 0 1.5px rgba(250, 214, 114, 0.78), 0 0 14px rgba(250, 214, 114, 0.45);
+}
+.touch-btn.deck-shoulder.is-down small {
+  color: #fad672;
 }
 
 .deck-main-row {
@@ -1883,6 +1889,7 @@ kbd {
   letter-spacing: 0.04em;
   touch-action: none;
   cursor: pointer;
+  transition: transform 60ms ease, background 70ms ease, box-shadow 70ms ease, color 70ms ease, border-color 70ms ease;
 }
 
 .touch-btn.touch-combat {
@@ -1924,8 +1931,10 @@ kbd {
 }
 
 .dpad-arm.is-down {
-  background: #2b2235 !important;
-  color: #f2e4cc !important;
+  background: #4e3f60 !important;
+  color: #fad672 !important;
+  text-shadow: 0 0 8px rgba(250, 214, 114, 0.88);
+  box-shadow: inset 0 0 0 1.5px rgba(250, 214, 114, 0.75), 0 0 12px rgba(250, 214, 114, 0.36) !important;
 }
 .touch-btn.touch-combat.is-down {
   transform: translateY(2px);
@@ -1934,6 +1943,23 @@ kbd {
 .touch-btn.touch-round.is-down {
   transform: translateY(3px);
   box-shadow: 0 1px 0 #16101d;
+}
+.touch-btn.touch-b.is-down {
+  background: #725d8a;
+  border-top-color: #fff4e2;
+  color: #fff4e2;
+  text-shadow: 0 0 8px rgba(255, 244, 226, 0.75);
+  box-shadow: 0 1px 0 #16101d, inset 0 0 0 1.5px rgba(250, 214, 114, 0.72), 0 0 16px rgba(250, 214, 114, 0.44);
+}
+.touch-btn.touch-a.is-down {
+  background: #e2514d;
+  border-top-color: #ffe3b8;
+  color: #fffaf0;
+  text-shadow: 0 0 9px rgba(255, 236, 179, 0.9);
+  box-shadow: 0 1px 0 #581820, inset 0 0 0 1.5px rgba(255, 232, 168, 0.82), 0 0 18px rgba(242, 107, 74, 0.65);
+}
+.touch-btn.is-down + .btn-legend {
+  color: #fad672;
 }
 
 @media (pointer: coarse), (max-width: 900px) {

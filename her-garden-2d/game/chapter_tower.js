@@ -2613,7 +2613,7 @@ export function drawTowerChapter(
       ctx.fillRect(72, 188, 336, 52);
       ctx.strokeStyle = "#fad672";
       ctx.strokeRect(72.5, 188.5, 335, 51);
-      const wishBtn = (typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900)) ? "(A)" : "[E]";
+      const wishBtn = (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches) ? "(A)" : "[E]";
       drawPixelText(ctx, 134, 194, `MAKE A METEOR SHOWER WISH ${wishBtn}:`, "#fad672", "#1b1224");
       for (let idx = 0; idx < WISH_OPTIONS.length; idx++) {
         const selected = state.selectedWishIdx === idx;
@@ -2642,7 +2642,7 @@ export function drawTowerChapter(
       ctx.strokeRect(dx + 0.5, 220.5, dw - 1, 11);
       drawPixelText(ctx, dx + 7, 224, descTxt, "#fad672", "#1b1224");
     } else {
-      const isTouch = typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 900);
+      const isTouch = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
       const ctrlText = isTouch ? "D-PAD MOVE  UP x2  A BOOST/ROPE  DOWN IVY" : "[A/D] MOVE  [W] x2  [E] BOOST/ROPE  [S] IVY";
       drawPixelText(
         ctx,

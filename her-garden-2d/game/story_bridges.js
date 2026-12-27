@@ -482,12 +482,13 @@ export const STORY_BRIDGES = [
     heroY: 208,
     heroFacing: 1,
     propKind: "silver_fog_wall",
-    duration: 9.4,
+    duration: 4.8,
+    skippableAfter: 0.8,
     checkPrecondition: (runtime) => !isFogTrailWon(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.1,
+        to: 1.6,
         focusX: 11152,
         heroX0: 11142,
         heroX1: 11154,
@@ -498,8 +499,8 @@ export const STORY_BRIDGES = [
         line: "Fog came in fast. Stay by the light.",
       },
       {
-        from: 3.1,
-        to: 6.3,
+        from: 1.6,
+        to: 3.2,
         focusX: 11164,
         heroX0: 11154,
         heroX1: 11162,
@@ -509,8 +510,8 @@ export const STORY_BRIDGES = [
         line: "R.? Can't see the trees anymore.",
       },
       {
-        from: 6.3,
-        to: 9.4,
+        from: 3.2,
+        to: 4.8,
         focusX: 11168,
         heroX0: 11162,
         heroX1: 11168,
@@ -518,7 +519,7 @@ export const STORY_BRIDGES = [
         heroFrame: 3,
         sfx: "whistle",
         speaker: "hero",
-        line: "Ignore the blue lights. Follow my whistle.",
+        line: "Follow my whistle east at the stone arch.",
       },
     ],
   },
@@ -930,7 +931,7 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
       heroWalking: false,
       heroWalkPhase: 0,
       propKind: definition.propKind,
-      skippableAfter: 1.4,
+      skippableAfter: typeof definition.skippableAfter === "number" ? definition.skippableAfter : 1.4,
       triggeredShotIdx: -1,
       outroWalkOff: isOutroWalkOff,
       exitingWalk: false,
@@ -1443,7 +1444,7 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
 
   if (propKind === "silver_fog_wall") {
     // Rolling bank of silver-indigo ruin fog sweeping west and swallowing R.'s glowing lantern silhouette!
-    const fogProgress = Math.max(0, Math.min(1, (elapsed - 1.2) / 5.4));
+    const fogProgress = Math.max(0, Math.min(1, (elapsed - 0.5) / 3.2));
     const fogFrontX = Math.round(virtualW + 30 - fogProgress * (virtualW * 0.68));
     ctx.save();
     const fogGrad = ctx.createLinearGradient(fogFrontX - 48, 0, Math.min(virtualW, fogFrontX + 96), 0);
@@ -1459,8 +1460,8 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       ctx.fillRect(px, py, 34, 12);
     }
     // Faint gold whistle rings pulsing from deep inside the mist in Shot 3.
-    if (elapsed >= 7.2) {
-      const wavePhase = ((elapsed - 7.2) * 1.1) % 1;
+    if (elapsed >= 3.2) {
+      const wavePhase = ((elapsed - 3.2) * 1.1) % 1;
       ctx.strokeStyle = BRIDGE_PALETTE.goldGlow;
       ctx.globalAlpha = Math.max(0, (1 - wavePhase) * 0.52);
       ctx.lineWidth = 1.5;
@@ -1730,7 +1731,7 @@ export function drawStoryBridge(
   // Step 8c: Draw R. on solid ground (fading into the rolling silver fog wall during BR-08!).
   let heroVisibility = 1;
   if (bridgeState.propKind === "silver_fog_wall") {
-    heroVisibility = Math.max(0.06, 1 - Math.max(0, (bridgeState.t - 2.6) / 3.2));
+    heroVisibility = Math.max(0.06, 1 - Math.max(0, (bridgeState.t - 1.5) / 2.2));
   }
   const activeShot = bridgeState.activeShot || (bridgeState.shots && bridgeState.shots[0]) || null;
   const duetCell = activeShot?.duetCell;
