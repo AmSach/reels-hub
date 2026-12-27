@@ -1,11 +1,13 @@
-// Working Mechanical & Physical Intricacies Across All 8 Valley Biomes.
+// Working Mechanical & Physical Intricacies Across All 8 Valley Biomes
+// + Button-Driven Forever Pier Barkus Animations (on-model barkus_pier_sheet.png).
 // Every mechanism is 100% non-blocking: either passive/reactive physics on contact
-// OR an optional 1-press [E] shortcut/speed-boost that saves traversal time.
+// OR an optional 1-press [E]/[F]/[Q]/[Shift] shortcut, speed boost, or playful trick.
 
+export const MAILBOX_POS = { x: 134, y: 208 };
 export const BROOK_SLUICE_POS = { x: 404, y: 208, dryStoneX: 528 };
 export const AQUEDUCT_WHEEL_POS = { x: 1946, y: 192 };
 export const WINDMILL_UPDRAFT_ZONE = { x: 2206, w: 42, topY: 108, baseY: 208 };
-export const CIDER_PRESS_POS = { x: 4892, y: 208 };
+export const CIDER_PRESS_POS = { x: 4876, y: 208 };
 export const SHISHI_ODOSHI_POS = { x: 6622, y: 192 };
 export const BAMBOO_CHIME_SPOTS = [
   { id: "chime-1", x: 5552, y: 136 },
@@ -21,6 +23,7 @@ export const RUIN_MOAT_PILLARS = [
   { id: "mp-2", x: 11992, w: 28, minPedestals: 2 },
   { id: "mp-3", x: 12052, w: 28, minPedestals: 3 },
 ];
+export const PIER_BARKUS_HOME_X = 16382;
 export const PIER_BRAZIER_POS = { x: 16404, y: 192 };
 export const PIER_CLOCK_POS = { x: 16448, y: 192 };
 export const PIER_LANTERN_POST_POS = { x: 16358, y: 192 };
@@ -30,10 +33,11 @@ const GOLD_BRIGHT = "#fad672";
 const GOLD_WARM = "#e59638";
 const CREAM_LIGHT = "#fff4e2";
 const WATER_FOAM = "#c9ebf2";
-const WATER_DEEP = "#3a7ca5";
+const POPPY_RED = "#d83e3b";
+const SAKURA_PINK = "#f8bcc8";
 
 export function createValleyMechanicsState() {
-  // Step 1: Initialize all 8 biome mechanical states with clean descriptive fields.
+  // Step 1: Initialize all 8 biome mechanical states + Forever Pier Barkus trick state.
   return {
     sluiceOpen: false,
     sluiceAnim: 0,
@@ -59,7 +63,6 @@ export function createValleyMechanicsState() {
       angularVel: 0,
       cooldown: 0,
     })),
-    boatRockAngles: {},
     spoutDrops: [],
     ventOpen: false,
     ventOpenProg: 0,
@@ -67,6 +70,19 @@ export function createValleyMechanicsState() {
     moatPillarHeights: [0, 0, 0],
     brazierLit: true,
     brazierEmberTimer: 0,
+    pierBarkus: {
+      x: PIER_BARKUS_HOME_X,
+      y: 192,
+      facing: 1,
+      mode: "idle", // idle | hop_spin | belly_rub | macaron_catch | sleep | fetch_out | fetch_return | whistle_bow | zoomies
+      timer: 0,
+      trickIndex: 0,
+      jumpY: 0,
+      stickX: 16490,
+      stickY: 189,
+      macaronT: 0,
+      particles: [],
+    },
   };
 }
 
@@ -80,7 +96,7 @@ export function getLocalSystemClockParts() {
   const hourAngle = (((hours24 % 12) + minutes / 60) / 12) * Math.PI * 2 - Math.PI * 0.5;
   const minuteAngle = ((minutes + seconds / 60) / 60) * Math.PI * 2 - Math.PI * 0.5;
   const secondAngle = (seconds / 60) * Math.PI * 2 - Math.PI * 0.5;
-  const label = `${String(hours24).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  const label = `${String(hours24).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
   return { hours24, minutes, seconds, hourAngle, minuteAngle, secondAngle, label };
 }
 
@@ -89,6 +105,30 @@ export function getRuinMoatPillarTopY(mech, pillarIndex) {
   // Exact formula: topY = 248 - heightProg * 52 (rises from 248 submerged to 196 walkable)
   const heightProg = mech?.moatPillarHeights?.[pillarIndex] || 0;
   return 248 - heightProg * 52;
+}
+
+export function triggerPierBarkusFetch(mech, runtime, audio) {
+  if (!mech?.pierBarkus || !runtime?.stats?.memory?.barkusBefriended) return false;
+  if (runtime.player.x < 16340) return false;
+  const barkus = mech.pierBarkus;
+  const throwDir = runtime.player.x > 16620 ? -1 : 1;
+  barkus.mode = "fetch_out";
+  barkus.timer = 0;
+  barkus.stickX = Math.max(16354, Math.min(16760, runtime.player.x + throwDir * 115));
+  barkus.stickY = 189;
+  audio?.playDash?.();
+  return true;
+}
+
+export function triggerPierBarkusWhistle(mech, runtime, audio) {
+  if (!mech?.pierBarkus || !runtime?.stats?.memory?.barkusBefriended) return false;
+  if (runtime.player.x < 16340) return false;
+  const barkus = mech.pierBarkus;
+  barkus.mode = "whistle_bow";
+  barkus.timer = 0;
+  barkus.facing = runtime.player.x >= barkus.x ? 1 : -1;
+  audio?.playPet?.();
+  return true;
 }
 
 export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, helpers) {
@@ -116,7 +156,7 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     return true;
   }
 
-  // Step 3: Act III Wishing Well Bucket Rinse (always available even after 3/3 coin wishes).
+  // Step 3: Act III Wishing Well Bucket Rinse (available even after 3/3 coin wishes).
   if (allow("E BUCKET") && (runtime.wellWishCount || 0) >= 3 && Math.abs(rx - 4256) < 54 && Math.abs(ry - 172) < 44) {
     mech.wellWinchAngle += Math.PI * 2;
     mech.wellBucketOffset = 1.0;
@@ -153,8 +193,22 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     return true;
   }
 
-  // Step 7: Act VIII Forever Pier Brazier toggle.
-  if (allow("E WARM") && Math.abs(rx - PIER_BRAZIER_POS.x) < 36 && Math.abs(ry - (PIER_BRAZIER_POS.y - 12)) < 38) {
+  // Step 7: Act VIII Forever Pier Barkus 4-trick [E] cycle (hop_spin -> belly_rub -> macaron_catch -> sleep).
+  const barkus = mech.pierBarkus;
+  if (allow("E PLAY") && runtime.stats?.memory?.barkusBefriended && player.x >= 16340 && Math.abs(rx - barkus.x) < 40 && Math.abs(ry - 180) < 42) {
+    const tricks = ["hop_spin", "belly_rub", "macaron_catch", "sleep"];
+    barkus.mode = tricks[barkus.trickIndex % tricks.length];
+    barkus.trickIndex = (barkus.trickIndex + 1) % tricks.length;
+    barkus.timer = 0;
+    barkus.facing = player.x >= barkus.x ? 1 : -1;
+    if (barkus.mode === "belly_rub") audio?.playPurr?.();
+    else audio?.playPet?.();
+    helpers?.buzz?.(10);
+    return true;
+  }
+
+  // Step 8: Act VIII Forever Pier Brazier toggle.
+  if (allow("E WARM") && Math.abs(rx - PIER_BRAZIER_POS.x) < 34 && Math.abs(ry - (PIER_BRAZIER_POS.y - 12)) < 38) {
     mech.brazierLit = !mech.brazierLit;
     audio?.playLantern?.(mech.brazierLit);
     helpers?.spawnRing?.(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 14, GOLD_BRIGHT, 20);
@@ -162,6 +216,34 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
   }
 
   return false;
+}
+
+export function drawValleyMechanicsPrompts(pxNow, mech, runtime, drawWorldPrompt) {
+  if (!mech || !runtime || !drawWorldPrompt) return;
+  if (Math.abs(pxNow - BROOK_SLUICE_POS.x) < 36) {
+    drawWorldPrompt(BROOK_SLUICE_POS.x, BROOK_SLUICE_POS.y - 34, "E SLUICE", 3);
+  }
+  if (Math.abs(pxNow - 4256) < 48 && (runtime.wellWishCount || 0) >= 3) {
+    drawWorldPrompt(4256, 146, "E BUCKET", 3);
+  }
+  if (Math.abs(pxNow - CIDER_PRESS_POS.x) < 38) {
+    drawWorldPrompt(CIDER_PRESS_POS.x, CIDER_PRESS_POS.y - 38, "E PRESS", 3);
+  }
+  if (Math.abs(pxNow - SHISHI_ODOSHI_POS.x) < 34) {
+    drawWorldPrompt(SHISHI_ODOSHI_POS.x, SHISHI_ODOSHI_POS.y - 28, "E TIP", 3);
+  }
+  if (Math.abs(pxNow - GLASSHOUSE_VENT_POS.x) < 38) {
+    drawWorldPrompt(GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y - 34, "E VENT", 3);
+  }
+  if (Math.abs(pxNow - RUIN_MOAT_LEVER_POS.x) < 38) {
+    drawWorldPrompt(RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y - 30, "E RAISE", 3);
+  }
+  if (runtime.stats?.memory?.barkusBefriended && pxNow >= 16340 && Math.abs(pxNow - mech.pierBarkus.x) < 38) {
+    drawWorldPrompt(mech.pierBarkus.x, 150, "E PLAY", 3);
+  }
+  if (Math.abs(pxNow - PIER_BRAZIER_POS.x) < 32) {
+    drawWorldPrompt(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 28, "E WARM", 2);
+  }
 }
 
 export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
@@ -209,7 +291,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
       mech.shishiTipping = false;
       mech.shishiFill = 0;
       mech.shishiTipAngle = 0;
-      mech.catEarTwitchTimer = 0.45;
+      mech.catEarTwitchTimer = 0.55;
       if (mech.shishiClackCooldown <= 0 && Math.abs(player.x - SHISHI_ODOSHI_POS.x) < 220) {
         mech.shishiClackCooldown = 1.2;
         audio?.playStoneClack?.(1);
@@ -264,15 +346,91 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
     mech.moatPillarHeights[idx] += (targetHeight - mech.moatPillarHeights[idx]) * Math.min(1, dt * 3.8);
   }
 
-  // Step 8: Act VIII Brazier ember clock.
+  // Step 8: Act VIII Brazier ember clock & Forever Pier Barkus state machine.
   mech.brazierEmberTimer += dt;
+  const barkus = mech.pierBarkus;
+  if (runtime.stats?.memory?.barkusBefriended && player.x >= 16340) {
+    barkus.timer += dt;
+    if ((player.dashTimer || 0) > 0.14 && barkus.mode !== "zoomies" && barkus.mode !== "fetch_out" && barkus.mode !== "fetch_return") {
+      barkus.mode = "zoomies";
+      barkus.timer = 0;
+      barkus.facing = player.facing >= 0 ? 1 : -1;
+    }
+    if (barkus.mode === "hop_spin") {
+      barkus.jumpY = -Math.abs(Math.sin(barkus.timer * Math.PI * 3.2)) * 9;
+      if (barkus.timer > 1.35) { barkus.mode = "idle"; barkus.jumpY = 0; }
+    } else if (barkus.mode === "belly_rub") {
+      barkus.jumpY = 0;
+      if (barkus.timer > 1.8) barkus.mode = "idle";
+    } else if (barkus.mode === "macaron_catch") {
+      const leapProg = Math.max(0, Math.min(1, (barkus.timer - 0.32) / 0.72));
+      barkus.jumpY = barkus.timer >= 0.32 && barkus.timer <= 1.04 ? -Math.sin(leapProg * Math.PI) * 28 : 0;
+      if (barkus.timer > 1.45) { barkus.mode = "idle"; barkus.jumpY = 0; }
+    } else if (barkus.mode === "whistle_bow") {
+      barkus.jumpY = barkus.timer > 0.4 ? -Math.abs(Math.sin((barkus.timer - 0.4) * Math.PI * 2.5)) * 7 : 0;
+      if (barkus.timer > 1.2) { barkus.mode = "idle"; barkus.jumpY = 0; }
+    } else if (barkus.mode === "fetch_out") {
+      const dx = barkus.stickX - barkus.x;
+      barkus.facing = dx >= 0 ? 1 : -1;
+      barkus.x += Math.sign(dx) * Math.min(Math.abs(dx), 168 * dt);
+      barkus.jumpY = -Math.abs(Math.sin(barkus.timer * 14)) * 5;
+      if (Math.abs(dx) < 6) { barkus.mode = "fetch_return"; barkus.timer = 0; }
+    } else if (barkus.mode === "fetch_return") {
+      const targetX = Math.max(16352, Math.min(16760, player.x + player.facing * 24));
+      const dx = targetX - barkus.x;
+      barkus.facing = dx >= 0 ? 1 : -1;
+      barkus.x += Math.sign(dx) * Math.min(Math.abs(dx), 152 * dt);
+      barkus.jumpY = -Math.abs(Math.sin(barkus.timer * 12)) * 4;
+      if (Math.abs(dx) < 6) { barkus.mode = "whistle_bow"; barkus.timer = 0; barkus.jumpY = 0; audio?.playPet?.(); }
+    } else if (barkus.mode === "zoomies") {
+      barkus.x = Math.max(16352, Math.min(16760, barkus.x + barkus.facing * 158 * dt));
+      barkus.jumpY = -Math.abs(Math.sin(barkus.timer * 15)) * 5;
+      if (barkus.x <= 16354 || barkus.x >= 16758) barkus.facing *= -1;
+      if (barkus.timer > 1.7) { barkus.mode = "idle"; barkus.jumpY = 0; }
+    } else if (barkus.mode === "sleep") {
+      const dx = PIER_BARKUS_HOME_X - barkus.x;
+      if (Math.abs(dx) > 3) {
+        barkus.facing = dx >= 0 ? 1 : -1;
+        barkus.x += Math.sign(dx) * Math.min(Math.abs(dx), 72 * dt);
+      } else {
+        barkus.facing = 1;
+      }
+      barkus.jumpY = 0;
+    } else {
+      barkus.jumpY = 0;
+    }
+  }
 }
 
 export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
   if (!mech || !runtime) return;
   const time = runtime.time || 0;
 
-  // 1) Act I Brook Sluice Hand-Wheel (x=398) & Dry Shortcut Stone (x=528)
+  // 1) Act I Mailbox Spring Tin Flag & Copper Weathervane (x=134) + Brook Sluice (x=404)
+  const mailX = Math.round(MAILBOX_POS.x - camX);
+  if (mailX > -40 && mailX < virtualW + 40) {
+    // Copper weathervane atop mailbox post
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(mailX + 12, MAILBOX_POS.y - 38, 2, 10);
+    ctx.save();
+    ctx.translate(mailX + 13, MAILBOX_POS.y - 38);
+    ctx.rotate(mech.weathervaneAngle * 0.45);
+    ctx.fillStyle = GOLD_WARM;
+    ctx.fillRect(-5, -1, 10, 2);
+    ctx.fillStyle = GOLD_BRIGHT;
+    ctx.fillRect(3, -2, 3, 4);
+    ctx.restore();
+    // Spring-loaded red tin flag
+    ctx.save();
+    ctx.translate(mailX + 20, MAILBOX_POS.y - 18);
+    ctx.rotate(mech.mailboxFlagAngle);
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(-1, -9, 3, 9);
+    ctx.fillStyle = POPPY_RED;
+    ctx.fillRect(0, -9, 5, 4);
+    ctx.restore();
+  }
+
   const sluiceX = Math.round(BROOK_SLUICE_POS.x - camX);
   if (sluiceX > -60 && sluiceX < virtualW + 60) {
     const groundY = BROOK_SLUICE_POS.y;
@@ -280,24 +438,23 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.fillRect(sluiceX - 5, groundY - 26, 10, 26);
     ctx.fillStyle = "#6c4834";
     ctx.fillRect(sluiceX - 4, groundY - 25, 8, 25);
-    const wheelAngle = mech.sluiceAnim * Math.PI * 2;
     ctx.save();
     ctx.translate(sluiceX, groundY - 18);
-    ctx.rotate(wheelAngle);
+    ctx.rotate(mech.sluiceAnim * Math.PI * 2);
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, 7, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "#b87a4a";
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, 7, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = GOLD_WARM;
     ctx.fillRect(-6, -1, 12, 2);
     ctx.fillRect(-1, -6, 2, 12);
     ctx.restore();
+    if (mech.sluiceAnim > 0.15) {
+      ctx.fillStyle = WATER_FOAM;
+      ctx.fillRect(sluiceX + 12, groundY + 4, 4, 5);
+    }
   }
   if (mech.sluiceAnim > 0.25) {
     const stoneX = Math.round(BROOK_SLUICE_POS.dryStoneX - camX);
@@ -325,20 +482,22 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.rotate(mech.aqueductAngle);
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "#8a5a3a";
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke();
     for (let spoke = 0; spoke < 4; spoke++) {
       ctx.rotate(Math.PI * 0.25);
       ctx.fillStyle = "#6c4834";
       ctx.fillRect(-14, -1, 28, 2);
     }
     ctx.restore();
+    // Falling water droplets off wheel paddles
+    for (let di = 0; di < 3; di++) {
+      const dropY = Math.round(wheelY + 8 + ((time * 38 + di * 9) % 16));
+      ctx.fillStyle = WATER_FOAM;
+      ctx.fillRect(wheelX - 6 + di * 6, dropY, 2, 2);
+    }
   }
   if (runtime.stats?.memory?.windmillCranked) {
     const draftX = Math.round(WINDMILL_UPDRAFT_ZONE.x - camX);
@@ -347,13 +506,29 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
         const prog = (time * 1.4 + idx * 0.14) % 1;
         const streakX = draftX + 6 + ((idx * 11) % 30);
         const streakY = Math.round(WINDMILL_UPDRAFT_ZONE.baseY - prog * 96);
-        ctx.fillStyle = "rgba(255, 244, 226, 0.48)";
+        ctx.fillStyle = "rgba(255, 244, 226, 0.52)";
         ctx.fillRect(streakX, streakY, 1, 7);
       }
     }
   }
 
-  // 3) Act III Wooden Screw Cider Press (x=4892)
+  // 3) Act III Wishing Well Bucket & Splash (x=4236) + Wooden Screw Cider Press (x=4876)
+  const wellX = Math.round(4256 - camX);
+  if (wellX > -48 && wellX < virtualW + 48) {
+    const bucketY = Math.round(176 - mech.wellBucketOffset * 12);
+    ctx.fillStyle = "#8a5a3a";
+    ctx.fillRect(wellX - 1, 160, 2, bucketY - 160);
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(wellX - 5, bucketY, 10, 8);
+    ctx.fillStyle = "#b87a4a";
+    ctx.fillRect(wellX - 4, bucketY + 1, 8, 6);
+    if (mech.wellSplashTimer > 0) {
+      ctx.fillStyle = WATER_FOAM;
+      ctx.fillRect(wellX - 9, bucketY - 3, 3, 3);
+      ctx.fillRect(wellX + 7, bucketY - 4, 3, 3);
+    }
+  }
+
   const pressX = Math.round(CIDER_PRESS_POS.x - camX);
   if (pressX > -48 && pressX < virtualW + 48) {
     const py = CIDER_PRESS_POS.y;
@@ -363,7 +538,10 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.fillRect(pressX - 11, py - 23, 22, 23);
     ctx.fillStyle = "#b87a4a";
     ctx.fillRect(pressX - 8, py - 15, 16, 13);
-    // Brass screw & glass carboy filling up
+    ctx.fillStyle = POPPY_RED;
+    ctx.fillRect(pressX - 5, py - 16, 3, 2);
+    ctx.fillStyle = GOLD_BRIGHT;
+    ctx.fillRect(pressX + 1, py - 16, 3, 2);
     ctx.fillStyle = GOLD_WARM;
     ctx.fillRect(pressX - 2, py - 30, 4, 15);
     ctx.fillRect(pressX - 8, py - 29 + Math.round(Math.sin(mech.ciderPressAngle) * 1.5), 16, 2);
@@ -378,7 +556,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     }
   }
 
-  // 4) Act IV Bamboo Shishi-odoshi (x=6656) & Wind-Chimes
+  // 4) Act IV Bamboo Shishi-odoshi (x=6622) & Wind-Chimes
   const shishiX = Math.round(SHISHI_ODOSHI_POS.x - camX);
   if (shishiX > -48 && shishiX < virtualW + 48) {
     const sy = SHISHI_ODOSHI_POS.y;
@@ -396,6 +574,10 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.fillStyle = "#6fa07c";
     ctx.fillRect(-9, -2, 18, 4);
     ctx.restore();
+    if (mech.catEarTwitchTimer > 0) {
+      ctx.fillStyle = GOLD_BRIGHT;
+      ctx.fillRect(shishiX - 58, sy - 46, 2, 4);
+    }
   }
   for (const chime of mech.chimeStates) {
     const cx = Math.round(chime.x - camX);
@@ -440,9 +622,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.rotate(mech.ventOpenProg * Math.PI * 2);
     ctx.strokeStyle = GOLD_BRIGHT;
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 6, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
   if (mech.ventOpenProg > 0.25) {
@@ -498,13 +678,9 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.fillRect(clockX - 2, cy - 41, 4, 41);
     const dialY = cy - 48;
     ctx.fillStyle = INK_DARK;
-    ctx.beginPath();
-    ctx.arc(clockX, dialY, 10, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(clockX, dialY, 10, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = CREAM_LIGHT;
-    ctx.beginPath();
-    ctx.arc(clockX, dialY, 8, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(clockX, dialY, 8, 0, Math.PI * 2); ctx.fill();
     const clockParts = getLocalSystemClockParts();
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 1.5;
@@ -514,7 +690,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
     ctx.moveTo(clockX, dialY);
     ctx.lineTo(clockX + Math.cos(clockParts.minuteAngle) * 6, dialY + Math.sin(clockParts.minuteAngle) * 6);
     ctx.stroke();
-    ctx.strokeStyle = "#d83e3b";
+    ctx.strokeStyle = POPPY_RED;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(clockX, dialY);
@@ -545,7 +721,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
       ctx.fillStyle = INK_DARK;
       ctx.fillRect(postX - 2, py - 34, 4, 34);
       ctx.fillRect(postX - 2, py - 34, 10, 3);
-      ctx.fillStyle = "#f8bcc8";
+      ctx.fillStyle = SAKURA_PINK;
       ctx.fillRect(postX + 4, py - 29, 7, 9);
       ctx.fillStyle = GOLD_BRIGHT;
       ctx.fillRect(postX + 6, py - 26, 3, 4);
@@ -553,9 +729,10 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW) {
   }
 }
 
-export function drawValleyMechanicsFore(ctx, mech, runtime, camX, virtualW) {
+export function drawValleyMechanicsFore(ctx, mech, runtime, camX, virtualW, imgs, drawPixelText) {
   if (!mech || !runtime) return;
-  // Persistent Sky-Lantern Water Reflections beneath Forever Pier (16340..16796)
+
+  // Step 1: Persistent Sky-Lantern Water Reflections beneath Forever Pier (16340..16796)
   for (const lantern of runtime.skyLanterns || []) {
     if (lantern.x < 16320 || lantern.x > 16820) continue;
     const lx = Math.round(lantern.x - camX);
@@ -564,5 +741,49 @@ export function drawValleyMechanicsFore(ctx, mech, runtime, camX, virtualW) {
     ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
     ctx.fillRect(lx - 3 + shimmer, 220, 6, 2);
     ctx.fillRect(lx - 2 - shimmer, 226, 4, 2);
+  }
+
+  // Step 2: Forever Pier Interactive On-Model Barkus (using barkus_pier_sheet.png)
+  const barkus = mech.pierBarkus;
+  if (runtime.stats?.memory?.barkusBefriended && runtime.player.x >= 16340) {
+    const bx = Math.round(barkus.x - camX);
+    const by = Math.round(barkus.y + barkus.jumpY);
+    if (bx > -64 && bx < virtualW + 64) {
+      const sheet = imgs?.barkusPier;
+      let col = 0;
+      let flipX = barkus.facing < 0;
+      if (barkus.mode === "sleep") col = 7;
+      else if (barkus.mode === "belly_rub") { col = 3; flipX = Math.floor(barkus.timer * 4.5) % 2 === 1; }
+      else if (barkus.mode === "macaron_catch") col = barkus.timer >= 0.32 && barkus.timer <= 1.04 ? 4 : 2;
+      else if (barkus.mode === "whistle_bow") col = barkus.timer < 0.4 ? 2 : 0;
+      else if (barkus.mode === "fetch_out" || barkus.mode === "zoomies") col = Math.floor(barkus.timer * 10) % 2 === 0 ? 5 : 1;
+      else if (barkus.mode === "fetch_return") col = Math.floor(barkus.timer * 10) % 2 === 0 ? 6 : 5;
+      else col = Math.floor(runtime.time * 3.2) % 2;
+
+      if (sheet) {
+        ctx.save();
+        ctx.translate(bx, by);
+        if (flipX) ctx.scale(-1, 1);
+        ctx.drawImage(sheet, col * 64, 0, 64, 56, -32, -50, 64, 56);
+        ctx.restore();
+      }
+      if (barkus.mode === "sleep" && drawPixelText) {
+        drawPixelText(ctx, bx + 8, by - 36 - Math.round(Math.sin(runtime.time * 2) * 2), "ZZZ", CREAM_LIGHT, INK_DARK);
+      }
+      if (barkus.mode === "macaron_catch" && barkus.timer < 0.72) {
+        const arc = barkus.timer / 0.72;
+        const mx = Math.round(bx + (runtime.player.x - camX - bx) * (1 - arc));
+        const my = Math.round(182 - Math.sin(arc * Math.PI) * 38);
+        ctx.fillStyle = GOLD_BRIGHT;
+        ctx.fillRect(mx - 2, my - 2, 5, 4);
+        ctx.fillStyle = SAKURA_PINK;
+        ctx.fillRect(mx - 2, my, 5, 1);
+      }
+      if (barkus.mode === "fetch_out") {
+        const sx = Math.round(barkus.stickX - camX);
+        ctx.fillStyle = GOLD_BRIGHT;
+        ctx.fillRect(sx - 4, barkus.stickY, 8, 2);
+      }
+    }
   }
 }

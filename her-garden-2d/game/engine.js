@@ -312,6 +312,9 @@ import {
   createValleyMechanicsState,
   drawValleyMechanicsBack,
   drawValleyMechanicsFore,
+  drawValleyMechanicsPrompts,
+  triggerPierBarkusFetch,
+  triggerPierBarkusWhistle,
   getRuinMoatPillarTopY,
   interactValleyMechanics,
   stepValleyMechanics,
@@ -538,6 +541,7 @@ const ASSET_MANIFEST = {
   coopPen: "./assets/world/coop_pen.png",
   hayBale: "./assets/world/hay_bale.png",
   giantCat: "./assets/world/giant_cat.png",
+  barkusPier: "./assets/world/barkus_pier_sheet.png",
   dogBoss: "./assets/world/dog_boss_sheet.png",
   umbrella: "./assets/world/red_umbrella.png",
   umbrellaSheet: "./assets/world/umbrella_sheet.png",
@@ -4565,6 +4569,7 @@ window.addEventListener("keydown", (event) => {
         throwPlayerSnowball(runtime.dogBoss, runtime.player, audio, 0);
       }
     } else if (!inBlockingScene && !runtime.indoor && !event.repeat) {
+      if (triggerPierBarkusFetch(runtime.valleyMechanics, runtime, audio)) return;
       // Physical R bumper doubles as Guiding Wind outside Barkus combat!
       triggerGuidingWind();
     }
@@ -4600,6 +4605,7 @@ window.addEventListener("keydown", (event) => {
       showToast("Umbrella tilted left", 0.9);
       return;
     }
+    if (!inBlockingScene && !runtime.indoor && !event.repeat && triggerPierBarkusWhistle(runtime.valleyMechanics, runtime, audio)) return;
     // Physical L bumper toggles Secret II Red Umbrella once unlocked outside combat/duels!
     if (!inBlockingScene && !runtime.indoor && !event.repeat && runtime.stats.secretsFound.has("rainy-bench")) {
       runtime.player.manualUmbrella = !runtime.player.manualUmbrella;
@@ -10233,7 +10239,7 @@ function render() {
       }
     }
     if (sx >= -64 && sx <= VIRTUAL_W + 16) {
-      for (let i = 0; i < 3; i++) ctx.drawImage(imgs.tiles, (12 + i) * TILE, 32, TILE, TILE, sx + i * TILE, Math.round(mp.y), TILE, TILE);
+      for (let i = 0; i < 3; i++) ctx.drawImage(imgs.tiles, (12 + i) * TILE, 32, TILE, TILE, sx + i * TILE, Math.round(mp.y + (mp.raftDip || 0)), TILE, TILE);
     }
   }
   for (const br of runtime.bridges) {
@@ -10958,7 +10964,7 @@ function render() {
   // Proximity [E] prompts for ALL interactive toys & landmarks!
   drawValleyMechanicsBack(ctx, runtime.valleyMechanics, runtime, camX, VIRTUAL_W);
   drawMinigameWorldProps(ctx, camX, runtime.time, runtime, VIRTUAL_W);
-  drawValleyMechanicsFore(ctx, runtime.valleyMechanics, runtime, camX, VIRTUAL_W);
+  drawValleyMechanicsFore(ctx, runtime.valleyMechanics, runtime, camX, VIRTUAL_W, imgs, drawPixelText);
   drawLanternCarry(ctx, runtime.lanternCarry, camX);
   // Subtle warm pixel pollen/firefly dust motes fading smoothly across the valley!
   for (let ai = 0; ai < 12; ai++) {
@@ -11161,6 +11167,7 @@ function render() {
     for (const sp of SIGNPOSTS) if (Math.abs(pxNow - (sp.x + 16)) < 48) drawWorldPrompt(sp.x + 16, sp.y - 34, "E READ", 1);
   }
   for (const wl of WISHING_WELLS) if ((runtime.wellWishCount || 0) < 3 && Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
+  drawValleyMechanicsPrompts(pxNow, runtime.valleyMechanics, runtime, drawWorldPrompt);
   for (const ts of TEA_STALLS) if (Math.abs(pxNow - (ts.x + 36)) < 56) drawWorldPrompt(ts.x + 36, ts.y - 62, "E SIP", 2);
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
   for (const l of runtime.lanterns) if (!l.lit && !isAnyCoopMomentExclusive(runtime.coopMoments) && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 54, "E LIGHT", 2);
@@ -11956,7 +11963,7 @@ function render() {
       }
     }
     // Friendly befriended Barkus wagging happily by the east Wishing Tree root facing Poppy & R.!
-    if (runtime.stats.memory?.barkusBefriended && styledImgs.coupleDuet) {
+    if (runtime.stats.memory?.barkusBefriended && styledImgs.coupleDuet && runtime.player.x < FOREVER_PIER_X0) {
       const barkusX = Math.round(WISHING_BARKUS_X - camX);
       if (barkusX > -40 && barkusX < VIRTUAL_W + 40) {
         const bounceY = runtime.player.celebrating ? -Math.round(Math.abs(Math.sin(runtime.time * 7)) * 4) : 0;
