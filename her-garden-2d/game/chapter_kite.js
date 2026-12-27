@@ -221,15 +221,45 @@ function computeSegmentIntersection(ax, ay, bx, by, cx, cy, dx, dy) {
   return null;
 }
 
+function buildKiteStringCurve(handX, handY, kiteX, kiteY, sagOffset, swayX, segments = 6) {
+  // Single source of truth for BOTH rendering and collision: real wind-bowed quadratic silk kite string.
+  const ctrlX = (handX + kiteX) * 0.5 + swayX;
+  const ctrlY = (handY + kiteY) * 0.5 + sagOffset;
+  const pts = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const inv = 1 - t;
+    pts.push({
+      x: inv * inv * handX + 2 * inv * t * ctrlX + t * t * kiteX,
+      y: inv * inv * handY + 2 * inv * t * ctrlY + t * t * kiteY,
+    });
+  }
+  return { ctrlX, ctrlY, pts };
+}
+
+function findCurvedStringIntersection(curveA, curveB) {
+  for (let i = 0; i < curveA.length - 1; i++) {
+    for (let j = 0; j < curveB.length - 1; j++) {
+      const hit = computeSegmentIntersection(
+        curveA[i].x, curveA[i].y, curveA[i + 1].x, curveA[i + 1].y,
+        curveB[j].x, curveB[j].y, curveB[j + 1].x, curveB[j + 1].y
+      );
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
 function stepKiteTailChain(tailKnots, anchorX, anchorY, dt, windTime, flutterAmp = 3.2) {
-  // Step 1: Update 5-knot trailing ribbon tail with 3-frame secondary lag (Law 5 of 16-Bit Readability).
+  // Step 1: Update 5-knot trailing ribbon tail with natural progressive gravity drape & wind wave.
   let leaderX = anchorX;
   let leaderY = anchorY;
   const followRate = Math.min(1, dt * 15.0);
   for (let knotIdx = 0; knotIdx < tailKnots.length; knotIdx++) {
     const knot = tailKnots[knotIdx];
-    const targetX = leaderX - 8 - knotIdx * 0.6;
-    const targetY = leaderY + 3.4 + Math.sin(windTime * 7.5 - knotIdx * 1.15) * flutterAmp;
+    const droop = 2.6 + knotIdx * 2.0;
+    const targetX = leaderX - 8 - knotIdx * 0.5;
+    const targetY = leaderY + droop + Math.sin(windTime * 6.8 - knotIdx * 1.15) * (flutterAmp + knotIdx * 0.45);
     knot.x += (targetX - knot.x) * followRate;
     knot.y += (targetY - knot.y) * followRate;
     leaderX = knot.x;
@@ -723,23 +753,19 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
 
   state.gustStrength = state.beat >= 2 ? 0.35 + 0.25 * Math.abs(Math.sin(state.heroPhase)) : 0.18;
 
-  // Step 5: Check string-crossing tangle puzzle (Stages 2 & 3)!
+  // Step 5: Check curved catenary string-crossing tangle puzzle (matches rendered Bezier curves!).
   const poppyHandX = state.px + 7;
   const poppyHandY = state.py - 22;
   const heroHandX = state.hx + 7;
   const heroHandY = state.hy - 22;
+  const breezeBreathe = Math.sin(state.animTime * 3.1) * 4.5;
+  const poppySag = (state.tugSmearTimer > 0 ? 11 : 22) + breezeBreathe * 0.7;
+  const heroSag = 24 - breezeBreathe * 0.6;
+  const poppyCurve = buildKiteStringCurve(poppyHandX, poppyHandY, state.poppyKiteX, state.poppyKiteY + 5, poppySag, -12, 6);
+  const heroCurve = buildKiteStringCurve(heroHandX, heroHandY, state.heroKiteX, state.heroKiteY + 5, heroSag, 6, 6);
   const crossHit =
     state.beat >= 2 && state.beatTimer >= 0.95
-      ? computeSegmentIntersection(
-          poppyHandX,
-          poppyHandY,
-          state.poppyKiteX,
-          state.poppyKiteY,
-          heroHandX,
-          heroHandY,
-          state.heroKiteX,
-          state.heroKiteY
-        )
+      ? findCurvedStringIntersection(poppyCurve.pts, heroCurve.pts)
       : null;
 
   if (crossHit) {
@@ -1119,24 +1145,24 @@ export function drawKiteChapter(
   const heroHandX = Math.round(state.hx + (sittingAfterglow ? 10 : 7));
   const heroHandY = Math.round(state.hy - (sittingAfterglow ? 12 : 22));
 
-  // R.'s teal kite string (subtle natural sag so visual line matches collision segment!)
-  const heroMidX = (heroHandX + state.heroKiteX) * 0.5;
-  const heroMidY = (heroHandY + state.heroKiteY) * 0.5 + 3;
+  // Graceful wind-bowed catenary silk strings (same exact curve parameters & clock as collision sampling!).
+  const drawBreeze = Math.sin(state.animTime * 3.1) * 4.5;
+  const heroCurve = buildKiteStringCurve(heroHandX, heroHandY, state.heroKiteX, state.heroKiteY + 5, 24 - drawBreeze * 0.6, 6, 6);
+  const poppySag = (state.tugSmearTimer > 0 ? 11 : 22) + drawBreeze * 0.7;
+  const poppyCurve = buildKiteStringCurve(poppyHandX, poppyHandY, state.poppyKiteX, state.poppyKiteY + 5, poppySag, -12, 6);
+
   ctx.strokeStyle = state.stringCrossed ? "#f26b4a" : "#c9ebf2";
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(heroHandX, heroHandY);
-  ctx.quadraticCurveTo(heroMidX, heroMidY, state.heroKiteX, state.heroKiteY + 5);
+  ctx.quadraticCurveTo(heroCurve.ctrlX, heroCurve.ctrlY, state.heroKiteX, state.heroKiteY + 5);
   ctx.stroke();
 
-  // Poppy's crimson kite string uses matching mild curve so spark marker sits right on the visual cross!
-  const poppyMidX = (poppyHandX + state.poppyKiteX) * 0.5;
-  const poppyMidY = (poppyHandY + state.poppyKiteY) * 0.5 + 2 - (state.tugSmearTimer > 0 ? 4 : 0);
-  ctx.strokeStyle = state.stringCrossed ? "#fad672" : "rgba(255, 244, 226, 0.8)";
+  ctx.strokeStyle = state.stringCrossed ? "#fad672" : "rgba(255, 244, 226, 0.86)";
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(poppyHandX, poppyHandY);
-  ctx.quadraticCurveTo(poppyMidX, poppyMidY, state.poppyKiteX, state.poppyKiteY + 5);
+  ctx.quadraticCurveTo(poppyCurve.ctrlX, poppyCurve.ctrlY, state.poppyKiteX, state.poppyKiteY + 5);
   ctx.stroke();
 
   if (state.stringCrossed) {
