@@ -1495,7 +1495,8 @@ kbd {
 
 /* Hide whisper bar and stale toast immediately whenever a boss/minigame chase HUD is active so borders never overlap! */
 .stage-frame:has(.chase-hud:not([hidden])) .whisper-bar,
-.stage-frame:has(.chase-hud:not([hidden])) .toast {
+.stage-frame:has(.chase-hud:not([hidden])) .toast,
+.stage-frame:has(.season-card.on) .goal-tracker {
   display: none !important;
 }
 

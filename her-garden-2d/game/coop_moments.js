@@ -707,13 +707,13 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       br.heroLineTimer = 0;
     } else if (br.catching) {
       br.catchT += dt;
-      // Hold a dramatic 0.44s mid-air wrist-catch freeze-frame so her eye savors the rescue!
+      // Hold a brief crisp 0.28s mid-air wrist-catch moment so rescue feels dramatic without stalling!
       const rawT = br.catchT;
-      const u = rawT < 0.24
-        ? (rawT / 0.24) * 0.28
-        : rawT < 0.68
-          ? 0.28 + ((rawT - 0.24) / 0.44) * 0.06
-          : Math.min(1, 0.34 + ((rawT - 0.68) / 0.66) * 0.66);
+      const u = rawT < 0.22
+        ? (rawT / 0.22) * 0.28
+        : rawT < 0.50
+          ? 0.28 + ((rawT - 0.22) / 0.28) * 0.06
+          : Math.min(1, 0.34 + ((rawT - 0.50) / 0.58) * 0.66);
       const ease = u * u * (3 - 2 * u);
       const prevHX = br.heroX;
       player.x = (br.catchFromX ?? 3528) + (3576 - (br.catchFromX ?? 3528)) * ease;

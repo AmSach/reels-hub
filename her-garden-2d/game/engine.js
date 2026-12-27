@@ -9237,6 +9237,17 @@ function drawWaterBodies(camX) {
 
     if (wz.waterfallX) {
       const wx = wz.waterfallX - camX;
+      // Solid mossy rock cliff headwall & ledge behind the waterfall spout so water never starts in mid-air!
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(wx - 8, 138, 48, Math.max(10, wz.surfaceY - 134));
+      ctx.fillStyle = "#3c3b4f";
+      ctx.fillRect(wx - 6, 140, 44, Math.max(8, wz.surfaceY - 136));
+      ctx.fillStyle = "#565a70";
+      ctx.fillRect(wx - 4, 140, 10, Math.max(8, wz.surfaceY - 138));
+      ctx.fillStyle = "#48745e";
+      ctx.fillRect(wx - 9, 136, 50, 6);
+      ctx.fillStyle = "#78b853";
+      ctx.fillRect(wx - 7, 136, 46, 2);
       ctx.drawImage(imgs.tiles, (12 + wfAnim) * TILE, 48, TILE, TILE, wx, 146, TILE, TILE);
       ctx.drawImage(imgs.tiles, (12 + wfAnim) * TILE, 48, TILE, TILE, wx + TILE, 146, TILE, TILE);
       for (let wy = 162; wy < wz.surfaceY + 4; wy += 16) {
