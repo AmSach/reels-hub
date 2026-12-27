@@ -1,16 +1,16 @@
-"""Build High-Density 16-Bit Pixel-Art Biome Props Sheet (512x128, 8x2 of 64x64 cells).
+"""Build Valley-Native 16-Bit Pixel-Art Biome Props Sheet (512x128, 8x2 of 64x64 cells).
 
-Matches village_houses.png, market_stalls.png, glasshouse_arch.png, wishing_well.png & windmill.png:
+Matches wishing_well.png (40x48) & world_props.png (32x32) 1:1 pixel grammar:
   - Locked 48-color data/palette.json + 1px #1b1224 (ink_deep) outline
-  - Multi-course cobble bevels, shingle rows, iron hoops/rivets, wood-grain highlights,
-    inner glass glow layers, scalloped moss/vines, and separately outlined sub-assemblies.
+  - Compact 18x28 to 30x44 footprints so props never tower over Poppy or clip neighbors
+  - Clean 2-course beveled stone blocks, single rectangular moss patches, crisp pixel-stepped
+    blades/tubes, and warm brass/wood hardware (zero loud red bullseye wheels or target discs).
   - Bottom-grounded at y = 60 inside each 64x64 cell.
 """
 
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 from typing import Dict, Tuple
 
@@ -55,291 +55,274 @@ def paste_outlined(canvas: Image.Image, sub: Image.Image, x: int = 0, y: int = 0
     canvas.alpha_composite(add_outline(sub), (x, y))
 
 
-def draw_cobble_base(d: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, y1: int, courses: int = 3) -> None:
+def draw_cobble_base(d: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, y1: int, courses: int = 2) -> None:
     d.rectangle(box(x0, y0, x1, y1), fill=rgba("stone_shadow"))
     h = max(3, (y1 - y0) // courses)
     for row in range(courses):
         ry = y0 + row * h
-        off = (row % 2) * 4
-        for bx in range(x0 + 1 + off, x1 - 4, 9):
-            bx1 = min(x1 - 1, bx + 7)
+        off = (row % 2) * 3
+        for bx in range(x0 + 1 + off, x1 - 3, 8):
+            bx1 = min(x1 - 1, bx + 6)
             d.rectangle(box(bx, ry + 1, bx1, min(y1 - 1, ry + h - 1)), fill=rgba("stone_mid"))
             d.line([(bx, ry + 1), (bx1, ry + 1)], fill=rgba("stone_lit"))
 
 
-def draw_shingle_roof(d: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, y1: int, c_dark: str = "poppy_red", c_lit: str = "poppy_coral") -> None:
-    mx = (x0 + x1) // 2
-    d.polygon([(x0, y1), (mx, y0), (x1, y1)], fill=rgba(c_dark))
-    d.polygon([(x0 + 3, y1 - 1), (mx, y0 + 2), (x1 - 3, y1 - 1)], fill=rgba(c_lit))
-    for ry in range(y0 + 4, y1, 4):
-        frac = (ry - y0) / max(1, y1 - y0)
-        lx = int(mx - (mx - x0) * frac) + 2
-        rx = int(mx + (x1 - mx) * frac) - 2
-        if rx > lx:
-            d.line([(lx, ry), (rx, ry)], fill=rgba("ink_earth"))
-            for sx in range(lx + 2, rx - 1, 6):
-                d.point((sx, ry + 1), fill=rgba("sakura_lit"))
-    d.line([(x0, y1), (x1, y1)], fill=rgba("wood_dark"), width=2)
-
-
-def draw_scalloped_moss(d: ImageDraw.ImageDraw, x0: int, y: int, x1: int) -> None:
-    for mx in range(x0, x1 - 3, 5):
-        d.ellipse(box(mx, y - 2, mx + 5, y + 3), fill=rgba("mid_pine"))
-        d.ellipse(box(mx + 1, y - 2, mx + 4, y + 1), fill=rgba("grass_lit"))
+def draw_moss_patch(d: ImageDraw.ImageDraw, x0: int, y0: int, w: int = 6, h: int = 3) -> None:
+    d.rectangle(box(x0, y0, x0 + w, y0 + h), fill=rgba("mid_pine"))
+    d.line([(x0, y0), (x0 + w - 1, y0)], fill=rgba("grass_lit"))
 
 
 def draw_sluice(cell: Image.Image, open_state: bool) -> None:
+    """Col 0: 28x34 compact stone-and-timber brook headgate (x=18..46, y=26..60)."""
     d = ImageDraw.Draw(cell)
-    draw_cobble_base(d, 10, 40, 54, 60, courses=3)
-    # Dark arched culvert
-    d.pieslice(box(22, 42, 42, 62), 180, 360, fill=rgba("ink_deep"))
-    d.rectangle(box(22, 52, 42, 60), fill=rgba("water_deep"))
-    d.line([(24, 57), (40, 57)], fill=rgba("water_bright"), width=2)
-    d.line([(26, 59), (38, 59)], fill=rgba("water_foam"))
-    # Mortised twin cedar posts + grain + bolts
-    for px in (14, 45):
-        d.rectangle(box(px, 16, px + 5, 42), fill=rgba("wood_dark"))
-        d.line([(px + 2, 17), (px + 2, 41)], fill=rgba("wood_mid"))
-        d.point((px + 2, 22), fill=rgba("stone_lit"))
-        d.point((px + 2, 36), fill=rgba("stone_lit"))
-    # Shingled terracotta hood
-    draw_shingle_roof(d, 10, 6, 54, 18)
-    # Banded oak floodgate planks
-    gy = 24 if open_state else 36
-    d.rectangle(box(20, gy, 44, gy + 16), fill=rgba("wood_mid"))
-    for sx in (26, 32, 38):
-        d.line([(sx, gy), (sx, gy + 16)], fill=rgba("wood_dark"))
-    for ry in (gy + 4, gy + 11):
-        d.rectangle(box(20, ry, 44, ry + 2), fill=rgba("ink_indigo"))
-        d.point((22, ry + 1), fill=rgba("stone_lit"))
-        d.point((42, ry + 1), fill=rgba("stone_lit"))
-    d.rectangle(box(30, 14, 34, gy), fill=rgba("gold_amber"))
-    draw_scalloped_moss(d, 10, 40, 20)
-    draw_scalloped_moss(d, 44, 40, 54)
-    # Separately outlined 16x16 8-spoke crimson & brass hand-wheel
-    wheel = Image.new("RGBA", (18, 18), (0, 0, 0, 0))
-    wd = ImageDraw.Draw(wheel)
-    wd.ellipse(box(1, 1, 16, 16), outline=rgba("poppy_red"), width=3)
-    wd.line([(8, 2), (8, 15)], fill=rgba("gold_amber"), width=2)
-    wd.line([(2, 8), (15, 8)], fill=rgba("gold_amber"), width=2)
-    wd.ellipse(box(6, 6, 11, 11), fill=rgba("gold_glow"))
-    paste_outlined(cell, wheel, 23, 2)
+    draw_cobble_base(d, 18, 44, 46, 60, courses=2)
+    # Arched water culvert opening
+    d.pieslice(box(25, 45, 39, 59), 180, 360, fill=rgba("ink_deep"))
+    d.rectangle(box(25, 52, 39, 60), fill=rgba("water_deep"))
+    d.line([(26, 56), (38, 56)], fill=rgba("water_bright"))
+    d.line([(28, 58), (36, 58)], fill=rgba("water_foam"))
+    # Twin cedar posts + crossbeam
+    for px in (20, 41):
+        d.rectangle(box(px, 28, px + 3, 45), fill=rgba("wood_dark"))
+        d.line([(px + 1, 29), (px + 1, 44)], fill=rgba("wood_mid"))
+    d.rectangle(box(17, 26, 47, 29), fill=rgba("wood_mid"))
+    d.line([(17, 26), (47, 26)], fill=rgba("soil_lit"))
+    # Slatted oak floodgate
+    gy = 31 if open_state else 38
+    d.rectangle(box(24, gy, 40, gy + 11), fill=rgba("wood_mid"))
+    for sx in (28, 32, 36):
+        d.line([(sx, gy), (sx, gy + 11)], fill=rgba("wood_dark"))
+    d.rectangle(box(24, gy + 5, 40, gy + 6), fill=rgba("ink_indigo"))
+    # Compact 5x5 brass side crank on right post
+    d.rectangle(box(42, 32, 46, 36), fill=rgba("gold_amber"))
+    d.point((44, 34), fill=rgba("gold_glow"))
+    draw_moss_patch(d, 18, 43, 6, 3)
 
 
 def draw_windmill_vane(cell: Image.Image, frame: int) -> None:
+    """Col 1: 26x40 miniature windmill vane post (x=19..45, y=20..60)."""
     d = ImageDraw.Draw(cell)
-    draw_cobble_base(d, 12, 46, 52, 60, courses=2)
-    draw_scalloped_moss(d, 12, 46, 22)
-    # Tapered plaster & X-braced timber body
-    d.polygon([(20, 46), (24, 18), (40, 18), (44, 46)], fill=rgba("cream_paper"))
-    d.line([(23, 20), (41, 44)], fill=rgba("wood_dark"), width=2)
-    d.line([(41, 20), (23, 44)], fill=rgba("wood_dark"), width=2)
-    d.rectangle(box(20, 44, 44, 47), fill=rgba("wood_dark"))
-    # Recessed gear-box window with two intermeshed brass spur gears
-    d.rectangle(box(26, 28, 38, 40), fill=rgba("ink_deep"))
-    d.ellipse(box(27, 29, 34, 36), fill=rgba("gold_amber"))
-    d.ellipse(box(31, 33, 37, 39), fill=rgba("gold_glow"))
-    # 3-tone terracotta dome cap
-    d.pieslice(box(19, 6, 45, 28), 180, 360, fill=rgba("poppy_red"))
-    d.pieslice(box(22, 9, 40, 24), 180, 360, fill=rgba("poppy_coral"))
-    d.rectangle(box(19, 17, 45, 19), fill=rgba("wood_dark"))
-    d.rectangle(box(30, 3, 34, 7), fill=rgba("gold_glow"))
-    # Separately outlined 30x30 4-sail wooden spar & lattice cloth rotor
-    rotor = Image.new("RGBA", (34, 34), (0, 0, 0, 0))
+    draw_cobble_base(d, 20, 50, 44, 60, courses=2)
+    draw_moss_patch(d, 20, 49, 5, 3)
+    # Tapered cream plaster & dark timber body
+    d.polygon([(25, 50), (27, 30), (37, 30), (39, 50)], fill=rgba("cream_paper"))
+    d.line([(26, 49), (38, 49)], fill=rgba("wood_dark"))
+    d.line([(27, 31), (37, 48)], fill=rgba("wood_dark"))
+    d.line([(37, 31), (27, 48)], fill=rgba("wood_dark"))
+    # Small 6x6 dark gear window + 2 brass gear pixels
+    d.rectangle(box(29, 38, 35, 44), fill=rgba("ink_deep"))
+    d.point((31, 40), fill=rgba("gold_amber"))
+    d.point((33, 42), fill=rgba("gold_glow"))
+    # Terracotta dome cap
+    d.pieslice(box(24, 23, 40, 35), 180, 360, fill=rgba("poppy_red"))
+    d.pieslice(box(26, 25, 38, 33), 180, 360, fill=rgba("poppy_coral"))
+    d.rectangle(box(24, 29, 40, 30), fill=rgba("wood_dark"))
+    # Crisp pixel-stepped 4-blade wooden rotor (arm radius 11px)
+    rotor = Image.new("RGBA", (27, 27), (0, 0, 0, 0))
     rd = ImageDraw.Draw(rotor)
-    cx, cy = 17, 17
-    base_ang = 0.0 if frame == 0 else math.pi * 0.25
-    for si in range(4):
-        ang = base_ang + si * math.pi * 0.5
-        dx, dy = math.cos(ang), math.sin(ang)
-        px, py = -dy, dx
-        rd.line([(cx, cy), (cx + dx * 14, cy + dy * 14)], fill=rgba("wood_dark"), width=2)
-        sail = [
-            (cx + dx * 4, cy + dy * 4),
-            (cx + dx * 14, cy + dy * 14),
-            (cx + dx * 14 + px * 5, cy + dy * 14 + py * 5),
-            (cx + dx * 4 + px * 4, cy + dy * 4 + py * 4),
-        ]
-        rd.polygon(sail, fill=rgba("cream_paper"), outline=rgba("wood_mid"))
-    rd.ellipse(box(cx - 3, cy - 3, cx + 3, cy + 3), fill=rgba("gold_amber"))
-    paste_outlined(cell, rotor, 15, 2)
+    cx, cy = 13, 13
+    if frame == 0:
+        # Cardinal + arms
+        rd.line([(cx, cy - 11), (cx, cy + 11)], fill=rgba("wood_dark"))
+        rd.line([(cx - 11, cy), (cx + 11, cy)], fill=rgba("wood_dark"))
+        rd.rectangle(box(cx + 1, cy - 10, cx + 3, cy - 4), fill=rgba("cream_paper"))
+        rd.rectangle(box(cx - 3, cy + 4, cx - 1, cy + 10), fill=rgba("cream_paper"))
+        rd.rectangle(box(cx + 4, cy + 1, cx + 10, cy + 3), fill=rgba("cream_paper"))
+        rd.rectangle(box(cx - 10, cy - 3, cx - 4, cy - 1), fill=rgba("cream_paper"))
+    else:
+        # Crisp 45-deg stepped X arms
+        rd.line([(cx - 8, cy - 8), (cx + 8, cy + 8)], fill=rgba("wood_dark"))
+        rd.line([(cx - 8, cy + 8), (cx + 8, cy - 8)], fill=rgba("wood_dark"))
+        for d_off in range(3, 8):
+            rd.point((cx + d_off + 1, cy - d_off), fill=rgba("cream_paper"))
+            rd.point((cx + d_off + 2, cy - d_off), fill=rgba("cream_paper"))
+            rd.point((cx - d_off - 1, cy + d_off), fill=rgba("cream_paper"))
+            rd.point((cx - d_off - 2, cy + d_off), fill=rgba("cream_paper"))
+            rd.point((cx + d_off, cy + d_off + 1), fill=rgba("cream_paper"))
+            rd.point((cx + d_off, cy + d_off + 2), fill=rgba("cream_paper"))
+            rd.point((cx - d_off, cy - d_off - 1), fill=rgba("cream_paper"))
+            rd.point((cx - d_off, cy - d_off - 2), fill=rgba("cream_paper"))
+    rd.rectangle(box(cx - 1, cy - 1, cx + 1, cy + 1), fill=rgba("gold_amber"))
+    paste_outlined(cell, rotor, 19, 12)
 
 
 def draw_cider_press(cell: Image.Image, pressed: bool) -> None:
+    """Col 2: 30x34 open-beam cedar & oak-stave cider press + stoneware crock (x=17..49, y=26..60)."""
     d = ImageDraw.Draw(cell)
-    # Stone pads + heavy mortised cedar A-frame
-    d.rectangle(box(8, 54, 16, 60), fill=rgba("stone_shadow"))
-    d.rectangle(box(38, 54, 46, 60), fill=rgba("stone_shadow"))
-    d.rectangle(box(10, 18, 15, 56), fill=rgba("wood_dark"))
-    d.rectangle(box(39, 18, 44, 56), fill=rgba("wood_dark"))
-    d.line([(12, 19), (12, 55)], fill=rgba("wood_mid"))
-    d.line([(41, 19), (41, 55)], fill=rgba("wood_mid"))
-    draw_shingle_roof(d, 6, 8, 48, 20, "poppy_coral", "gold_amber")
-    # Shaded oak stave tub + iron hoops + rivets
-    d.rectangle(box(16, 36, 38, 54), fill=rgba("wood_dark"))
-    d.rectangle(box(20, 36, 34, 54), fill=rgba("wood_mid"))
-    d.rectangle(box(24, 36, 30, 54), fill=rgba("soil_lit"))
-    for hy in (39, 49):
-        d.rectangle(box(16, hy, 38, hy + 2), fill=rgba("ink_indigo"))
-        d.point((18, hy + 1), fill=rgba("stone_lit"))
-        d.point((36, hy + 1), fill=rgba("stone_lit"))
-    # 5 shaded orchard apples
-    for ax, ay, col in [(19, 34, "poppy_red"), (24, 32, "poppy_coral"), (29, 33, "gold_glow"), (34, 34, "poppy_red"), (26, 35, "poppy_red")]:
-        d.ellipse(box(ax - 2, ay - 2, ax + 2, ay + 2), fill=rgba(col))
-        d.point((ax - 1, ay - 1), fill=rgba("cream_paper"))
-    # Threaded acme screw + T-bar
-    sy = 30 if pressed else 23
-    d.rectangle(box(25, 16, 29, sy + 4), fill=rgba("gold_amber"))
-    d.rectangle(box(19, 14, 35, 16), fill=rgba("gold_glow"))
-    d.rectangle(box(18, sy + 3, 36, sy + 6), fill=rgba("wood_dark"))
-    # Separately outlined blown-glass demijohn carboy
-    carboy = Image.new("RGBA", (18, 24), (0, 0, 0, 0))
-    cd = ImageDraw.Draw(carboy)
-    cd.rectangle(box(6, 2, 11, 6), fill=rgba("wood_mid"))
-    cd.ellipse(box(2, 6, 15, 22), fill=rgba("water_bright"))
+    # Stone foot pads
+    d.rectangle(box(17, 56, 22, 60), fill=rgba("stone_shadow"))
+    d.rectangle(box(36, 56, 41, 60), fill=rgba("stone_shadow"))
+    # Cedar uprights + heavy crossbeam
+    for px in (18, 37):
+        d.rectangle(box(px, 28, px + 3, 57), fill=rgba("wood_dark"))
+        d.line([(px + 1, 29), (px + 1, 56)], fill=rgba("wood_mid"))
+    d.rectangle(box(16, 28, 42, 32), fill=rgba("wood_mid"))
+    d.line([(16, 28), (42, 28)], fill=rgba("soil_lit"))
+    # Vertical-stave oak barrel
+    d.rectangle(box(22, 41, 36, 56), fill=rgba("wood_dark"))
+    d.rectangle(box(25, 41, 33, 56), fill=rgba("wood_mid"))
+    for hy in (44, 52):
+        d.rectangle(box(22, hy, 36, hy + 1), fill=rgba("ink_indigo"))
+        d.point((24, hy), fill=rgba("stone_lit"))
+        d.point((34, hy), fill=rgba("stone_lit"))
+    # 3 crisp apples
+    for ax, col in [(24, "poppy_red"), (29, "gold_glow"), (34, "poppy_coral")]:
+        d.rectangle(box(ax - 1, 38, ax + 1, 40), fill=rgba(col))
+    # Brass acme screw + T-bar
+    sy = 33 if pressed else 26
+    d.rectangle(box(28, 25, 30, sy + 3), fill=rgba("gold_amber"))
+    d.rectangle(box(24, 24, 34, 25), fill=rgba("gold_glow"))
+    d.rectangle(box(23, sy + 2, 35, sy + 4), fill=rgba("wood_dark"))
+    # Petite 9x13 glazed stoneware cider crock
+    crock = Image.new("RGBA", (11, 15), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(crock)
+    cd.rectangle(box(3, 1, 7, 3), fill=rgba("wood_mid"))
+    cd.rectangle(box(1, 4, 9, 9), fill=rgba("cream_paper"))
+    cd.rectangle(box(1, 9, 9, 13), fill=rgba("wood_mid"))
     if pressed:
-        cd.ellipse(box(3, 10, 14, 21), fill=rgba("gold_amber"))
-        cd.ellipse(box(4, 12, 12, 20), fill=rgba("gold_glow"))
-    cd.line([(5, 9), (4, 16)], fill=rgba("water_foam"))
-    paste_outlined(cell, carboy, 44, 37)
+        cd.rectangle(box(2, 5, 8, 8), fill=rgba("gold_amber"))
+        cd.point((4, 6), fill=rgba("gold_glow"))
+    paste_outlined(cell, crock, 40, 46)
     if pressed:
-        d.line([(38, 51), (48, 51)], fill=rgba("gold_glow"), width=2)
+        d.line([(36, 53), (41, 53)], fill=rgba("gold_glow"))
 
 
 def draw_tsukubai(cell: Image.Image, tipped: bool) -> None:
+    """Col 3: 28x28 mossy stone water basin + bamboo shishi-odoshi (x=18..46, y=32..60)."""
     d = ImageDraw.Draw(cell)
-    # Cluster of mossy river boulders cradling water basin
-    for bx, by, rx, ry in [(16, 52, 10, 7), (46, 52, 9, 7), (31, 51, 18, 9)]:
-        d.ellipse(box(bx - rx, by - ry, bx + rx, by + ry), fill=rgba("stone_shadow"))
-        d.ellipse(box(bx - rx + 2, by - ry + 1, bx + rx - 2, by + ry - 2), fill=rgba("stone_mid"))
-    d.ellipse(box(18, 46, 44, 54), fill=rgba("water_deep"))
-    d.ellipse(box(21, 47, 41, 52), fill=rgba("water_bright"))
-    d.line([(24, 49), (34, 49)], fill=rgba("water_foam"))
-    draw_scalloped_moss(d, 10, 48, 22)
-    # Bamboo water-feed standpipe with node joints
-    d.rectangle(box(14, 22, 19, 48), fill=rgba("mid_pine"))
-    d.rectangle(box(14, 22, 25, 26), fill=rgba("grass_lit"))
-    for ny in (30, 39):
-        d.line([(14, ny), (19, ny)], fill=rgba("grass_deep"))
-    d.rectangle(box(29, 34, 33, 49), fill=rgba("wood_dark"))
-    # Separately outlined bamboo rocker tube
-    tube = Image.new("RGBA", (32, 22), (0, 0, 0, 0))
+    d.ellipse(box(19, 48, 45, 60), fill=rgba("stone_shadow"))
+    d.ellipse(box(21, 49, 43, 58), fill=rgba("stone_mid"))
+    d.ellipse(box(24, 51, 40, 56), fill=rgba("water_deep"))
+    d.line([(26, 53), (36, 53)], fill=rgba("water_bright"))
+    d.point((29, 52), fill=rgba("water_foam"))
+    draw_moss_patch(d, 19, 48, 5, 3)
+    # Bamboo feed standpipe with node joints
+    d.rectangle(box(20, 33, 24, 49), fill=rgba("mid_pine"))
+    d.rectangle(box(20, 33, 26, 35), fill=rgba("grass_lit"))
+    d.line([(20, 40), (24, 40)], fill=rgba("grass_deep"))
+    d.rectangle(box(31, 40, 33, 50), fill=rgba("wood_dark"))
+    # Clean pixel-stepped bamboo rocker tube
+    tube = Image.new("RGBA", (22, 16), (0, 0, 0, 0))
     td = ImageDraw.Draw(tube)
     if tipped:
-        td.line([(4, 6), (26, 16)], fill=rgba("grass_lit"), width=5)
-        td.line([(26, 16), (28, 21)], fill=rgba("water_foam"), width=2)
+        td.line([(2, 4), (17, 11)], fill=rgba("grass_lit"), width=3)
+        td.line([(17, 11), (18, 15)], fill=rgba("water_foam"))
     else:
-        td.line([(4, 15), (26, 5)], fill=rgba("grass_lit"), width=5)
-        td.line([(10, 2), (11, 10)], fill=rgba("water_foam"), width=2)
-    paste_outlined(cell, tube, 16, 23)
+        td.line([(2, 11), (17, 4)], fill=rgba("grass_lit"), width=3)
+        td.line([(6, 1), (6, 6)], fill=rgba("water_foam"))
+    paste_outlined(cell, tube, 23, 34)
 
 
 def draw_lotus_toro(cell: Image.Image, wet: bool) -> None:
+    """Col 4: 24x40 toro-stone lantern + split bamboo rain spout (x=14..44, y=20..60)."""
     d = ImageDraw.Draw(cell)
-    draw_cobble_base(d, 18, 50, 48, 60, courses=2)
-    d.rectangle(box(26, 30, 40, 50), fill=rgba("stone_mid"))
-    d.line([(28, 31), (28, 49)], fill=rgba("stone_lit"))
-    # Recessed firebox with warm candle
-    d.rectangle(box(25, 20, 41, 30), fill=rgba("ink_indigo"))
-    d.rectangle(box(29, 22, 37, 28), fill=rgba("gold_amber"))
-    d.rectangle(box(31, 23, 35, 27), fill=rgba("gold_glow"))
-    # Swept-eave pagoda stone roof + hoju finial
-    d.polygon([(14, 21), (33, 10), (52, 21)], fill=rgba("stone_mid"))
-    d.line([(16, 20), (33, 11)], fill=rgba("stone_lit"))
-    d.ellipse(box(30, 5, 36, 11), fill=rgba("stone_lit"))
-    draw_scalloped_moss(d, 18, 20, 28)
-    # Separately outlined split-bamboo flume
-    flume = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
+    draw_cobble_base(d, 22, 53, 42, 60, courses=1)
+    d.line([(22, 53), (42, 53)], fill=rgba("ink_deep"))
+    # Shaft
+    d.rectangle(box(27, 38, 37, 52), fill=rgba("stone_mid"))
+    d.line([(28, 39), (28, 51)], fill=rgba("stone_lit"))
+    d.line([(27, 38), (37, 38)], fill=rgba("ink_deep"))
+    # Firebox
+    d.rectangle(box(25, 29, 39, 37), fill=rgba("ink_indigo"))
+    d.rectangle(box(29, 31, 35, 36), fill=rgba("gold_amber"))
+    d.rectangle(box(31, 32, 33, 35), fill=rgba("gold_glow"))
+    # Swept pagoda stone cap + finial
+    d.polygon([(20, 29), (32, 22), (44, 29)], fill=rgba("stone_mid"))
+    d.line([(22, 28), (32, 23)], fill=rgba("stone_lit"))
+    d.rectangle(box(30, 19, 34, 22), fill=rgba("stone_lit"))
+    draw_moss_patch(d, 23, 27, 4, 2)
+    # Split-bamboo rain spout
+    flume = Image.new("RGBA", (15, 18), (0, 0, 0, 0))
     fd = ImageDraw.Draw(flume)
-    fd.line([(20, 6), (4, 14)], fill=rgba("grass_lit"), width=4)
+    fd.line([(12, 3), (3, 9)], fill=rgba("grass_lit"), width=3)
     if wet:
-        fd.line([(4, 14), (2, 23)], fill=rgba("water_bright"), width=3)
-        fd.line([(5, 14), (3, 22)], fill=rgba("water_foam"), width=1)
-    paste_outlined(cell, flume, 8, 29)
+        fd.line([(3, 9), (2, 16)], fill=rgba("water_bright"), width=2)
+        fd.point((2, 13), fill=rgba("water_foam"))
+    paste_outlined(cell, flume, 14, 37)
 
 
 def draw_glasshouse_bell(cell: Image.Image, open_state: bool) -> None:
+    """Col 5: 22x34 wrought-iron conservatory cloche with pixel fireflies (x=21..43, y=26..60)."""
     d = ImageDraw.Draw(cell)
-    draw_cobble_base(d, 14, 48, 50, 60, courses=2)
-    # Multi-layered glowing conservatory glass bell
-    dy = 12 if open_state else 16
-    d.pieslice(box(18, dy, 46, dy + 24), 180, 360, fill=rgba("water_deep"))
-    d.rectangle(box(18, dy + 12, 46, 48), fill=rgba("sky_mauve"))
-    d.ellipse(box(23, dy + 14, 41, 46), fill=rgba("gold_glow" if open_state else "gold_amber"))
-    d.ellipse(box(26, dy + 18, 38, 44), fill=rgba("sky_cream"))
-    # Wrought-iron arch ribs & mullions
-    d.arc(box(18, dy, 46, dy + 24), 180, 360, fill=rgba("ink_indigo"), width=2)
-    d.rectangle(box(18, dy + 12, 46, 48), outline=rgba("ink_indigo"), width=2)
-    d.line([(32, dy + 1), (32, 48)], fill=rgba("ink_indigo"), width=2)
-    d.line([(18, dy + 22), (46, dy + 22)], fill=rgba("ink_indigo"), width=2)
-    d.ellipse(box(30, dy - 4, 34, dy), fill=rgba("gold_glow"))
-    # Separately outlined spoked brass valve wheel
-    valve = Image.new("RGBA", (14, 14), (0, 0, 0, 0))
-    vd = ImageDraw.Draw(valve)
-    vd.ellipse(box(1, 1, 12, 12), outline=rgba("poppy_red"), width=2)
-    vd.ellipse(box(5, 5, 8, 8), fill=rgba("gold_glow"))
-    paste_outlined(cell, valve, 7, 35)
+    draw_cobble_base(d, 21, 50, 43, 60, courses=2)
+    dy = 26 if open_state else 29
+    # Soft glass body matching firefly_jar
+    d.pieslice(box(23, dy, 41, dy + 14), 180, 360, fill=rgba("water_deep"))
+    d.rectangle(box(23, dy + 7, 41, 50), fill=rgba("water_deep"))
+    d.rectangle(box(25, dy + 8, 39, 49), fill=rgba("water_bright") if open_state else rgba("sky_mauve"))
+    # Crisp wrought-iron arch & mullions
+    d.arc(box(23, dy, 41, dy + 14), 180, 360, fill=rgba("ink_indigo"))
+    d.rectangle(box(23, dy + 7, 41, 50), outline=rgba("ink_indigo"))
+    d.line([(32, dy + 1), (32, 50)], fill=rgba("ink_indigo"))
+    d.line([(23, dy + 14), (41, dy + 14)], fill=rgba("ink_indigo"))
+    # 5 crisp pixel fireflies inside
+    for fx, fy, col in [(27, dy + 9, "gold_glow"), (36, dy + 11, "sky_cream"), (29, dy + 17, "gold_glow"), (35, dy + 19, "gold_amber"), (28, dy + 20, "sky_cream")]:
+        d.point((fx, fy), fill=rgba(col))
+    d.rectangle(box(31, dy - 2, 33, dy), fill=rgba("gold_amber"))
+    # Tiny brass side latch
+    d.rectangle(box(41, 45, 43, 49), fill=rgba("gold_amber"))
 
 
 def draw_ruin_pillar(cell: Image.Image, is_lever: bool) -> None:
+    """Col 6: Row 0 = 22x46 Moat Stepping Pillar (x=21..43, y=14..60); Row 1 = 18x28 Ruin Echo Lever (x=23..41, y=32..60)."""
     d = ImageDraw.Draw(cell)
     if is_lever:
-        draw_cobble_base(d, 18, 44, 46, 60, courses=2)
-        d.rectangle(box(22, 32, 42, 44), fill=rgba("stone_mid"))
-        gear = Image.new("RGBA", (18, 18), (0, 0, 0, 0))
-        gd = ImageDraw.Draw(gear)
-        gd.ellipse(box(2, 2, 15, 15), fill=rgba("gold_amber"))
-        gd.ellipse(box(5, 5, 12, 12), fill=rgba("gold_glow"))
-        paste_outlined(cell, gear, 23, 18)
+        # Hexagonal dark-slate stone pedestal + angled brass-tipped lever
+        d.rectangle(box(23, 44, 41, 60), fill=rgba("ink_indigo"))
+        d.rectangle(box(25, 45, 39, 58), fill=rgba("stone_shadow"))
+        d.line([(25, 45), (39, 45)], fill=rgba("stone_mid"))
+        lever = Image.new("RGBA", (14, 16), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(lever)
+        ld.line([(3, 13), (10, 4)], fill=rgba("wood_mid"), width=2)
+        ld.rectangle(box(9, 2, 12, 5), fill=rgba("gold_glow"))
+        paste_outlined(cell, lever, 27, 30)
         return
-    # 5-course ashlar temple ruin column + recessed sun medallion + hanging moss vines
-    draw_cobble_base(d, 14, 10, 50, 60, courses=5)
-    d.pieslice(box(24, 24, 40, 40), 180, 360, fill=rgba("ink_deep"))
-    d.rectangle(box(24, 32, 40, 46), fill=rgba("ink_deep"))
-    d.ellipse(box(27, 30, 37, 40), fill=rgba("gold_amber"))
-    d.ellipse(box(29, 32, 35, 38), fill=rgba("gold_glow"))
-    # Side iron chain rings
-    d.ellipse(box(10, 30, 15, 36), outline=rgba("stone_lit"), width=2)
-    d.ellipse(box(49, 30, 54, 36), outline=rgba("stone_lit"), width=2)
-    # Lush overhanging moss cap + 4 dangling vines
-    d.rectangle(box(12, 5, 52, 13), fill=rgba("mid_pine"))
-    draw_scalloped_moss(d, 12, 7, 52)
-    for vx, vlen in [(18, 10), (26, 7), (38, 12), (46, 8)]:
-        d.line([(vx, 12), (vx, 12 + vlen)], fill=rgba("grass_lit"), width=2)
+    # 4-course dark-slate ruin stone column
+    d.rectangle(box(21, 18, 43, 60), fill=rgba("ink_indigo"))
+    for ry in (19, 29, 39, 49):
+        d.rectangle(box(22, ry, 42, ry + 8), fill=rgba("stone_shadow"))
+        d.line([(22, ry), (42, ry)], fill=rgba("stone_mid"))
+    # Subtle 2x10 recessed amber rune slot
+    d.rectangle(box(30, 27, 34, 39), fill=rgba("ink_deep"))
+    d.rectangle(box(31, 28, 33, 38), fill=rgba("gold_amber"))
+    d.line([(32, 30), (32, 36)], fill=rgba("gold_glow"))
+    # Flat walkable mossy cap
+    d.rectangle(box(20, 14, 44, 18), fill=rgba("mid_pine"))
+    d.line([(20, 14), (44, 14)], fill=rgba("grass_lit"))
+    d.line([(25, 18), (25, 21)], fill=rgba("grass_lit"))
+    d.line([(38, 18), (38, 20)], fill=rgba("grass_lit"))
 
 
 def draw_pier_props(cell: Image.Image, is_hibachi: bool) -> None:
+    """Col 7: Row 0 = 20x44 Pier Harbour Clock Post (x=22..42, y=16..60); Row 1 = 20x18 Pier Hibachi (x=22..42, y=42..60)."""
     d = ImageDraw.Draw(cell)
     if is_hibachi:
-        # Stone hearth pad + 3 claw legs + riveted iron fire-bowl + logs + coals
-        d.rectangle(box(14, 55, 50, 60), fill=rgba("stone_shadow"))
-        d.rectangle(box(16, 40, 48, 52), fill=rgba("ink_indigo"))
-        d.rectangle(box(18, 42, 46, 50), fill=rgba("stone_shadow"))
-        d.line([(20, 52), (16, 58)], fill=rgba("ink_indigo"), width=3)
-        d.line([(32, 52), (32, 58)], fill=rgba("ink_indigo"), width=3)
-        d.line([(44, 52), (48, 58)], fill=rgba("ink_indigo"), width=3)
-        d.ellipse(box(19, 35, 45, 43), fill=rgba("poppy_red"))
-        d.ellipse(box(23, 36, 41, 41), fill=rgba("gold_amber"))
-        d.ellipse(box(27, 37, 37, 40), fill=rgba("gold_glow"))
+        d.rectangle(box(23, 46, 41, 54), fill=rgba("ink_indigo"))
+        d.rectangle(box(25, 48, 39, 52), fill=rgba("stone_shadow"))
+        d.line([(26, 54), (24, 59)], fill=rgba("ink_indigo"), width=2)
+        d.line([(32, 54), (32, 59)], fill=rgba("ink_indigo"), width=2)
+        d.line([(38, 54), (40, 59)], fill=rgba("ink_indigo"), width=2)
+        d.ellipse(box(25, 43, 39, 47), fill=rgba("poppy_red"))
+        d.ellipse(box(28, 44, 36, 46), fill=rgba("gold_amber"))
+        d.line([(30, 45), (34, 45)], fill=rgba("gold_glow"))
         return
-    # Ornate double-bracket cedar & brass harbour clock-lantern post
-    d.rectangle(box(22, 52, 42, 60), fill=rgba("stone_shadow"))
-    d.rectangle(box(29, 24, 35, 54), fill=rgba("wood_dark"))
-    d.line([(32, 25), (32, 53)], fill=rgba("wood_mid"))
-    # Pitched shingle clock hood + brass spire
-    draw_shingle_roof(d, 18, 6, 46, 16, "wood_dark", "poppy_coral")
-    d.line([(32, 2), (32, 6)], fill=rgba("gold_glow"), width=2)
-    # 19x19 brass bezel & cream dial centered at (32, 22)
-    d.ellipse(box(22, 12, 42, 32), fill=rgba("gold_amber"))
-    d.ellipse(box(24, 14, 40, 30), fill=rgba("cream_paper"))
-    for tx, ty in [(32, 15), (32, 29), (25, 22), (39, 22)]:
+    # Slim cedar post + stone base
+    d.rectangle(box(25, 54, 39, 60), fill=rgba("stone_shadow"))
+    d.line([(25, 54), (39, 54)], fill=rgba("stone_mid"))
+    d.rectangle(box(30, 33, 34, 54), fill=rgba("wood_dark"))
+    d.line([(31, 34), (31, 53)], fill=rgba("wood_mid"))
+    # Compact 15x15 brass-rimmed cream clock dial centered at (32, 26)
+    d.ellipse(box(25, 19, 39, 33), fill=rgba("gold_amber"))
+    d.ellipse(box(26, 20, 38, 32), fill=rgba("cream_paper"))
+    for tx, ty in [(32, 21), (32, 31), (27, 26), (37, 26)]:
         d.point((tx, ty), fill=rgba("ink_earth"))
-    # Scrolled iron side arm + hanging glowing paper lantern
-    d.line([(35, 34), (47, 34)], fill=rgba("ink_indigo"), width=2)
-    d.line([(46, 34), (46, 38)], fill=rgba("ink_deep"))
-    d.ellipse(box(42, 38, 50, 47), fill=rgba("gold_amber"))
-    d.ellipse(box(44, 40, 48, 45), fill=rgba("gold_glow"))
-    d.line([(46, 47), (46, 51)], fill=rgba("poppy_red"))
+    # Petite terracotta cap
+    d.polygon([(23, 19), (32, 14), (41, 19)], fill=rgba("poppy_coral"))
+    d.line([(23, 19), (41, 19)], fill=rgba("wood_dark"))
+    # Tiny warm hanging side lantern
+    d.line([(34, 36), (39, 36)], fill=rgba("ink_indigo"))
+    d.rectangle(box(37, 38, 41, 43), fill=rgba("gold_amber"))
+    d.rectangle(box(38, 39, 40, 42), fill=rgba("gold_glow"))
 
 
 def main() -> None:

@@ -4,29 +4,29 @@
 // coordinates with zero legacy fillRect/arc double-draws.
 
 export const MAILBOX_POS = { x: 134, y: 208 };
-export const BROOK_SLUICE_POS = { x: 390, y: 208, dryStoneX: 528 };
+export const BROOK_SLUICE_POS = { x: 404, y: 208, dryStoneX: 528 };
 export const WINDMILL_VANE_POS = { x: 2196, y: 208 };
 export const WINDMILL_UPDRAFT_ZONE = { x: 2206, w: 42, topY: 108, baseY: 208 };
-export const CIDER_PRESS_POS = { x: 4192, y: 192 };
-export const SHISHI_ODOSHI_POS = { x: 6656, y: 192 };
+export const CIDER_PRESS_POS = { x: 4280, y: 192 };
+export const SHISHI_ODOSHI_POS = { x: 6596, y: 192 };
 export const BAMBOO_CHIME_SPOTS = [
   { id: "chime-1", x: 5552, y: 136 },
   { id: "chime-2", x: 5888, y: 136 },
   { id: "chime-3", x: 6948, y: 120 },
 ];
-export const LOTUS_SPOUT_POS = { x: 7976, y: 192, dropX: 7960, waterY: 214 };
-export const GLASSHOUSE_VENT_POS = { x: 9416, y: 208 };
-export const GLASSHOUSE_THERMAL_ZONE = { x: 9404, w: 42, topY: 112, baseY: 208 };
-export const RUIN_MOAT_LEVER_POS = { x: 11846, y: 208 };
+export const LOTUS_SPOUT_POS = { x: 7978, y: 192, dropX: 7963, waterY: 214 };
+export const GLASSHOUSE_VENT_POS = { x: 9356, y: 208 };
+export const GLASSHOUSE_THERMAL_ZONE = { x: 9340, w: 36, topY: 112, baseY: 208 };
+export const RUIN_MOAT_LEVER_POS = { x: 11844, y: 208 };
 export const RUIN_MOAT_PILLARS = [
-  { id: "mp-1", x: 11912, w: 28, minPedestals: 1 },
-  { id: "mp-2", x: 11992, w: 28, minPedestals: 2 },
-  { id: "mp-3", x: 12052, w: 28, minPedestals: 3 },
+  { id: "mp-1", x: 11914, w: 22, minPedestals: 1 },
+  { id: "mp-2", x: 11974, w: 22, minPedestals: 2 },
+  { id: "mp-3", x: 12034, w: 22, minPedestals: 3 },
 ];
-export const PIER_BARKUS_HOME_X = 16392;
-export const PIER_BRAZIER_POS = { x: 16466, y: 192 };
-export const PIER_CLOCK_POS = { x: 16526, y: 192 };
-export const PIER_LANTERN_POST_POS = { x: 16580, y: 192 };
+export const PIER_BARKUS_HOME_X = 16390;
+export const PIER_BRAZIER_POS = { x: 16456, y: 192 };
+export const PIER_CLOCK_POS = { x: 16522, y: 192 };
+export const PIER_LANTERN_POST_POS = { x: 16690, y: 192 };
 
 const INK_DARK = "#1b1224";
 const GOLD_BRIGHT = "#fad672";
@@ -282,7 +282,7 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
     if (Math.random() < dt * 11) {
       mech.spoutDrops.push({
         x: LOTUS_SPOUT_POS.dropX + (Math.random() - 0.5) * 3,
-        y: LOTUS_SPOUT_POS.y - 16,
+        y: LOTUS_SPOUT_POS.y - 18,
         vy: 55 + Math.random() * 25,
       });
     }
@@ -466,7 +466,7 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
     if (px < -40 || px > virtualW + 40) continue;
     const topY = Math.round(getRuinMoatPillarTopY(mech, idx));
     if (topY < 246 && sheet) {
-      ctx.drawImage(sheet, 6 * 64, 0, 64, 64, px - 18, topY - 6, 64, 64);
+      ctx.drawImage(sheet, 6 * 64, 0, 64, 64, px - 21, topY - 14, 64, 64);
     }
   }
 
@@ -474,20 +474,20 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
   drawCell(7, 0, PIER_CLOCK_POS.x, PIER_CLOCK_POS.y);
   const clockX = Math.round(PIER_CLOCK_POS.x - camX);
   if (clockX > -40 && clockX < virtualW + 40) {
-    const dialY = PIER_CLOCK_POS.y - 38;
+    const dialY = PIER_CLOCK_POS.y - 34;
     const clockParts = getLocalSystemClockParts();
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(clockX, dialY);
-    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.hourAngle) * 3.5), Math.round(dialY + Math.sin(clockParts.hourAngle) * 3.5));
+    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.hourAngle) * 2.6), Math.round(dialY + Math.sin(clockParts.hourAngle) * 2.6));
     ctx.moveTo(clockX, dialY);
-    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.minuteAngle) * 5), Math.round(dialY + Math.sin(clockParts.minuteAngle) * 5));
+    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.minuteAngle) * 4), Math.round(dialY + Math.sin(clockParts.minuteAngle) * 4));
     ctx.stroke();
     ctx.strokeStyle = POPPY_RED;
     ctx.beginPath();
     ctx.moveTo(clockX, dialY);
-    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.secondAngle) * 5), Math.round(dialY + Math.sin(clockParts.secondAngle) * 5));
+    ctx.lineTo(Math.round(clockX + Math.cos(clockParts.secondAngle) * 4), Math.round(dialY + Math.sin(clockParts.secondAngle) * 4));
     ctx.stroke();
   }
 
@@ -498,9 +498,9 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
     if (brazierX > -32 && brazierX < virtualW + 32) {
       const flicker = Math.round(Math.sin(time * 11) * 1.5);
       ctx.fillStyle = GOLD_WARM;
-      ctx.fillRect(brazierX - 3, PIER_BRAZIER_POS.y - 14, 6, 3);
+      ctx.fillRect(brazierX - 3, PIER_BRAZIER_POS.y - 15, 6, 3);
       ctx.fillStyle = GOLD_BRIGHT;
-      ctx.fillRect(brazierX - 1, PIER_BRAZIER_POS.y - 16 + flicker, 2, 3);
+      ctx.fillRect(brazierX - 1, PIER_BRAZIER_POS.y - 17 + flicker, 2, 3);
     }
   }
 
