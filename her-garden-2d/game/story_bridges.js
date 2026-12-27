@@ -858,45 +858,51 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
     const firstShot = definition.shots[0] || {};
     const targetMeetX = firstShot.heroX0 ?? definition.heroX;
 
-    // Inherit ANY nearby live R. on screen (#1: persistent valley companionEntity!) so he NEVER teleports or dashes from the opposite side!
+    // Inherit ANY nearby live R. on screen so he NEVER teleports or pops in mid-frame!
+    const vw = Number(runtime.virtualW || 480);
+    const camXNow = typeof runtime.camX === "number" ? runtime.camX : null;
+    const isOnScreen = (hx) => camXNow === null || (hx >= camXNow - 36 && hx <= camXNow + vw + 36);
     let liveHeroX = null;
-    if (runtime.companionEntity?.active && Math.abs(runtime.companionEntity.x - playerX) < 380) {
+    const cRain = Array.isArray(runtime.cameos) ? runtime.cameos.find((cm) => cm.id === "c-rain" && cm.active) : null;
+    if (cRain && playerX >= 7950 && playerX <= 8340 && isOnScreen(cRain.curX ?? cRain.x)) {
+      liveHeroX = cRain.curX ?? cRain.x;
+    } else if (runtime.companionEntity?.active && Math.abs(runtime.companionEntity.x - playerX) < 380 && isOnScreen(runtime.companionEntity.x)) {
       liveHeroX = runtime.companionEntity.x;
-    } else if (runtime.openingHost?.active && Math.abs(runtime.openingHost.x - playerX) < 360) {
+    } else if (runtime.openingHost?.active && Math.abs(runtime.openingHost.x - playerX) < 360 && isOnScreen(runtime.openingHost.x)) {
       liveHeroX = runtime.openingHost.x;
     } else {
       const activeCameo = Array.isArray(runtime.cameos)
-        ? runtime.cameos.find((cm) => cm.active && Math.abs((cm.curX ?? cm.x) - playerX) < 320)
+        ? runtime.cameos.find((cm) => cm.active && Math.abs((cm.curX ?? cm.x) - playerX) < 320 && isOnScreen(cm.curX ?? cm.x))
         : null;
       if (activeCameo) {
         liveHeroX = activeCameo.curX ?? activeCameo.x;
-      } else if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - playerX) < 260) {
+      } else if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - playerX) < 260 && isOnScreen(runtime.coopMoments.handHold.heroX)) {
         liveHeroX = runtime.coopMoments.handHold.heroX;
-      } else if (runtime.coopMoments?.bridge?.done && !runtime.coopMoments.bridge.exited && Math.abs(runtime.coopMoments.bridge.heroX - playerX) < 260) {
+      } else if (runtime.coopMoments?.bridge?.done && !runtime.coopMoments.bridge.exited && Math.abs(runtime.coopMoments.bridge.heroX - playerX) < 260 && isOnScreen(runtime.coopMoments.bridge.heroX)) {
         liveHeroX = runtime.coopMoments.bridge.heroX;
-      } else if (runtime.coopMoments?.tea?.done && !runtime.coopMoments.tea.exited && Math.abs(runtime.coopMoments.tea.heroX - playerX) < 260) {
+      } else if (runtime.coopMoments?.tea?.done && !runtime.coopMoments.tea.exited && Math.abs(runtime.coopMoments.tea.heroX - playerX) < 260 && isOnScreen(runtime.coopMoments.tea.heroX)) {
         liveHeroX = runtime.coopMoments.tea.heroX;
       }
     }
 
-    // If R. wasn't already standing beside Poppy, walk him in smoothly ONLY for non-duet shots!
-    // Never slide a frozen coupleDuet sticker across the screen from the far viewport edge!
+    // If R. wasn't already visible on screen, spawn him strictly outside the nearest grounded viewport edge!
     let startHeroX = liveHeroX ?? targetMeetX;
     const isDuetShot0 = Boolean(firstShot.duetOwnsPoppy);
     if (isDuetShot0) {
       startHeroX = targetMeetX;
-    } else if (liveHeroX === null && typeof runtime.camX === "number") {
-      const vw = Number(runtime.virtualW || 480);
-      const alreadyAtEastGate = targetMeetX > playerX + 18;
-      if (!alreadyAtEastGate) {
-        const leftEdge = Math.round(runtime.camX - 24);
-        const rightEdge = Math.round(runtime.camX + vw + 24);
-        const nearRight = Math.abs(rightEdge - targetMeetX) < Math.abs(leftEdge - targetMeetX);
-        const preferredEdge = nearRight ? rightEdge : leftEdge;
-        if (groundYAt(preferredEdge) !== null && Math.abs(preferredEdge - targetMeetX) < 280) {
-          startHeroX = preferredEdge;
+    } else if (liveHeroX === null && camXNow !== null) {
+      const leftBase = Math.round(camXNow - 28);
+      const rightBase = Math.round(camXNow + vw + 28);
+      const preferRight = Math.abs(rightBase - targetMeetX) < Math.abs(leftBase - targetMeetX);
+      const findEdge = (fromRight) => {
+        for (let off = 0; off <= 120; off += 12) {
+          const cand = fromRight ? (rightBase + off) : Math.max(20, leftBase - off);
+          if (groundYAt(cand) !== null) return cand;
         }
-      }
+        return null;
+      };
+      const picked = findEdge(preferRight) ?? findEdge(!preferRight);
+      if (picked !== null) startHeroX = picked;
     }
     const groundedY = groundYAt(startHeroX) ?? definition.heroY;
     // Never force R. to march off-screen and delete himself after a story bridge!
@@ -1098,7 +1104,8 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
       : (typeof bridgeState.shotStartHeroX === "number"
         ? bridgeState.shotStartHeroX
         : (activeShot.heroX0 ?? bridgeState.heroX));
-    const endX = (activeShot.duetOwnsPoppy || activeShot.walkTogether || Math.abs((activeShot.heroX1 ?? startX) - startX) < 18)
+    const isShot0WalkIn = activeShotIndex === 0 && Math.abs((activeShot.heroX1 ?? startX) - startX) >= 18;
+    const endX = (activeShot.duetOwnsPoppy || activeShot.walkTogether || isShot0WalkIn || Math.abs((activeShot.heroX1 ?? startX) - startX) < 18)
       ? (activeShot.heroX1 ?? startX)
       : startX + Math.sign((activeShot.heroX1 ?? startX) - startX) * Math.min(48, Math.abs((activeShot.heroX1 ?? startX) - startX));
     let candidateHeroX = startX + (endX - startX) * easedMove;
@@ -1113,13 +1120,12 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
         player.animTime += safeDelta * 0.7;
       }
     }
-    // Keep R. cleanly >= 34px clear of Poppy ONLY when not rendering a combined coupleDuet frame!
-    if (!activeShot.duetOwnsPoppy && player && Math.abs(candidateHeroX - player.x) < 34) {
-      const side = (bridgeState.heroX < player.x) ? -1 : 1;
-      const nudgedX = player.x + side * 34;
-      const altX = player.x - side * 34;
-      if (groundYAt(nudgedX) !== null) candidateHeroX = nudgedX;
-      else if (groundYAt(altX) !== null) candidateHeroX = altX;
+    // Keep R. cleanly >= 32px clear of Poppy without ever teleporting across her in 1 frame!
+    if (!activeShot.duetOwnsPoppy && player && Math.abs(candidateHeroX - player.x) < 32) {
+      const curSide = previousHeroX <= player.x ? -1 : 1;
+      const clampedX = curSide < 0 ? Math.min(candidateHeroX, player.x - 32) : Math.max(candidateHeroX, player.x + 32);
+      const maxStep = 130 * safeDelta;
+      candidateHeroX = previousHeroX + Math.sign(clampedX - previousHeroX) * Math.min(Math.abs(clampedX - previousHeroX), maxStep);
     }
     const prevGy = groundYAt(previousHeroX) ?? bridgeState.heroY;
     const candidateGroundY = groundYAt(candidateHeroX);

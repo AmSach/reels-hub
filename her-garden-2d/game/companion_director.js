@@ -268,7 +268,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
     }
 
     // Poppy genuinely walked past his stay zone! Record adaptive memory & give a warm send-off line.
-    const walkedFarPast = p.x > z.maxX + 42 || p.x < z.minX - 96;
+    const walkedFarPast = p.x > z.maxX + 42 || (c.id !== "c-rain" && p.x < z.minX - 96);
     if (walkedFarPast) {
       // Never lock out a gift cameo if Poppy runs ahead: adapt gracefully & still let her return for the charm.
       if (c.giftItem && !helpers?.hasItem?.(c.giftItem)) {

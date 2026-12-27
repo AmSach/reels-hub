@@ -285,17 +285,17 @@ export function isAnyCoopMomentShowingHero(cm, player) {
     return { x: tea.heroX, y: TEA_RUN.groundY, dir: tea.heroDir ?? 1, owner: "tea" };
   }
   const lt = cm.lantern;
-  if (lt && !lt.done && (lt.active || Math.abs(px - lt.heroX) < 130)) {
+  if (lt && lt.active) {
     return { x: lt.heroX, y: LANTERN_TOSS.groundY, dir: 1, owner: "lantern" };
   }
   const hh = cm.handHold;
-  if (hh) {
+  if (hh && hh.heroInitialized) {
     const sz = HANDHOLD_ZONES.shore;
     const pz = HANDHOLD_ZONES.pier;
     const inShore = lt?.done && px >= sz.minX && px <= sz.maxX && Math.abs(py - sz.y) < 32;
     const inPier = px >= pz.minX && px <= pz.maxX && Math.abs(py - pz.y) < 32;
-    const showAtEdge = (hh.zone === "shore" && lt?.done && px >= sz.minX - 190 && px < 15208)
-      || (hh.zone === "pier" && px >= pz.minX - 240 && px < sz.maxX + 1000);
+    const showAtEdge = (hh.zone === "shore" && lt?.done && px >= sz.minX - 190 && px < 14680)
+      || (hh.zone === "pier" && px >= pz.minX - 240 && px < pz.maxX + 1000);
     if (hh.active || inShore || inPier || showAtEdge) {
       return { x: hh.heroX, y: hh.heroY ?? 192, dir: hh.heroDir ?? 1, owner: "handHold" };
     }
@@ -326,7 +326,7 @@ export function interactCoopMoments(cm, player, audio, helpers) {
       hh.zone = inPier ? "pier" : "shore";
       const z = inPier ? pz : sz;
       hh.heroY = z.y;
-      hh.heroX = keepHeroClearOfPoppy(hh.heroX, player.x, 30, z.anchorMin, z.anchorMax);
+      hh.heroInitialized = true;
       hh.line = inPier
         ? "No rush out here. Walk with me?"
         : "Take my hand - let's go slow across the bank.";
@@ -542,36 +542,47 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     const inPier = player.x >= pz.minX && player.x <= pz.maxX && Math.abs(player.y - pz.y) < 32;
     // Stay visibly on the shore waving & calling her back until she actually finishes crossing Mirror Lake (x >= 14680)!
     const shoreNearEdge = cm.lantern.done && !inPier && player.x >= sz.minX - 190 && player.x < 14680;
-    const pierNearEdge = player.x >= pz.minX - 240 && player.x < sz.maxX + 1000;
+    const pierNearEdge = player.x >= pz.minX - 240 && player.x < pz.maxX + 1000;
     hh.callingBack = false;
 
     if (!hh.active) {
       if (inPier) {
-        if (hh.zone !== "pier") {
+        if (hh.zone !== "pier" || !hh.heroInitialized) {
           hh.zone = "pier";
           hh.heroY = pz.y;
-          hh.heroX = keepHeroClearOfPoppy(16540, player.x, 36, pz.anchorMin, pz.anchorMax);
+          const livePierX = helpers?.getLiveHeroX?.(player.x);
+          hh.heroX = livePierX !== null && livePierX !== undefined
+            ? livePierX
+            : (camX !== null ? Math.round(camX - 28) : keepHeroClearOfPoppy(16540, player.x, 36, pz.anchorMin, pz.anchorMax));
+          hh.heroInitialized = true;
         } else {
           const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, pz.anchorMin, pz.anchorMax);
-          hh.heroX += (desired - hh.heroX) * Math.min(1, dt * 6.0);
+          const dxPier = desired - hh.heroX;
+          hh.heroX += Math.sign(dxPier) * Math.min(Math.abs(dxPier), 120 * dt);
         }
-        hh.heroMoving = false;
+        hh.heroMoving = Math.abs(keepHeroClearOfPoppy(hh.heroX, player.x, 34, pz.anchorMin, pz.anchorMax) - hh.heroX) > 2;
         hh.heroDir = player.x >= hh.heroX ? 1 : -1;
       } else if (inShore) {
-        if (hh.zone !== "shore") {
+        if (hh.zone !== "shore" || !hh.heroInitialized) {
           hh.zone = "shore";
           hh.heroY = sz.y;
-          hh.heroX = keepHeroClearOfPoppy(14100, player.x, 36, sz.anchorMin, sz.anchorMax);
+          const liveShoreX = helpers?.getLiveHeroX?.(player.x);
+          hh.heroX = liveShoreX !== null && liveShoreX !== undefined
+            ? liveShoreX
+            : (camX !== null ? Math.round(camX - 28) : keepHeroClearOfPoppy(14100, player.x, 36, sz.anchorMin, sz.anchorMax));
+          hh.heroInitialized = true;
         } else {
           const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, sz.anchorMin, sz.anchorMax);
-          hh.heroX += (desired - hh.heroX) * Math.min(1, dt * 6.0);
+          const dxShore = desired - hh.heroX;
+          hh.heroX += Math.sign(dxShore) * Math.min(Math.abs(dxShore), 120 * dt);
         }
         hh.heroMoving = false;
         hh.heroDir = player.x >= hh.heroX ? 1 : -1;
       } else if (hh.zone === "shore" && shoreNearEdge) {
         // Lovingly wait right at the edge waving and calling Poppy back (ZERO disappearing!).
         const edgeX = player.x > sz.maxX ? sz.anchorMax : sz.anchorMin;
-        hh.heroX += (edgeX - hh.heroX) * Math.min(1, dt * 5.0);
+        const dxEdge = edgeX - hh.heroX;
+        hh.heroX += Math.sign(dxEdge) * Math.min(Math.abs(dxEdge), 110 * dt);
         hh.heroY = sz.y;
         hh.heroMoving = false;
         hh.callingBack = true;
@@ -592,7 +603,8 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
           addHeart(hh.hearts, hh.heroX + hh.heroDir * 6, hh.heroY - 30, "#f8bcc8");
         }
       } else if (hh.zone === "pier" && player.x < pz.minX && player.x >= pz.minX - 240) {
-        hh.heroX += (pz.anchorMin - hh.heroX) * Math.min(1, dt * 5.0);
+        const dxPierEdge = pz.anchorMin - hh.heroX;
+        hh.heroX += Math.sign(dxPierEdge) * Math.min(Math.abs(dxPierEdge), 110 * dt);
         hh.heroY = pz.y;
         hh.heroMoving = false;
         hh.callingBack = true;
@@ -607,21 +619,12 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
           hh.lineTimer = 3.2;
           addHeart(hh.hearts, hh.heroX + hh.heroDir * 6, hh.heroY - 30, "#f8bcc8");
         }
-      } else if (hh.zone === "shore" && player.x >= 14692 && player.x < 15208) {
-        // Walk smoothly with Poppy across the East bank into Barkus's ambush (zero abandonment across Mirror Lake!).
-        hh.callingBack = false;
-        const desiredX = Math.max(14698, Math.min(15202, player.x - 32));
-        const dxBank = desiredX - hh.heroX;
-        if (Math.abs(dxBank) > 120) hh.heroX = Math.max(14696, desiredX - 72);
-        const step = Math.sign(dxBank) * Math.min(Math.abs(dxBank), 94 * dt);
-        hh.heroX += step;
-        hh.heroY = 192;
-        hh.heroMoving = Math.abs(step) > 0.25;
-        hh.heroDir = player.x >= hh.heroX ? 1 : -1;
-        if (hh.lineTimer <= 0 && Math.abs(player.x - hh.heroX) < 90) {
-          hh.line = "Made it. Tree's right past the arch.";
-          hh.lineTimer = 4.2;
-        }
+      } else if (hh.zone === "shore" && player.x >= 14680) {
+        // Release west-shore handHold cleanly once Poppy crosses Mirror Lake so companionEntity walks in from off-screen left!
+        hh.zone = null;
+        hh.active = false;
+        hh.heroInitialized = false;
+        hh.heroMoving = false;
       } else {
         hh.heroMoving = false;
         void pierNearEdge;
@@ -646,13 +649,15 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         if (walking) {
           const side = player.facing >= 0 ? -1 : 1;
           const targetX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + side * 19));
-          hh.heroX += (targetX - hh.heroX) * Math.min(1, dt * 16.0);
+          const dxWalk = targetX - hh.heroX;
+          hh.heroX += Math.sign(dxWalk) * Math.min(Math.abs(dxWalk), 145 * dt);
           hh.heroDir = player.facing >= 0 ? 1 : -1;
         } else {
           const gap = player.x - hh.heroX;
           if (Math.abs(gap) > 21 || Math.abs(gap) < 16) {
             const desiredX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + (gap >= 0 ? -19 : 19)));
-            hh.heroX += (desiredX - hh.heroX) * Math.min(1, dt * 12.0);
+            const dxGap = desiredX - hh.heroX;
+            hh.heroX += Math.sign(dxGap) * Math.min(Math.abs(dxGap), 115 * dt);
           }
           hh.heroDir = player.x >= hh.heroX ? 1 : -1;
           player.facing = hh.heroX >= player.x ? 1 : -1;
@@ -687,8 +692,12 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
   if (br.heroLineTimer > 0) br.heroLineTimer = Math.max(0, br.heroLineTimer - dt);
   stepEffects(br, dt, 180);
   if (!br.done && !br.active && player.x >= BRIDGE_RUN.x0 - 8 && player.x <= BRIDGE_RUN.x1 - 30) {
+    // Query live R. position BEFORE setting br.active = true so getLiveHeroPosition never reads stale waitHeroX!
+    const liveBrX = helpers?.getLiveHeroX?.(player.x);
     br.active = true;
-    br.heroX = Math.max(BRIDGE_RUN.x0 + 8, Math.min(BRIDGE_RUN.x1 - 60, player.x - 16));
+    br.heroX = liveBrX !== null && liveBrX !== undefined
+      ? liveBrX
+      : (camX !== null ? Math.round(camX - 28) : Math.max(BRIDGE_RUN.x0 - 24, player.x - 24));
     br.heroLine = "Run, these planks sound super sketchy.";
     br.heroLineTimer = 2.8;
     audio?.playBridgeCrack?.();
@@ -749,7 +758,8 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     } else {
       const prevHX = br.heroX;
       const targetHeroX = Math.min(BRIDGE_RUN.x1 - 2, player.x + 36);
-      br.heroX += (targetHeroX - br.heroX) * Math.min(1, dt * 6.5);
+      const dxBr = targetHeroX - br.heroX;
+      br.heroX += Math.sign(dxBr) * Math.min(Math.abs(dxBr), 152 * dt);
       br.heroY = BRIDGE_RUN.groundY;
       br.heroVx = dt > 0 ? Math.abs(br.heroX - prevHX) / dt : 0;
       br.heroMoving = br.heroVx > 8;
@@ -803,8 +813,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         br.scarred = true;
         br.exitTimer = 0;
         br.heroMoving = false;
-        // Park R. solidly on orchard grass EAST of the broken canyon lip (never dangling one boot over the chasm beam!).
-        br.heroX = Math.max(BRIDGE_RUN.x1 + 32, Math.min(3740, player.x + 28));
+        // Keep R.'s exact current X so he jogs smoothly onto orchard grass without a 1-frame snap!
         br.heroY = BRIDGE_RUN.groundY;
         br.heroDir = player.x < br.heroX ? -1 : 1;
         br.heroLine = "Okay, breathing again. Orchard's right ahead.";
@@ -1231,8 +1240,9 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         if (cm.handHold) {
           cm.handHold.active = true;
           cm.handHold.zone = "shore";
-          cm.handHold.heroX = Math.max(14056, player.x - 32);
+          cm.handHold.heroX = lt.heroX;
           cm.handHold.heroY = LANTERN_TOSS.groundY;
+          cm.handHold.heroInitialized = true;
           cm.handHold.line = "Walk toward the Shrine together?";
           cm.handHold.lineTimer = 3.8;
         }
@@ -1242,9 +1252,13 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
     }
   } else if (!lt.done && Math.abs(player.x - LANTERN_TOSS.spotX) < 130) {
-    // Always keep R. clearly visible side by side instead of overlapping behind Poppy!
-    const desired = keepHeroClearOfPoppy(LANTERN_TOSS.spotX - 38, player.x, 36, 14056, 14210);
-    lt.heroX += (desired - lt.heroX) * Math.min(1, dt * 8.0);
+    const liveLtX = helpers?.getLiveHeroX?.(LANTERN_TOSS.spotX);
+    if (liveLtX !== null && liveLtX !== undefined) {
+      lt.heroX = liveLtX;
+    } else {
+      const desired = keepHeroClearOfPoppy(LANTERN_TOSS.spotX - 38, player.x, 36, 14056, 14210);
+      lt.heroX += (desired - lt.heroX) * Math.min(1, dt * 8.0);
+    }
   }
 }
 
@@ -1394,13 +1408,13 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
 
   // 0) Synced Hand-Holding Stroll (clean calm idle/walk frames, waving call-back when she steps beyond edge!).
   const hh = cm.handHold;
-  if (hh && !hideHero && !cm.lantern.active) {
+  if (hh && hh.heroInitialized && !hideHero && !cm.lantern.active) {
     const sz = HANDHOLD_ZONES.shore;
     const pz = HANDHOLD_ZONES.pier;
     const inShore = cm.lantern.done && player.x >= sz.minX && player.x <= sz.maxX && Math.abs(player.y - sz.y) < 32;
     const inPier = player.x >= pz.minX && player.x <= pz.maxX && Math.abs(player.y - pz.y) < 32;
-    const showAtEdge = (hh.zone === "shore" && cm.lantern.done && player.x >= sz.minX - 190 && player.x < 15208)
-      || (hh.zone === "pier" && player.x >= pz.minX - 240 && player.x < sz.maxX + 1000);
+    const showAtEdge = (hh.zone === "shore" && cm.lantern.done && player.x >= sz.minX - 190 && player.x < 14680)
+      || (hh.zone === "pier" && player.x >= pz.minX - 240 && player.x < pz.maxX + 1000);
     if (hh.active || inShore || inPier || showAtEdge) {
       const hx = Math.round(hh.heroX - camX);
       const hy = Math.round(hh.heroY);
@@ -1568,15 +1582,16 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
           ctx.restore();
         }
       }
-      // Keep R. grounded even visually over the chasm bridge when idle/waiting (zero mid-air float!).
-      const renderBridgeHeroX = !br.catching && !isBridgeSafeAt(br, br.heroX) ? nearestSafeBridgeX(br, br.heroX) : br.heroX;
-      const hx = Math.round(renderBridgeHeroX - camX);
+      // Keep R. grounded even visually over the chasm bridge when idle/waiting (no sudden snap across planks!).
+      const hx = Math.round(br.heroX - camX);
       const hy = Math.round(br.heroY);
       if (br.active && !br.catching) {
-        // Keep R. grounded on real cliff/plank whenever a plank snaps beneath him (NEVER float over the chasm!).
+        // Ease R. smoothly onto nearest safe cliff/plank when a plank snaps beneath him instead of teleporting in 1 frame.
         if (!isBridgeSafeAt(br, br.heroX)) {
-          br.heroX = nearestSafeBridgeX(br, br.heroX);
-          br.heroMoving = false;
+          const safeTargetX = nearestSafeBridgeX(br, br.heroX);
+          const dxSafe = safeTargetX - br.heroX;
+          br.heroX += Math.sign(dxSafe) * Math.min(Math.abs(dxSafe), 10);
+          br.heroMoving = true;
         }
       }
       if (br.active && br.catching) {
@@ -1928,7 +1943,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
   const lt = cm.lantern;
   const ltCenter = Math.round(LANTERN_TOSS.spotX - camX);
   if (ltCenter > -360 && ltCenter < virtualW + 520) {
-    if (!lt.done && !hideHero && !hideLanternWaitHero && (lt.active || Math.abs(player.x - lt.heroX) < 120)) {
+    if (!lt.done && !hideHero && !hideLanternWaitHero && lt.active) {
       const hx = Math.round(lt.heroX - camX);
       const heaveY = lt.tossAnimT > 0.15 ? -3 : 0;
       if (lt.tossAnimT > 0.25 && actSheet) {

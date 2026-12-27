@@ -84,6 +84,9 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
 
   const inArena = player.x >= BOSS_ARENA.x0 + 60 && player.x <= BOSS_ARENA.x1 - 40;
   if (!boss.active && inArena && player.x >= BOSS_ARENA.centerX - 115) {
+    // Query live R. position BEFORE setting boss.active = true so getLiveHeroPosition never reads stale boss.heroX!
+    const liveLx = helpers?.getLiveHeroX?.(player.x);
+    const onScreen = liveLx !== null && liveLx !== undefined && (camX === null || (liveLx >= camX - 36 && liveLx <= camX + virtualW + 36));
     boss.active = true;
     boss.phase = 1;
     boss.step = 0;
@@ -91,7 +94,9 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
     boss.phaseTimer = 0;
     boss.x = BOSS_ARENA.centerX;
     boss.y = 148;
-    boss.heroX = Math.max(12160, Math.min(BOSS_ARENA.heroSpotX - 72, player.x - 86));
+    boss.heroX = onScreen
+      ? liveLx
+      : (camX !== null ? Math.round(camX - 28) : Math.max(12160, player.x - 180));
     boss.heroStartX = boss.heroX;
     boss.heroY = BOSS_ARENA.groundY;
     boss.heroEntryT = 0;
@@ -118,18 +123,18 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
   // R. jogs in smoothly along the stone terrace with real groundYAt + gravity physics (zero mid-air float!).
   if (!boss.heroArrived) {
     boss.heroEntryT += dt;
-    const u = Math.min(1, boss.heroEntryT / 0.72);
-    const eased = 1 - Math.pow(1 - u, 3);
-    const startX = boss.heroStartX ?? (BOSS_ARENA.heroSpotX - 84);
-    boss.heroX = startX + (BOSS_ARENA.heroSpotX - startX) * eased;
-    boss.heroDir = 1;
-    if (u >= 1) {
+    const dxHero = BOSS_ARENA.heroSpotX - boss.heroX;
+    const stepHero = Math.sign(dxHero) * Math.min(Math.abs(dxHero), 145 * dt);
+    boss.heroX += stepHero;
+    boss.heroDir = dxHero >= 0 ? 1 : -1;
+    if (Math.abs(BOSS_ARENA.heroSpotX - boss.heroX) <= 2 || boss.heroEntryT >= 1.6) {
       boss.heroX = BOSS_ARENA.heroSpotX;
       boss.heroArrived = true;
       helpers.spawnDust?.(boss.heroX, groundYAt(boss.heroX) ?? BOSS_ARENA.groundY, 4, "#fad672");
     }
   } else if (boss.phase < 5) {
-    boss.heroX += (BOSS_ARENA.heroSpotX - boss.heroX) * Math.min(1, dt * 7.0);
+    const dxSpot = BOSS_ARENA.heroSpotX - boss.heroX;
+    boss.heroX += Math.sign(dxSpot) * Math.min(Math.abs(dxSpot), 110 * dt);
     boss.heroDir = player.x >= boss.heroX ? 1 : -1;
   }
 
@@ -314,9 +319,8 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
       let rFrame = 0;
       const airborne = !(boss.heroOnGround ?? true);
       const moving = (boss.heroVx || 0) > 4.0;
-      if (airborne && imgs.interactExt) {
-        ctx.drawImage(imgs.interactExt, 0, 3 * 48, 48, 48, -24, -42, 48, 48);
-        rFrame = -1;
+      if (airborne) {
+        rFrame = (boss.heroVy || 0) < 0 ? 1 : 2;
       } else if (moving) {
         rFrame = (Math.floor(boss.heroWalkPhase || 0) % 2 === 0) ? 1 : 2;
       } else if (boss.phase === 4 || boss.step >= 2) {

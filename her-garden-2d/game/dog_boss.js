@@ -757,7 +757,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       dog.heroMove = "walk_together";
       const sideTarget = Math.min(DOG_ARENA.x1 - 88, player.x + 38);
       dog.heroPrevX = dog.heroX;
-      dog.heroX += (sideTarget - dog.heroX) * Math.min(1, dt * 4.5);
+      const dxAmbush = sideTarget - dog.heroX;
+      dog.heroX += Math.sign(dxAmbush) * Math.min(Math.abs(dxAmbush), 132 * dt);
       dog.heroMoving = Math.abs(dog.heroX - dog.heroPrevX) > 0.25 || Math.abs(player.vx) > 10;
       dog.heroVx = dt > 0 ? Math.abs(dog.heroX - dog.heroPrevX) / dt : 0;
       if (dog.heroMoving) dog.heroWalkPhase = (dog.heroWalkPhase || 0) + dt * Math.max(2.6, Math.min(9.0, Math.max(dog.heroVx, Math.abs(player.vx)) * 0.085));
@@ -776,7 +777,8 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       dog.heroMove = "ready";
       dog.heroMoving = false;
       const shieldTarget = Math.min(DOG_ARENA.x1 - 74, player.x + 42);
-      dog.heroX += (shieldTarget - dog.heroX) * Math.min(1, dt * 8.0);
+      const dxShield = shieldTarget - dog.heroX;
+      dog.heroX += Math.sign(dxShield) * Math.min(Math.abs(dxShield), 138 * dt);
       dog.heroLine = "Whoa, hey, get behind me. Not another big dog.";
     } else {
       const u = Math.min(1, (dog.ambushT - 4.8) / 0.85);

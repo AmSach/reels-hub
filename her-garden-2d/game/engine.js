@@ -665,6 +665,7 @@ function syncViewportSize() {
   const nextW = Math.max(280, Math.min(1920, Math.round(VIRTUAL_H * rawRatio)));
   if (nextW !== VIRTUAL_W || canvas.width !== nextW) {
     VIRTUAL_W = nextW;
+    if (ambientReady) runtime.virtualW = VIRTUAL_W;
     canvas.width = VIRTUAL_W;
     canvas.height = VIRTUAL_H;
     reflectCanvas.width = VIRTUAL_W;
@@ -927,6 +928,7 @@ const runtime = {
   accumulator: 0,
   cloudDrift: 0,
   camX: 0,
+  virtualW: VIRTUAL_W,
   crouchCam: 0,
   sprintCam: 0,
   parallaxDrift: 0,
@@ -1255,6 +1257,7 @@ for (let i = 0; i < 42; i++) {
   });
 }
 ambientReady = true;
+runtime.virtualW = VIRTUAL_W;
 syncViewportSize();
 
 function setPoppyMood(expr, emoteIdx = -1, duration = 1.5) {
@@ -1692,9 +1695,16 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
   // places the Scarlet Poppy hairpin permanently behind her ear, and hands Note 02 over!
   if (itemKey === "poppies" && prev < 3 && next >= 3 && !runtime.craftScene && !runtime.opening) {
     // Inherit R.'s EXACT live spot (never dash from the opposite side of the screen!).
-    const liveHero = getLiveHeroPosition(runtime.player.x, 560);
-    const offLeftX = Math.max(20, Math.round(runtime.camX - 32));
-    const startX = liveHero ? liveHero.x : (groundYAt(offLeftX) !== null ? offLeftX : Math.max(20, Math.round(runtime.camX + VIRTUAL_W + 32)));
+    const liveHero = getLiveHeroPosition(runtime.player.x, 220);
+    const offLeftX = Math.max(20, Math.round(runtime.camX - 28));
+    const offRightX = Math.round(runtime.camX + VIRTUAL_W + 28);
+    let startX = liveHero ? liveHero.x : (groundYAt(offLeftX) !== null ? offLeftX : offRightX);
+    if (!liveHero && groundYAt(startX) === null) {
+      for (let off = 12; off <= 120; off += 12) {
+        if (groundYAt(offLeftX - off) !== null) { startX = offLeftX - off; break; }
+        if (groundYAt(offRightX + off) !== null) { startX = offRightX + off; break; }
+      }
+    }
     const startY = liveHero ? liveHero.y : (groundYAt(startX) ?? runtime.player.y);
     const activeCameo = runtime.cameos.find((c) => c.active && Math.abs(c.curX - runtime.player.x) < 320);
     if (activeCameo) {
@@ -2331,11 +2341,34 @@ function openFinale() {
   document.getElementById("finaleModal").classList.add("open");
 }
 
+function syncLotusRainCameoAt(x) {
+  const cRain = runtime.cameos?.find((cm) => cm.id === "c-rain");
+  if (!cRain) return;
+  cRain.active = true;
+  cRain.done = false;
+  cRain.phase = "stay";
+  cRain.curX = x;
+  cRain.curY = groundYAt(x) ?? 192;
+  cRain.umbrellaProg = 1;
+  cRain.edgeFade = 1;
+  cRain.facing = runtime.player.x < cRain.curX ? -1 : 1;
+}
+
 function closeFinale(keepWandering = true) {
   runtime.modalOpen = false;
   document.getElementById("finaleModal").classList.remove("open");
   if (keepWandering) {
     runtime.stats.finaleDismissed = true;
+    const endCompX = runtime.cutscene?.companionX;
+    if (Number.isFinite(endCompX)) {
+      adoptCompanionAt(runtime.companionEntity, endCompX, groundYAt(endCompX) ?? 192, runtime.player.x >= endCompX ? 1 : -1);
+      if (runtime.coopMoments?.handHold) {
+        runtime.coopMoments.handHold.zone = "pier";
+        runtime.coopMoments.handHold.heroX = endCompX;
+        runtime.coopMoments.handHold.heroY = 192;
+        runtime.coopMoments.handHold.heroInitialized = true;
+      }
+    }
     runtime.cutscene = null;
   }
 }
@@ -4368,6 +4401,7 @@ window.addEventListener("keydown", (event) => {
   }
   if (runtime.rainDance?.active) {
     if ((code === "Escape" || code === "ShiftLeft" || code === "ShiftRight") && !event.repeat) {
+      syncLotusRainCameoAt((runtime.rainDance.centerX || RAIN_DANCE_SPOT.x) + 14);
       runtime.rainDance.active = false;
       return;
     }
@@ -5063,6 +5097,7 @@ function makeRainDanceHelpers() {
       saveProgress();
     },
     onWin: () => {
+      syncLotusRainCameoAt((runtime.rainDance?.centerX || RAIN_DANCE_SPOT.x) + 14);
       awardFestivalLight(runtime.stats, "rain_dance");
       if (!runtime.stats.items.umbrella_charm) {
         awardItem("umbrella_charm", 1, "Note 07 unlocked.");
@@ -5456,6 +5491,8 @@ function physicsStep(rawDt) {
     }
     stepStoryBridge(runtime.storyBridge, dt, runtime.player, audio, {
       stats: runtime.stats,
+      camX: runtime.camX,
+      virtualW: VIRTUAL_W,
       onPanCamera: (focusX) => {
         if (bridgeWalkOffOnly) return;
         const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * 0.45));
@@ -5472,7 +5509,9 @@ function physicsStep(rawDt) {
       const bx = runtime.storyBridge.heroX;
       const by = runtime.storyBridge.heroY;
       const bf = runtime.storyBridge.heroFacing ?? 1;
-      if (Number.isFinite(bx) && runtime.player.x > 520) {
+      if (Number.isFinite(bx) && doneBridgeId === "BR-05a") {
+        syncLotusRainCameoAt(bx);
+      } else if (Number.isFinite(bx) && runtime.player.x > 520) {
         adoptCompanionAt(runtime.companionEntity, bx, groundYAt(bx) ?? by ?? runtime.player.y, bf);
       }
       runtime.storyBridge = null;
@@ -5587,11 +5626,10 @@ function physicsStep(rawDt) {
     cs.letterbox = Math.min(1, cs.t < 10.6 ? cs.letterbox + dt * 2.2 : cs.letterbox - dt * 2.6);
     const prevCompX = cs.compX;
     const meetX = p.x + side * 34;
-    if (cs.t < 1.8) {
-      const nextCompX = cs.compX + (meetX - cs.compX) * Math.min(1, dt * 3.4);
-      if (groundYAt(nextCompX) !== null) cs.compX = nextCompX;
-    } else if (groundYAt(meetX) !== null) {
-      cs.compX = meetX;
+    const dxMeet = meetX - cs.compX;
+    const stepMeet = Math.sign(dxMeet) * Math.min(Math.abs(dxMeet), 108 * dt);
+    if (Math.abs(dxMeet) > 0.5 && groundYAt(cs.compX + stepMeet) !== null) {
+      cs.compX += stepMeet;
     }
     const compSpeed = dt > 0 ? Math.abs(cs.compX - prevCompX) / dt : 0;
     cs.compSpeed = compSpeed;
@@ -6177,6 +6215,7 @@ function physicsStep(rawDt) {
     const desiredHeroX = p.x + side * 42;
     const nextLsX = ls.compX + (desiredHeroX - ls.compX) * (1 - Math.exp(-dt * 4.2));
     if (groundYAt(nextLsX) !== null) ls.compX = nextLsX;
+    if (runtime.dogBoss) runtime.dogBoss.heroX = ls.compX;
     const lsSpeed = dt > 0 ? Math.abs(ls.compX - prevLsX) / dt : 0;
     ls.compSpeed = lsSpeed;
     if (lsSpeed > 4) ls.walkPhase = (ls.walkPhase || 0) + (lsSpeed / 14) * dt;
@@ -6216,6 +6255,7 @@ function physicsStep(rawDt) {
   // Three Co-op Two-Person Action Moments with R. (Bridge Run, Tea-Tray Run, Lantern Toss)!
   if (!runtime.deathSeq) {
     stepCoopMoments(runtime.coopMoments, dt, runtime.player, audio, {
+      getLiveHeroX: (refX) => getLiveHeroPosition(refX, 340)?.x ?? null,
       addShake,
       buzz,
       showWhisper,
@@ -6256,6 +6296,7 @@ function physicsStep(rawDt) {
   }
   // Shy Storm Lantern Passive Boss comfort ending in Act VII Starlight Ruins!
   stepPassiveBoss(runtime.boss, dt, runtime.player, audio, {
+    getLiveHeroX: (refX) => getLiveHeroPosition(refX, 340)?.x ?? null,
     addShake,
     buzz,
     showWhisper,
@@ -7561,16 +7602,34 @@ function physicsStep(rawDt) {
       // Never re-enter c-rain while the bench umbrella duet owns him.
       if (c.id === "c-rain" && runtime.rainMoment) continue;
       c.active = true;
-      c.phase = "enter";
       c.timer = c.duration;
-      c.curX = computeCameoSpawnX(c, p.x, runtime.camX, VIRTUAL_W, groundYAt);
-      c.curY = groundYAt(c.curX) ?? c.y;
-      c.facing = c.x >= c.curX ? 1 : -1;
-      c.isWalking = true;
-      c.umbrellaProg = 0;
+      if (c.id === "c-rain") {
+        // Spawn c-rain patiently waiting dry under the willow while still off-screen right (triggerX 7420 -> x 8078).
+        c.phase = "stay";
+        c.curX = c.x;
+        c.curY = groundYAt(c.x) ?? c.y;
+        c.facing = -1;
+        c.isWalking = false;
+        c.umbrellaProg = 1;
+      } else {
+        c.phase = "enter";
+        c.curX = computeCameoSpawnX(c, p.x, runtime.camX, VIRTUAL_W, groundYAt);
+        c.curY = groundYAt(c.curX) ?? c.y;
+        c.facing = c.x >= c.curX ? 1 : -1;
+        c.isWalking = true;
+        c.umbrellaProg = 0;
+      }
       c.edgeFade = 1;
     }
     if (!c.active) continue;
+    if (p.x > LOTUS_ISLAND_RANGE.x1 + 24 && c.curX < runtime.camX - 36) {
+      c.active = false;
+      c.done = true;
+      if (runtime.companionEntity) {
+        adoptCompanionAt(runtime.companionEntity, c.curX, c.curY ?? c.y, 1, -1);
+      }
+      continue;
+    }
     stepUnifiedCameo(c, dt, p, runtime.camX, VIRTUAL_W, groundYAt, {
       hasItem: (key) => Boolean(runtime.stats.items[key]),
       onMomentShared: (id) => {
@@ -7992,14 +8051,20 @@ function physicsStep(rawDt) {
 
   // Persistent valley-wide player-style companion entity (R.): vaults red spikes, leaps gaps, waits at mission gates!
   const insideLotusIsland = runtime.player.x >= LOTUS_ISLAND_RANGE.x0 && runtime.player.x <= LOTUS_ISLAND_RANGE.x1;
+  const cRainActive = Boolean(runtime.cameos?.some((c) => c.id === "c-rain" && c.active));
+  const cRainOwnsHero = cRainActive && (
+    runtime.player.x >= LOTUS_ISLAND_RANGE.x0
+    || !runtime.companionEntity?.active
+    || runtime.companionEntity.x < runtime.camX - 24
+  );
   const coopShownHero = isAnyCoopMomentShowingHero(runtime.coopMoments, runtime.player);
   const isDogBossOwningHero = Boolean(
     runtime.dogBoss && (
       runtime.dogBoss.active
-      || (runtime.dogBoss.defeated && runtime.player.x > BARKUS_POST_DEFEAT_RANGE_X)
-      || (runtime.player.x > DOG_ARENA.x0 - 220 && runtime.player.x < DOG_ARENA.x1 + 140)
+      || (runtime.dogBoss.defeated && runtime.player.x >= DOG_ARENA.x0 - 80 && runtime.player.x <= DOG_ARENA.x1 + 130)
     )
   );
+  const isPassiveBossOwningHero = Boolean(runtime.boss?.active && !runtime.boss?.defeated);
   const companionBusyElsewhere = Boolean(
     runtime.deathSeq || runtime.craftScene || runtime.opening || runtime.openingHost?.active || runtime.rainMoment || runtime.letter12Scene
     || runtime.chaseIntro || runtime.specialCutscene || runtime.activeChapter || runtime.chapterTransition
@@ -8007,29 +8072,33 @@ function physicsStep(rawDt) {
     || isDogBossOwningHero
     || runtime.stoneDuel?.active
     || coopShownHero
-    || (runtime.boss?.active && !runtime.boss?.defeated)
+    || isPassiveBossOwningHero
     || insideLotusIsland
+    || cRainOwnsHero
   );
-  // Keep companionEntity silently mirrored to any coop-moment R. so handoff is instantaneous with zero dual clones!
+  // Keep companionEntity silently mirrored to active setpiece R. so handoff is instantaneous with zero dual clones!
   if (coopShownHero && runtime.companionEntity) {
     runtime.companionEntity.x = coopShownHero.x;
     runtime.companionEntity.y = coopShownHero.y;
     runtime.companionEntity.side = coopShownHero.x >= runtime.player.x ? 1 : -1;
+  } else if (isPassiveBossOwningHero && runtime.companionEntity) {
+    runtime.companionEntity.x = runtime.boss.heroX;
+    runtime.companionEntity.y = runtime.boss.heroY ?? 192;
+    runtime.companionEntity.active = true;
+  } else if (isDogBossOwningHero && runtime.companionEntity) {
+    runtime.companionEntity.x = runtime.dogBoss.heroX;
+    runtime.companionEntity.y = DOG_ARENA.groundY;
+    runtime.companionEntity.active = true;
+  } else if (!isDogBossOwningHero && runtime.dogBoss && !runtime.dogBoss.active && !runtime.dogBoss.defeated && runtime.companionEntity?.active) {
+    runtime.dogBoss.heroX = runtime.companionEntity.x;
   }
   if (!companionBusyElsewhere && runtime.companionEntity) {
-    if (!runtime.companionEntity.active && runtime.player.x > 580) {
-      // Enter smoothly from off the left edge of the camera (never pop in visibly right behind Poppy!).
-      const edgeX = Math.max(540, Math.round(runtime.camX - 28));
-      let startX = edgeX;
-      let startGy = groundYAt(startX);
-      if (startGy === null) {
-        for (let off = 12; off <= 220; off += 12) {
-          const probeLeft = Math.max(540, edgeX - off);
-          const leftGy = groundYAt(probeLeft);
-          if (leftGy !== null) { startX = probeLeft; startGy = leftGy; break; }
-        }
+    if (!runtime.companionEntity.active && runtime.player.x > 640) {
+      // Enter strictly from off the left edge of the camera on dry land (never pop in visibly behind Poppy!).
+      const edgeX = Math.round(runtime.camX - 30);
+      if (edgeX >= 626 && groundYAt(edgeX) !== null) {
+        adoptCompanionAt(runtime.companionEntity, edgeX, groundYAt(edgeX), 1, -1);
       }
-      adoptCompanionAt(runtime.companionEntity, startX, startGy ?? runtime.player.y, 1, -1);
     }
     if (runtime.companionEntity.active) {
       stepCompanionEntity(
@@ -11081,7 +11150,7 @@ function render() {
     PERSONAL_CONFIG.yourName || "R.",
     runtime.player,
     drawPixelText,
-    Boolean(runtime.deathSeq || bridgeOrDanceOwnsHero || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > 16192))
+    Boolean(runtime.deathSeq || bridgeOrDanceOwnsHero || runtime.cutscene || runtime.letter12Scene || runtime.coopMoments?.handHold?.active || (runtime.dogBoss?.defeated && runtime.player.x > DOG_ARENA.x1 + 130) || (!runtime.dogBoss?.active && !runtime.dogBoss?.defeated && runtime.companionEntity?.active))
   );
   drawCoopMoments(
     ctx,
@@ -11407,14 +11476,20 @@ function render() {
     || runtime.chaseIntro || runtime.specialCutscene || runtime.activeChapter || runtime.chapterTransition
     || runtime.rainDance?.active || runtime.storyBridge
     || runtime.cutscene
-    || (runtime.dogBoss && (runtime.dogBoss.active || (runtime.dogBoss.defeated && runtime.player.x > BARKUS_POST_DEFEAT_RANGE_X) || (runtime.player.x > DOG_ARENA.x0 - 220 && runtime.player.x < DOG_ARENA.x1 + 140)))
+    || (runtime.dogBoss && (runtime.dogBoss.active || (runtime.dogBoss.defeated && runtime.player.x >= DOG_ARENA.x0 - 80 && runtime.player.x <= DOG_ARENA.x1 + 130)))
     || runtime.stoneDuel?.active
     || Boolean(isAnyCoopMomentShowingHero(runtime.coopMoments, runtime.player))
     || (runtime.boss?.active && !runtime.boss?.defeated)
   );
+  const cRainActiveDraw = Boolean(runtime.cameos?.some((c) => c.id === "c-rain" && c.active));
+  const cRainOwnsHeroDraw = cRainActiveDraw && (
+    runtime.player.x >= LOTUS_ISLAND_RANGE.x0
+    || !runtime.companionEntity?.active
+    || runtime.companionEntity.x < camX - 24
+  );
   for (const c of runtime.cameos) {
     // Only c-rain remains a special island cameo (umbrella shelter under the willow); persistent companionEntity owns the rest of the valley!
-    if (c.id !== "c-rain" || !c.active || exclusiveHeroScene) continue;
+    if (c.id !== "c-rain" || !c.active || exclusiveHeroScene || !cRainOwnsHeroDraw) continue;
     const cx = Math.round(c.curX - camX);
     if (cx < -64 || cx > VIRTUAL_W + 64) continue;
     const walking = Boolean(c.isWalking);
@@ -12074,7 +12149,7 @@ function render() {
 
   // Draw persistent valley-wide player-style companion R. (runs, leaps gaps, vaults red spikes, waits at mission gates!)
   const insideLotusIslandDraw = runtime.player.x >= LOTUS_ISLAND_RANGE.x0 && runtime.player.x <= LOTUS_ISLAND_RANGE.x1;
-  if (runtime.companionEntity?.active && !exclusiveHeroScene && !insideLotusIslandDraw) {
+  if (runtime.companionEntity?.active && !exclusiveHeroScene && !insideLotusIslandDraw && !cRainOwnsHeroDraw) {
     drawCompanionEntity(
       ctx,
       runtime.companionEntity,

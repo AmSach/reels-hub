@@ -888,24 +888,7 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       }
     }
   }
-  // Personal-space invariant: if R. spawns/lands on top of Poppy, immediately step back onto clear dry ground!
-  if (Math.abs(entity.x - player.x) < 18 && entity.onGround && Math.abs(entity.y - player.y) < 20) {
-    const pushDir = entity.side || -1;
-    const nudgeX = player.x + pushDir * 30;
-    const nudgeGy = groundYAtFn(nudgeX);
-    if (nudgeGy !== null && !isThornNear(thorns, nudgeX, nudgeGy)) {
-      entity.x = nudgeX;
-      entity.y = nudgeGy;
-    } else {
-      const oppX = player.x - pushDir * 30;
-      const oppGy = groundYAtFn(oppX);
-      if (oppGy !== null && !isThornNear(thorns, oppX, oppGy)) {
-        entity.x = oppX;
-        entity.y = oppGy;
-        entity.side = -pushDir;
-      }
-    }
-  }
+  // Personal-space invariant is handled smoothly via goalX steering (never snap entity.x in 1 frame!).
   if (chosenAnchor) {
     // Only walk toward the safe wait anchor if Poppy isn't already standing right beside the gate!
     // Keeps R. warmly beside her instead of randomly walking off to a hardcoded coordinate.
@@ -927,31 +910,38 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     if (entity.waitLineTimer <= 0) entity.waitLine = "";
   }
 
-  // Off-screen edge catch-up when Poppy crosses a huge water gap (> 540px) so R. jogs in naturally instead of popping in mid-frame!
+  // Off-screen-only edge catch-up when Poppy crosses a water gap so R. NEVER pops into mid-screen!
   const rawDistToPlayer = Math.abs(player.x - entity.x);
   const playerIsDry = groundYAtFn(player.x) !== null;
-  if (rawDistToPlayer > 540 && playerIsDry) {
+  const isOffScreen = camX !== null && (entity.x < camX - 28 || entity.x > camX + virtualW + 28);
+  if (isOffScreen && playerIsDry && (rawDistToPlayer > 480 || (entity.waitingAtEdge && rawDistToPlayer > 240))) {
     const enterFromLeft = player.x >= entity.x;
-    const edgeBaseX = camX !== null
-      ? (enterFromLeft ? camX - 28 : camX + virtualW + 28)
-      : (player.x + (enterFromLeft ? -260 : 260));
-    let spawnX = Math.max(20, edgeBaseX);
-    let spawnGy = groundYAtFn(spawnX);
-    if (spawnGy === null) {
-      for (let off = 12; off <= 180; off += 12) {
-        const probeX = enterFromLeft ? Math.max(20, edgeBaseX - off) : edgeBaseX + off;
-        const probeGy = groundYAtFn(probeX);
-        if (probeGy !== null) { spawnX = probeX; spawnGy = probeGy; break; }
+    const edgeBaseX = enterFromLeft ? (camX - 30) : (camX + virtualW + 30);
+    let spawnX = null;
+    let spawnGy = null;
+    for (let off = 0; off <= 140; off += 12) {
+      const probeX = enterFromLeft ? Math.max(20, edgeBaseX - off) : (edgeBaseX + off);
+      const strictlyOffScreen = enterFromLeft ? (probeX <= camX - 26) : (probeX >= camX + virtualW + 26);
+      if (!strictlyOffScreen) continue;
+      if (enterFromLeft && probeX <= entity.x) continue;
+      const probeGy = groundYAtFn(probeX);
+      if (probeGy !== null) {
+        spawnX = probeX;
+        spawnGy = probeGy;
+        break;
       }
     }
-    entity.x = spawnX;
-    entity.y = spawnGy ?? player.y;
-    entity.vx = 0;
-    entity.vy = 0;
-    entity.facing = enterFromLeft ? 1 : -1;
-    entity.side = enterFromLeft ? -1 : 1;
-    entity.onGround = true;
-    entity.alphaFade = 1.0;
+    if (spawnX !== null && spawnGy !== null) {
+      entity.x = spawnX;
+      entity.y = spawnGy;
+      entity.vx = 0;
+      entity.vy = 0;
+      entity.facing = enterFromLeft ? 1 : -1;
+      entity.side = enterFromLeft ? -1 : 1;
+      entity.onGround = true;
+      entity.waitingAtEdge = false;
+      entity.alphaFade = 1.0;
+    }
   }
   entity.alphaFade = Math.min(1, (entity.alphaFade ?? 1) + stepDt * 3.0);
 
@@ -1029,7 +1019,8 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   const accel = entity.onGround ? 9.5 : 3.2;
   entity.vx += (targetVx - entity.vx) * Math.min(1, stepDt * accel);
   if (Math.abs(entity.vx) < 2.2 && targetVx === 0) entity.vx = 0;
-  const rawNextX = Math.max(36, Math.min(16764, entity.x + entity.vx * stepDt));
+  const rawStep = Math.max(-156 * stepDt, Math.min(156 * stepDt, entity.vx * stepDt));
+  const rawNextX = Math.max(36, Math.min(16764, entity.x + rawStep));
   if (entity.onGround) {
     const safeMove = clampSafeGroundStep(entity.x, rawNextX, groundYAtFn, 14);
     const nextGy = groundYAtFn(safeMove.x) ?? curGy;
@@ -1133,6 +1124,7 @@ export function drawCompanionWithWeather(ctx, sheet, frameCol, dirt = 0, wetness
     companionFxCanvas = document.createElement("canvas");
     companionFxCanvas.width = 48;
     companionFxCanvas.height = 48;
+    companionFxCanvas.dataset.role = "companionFx";
     companionFxCtx = companionFxCanvas.getContext("2d");
     if (companionFxCtx) companionFxCtx.imageSmoothingEnabled = false;
   }
