@@ -340,8 +340,8 @@ export const STORY_BRIDGES = [
         focusX: 6612,
         heroX0: 6596,
         heroX1: 6606,
-        heroFacing: -1,
-        heroFrame: 3,
+        heroFacing: 1,
+        heroFrame: 0,
         sfx: "lantern",
         speaker: "poppy",
         line: "Look up. One by one.",
@@ -1318,15 +1318,28 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   if (propKind === "firefly_street_ignite") {
     // Ghibli-grade Bamboo Lane Ignition: sagging dark cord + 7 multi-ribbed crimson/gold/peach paper lanterns
     // lighting in a cascading domino wave with iron caps, swaying silk tassels, golden ground/water glow pools & firefly heart!
-    const cordY = heroScreenY - 96;
-    const cordStartX = heroScreenX - 118;
+    const cordY = heroScreenY - 94;
+    const cordStartX = heroScreenX - 66;
     const cordEndX = heroScreenX + 86;
-    // Sagging lantern cord framed high over the open twilight bamboo sky (never hidden by house roof!)
+    // Two grounded bamboo lantern poles anchored solidly on dry grass (no floating mid-air cord ends!).
+    for (const [postX, postTopY] of [[cordStartX, cordY], [cordEndX, cordY - 2]]) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(postX - 3, postTopY - 4, 6, heroScreenY - postTopY + 5);
+      ctx.fillStyle = "#6e4622";
+      ctx.fillRect(postX - 2, postTopY - 3, 4, heroScreenY - postTopY + 4);
+      ctx.fillStyle = "#c89442";
+      ctx.fillRect(postX - 1, postTopY - 2, 1, heroScreenY - postTopY + 2);
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(postX - 5, postTopY - 5, 10, 3);
+      ctx.fillStyle = "#d9a86c";
+      ctx.fillRect(postX - 4, postTopY - 4, 8, 1);
+    }
+    // Sagging dark lantern cord framed cleanly between both bamboo poles.
     ctx.strokeStyle = "#1b1224";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(cordStartX, cordY);
-    ctx.quadraticCurveTo(heroScreenX - 16, cordY + 14, cordEndX, cordY - 2);
+    ctx.quadraticCurveTo((cordStartX + cordEndX) * 0.5, cordY + 13, cordEndX, cordY - 2);
     ctx.stroke();
 
     // 7 handcrafted multi-ribbed paper lanterns cascading left -> right!
@@ -1823,7 +1836,9 @@ export function drawStoryBridge(
       speakerName = yourName || "R.";
     } else if (activeShot.speaker === "poppy") {
       speakerName = herName || "Poppy";
-      bubbleScreenX = Math.max(36, Math.min(virtualW - 36, heroScreenX - 28));
+      bubbleScreenX = typeof poppyScreenX === "number"
+        ? Math.max(36, Math.min(virtualW - 36, Math.round(poppyScreenX)))
+        : Math.max(36, Math.min(virtualW - 36, heroScreenX - 28));
     } else if (typeof activeShot.speakerX === "number") {
       bubbleScreenX = Math.round(activeShot.speakerX - camX);
       bubbleHeadY = Math.round((activeShot.speakerY ?? bridgeState.heroY) - 52);

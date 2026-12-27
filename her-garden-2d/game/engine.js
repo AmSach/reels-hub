@@ -5148,6 +5148,13 @@ function physicsStep(rawDt) {
   const musicMood = MUSIC_BOX_MOODS[runtime.stats.musicModeIdx]?.id || "auto";
   const activeMusic = musicMood === "auto" ? biomeAt(runtime.player.x).music : musicMood;
   const duckRain = Boolean(runtime.indoor || runtime.titleOpen || runtime.specialCutscene || runtime.opening);
+  if (runtime.storyBridge) {
+    // Keep cinematic letterbox cutscenes clear of top-left biome/goal/whisper banners.
+    document.getElementById("seasonCard")?.classList.remove("on");
+    document.getElementById("whisperBar")?.classList.remove("on");
+    const gtEl = document.getElementById("goalTracker");
+    if (gtEl) gtEl.hidden = true;
+  }
   const quietSnowAudio = runtime.player.x >= QUIET_SNOW_WALK_X0 && !runtime.stats.finaleShown;
   const activeBiomeId = runtime.activeChapter
     ? ({ kite: "cliffside", cart: "orchard", market: "glasshouse", fog: "ruins", tower: "ruins", ice: "shrine" }[runtime.activeChapter.kind] || biomeAt(runtime.player.x).id)
@@ -10581,29 +10588,56 @@ function render() {
     ctx.fillStyle = bell.rung ? "#f8bcc8" : PAL.creamPaper;
     ctx.fillRect(tagX, tagY + 1, 2, 7);
   }
-  // Unmistakable glowing Golden Firefly Swarm beacon (shown during BOTH intro & active chase!).
+  // Graceful Firefly Swarm Gather-In Entrance (fireflies spiral in from bamboo canopy before pulsing & flying east!).
   if (runtime.chase.active || runtime.chaseIntro) {
+    const introProgress = runtime.chaseIntro ? Math.min(1, runtime.chaseIntro.t / 1.55) : 1;
+    const easeIn = introProgress * introProgress * (3 - 2 * introProgress);
     const cx = Math.round(runtime.chase.x - camX);
     const cy = Math.round(runtime.chase.y + Math.sin(runtime.time * 7) * 2);
-    const pulseR = 28 + Math.sin(runtime.time * 12) * 5;
-    const beacon = ctx.createRadialGradient(cx, cy, 4, cx, cy, pulseR);
-    beacon.addColorStop(0, "rgba(255, 249, 210, 0.90)");
-    beacon.addColorStop(0.45, "rgba(250, 214, 114, 0.45)");
-    beacon.addColorStop(1, "rgba(250, 214, 114, 0)");
-    ctx.fillStyle = beacon;
-    ctx.beginPath(); ctx.arc(cx, cy, pulseR, 0, Math.PI * 2); ctx.fill();
-    for (let oi = 0; oi < 7; oi++) {
-      const ang = runtime.time * 5.2 + oi * (Math.PI * 2 / 7);
-      ctx.fillStyle = oi % 2 === 0 ? PAL.goldGlow : PAL.cloudLit;
-      ctx.fillRect(Math.round(cx + Math.cos(ang) * 12) - 1, Math.round(cy + Math.sin(ang) * 9) - 1, 3, 3);
+
+    if (runtime.chaseIntro && introProgress < 0.99) {
+      // 16 fireflies gliding gracefully inward from upper canopy / edges along soft curves (no instant pop!).
+      const spread = (1 - easeIn) * 145;
+      for (let fi = 0; fi < 16; fi++) {
+        const baseAng = fi * (Math.PI * 2 / 16) + (1 - easeIn) * 2.4;
+        const arcLift = (1 - easeIn) * (fi % 2 === 0 ? 48 : 22);
+        const fx = Math.round(cx + Math.cos(baseAng) * spread);
+        const fy = Math.round(cy + Math.sin(baseAng) * (spread * 0.55) - arcLift);
+        ctx.fillStyle = "rgba(250, 214, 114, 0.34)";
+        ctx.beginPath(); ctx.arc(fx, fy, 4 + easeIn * 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = fi % 3 === 0 ? PAL.cloudLit : PAL.goldGlow;
+        ctx.fillRect(fx - 1, fy - 1, 2, 2);
+      }
     }
-    ctx.fillStyle = PAL.inkDeep;
-    ctx.fillRect(cx - 5, cy - 5, 10, 10);
-    ctx.fillStyle = PAL.goldGlow;
-    ctx.fillRect(cx - 4, cy - 4, 8, 8);
-    ctx.fillStyle = PAL.cloudLit;
-    ctx.fillRect(cx - 2, cy - 2, 4, 4);
-    if (cx > 22 && cx < VIRTUAL_W - 22) {
+
+    const pulseR = (28 + Math.sin(runtime.time * 12) * 5) * easeIn;
+    if (pulseR > 2) {
+      const beacon = ctx.createRadialGradient(cx, cy, 2, cx, cy, pulseR);
+      beacon.addColorStop(0, `rgba(255, 249, 210, ${(0.90 * easeIn).toFixed(2)})`);
+      beacon.addColorStop(0.45, `rgba(250, 214, 114, ${(0.45 * easeIn).toFixed(2)})`);
+      beacon.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = beacon;
+      ctx.beginPath(); ctx.arc(cx, cy, pulseR, 0, Math.PI * 2); ctx.fill();
+    }
+    const coreScale = Math.max(0, easeIn);
+    if (coreScale > 0.25) {
+      for (let oi = 0; oi < 7; oi++) {
+        const ang = runtime.time * 5.2 + oi * (Math.PI * 2 / 7);
+        const orbitX = 12 * coreScale;
+        const orbitY = 9 * coreScale;
+        ctx.fillStyle = oi % 2 === 0 ? PAL.goldGlow : PAL.cloudLit;
+        ctx.fillRect(Math.round(cx + Math.cos(ang) * orbitX) - 1, Math.round(cy + Math.sin(ang) * orbitY) - 1, 3, 3);
+      }
+      const boxR = Math.round(5 * coreScale);
+      const innerR = Math.max(1, Math.round(4 * coreScale));
+      ctx.fillStyle = PAL.inkDeep;
+      ctx.fillRect(cx - boxR, cy - boxR, boxR * 2, boxR * 2);
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
+      ctx.fillStyle = PAL.cloudLit;
+      ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    }
+    if (runtime.chase.active && cx > 22 && cx < VIRTUAL_W - 22) {
       drawWorldPrompt(runtime.chase.x, runtime.chase.y - 24, "CATCH SWARM", 6);
     } else if (runtime.chase.active) {
       const edgeRight = cx >= VIRTUAL_W - 22;

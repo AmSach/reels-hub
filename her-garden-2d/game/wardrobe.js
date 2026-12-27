@@ -50,7 +50,7 @@ DEFAULT_STYLE.accessory = "bow";
 export const WARDROBE_MIRRORS = [
   { id: "wm-meadow", x: 286, y: 208, label: "Morning Mirror" },
   { id: "wm-orchard", x: 5018, y: 208, label: "Florist's Style Mirror" },
-  { id: "wm-bamboo", x: 6656, y: 192, label: "Bamboo Mirror" },
+  { id: "wm-bamboo", x: 6816, y: 192, label: "Bamboo Mirror" },
   { id: "wm-glass", x: 9298, y: 208, label: "Glasshouse Vanity" },
   { id: "wm-pier", x: 16642, y: 192, label: "Pier Mirror" },
 ];
