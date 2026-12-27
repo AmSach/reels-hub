@@ -209,9 +209,6 @@ function locateActiveHero(runtime) {
   if (runtime.dogBoss?.active) {
     return { x: runtime.dogBoss.heroX, y: 192, facing: 1, source: "dogBoss" };
   }
-  if (runtime.chickenCoop?.active) {
-    return { x: runtime.chickenCoop.heroX, y: 208, facing: 1, source: "chickenCoop" };
-  }
   if (runtime.boss?.active) {
     return { x: runtime.boss.heroX, y: runtime.boss.heroY || 192, facing: runtime.boss.heroDir || 1, source: "skyLantern" };
   }

@@ -88,8 +88,8 @@ function isSkyLanternBossCleared(runtime) {
   return Boolean(runtime?.boss?.defeated);
 }
 
-function isBarnCoopWon(runtime) {
-  return Boolean(runtime?.chickenCoop?.won);
+function isBarnCoopWon(_runtime) {
+  return false;
 }
 
 function isFrozenLakeCleared(runtime) {
@@ -822,7 +822,6 @@ export function checkStoryBridgeTrigger(runtime) {
     || runtime.stoneDuel?.active
     || runtime.coopMoments?.bridge?.active
     || runtime.coopMoments?.tea?.active
-    || runtime.chickenCoop?.active
     || runtime.dogBoss?.active
     || runtime.boss?.active
     || !runtime.player.onGround
@@ -877,8 +876,6 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
         liveHeroX = runtime.coopMoments.bridge.heroX;
       } else if (runtime.coopMoments?.tea?.done && !runtime.coopMoments.tea.exited && Math.abs(runtime.coopMoments.tea.heroX - playerX) < 260) {
         liveHeroX = runtime.coopMoments.tea.heroX;
-      } else if (runtime.chickenCoop?.won && Math.abs((runtime.chickenCoop.heroX || 0) - playerX) < 260) {
-        liveHeroX = runtime.chickenCoop.heroX;
       }
     }
 

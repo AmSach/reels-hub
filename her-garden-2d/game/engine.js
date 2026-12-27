@@ -1588,9 +1588,6 @@ function getLiveHeroPosition(refX, maxDist = 480) {
   if (runtime.boss?.active && !runtime.boss.defeated && Math.abs((runtime.boss.heroX ?? 12236) - refX) < maxDist) {
     return { x: runtime.boss.heroX ?? 12236, y: runtime.boss.heroY ?? 192, owner: "boss" };
   }
-  if (runtime.chickenCoop?.active && Math.abs(runtime.chickenCoop.heroX - refX) < maxDist) {
-    return { x: runtime.chickenCoop.heroX, y: COOP_ARENA.groundY, owner: "coop" };
-  }
   if (runtime.coopMoments?.bridge?.active && Math.abs(runtime.coopMoments.bridge.heroX - refX) < maxDist) {
     return { x: runtime.coopMoments.bridge.heroX, y: BRIDGE_RUN.groundY, owner: "bridge" };
   }
@@ -6113,28 +6110,6 @@ function physicsStep(rawDt) {
       }
     }
     return;
-  }
-  // Barn Chicken Coop Race with R. (smoothly inherit c-ruins position when starting!).
-  if (!runtime.deathSeq) {
-    const cRuinsPre = runtime.cameos.find((cm) => cm.id === "c-ruins");
-    const wasCoopActive = Boolean(runtime.chickenCoop?.active);
-    stepChickenCoop(runtime.chickenCoop, dt, runtime.player, audio, {
-      addShake,
-      buzz,
-      showWhisper,
-      triggerMagicCleanse,
-      onZoom: triggerCameraZoom,
-      onHitstop: triggerHitstop,
-      onWinCoop: () => {
-        awardItem("barn_ribbon", 1, "Race done.");
-        saveProgress();
-      },
-    });
-    if (!wasCoopActive && runtime.chickenCoop?.active && cRuinsPre?.active) {
-      runtime.chickenCoop.heroX = cRuinsPre.curX;
-      cRuinsPre.active = false;
-      cRuinsPre.done = true;
-    }
   }
   // Three Co-op Two-Person Action Moments with R. (Bridge Run, Tea-Tray Run, Lantern Toss)!
   if (!runtime.deathSeq) {
