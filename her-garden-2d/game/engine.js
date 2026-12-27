@@ -320,6 +320,13 @@ import {
   interactValleyMechanics,
   stepValleyMechanics,
 } from "./valley_mechanics.js";
+import {
+  collectVisibleLights,
+  createIblLightingState,
+  drawIblAtmospherePass,
+  drawIblLitSprite,
+  sampleSkyEnvironment,
+} from "./ibl_lighting.js";
 
 // Step 1: Adaptive virtual SNES-era resolution (fixed 270px crisp vertical height, width scales smoothly 280..640px across 9:19.5 -> 4:3 -> 16:10 -> 16:9 -> 21:9!).
 let VIRTUAL_W = 480;
@@ -1190,6 +1197,8 @@ const runtime = {
   ripples: [],
   skyLanterns: [],
   valleyMechanics: createValleyMechanicsState(),
+  ibl: createIblLightingState(),
+  iblVisibleLights: [],
   djFireflies: [],
   gramoNoteTimer: 0,
   gramoBanner: "",
@@ -8905,7 +8914,7 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
   }
 
   if (targetCtx === ctx && (runtime.rimLightTimer > 0 || p.x >= 5400)) {
-    const rimStrength = runtime.rimLightTimer > 0 ? Math.min(1.2, 0.55 + runtime.rimLightTimer * 0.4) : 0.48;
+    const rimStrength = runtime.rimLightTimer > 0 ? Math.min(0.55, 0.28 + runtime.rimLightTimer * 0.18) : 0.22;
     drawActorBacklightRim(targetCtx, footX, footY, rimStrength);
   }
   targetCtx.save();
@@ -8923,9 +8932,19 @@ function drawPoppy(targetCtx, camX, withEmote = true, withUmbrella = true) {
     Math.abs(p.vx) < 28;
   if (useExtMove) {
     const extCol = runtime.microAnim.itemHoldTimer > 0.36 ? 0 : 1;
-    targetCtx.drawImage(imgs.interactExt, extCol * DOLL_SIZE, 1 * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
+    if (targetCtx === ctx) {
+      drawIblLitSprite(targetCtx, imgs.interactExt, extCol * DOLL_SIZE, 1 * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, p.x, p.y, p.facing >= 0 ? 1 : -1, runtime.ibl, runtime.iblVisibleLights);
+    } else {
+      targetCtx.drawImage(imgs.interactExt, extCol * DOLL_SIZE, 1 * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
+    }
   } else if (useFx) {
-    targetCtx.drawImage(poppyFxCanvas, -24, -42);
+    if (targetCtx === ctx) {
+      drawIblLitSprite(targetCtx, poppyFxCanvas, 0, 0, DOLL_SIZE, DOLL_SIZE, -24, -42, p.x, p.y, p.facing >= 0 ? 1 : -1, runtime.ibl, runtime.iblVisibleLights);
+    } else {
+      targetCtx.drawImage(poppyFxCanvas, -24, -42);
+    }
+  } else if (targetCtx === ctx) {
+    drawIblLitSprite(targetCtx, poppySheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, p.x, p.y, p.facing >= 0 ? 1 : -1, runtime.ibl, runtime.iblVisibleLights);
   } else {
     targetCtx.drawImage(poppySheet, col * DOLL_SIZE, row * DOLL_SIZE, DOLL_SIZE, DOLL_SIZE, -24, -42, DOLL_SIZE, DOLL_SIZE);
   }
@@ -9603,10 +9622,10 @@ function drawTerrain(camX) {
 
 function drawLighting(camX) {
   const prog = Math.max(0, Math.min(1, camX / (WORLD_WIDTH - VIRTUAL_W)));
-  // Smooth crossfaded seasonal ambient tint (zero jarring jumps across biome borders!).
+  // Smooth crossfaded seasonal ambient tint (dialed softly beneath live sky IBL so colors stay luminous!).
   const [tr, tg, tb, ta] = runtime.seasonTint;
   if (ta > 0.004) {
-    ctx.fillStyle = `rgba(${Math.round(tr)}, ${Math.round(tg)}, ${Math.round(tb)}, ${ta.toFixed(3)})`;
+    ctx.fillStyle = `rgba(${Math.round(tr)}, ${Math.round(tg)}, ${Math.round(tb)}, ${(ta * 0.62).toFixed(3)})`;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
   }
   if (runtime.rainAlpha > 0.02) {
@@ -9648,6 +9667,8 @@ function drawLighting(camX) {
     punch(runtime.player.x - camX, runtime.player.y - 22, runtime.stats.sidequestsDone.has("sq-lanterns") ? 96 : 50);
     ctx.drawImage(lightCanvas, 0, 0);
   }
+  // Live sky-sampled image-based atmosphere: hemisphere bounce, sun/moon key shaft & colored lantern spill!
+  drawIblAtmospherePass(ctx, VIRTUAL_W, VIRTUAL_H, runtime.ibl, runtime.iblVisibleLights, runtime.rainAlpha);
   if (prog > 0.30) {
     for (const ff of runtime.fireflies) {
       const alpha = 0.4 + 0.55 * Math.sin(runtime.time * ff.speed * 2 + ff.phase);
@@ -9787,6 +9808,19 @@ function render() {
     ctx.strokeRect(Math.round(px - w / 2) + 0.5, py - 8.5, w - 1, 8);
     drawPixelText(ctx, Math.round(px - (win.label.length * 4) / 2), py - 7, win.label, PAL.goldGlow, PAL.inkDeep);
   };
+
+  // Sample live sky image-based lighting (IBL) and gather visible colored emitters once per frame.
+  const iblTodKey = TOD_MODES[runtime.stats.todModeIdx]?.id || "auto";
+  const iblBiomeId = biomeAt(runtime.player.x)?.id || "meadow";
+  sampleSkyEnvironment(runtime.ibl, drawBlendedSky, VIRTUAL_W, VIRTUAL_H, iblTodKey, camX, iblBiomeId, runtime.rainAlpha || 0);
+  runtime.iblVisibleLights = collectVisibleLights(runtime, camX, VIRTUAL_W, {
+    letters: LETTERS,
+    memoryStars: MEMORY_STARS,
+    echoPedestals: ECHO_PEDESTALS,
+    fireflyJars: FIREFLY_JARS,
+    marketStalls: MARKET_STALLS,
+    marketArches: MARKET_ARCHES,
+  });
 
   drawBackdrop(ctx, camX);
   drawCourseBackdrops(camX);
@@ -11502,7 +11536,7 @@ function render() {
     ctx.globalAlpha = Math.max(0, Math.min(1, c.edgeFade ?? 1));
     ctx.translate(cx, Math.round(c.curY ?? c.y) + cBreathY + flinchHopY);
     ctx.scale(c.facing < 0 ? -1 : 1, 1);
-    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    drawIblLitSprite(ctx, imgs.companion, fi * 48, 0, 48, 48, -24, -42, c.curX, c.curY ?? c.y, c.facing < 0 ? -1 : 1, runtime.ibl, runtime.iblVisibleLights);
     if (c.pose === "rain_umbrella" && imgs.umbrellaSheet && c.umbrellaProg > 0.04) {
       const cFrame = Math.min(5, Math.floor(c.umbrellaProg * 5.99));
       // Lean the red umbrella canopy +11px forward toward Poppy whenever she shelters beside R.!
@@ -11688,7 +11722,7 @@ function render() {
     ctx.save();
     ctx.translate(cx, baseY + swayY);
     ctx.scale(facingTowardPoppy, 1);
-    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    drawIblLitSprite(ctx, imgs.companion, fi * 48, 0, 48, 48, -24, -42, cs.compX, baseY, facingTowardPoppy, runtime.ibl, runtime.iblVisibleLights);
     // Consistent scraped-hand band-aid souvenir matching dog_boss.js!
     if (runtime.stats.memory?.rBandaid) {
       ctx.fillStyle = "#f2c6a0";
@@ -11964,7 +11998,14 @@ function render() {
       ctx.save();
       ctx.translate(hx, Math.round(oh.y - (oh.reactOffset || 0)));
       ctx.scale(oh.facing >= 0 ? 1 : -1, 1);
-      drawCompanionWithWeather(ctx, imgs.companion, fi, oh.dirt, oh.wetness, -24, -42);
+      drawCompanionWithWeather(ctx, imgs.companion, fi, oh.dirt, oh.wetness, -24, -42, {
+        state: runtime.ibl,
+        lights: runtime.iblVisibleLights,
+        drawFn: drawIblLitSprite,
+        worldX: oh.x,
+        worldY: oh.y,
+        facing: oh.facing >= 0 ? 1 : -1,
+      });
       ctx.restore();
       if (oh.line && oh.lineTimer > 0) {
         activeBubbles.push({
@@ -11990,7 +12031,7 @@ function render() {
     ctx.save();
     ctx.translate(cx, 208);
     ctx.scale(op.phase === "exit" ? 1 : -1, 1);
-    ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+    drawIblLitSprite(ctx, imgs.companion, fi * 48, 0, 48, 48, -24, -42, op.compX, 208, op.phase === "exit" ? 1 : -1, runtime.ibl, runtime.iblVisibleLights);
     // Consistent scraped-hand band-aid souvenir matching dog_boss.js!
     if (runtime.stats.memory?.rBandaid) {
       ctx.fillStyle = "#f2c6a0";
@@ -12108,7 +12149,7 @@ function render() {
       ctx.save();
       ctx.translate(cx, 192 + csBreathY);
       ctx.scale(cs.companionFacing ?? -1, 1);
-      ctx.drawImage(imgs.companion, fi * 48, 0, 48, 48, -24, -42, 48, 48);
+      drawIblLitSprite(ctx, imgs.companion, fi * 48, 0, 48, 48, -24, -42, cs.companionX, 192, cs.companionFacing ?? -1, runtime.ibl, runtime.iblVisibleLights);
       if (runtime.stats.memory?.rBandaid) {
         ctx.fillStyle = "#f2c6a0";
         ctx.fillRect(5, -16, 4, 2);
@@ -12159,7 +12200,8 @@ function render() {
       runtime.time,
       activeBubbles,
       PERSONAL_CONFIG.yourName || "R.",
-      Boolean(runtime.stats.memory?.rBandaid)
+      Boolean(runtime.stats.memory?.rBandaid),
+      { state: runtime.ibl, lights: runtime.iblVisibleLights, drawFn: drawIblLitSprite }
     );
   }
 
