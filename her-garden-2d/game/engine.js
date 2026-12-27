@@ -62,6 +62,7 @@ import {
   courseAt,
   groundSpanAt,
   groundYAt,
+  mudZoneAt,
   puddleAt,
   surfaceTypeAt,
   waterZoneAt,
