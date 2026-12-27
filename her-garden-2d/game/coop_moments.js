@@ -276,8 +276,8 @@ export function isAnyCoopMomentShowingHero(cm, player) {
   const px = Number(player.x || 0);
   const py = Number(player.y || 192);
   const br = cm.bridge;
-  // Single mutex threshold: only claim R. AFTER passing the waterfall gorge (3340+) so he never vanishes at Gust-Tunnel!
-  if (br && !br.exited && (br.active || (!br.done && px >= 3340 && px <= BRIDGE_RUN.x1 + 160) || (br.done && Math.abs(px - br.heroX) < 180) || (px >= 3340 && px <= BRIDGE_RUN.x1 + 170))) {
+  // Only claim R. once the bridge run actually starts or right after landing (never teleport him onto the tiny 3360..3420 ledge before!).
+  if (br && !br.exited && (br.active || (br.done && Math.abs(px - br.heroX) < 180))) {
     return { x: br.heroX, y: br.heroY ?? BRIDGE_RUN.groundY, dir: br.heroDir ?? 1, owner: "bridge" };
   }
   const tea = cm.tea;
@@ -1556,9 +1556,7 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
     }
     const bridgeOwnsHeroNow = Boolean(
       br.active
-      || (!br.done && player.x >= 3340 && player.x <= BRIDGE_RUN.x1 + 160)
-      || (br.done && Math.abs(player.x - br.heroX) < 180)
-      || (player.x >= 3340 && player.x <= BRIDGE_RUN.x1 + 170)
+      || (br.done && !br.exited && Math.abs(player.x - br.heroX) < 180)
     );
     if (!hideHero && !br.exited && bridgeOwnsHeroNow) {
       if (actSheet) {

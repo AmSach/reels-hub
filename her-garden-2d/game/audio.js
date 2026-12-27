@@ -1,115 +1,264 @@
-// Soothing Studio-Ghibli / C418-inspired procedural Web Audio soundscape.
-// Features: generated stereo hall reverb, warm low-pass master bus, soft limiter,
-// layered felt-piano voices, slow breathing string pads, gentle chord progressions
-// unique to every biome, sparse unhurried melody phrasing, and natural breeze ambience.
+// Expressive Studio-Ghibli / C418 / Yiruma-inspired adaptive Web Audio piano engine.
+// Features: concert/felt piano synthesis with stretched wire harmonics, hammer thump,
+// stereo keyboard panning, velocity-scaled brightness, 3 harmonic sections per biome (96 chords),
+// independent left-hand accompaniment + right-hand improvising melody, motif anti-repetition ring,
+// and real-time slow/mid/fast tempo & pedal adaptation driven by live gameplay intensity.
 // Zero external MP3 dependencies; unlocks strictly after user gesture.
 
-const BIOME_PROGRESSIONS = {
-  // Each progression has 4 warm 7th/9th chords: { pad: [Hz...], melody: [Hz...] }
+const BIOME_SECTIONS = {
+  // Each biome holds 3 distinct 4-chord sections (A, B, C) for 12-chord evolving journeys.
+  // Fields: bass (left-hand root Hz), pad (chord voicings Hz), arp (broken-chord Hz), scale (melody Hz).
   meadow: [
-    // Fmaj7 -> Dm9 -> Bbmaj7 -> C6 (bright sunlit spring nostalgia)
-    { pad: [174.61, 220.0, 261.63, 329.63], melody: [349.23, 440.0, 523.25, 659.25, 698.46, 880.0] },
-    { pad: [146.83, 220.0, 261.63, 329.63], melody: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25] },
-    { pad: [116.54, 174.61, 220.0, 293.66], melody: [349.23, 392.0, 440.0, 523.25, 587.33, 698.46] },
-    { pad: [130.81, 196.0, 220.0, 261.63], melody: [329.63, 392.0, 440.0, 523.25, 587.33, 783.99] },
+    // A: Fmaj9 -> Dm9 -> Bbmaj7 -> C6 (sunlit spring opening)
+    [
+      { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [174.61, 261.63, 329.63, 392.0], scale: [349.23, 392.0, 440.0, 523.25, 587.33, 659.25, 698.46, 880.0] },
+      { bass: 73.42, pad: [146.83, 220.0, 261.63, 329.63], arp: [146.83, 220.0, 293.66, 329.63], scale: [293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99] },
+      { bass: 116.54, pad: [116.54, 174.61, 220.0, 293.66], arp: [116.54, 174.61, 233.08, 293.66], scale: [349.23, 392.0, 440.0, 466.16, 523.25, 587.33, 698.46, 783.99] },
+      { bass: 130.81, pad: [130.81, 196.0, 220.0, 261.63], arp: [130.81, 196.0, 261.63, 329.63], scale: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0] },
+    ],
+    // B: Am7 -> Dm9 -> Gm9 -> C13sus4 (gentle afternoon drift)
+    [
+      { bass: 110.0, pad: [164.81, 196.0, 261.63, 329.63], arp: [110.0, 164.81, 246.94, 261.63], scale: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25, 783.99] },
+      { bass: 73.42, pad: [146.83, 174.61, 261.63, 329.63], arp: [146.83, 220.0, 261.63, 349.23], scale: [329.63, 349.23, 440.0, 523.25, 587.33, 659.25, 783.99] },
+      { bass: 98.0, pad: [146.83, 174.61, 233.08, 293.66], arp: [98.0, 174.61, 233.08, 293.66], scale: [293.66, 349.23, 392.0, 440.0, 466.16, 587.33, 698.46] },
+      { bass: 130.81, pad: [174.61, 233.08, 293.66, 329.63], arp: [130.81, 196.0, 233.08, 349.23], scale: [349.23, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99] },
+    ],
+    // C: Bbmaj7 -> C/Bb -> Am7 -> Dm9 (warm sunlit sigh returning home)
+    [
+      { bass: 116.54, pad: [174.61, 220.0, 261.63, 293.66], arp: [116.54, 174.61, 220.0, 349.23], scale: [349.23, 440.0, 466.16, 523.25, 587.33, 698.46, 880.0] },
+      { bass: 116.54, pad: [196.0, 261.63, 329.63, 392.0], arp: [116.54, 196.0, 261.63, 329.63], scale: [329.63, 392.0, 466.16, 523.25, 659.25, 783.99] },
+      { bass: 110.0, pad: [164.81, 220.0, 261.63, 329.63], arp: [110.0, 196.0, 261.63, 329.63], scale: [329.63, 392.0, 440.0, 523.25, 659.25, 783.99] },
+      { bass: 73.42, pad: [146.83, 220.0, 261.63, 329.63], arp: [146.83, 220.0, 293.66, 392.0], scale: [293.66, 349.23, 392.0, 440.0, 523.25, 587.33, 659.25] },
+    ],
   ],
   cliffside: [
-    // Gmaj7 -> Em9 -> Cmaj7 -> D9sus4 (airy sky-ridge wonder)
-    { pad: [196.0, 246.94, 293.66, 369.99], melody: [392.0, 493.88, 587.33, 739.99, 783.99] },
-    { pad: [164.81, 246.94, 293.66, 369.99], melody: [369.99, 392.0, 493.88, 587.33, 659.25] },
-    { pad: [130.81, 196.0, 246.94, 329.63], melody: [392.0, 493.88, 523.25, 659.25, 783.99] },
-    { pad: [146.83, 196.0, 261.63, 329.63], melody: [329.63, 392.0, 440.0, 523.25, 587.33] },
+    // A: Gmaj9 -> Em9 -> Cmaj7 -> D9sus4 (airy ridge wind)
+    [
+      { bass: 98.0, pad: [196.0, 246.94, 293.66, 369.99], arp: [98.0, 196.0, 293.66, 369.99], scale: [392.0, 440.0, 493.88, 587.33, 659.25, 739.99, 783.99, 987.77] },
+      { bass: 82.41, pad: [164.81, 246.94, 293.66, 369.99], arp: [82.41, 164.81, 246.94, 329.63], scale: [329.63, 369.99, 392.0, 493.88, 587.33, 659.25, 739.99] },
+      { bass: 130.81, pad: [130.81, 196.0, 246.94, 329.63], arp: [130.81, 196.0, 246.94, 329.63], scale: [392.0, 440.0, 493.88, 523.25, 659.25, 783.99, 987.77] },
+      { bass: 73.42, pad: [146.83, 196.0, 261.63, 329.63], arp: [73.42, 146.83, 220.0, 293.66], scale: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99] },
+    ],
+    // B: Bm7 -> Em7 -> Am9 -> D11 (soaring kites over valley)
+    [
+      { bass: 123.47, pad: [185.0, 220.0, 293.66, 369.99], arp: [123.47, 185.0, 246.94, 329.63], scale: [369.99, 392.0, 493.88, 587.33, 659.25, 739.99] },
+      { bass: 82.41, pad: [164.81, 196.0, 246.94, 329.63], arp: [82.41, 164.81, 246.94, 293.66], scale: [329.63, 392.0, 440.0, 493.88, 587.33, 739.99] },
+      { bass: 110.0, pad: [164.81, 196.0, 246.94, 261.63], arp: [110.0, 164.81, 246.94, 329.63], scale: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25, 783.99] },
+      { bass: 73.42, pad: [146.83, 196.0, 261.63, 329.63], arp: [146.83, 220.0, 261.63, 369.99], scale: [369.99, 392.0, 440.0, 493.88, 587.33, 739.99] },
+    ],
+    // C: Cmaj7 -> D/C -> Bm7 -> Em9 (gliding descent toward canyon)
+    [
+      { bass: 130.81, pad: [196.0, 246.94, 329.63, 392.0], arp: [130.81, 196.0, 261.63, 329.63], scale: [392.0, 493.88, 523.25, 587.33, 659.25, 783.99] },
+      { bass: 130.81, pad: [146.83, 220.0, 293.66, 369.99], arp: [130.81, 220.0, 293.66, 369.99], scale: [369.99, 440.0, 493.88, 587.33, 739.99] },
+      { bass: 123.47, pad: [185.0, 246.94, 293.66, 369.99], arp: [123.47, 185.0, 293.66, 369.99], scale: [369.99, 392.0, 493.88, 587.33, 659.25, 739.99] },
+      { bass: 82.41, pad: [164.81, 246.94, 293.66, 369.99], arp: [82.41, 164.81, 246.94, 369.99], scale: [329.63, 369.99, 392.0, 493.88, 587.33, 739.99] },
+    ],
   ],
   orchard: [
-    // Dmaj9 -> Bm7 -> Gmaj7 -> A6 (golden autumn hearth warmth)
-    { pad: [146.83, 220.0, 277.18, 329.63], melody: [369.99, 440.0, 554.37, 587.33, 659.25] },
-    { pad: [123.47, 185.0, 220.0, 293.66], melody: [329.63, 369.99, 440.0, 493.88, 587.33] },
-    { pad: [196.0, 246.94, 293.66, 369.99], melody: [369.99, 392.0, 493.88, 587.33, 739.99] },
-    { pad: [110.0, 164.81, 220.0, 277.18], melody: [329.63, 369.99, 440.0, 554.37, 659.25] },
+    // A: Dmaj9 -> Bm9 -> Gmaj7 -> A6 (golden autumn cider warmth)
+    [
+      { bass: 73.42, pad: [146.83, 220.0, 277.18, 329.63], arp: [146.83, 220.0, 277.18, 369.99], scale: [369.99, 440.0, 493.88, 554.37, 587.33, 659.25, 739.99] },
+      { bass: 123.47, pad: [123.47, 185.0, 220.0, 293.66], arp: [123.47, 185.0, 246.94, 293.66], scale: [329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99] },
+      { bass: 98.0, pad: [196.0, 246.94, 293.66, 369.99], arp: [98.0, 196.0, 246.94, 369.99], scale: [369.99, 392.0, 440.0, 493.88, 587.33, 739.99, 880.0] },
+      { bass: 110.0, pad: [110.0, 164.81, 220.0, 277.18], arp: [110.0, 164.81, 246.94, 277.18], scale: [329.63, 369.99, 440.0, 554.37, 587.33, 659.25, 739.99] },
+    ],
+    // B: F#m7 -> Bm7 -> Em9 -> A13sus4 (lively village cider dance)
+    [
+      { bass: 92.5, pad: [185.0, 220.0, 277.18, 329.63], arp: [92.5, 185.0, 220.0, 329.63], scale: [329.63, 369.99, 440.0, 493.88, 554.37, 659.25] },
+      { bass: 123.47, pad: [185.0, 220.0, 293.66, 329.63], arp: [123.47, 185.0, 220.0, 293.66], scale: [293.66, 369.99, 440.0, 493.88, 587.33, 659.25] },
+      { bass: 82.41, pad: [164.81, 196.0, 246.94, 329.63], arp: [82.41, 164.81, 246.94, 369.99], scale: [329.63, 369.99, 392.0, 493.88, 587.33, 659.25] },
+      { bass: 110.0, pad: [146.83, 196.0, 246.94, 277.18], arp: [110.0, 196.0, 246.94, 329.63], scale: [329.63, 369.99, 440.0, 493.88, 587.33, 739.99] },
+    ],
+    // C: Gmaj7 -> A/G -> F#m7 -> Bm9 (warm sunset walk)
+    [
+      { bass: 98.0, pad: [196.0, 246.94, 293.66, 369.99], arp: [98.0, 196.0, 293.66, 369.99], scale: [369.99, 392.0, 493.88, 554.37, 587.33, 739.99] },
+      { bass: 98.0, pad: [164.81, 220.0, 277.18, 329.63], arp: [98.0, 164.81, 220.0, 277.18], scale: [329.63, 369.99, 440.0, 554.37, 659.25] },
+      { bass: 92.5, pad: [185.0, 220.0, 277.18, 329.63], arp: [92.5, 185.0, 277.18, 329.63], scale: [329.63, 369.99, 440.0, 554.37, 659.25] },
+      { bass: 123.47, pad: [185.0, 220.0, 293.66, 369.99], arp: [123.47, 185.0, 293.66, 369.99], scale: [329.63, 369.99, 440.0, 493.88, 587.33, 739.99] },
+    ],
   ],
   bamboo: [
-    // Am9 -> Fmaj7 -> Dm9 -> Em7 (calm misty bamboo lullaby)
-    { pad: [110.0, 164.81, 196.0, 246.94], melody: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25] },
-    { pad: [174.61, 220.0, 261.63, 329.63], melody: [329.63, 349.23, 440.0, 523.25, 659.25] },
-    { pad: [146.83, 220.0, 261.63, 329.63], melody: [293.66, 329.63, 392.0, 440.0, 523.25] },
-    { pad: [164.81, 196.0, 246.94, 293.66], melody: [293.66, 329.63, 392.0, 493.88, 587.33] },
+    // A: Am9 -> Fmaj7 -> Dm9 -> Em7 (misty bamboo woodwind feel)
+    [
+      { bass: 110.0, pad: [110.0, 164.81, 196.0, 246.94], arp: [110.0, 164.81, 246.94, 261.63], scale: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25, 783.99] },
+      { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [87.31, 174.61, 220.0, 329.63], scale: [329.63, 349.23, 440.0, 523.25, 587.33, 659.25] },
+      { bass: 73.42, pad: [146.83, 220.0, 261.63, 329.63], arp: [73.42, 146.83, 220.0, 261.63], scale: [293.66, 329.63, 392.0, 440.0, 523.25, 587.33] },
+      { bass: 82.41, pad: [164.81, 196.0, 246.94, 293.66], arp: [82.41, 164.81, 196.0, 293.66], scale: [293.66, 329.63, 392.0, 493.88, 587.33, 659.25] },
+    ],
+    // B: Fmaj9 -> G6 -> Em7 -> Am9 (firefly chase awakening)
+    [
+      { bass: 87.31, pad: [174.61, 220.0, 261.63, 392.0], arp: [87.31, 174.61, 261.63, 329.63], scale: [349.23, 392.0, 440.0, 523.25, 659.25, 783.99] },
+      { bass: 98.0, pad: [196.0, 246.94, 293.66, 329.63], arp: [98.0, 196.0, 246.94, 329.63], scale: [329.63, 392.0, 440.0, 493.88, 587.33, 783.99] },
+      { bass: 82.41, pad: [164.81, 196.0, 246.94, 329.63], arp: [82.41, 164.81, 246.94, 392.0], scale: [329.63, 392.0, 440.0, 493.88, 659.25, 783.99] },
+      { bass: 110.0, pad: [164.81, 246.94, 261.63, 329.63], arp: [110.0, 164.81, 261.63, 392.0], scale: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25] },
+    ],
+    // C: Dm9 -> G13sus4 -> Cmaj9 -> E7sus4 (lantern stillness)
+    [
+      { bass: 73.42, pad: [146.83, 220.0, 261.63, 329.63], arp: [146.83, 220.0, 261.63, 349.23], scale: [293.66, 329.63, 392.0, 440.0, 523.25, 659.25] },
+      { bass: 98.0, pad: [174.61, 246.94, 261.63, 329.63], arp: [98.0, 174.61, 246.94, 329.63], scale: [329.63, 392.0, 440.0, 523.25, 587.33, 783.99] },
+      { bass: 130.81, pad: [196.0, 246.94, 293.66, 329.63], arp: [130.81, 196.0, 246.94, 329.63], scale: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25] },
+      { bass: 82.41, pad: [164.81, 220.0, 293.66, 329.63], arp: [82.41, 164.81, 220.0, 293.66], scale: [329.63, 392.0, 440.0, 493.88, 587.33, 659.25] },
+    ],
   ],
   lotus: [
-    // Dm9 -> Bbmaj7 -> Gm9 -> A7sus4 (cozy monsoon rain-on-window)
-    { pad: [146.83, 220.0, 261.63, 329.63], melody: [349.23, 440.0, 523.25, 587.33, 659.25] },
-    { pad: [116.54, 174.61, 220.0, 293.66], melody: [349.23, 440.0, 466.16, 523.25, 587.33] },
-    { pad: [196.0, 233.08, 293.66, 349.23], melody: [349.23, 392.0, 466.16, 523.25, 587.33] },
-    { pad: [110.0, 164.81, 196.0, 293.66], melody: [329.63, 392.0, 440.0, 523.25, 587.33] },
+    // A: Dm9 -> Bbmaj7 -> Gm9 -> A7sus4 (tender rain reflections)
+    [
+      { bass: 73.42, pad: [146.83, 220.0, 261.63, 329.63], arp: [146.83, 220.0, 261.63, 329.63], scale: [349.23, 392.0, 440.0, 523.25, 587.33, 659.25, 698.46] },
+      { bass: 116.54, pad: [116.54, 174.61, 220.0, 293.66], arp: [116.54, 174.61, 220.0, 293.66], scale: [349.23, 440.0, 466.16, 523.25, 587.33, 698.46] },
+      { bass: 98.0, pad: [196.0, 233.08, 293.66, 349.23], arp: [98.0, 174.61, 233.08, 293.66], scale: [349.23, 392.0, 440.0, 466.16, 523.25, 587.33, 659.25] },
+      { bass: 110.0, pad: [110.0, 164.81, 196.0, 293.66], arp: [110.0, 164.81, 220.0, 293.66], scale: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25] },
+    ],
+    // B: Bbmaj7 -> C6 -> Fmaj9 -> A7sus4 (warm umbrella duet)
+    [
+      { bass: 116.54, pad: [174.61, 220.0, 261.63, 293.66], arp: [116.54, 174.61, 233.08, 349.23], scale: [349.23, 392.0, 440.0, 466.16, 523.25, 587.33] },
+      { bass: 130.81, pad: [196.0, 220.0, 261.63, 329.63], arp: [130.81, 196.0, 261.63, 329.63], scale: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25] },
+      { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [87.31, 174.61, 220.0, 349.23], scale: [349.23, 440.0, 523.25, 587.33, 659.25, 698.46] },
+      { bass: 110.0, pad: [164.81, 196.0, 246.94, 293.66], arp: [110.0, 196.0, 261.63, 329.63], scale: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25] },
+    ],
+    // C: Gm9 -> C9 -> Fmaj7 -> Dm9 (last ripples fading)
+    [
+      { bass: 98.0, pad: [174.61, 220.0, 233.08, 293.66], arp: [98.0, 174.61, 233.08, 349.23], scale: [349.23, 392.0, 440.0, 466.16, 587.33, 698.46] },
+      { bass: 130.81, pad: [196.0, 233.08, 293.66, 329.63], arp: [130.81, 196.0, 233.08, 293.66], scale: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25] },
+      { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [87.31, 174.61, 261.63, 329.63], scale: [349.23, 440.0, 523.25, 659.25, 698.46] },
+      { bass: 73.42, pad: [146.83, 220.0, 261.63, 329.63], arp: [146.83, 220.0, 261.63, 349.23], scale: [329.63, 349.23, 440.0, 523.25, 587.33, 659.25] },
+    ],
+  ],
+  glasshouse: [
+    // A: Ebmaj9 -> Cm9 -> Abmaj7 -> Bb9sus4 (warm amber lantern glass)
+    [
+      { bass: 77.78, pad: [155.56, 196.0, 233.08, 293.66], arp: [155.56, 233.08, 293.66, 349.23], scale: [349.23, 392.0, 466.16, 523.25, 587.33, 622.25, 783.99] },
+      { bass: 130.81, pad: [155.56, 196.0, 233.08, 293.66], arp: [130.81, 196.0, 233.08, 311.13], scale: [311.13, 349.23, 392.0, 466.16, 523.25, 587.33, 698.46] },
+      { bass: 103.83, pad: [155.56, 207.65, 261.63, 311.13], arp: [103.83, 155.56, 207.65, 311.13], scale: [311.13, 349.23, 392.0, 466.16, 523.25, 622.25, 783.99] },
+      { bass: 116.54, pad: [174.61, 207.65, 261.63, 311.13], arp: [116.54, 174.61, 233.08, 311.13], scale: [311.13, 349.23, 415.3, 466.16, 523.25, 622.25, 698.46] },
+    ],
+    // B: Gm7 -> Cm9 -> Fm9 -> Bb13sus4 (lively night-market bustle)
+    [
+      { bass: 98.0, pad: [174.61, 233.08, 293.66, 349.23], arp: [98.0, 174.61, 233.08, 311.13], scale: [349.23, 392.0, 466.16, 523.25, 587.33, 698.46] },
+      { bass: 130.81, pad: [196.0, 233.08, 293.66, 311.13], arp: [130.81, 196.0, 233.08, 349.23], scale: [311.13, 392.0, 466.16, 523.25, 587.33, 622.25] },
+      { bass: 87.31, pad: [155.56, 207.65, 261.63, 311.13], arp: [87.31, 174.61, 207.65, 311.13], scale: [311.13, 349.23, 415.3, 466.16, 523.25, 622.25] },
+      { bass: 116.54, pad: [174.61, 207.65, 261.63, 349.23], arp: [116.54, 174.61, 261.63, 311.13], scale: [349.23, 392.0, 466.16, 523.25, 622.25, 698.46] },
+    ],
+    // C: Abmaj7 -> Bb/Ab -> Gm7 -> Cm9 (canal breeze before ruins)
+    [
+      { bass: 103.83, pad: [155.56, 207.65, 261.63, 311.13], arp: [103.83, 155.56, 233.08, 311.13], scale: [311.13, 392.0, 415.3, 466.16, 523.25, 622.25] },
+      { bass: 103.83, pad: [174.61, 233.08, 293.66, 349.23], arp: [103.83, 174.61, 233.08, 293.66], scale: [349.23, 415.3, 466.16, 587.33, 698.46] },
+      { bass: 98.0, pad: [174.61, 233.08, 293.66, 311.13], arp: [98.0, 174.61, 233.08, 349.23], scale: [311.13, 349.23, 392.0, 466.16, 587.33] },
+      { bass: 130.81, pad: [155.56, 196.0, 233.08, 293.66], arp: [130.81, 196.0, 233.08, 293.66], scale: [311.13, 349.23, 392.0, 466.16, 523.25, 622.25] },
+    ],
   ],
   ruins: [
-    // Cmaj9 -> Am9 -> Fmaj7 -> G6 (crystalline twilight frost)
-    { pad: [130.81, 196.0, 246.94, 293.66], melody: [392.0, 493.88, 523.25, 587.33, 659.25, 783.99] },
-    { pad: [110.0, 164.81, 196.0, 246.94], melody: [329.63, 392.0, 493.88, 523.25, 659.25] },
-    { pad: [174.61, 220.0, 261.63, 329.63], melody: [349.23, 440.0, 523.25, 659.25, 698.46] },
-    { pad: [196.0, 246.94, 293.66, 329.63], melody: [392.0, 440.0, 493.88, 587.33, 659.25] },
+    // A: Cmaj9 -> Am9 -> Fmaj9 -> G6 (crystalline twilight frost)
+    [
+      { bass: 130.81, pad: [130.81, 196.0, 246.94, 293.66], arp: [130.81, 196.0, 246.94, 329.63], scale: [392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99] },
+      { bass: 110.0, pad: [110.0, 164.81, 196.0, 246.94], arp: [110.0, 164.81, 196.0, 261.63], scale: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25, 783.99] },
+      { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [87.31, 174.61, 261.63, 329.63], scale: [349.23, 392.0, 440.0, 523.25, 659.25, 698.46] },
+      { bass: 98.0, pad: [196.0, 246.94, 293.66, 329.63], arp: [98.0, 196.0, 246.94, 329.63], scale: [392.0, 440.0, 493.88, 587.33, 659.25, 783.99] },
+    ],
+    // B: Em7 -> Am7 -> Dm9 -> G13sus4 (fog forest hush & clocktower ascent)
+    [
+      { bass: 82.41, pad: [164.81, 196.0, 246.94, 293.66], arp: [82.41, 164.81, 246.94, 329.63], scale: [329.63, 392.0, 493.88, 587.33, 659.25, 783.99] },
+      { bass: 110.0, pad: [164.81, 196.0, 261.63, 329.63], arp: [110.0, 164.81, 246.94, 329.63], scale: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25] },
+      { bass: 73.42, pad: [146.83, 220.0, 261.63, 329.63], arp: [73.42, 146.83, 220.0, 261.63], scale: [293.66, 349.23, 392.0, 440.0, 523.25, 659.25] },
+      { bass: 98.0, pad: [174.61, 246.94, 261.63, 329.63], arp: [98.0, 174.61, 246.94, 329.63], scale: [329.63, 392.0, 440.0, 523.25, 587.33, 783.99] },
+    ],
+    // C: Fmaj7 -> FmMaj7 -> Em7 -> Am9 (bittersweet borrowed minor ache!)
+    [
+      { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [87.31, 174.61, 220.0, 329.63], scale: [349.23, 440.0, 523.25, 587.33, 659.25, 698.46] },
+      { bass: 87.31, pad: [174.61, 207.65, 261.63, 329.63], arp: [87.31, 174.61, 207.65, 329.63], scale: [329.63, 415.3, 523.25, 587.33, 659.25] },
+      { bass: 82.41, pad: [164.81, 196.0, 246.94, 329.63], arp: [82.41, 164.81, 246.94, 329.63], scale: [329.63, 392.0, 493.88, 587.33, 659.25, 783.99] },
+      { bass: 110.0, pad: [164.81, 196.0, 246.94, 329.63], arp: [110.0, 164.81, 246.94, 329.63], scale: [329.63, 392.0, 440.0, 493.88, 523.25, 659.25] },
+    ],
   ],
   shrine: [
-    // Emaj9 -> C#m9 -> Amaj7 -> B9sus4 (tender moonlit wishing tree)
-    { pad: [164.81, 246.94, 311.13, 369.99], melody: [415.3, 493.88, 622.25, 659.25, 739.99] },
-    { pad: [138.59, 207.65, 246.94, 311.13], melody: [369.99, 415.3, 493.88, 554.37, 622.25] },
-    { pad: [110.0, 164.81, 207.65, 277.18], melody: [329.63, 415.3, 440.0, 554.37, 659.25] },
-    { pad: [123.47, 185.0, 220.0, 329.63], melody: [369.99, 415.3, 493.88, 554.37, 659.25] },
+    // A: Emaj9 -> C#m9 -> Amaj7 -> B9sus4 (luminous moonlit wishing tree)
+    [
+      { bass: 82.41, pad: [164.81, 246.94, 311.13, 369.99], arp: [82.41, 164.81, 246.94, 311.13], scale: [329.63, 369.99, 415.3, 493.88, 622.25, 659.25, 739.99, 830.61] },
+      { bass: 138.59, pad: [138.59, 207.65, 246.94, 311.13], arp: [138.59, 207.65, 246.94, 329.63], scale: [329.63, 369.99, 415.3, 493.88, 554.37, 622.25, 739.99] },
+      { bass: 110.0, pad: [110.0, 164.81, 207.65, 277.18], arp: [110.0, 164.81, 207.65, 329.63], scale: [329.63, 415.3, 440.0, 493.88, 554.37, 659.25, 739.99] },
+      { bass: 123.47, pad: [123.47, 185.0, 220.0, 329.63], arp: [123.47, 185.0, 246.94, 329.63], scale: [369.99, 415.3, 493.88, 554.37, 622.25, 659.25, 739.99] },
+    ],
+    // B: G#m7 -> C#m9 -> F#m9 -> B13sus4 (swelling heart before the ask)
+    [
+      { bass: 103.83, pad: [185.0, 246.94, 311.13, 369.99], arp: [103.83, 185.0, 246.94, 311.13], scale: [369.99, 415.3, 493.88, 622.25, 659.25, 739.99] },
+      { bass: 138.59, pad: [207.65, 246.94, 311.13, 329.63], arp: [138.59, 207.65, 246.94, 329.63], scale: [329.63, 369.99, 415.3, 493.88, 554.37, 659.25] },
+      { bass: 92.5, pad: [185.0, 220.0, 277.18, 329.63], arp: [92.5, 185.0, 220.0, 329.63], scale: [329.63, 369.99, 440.0, 493.88, 554.37, 659.25] },
+      { bass: 123.47, pad: [164.81, 220.0, 277.18, 369.99], arp: [123.47, 185.0, 220.0, 329.63], scale: [369.99, 415.3, 493.88, 554.37, 659.25, 830.61] },
+    ],
+    // C: Amaj9 -> B/A -> G#m7 -> C#m9 (forever pier calm resolution)
+    [
+      { bass: 110.0, pad: [164.81, 207.65, 246.94, 277.18], arp: [110.0, 164.81, 207.65, 329.63], scale: [329.63, 415.3, 440.0, 493.88, 554.37, 659.25] },
+      { bass: 110.0, pad: [185.0, 246.94, 311.13, 369.99], arp: [110.0, 185.0, 246.94, 311.13], scale: [369.99, 415.3, 493.88, 622.25, 739.99] },
+      { bass: 103.83, pad: [185.0, 246.94, 311.13, 369.99], arp: [103.83, 185.0, 246.94, 369.99], scale: [369.99, 415.3, 493.88, 622.25, 659.25] },
+      { bass: 138.59, pad: [164.81, 207.65, 246.94, 329.63], arp: [138.59, 207.65, 246.94, 329.63], scale: [329.63, 369.99, 415.3, 493.88, 622.25, 659.25] },
+    ],
   ],
 };
 
-// Distinct track styles so switching the Gramophone or indoor Vinyl feels unmistakable!
+// Backward-compatible section-A view for gramophone previews and external refs.
+const BIOME_PROGRESSIONS = Object.fromEntries(
+  Object.entries(BIOME_SECTIONS).map(([biomeKey, sections]) => [
+    biomeKey,
+    sections[0].map((chord) => ({ pad: chord.pad, melody: chord.scale })),
+  ])
+);
+
+// Distinct track styles when switching the Gramophone or indoor Vinyl explicitly.
 const TRACK_PROFILES = {
   meadow: {
-    // Bright sunlit morning waltz: warm celesta-like piano, brisk lilting 3/4 feel.
-    stepSec: 0.42,
+    stepSec: 0.40,
     padSec: 3.8,
-    padGain: 0.028,
-    melodyGain: 0.068,
-    bassGain: 0.048,
-    fifthGain: 0.028,
-    voice: "celesta",
-    pattern: [0, 2, 4, 5, 4, 2, 3, 2, 0, null, 2, 4],
-    rainBed: 0,
-    octaveShift: 1,
-    graceChance: 0.35,
-  },
-  lotus: {
-    // Cozy rainy lo-fi jazz: warm mellow rhodes chords, lazy swung groove, gentle rain bed anywhere!
-    stepSec: 0.56,
-    padSec: 4.8,
-    padGain: 0.032,
-    melodyGain: 0.056,
-    bassGain: 0.054,
-    fifthGain: 0.024,
-    voice: "rhodes",
-    pattern: [0, null, 2, 1, null, 3, 4, 2, null, 1, 0, null],
-    rainBed: 0.42,
-    octaveShift: 1,
-    graceChance: 0.25,
-  },
-  shrine: {
-    // Sparkling midnight music-box: crystalline bell tones floating an octave up over soft velvet pad.
-    stepSec: 0.36,
-    padSec: 5.0,
     padGain: 0.024,
     melodyGain: 0.064,
-    bassGain: 0.036,
+    bassGain: 0.044,
+    fifthGain: 0.026,
+    voice: "celesta",
+    rainBed: 0,
+    octaveShift: 1,
+    graceChance: 0.36,
+  },
+  lotus: {
+    stepSec: 0.52,
+    padSec: 4.8,
+    padGain: 0.028,
+    melodyGain: 0.056,
+    bassGain: 0.05,
     fifthGain: 0.022,
+    voice: "rhodes",
+    rainBed: 0.42,
+    octaveShift: 1,
+    graceChance: 0.28,
+  },
+  shrine: {
+    stepSec: 0.36,
+    padSec: 5.0,
+    padGain: 0.022,
+    melodyGain: 0.062,
+    bassGain: 0.036,
+    fifthGain: 0.02,
     voice: "musicbox",
-    pattern: [0, 4, 2, 4, 3, 4, 1, 4, 2, 3, 4, null],
     rainBed: 0,
     octaveShift: 2,
-    graceChance: 0.4,
+    graceChance: 0.42,
   },
 };
 
-// Gentle felt-piano phrasing patterns (null = natural breathing rest!).
-const PHRASE_PATTERNS = [
-  [0, null, 2, 4, null, 3, 2, null],
-  [2, 4, null, 3, 1, null, 2, null],
-  [0, 1, 2, null, 4, null, 3, null],
-  [4, null, 3, 2, 0, null, 2, null],
-];
+function clampNumber(val, low, high) {
+  return Math.max(low, Math.min(high, val));
+}
+
+function fitPianoRegister(freqHz, minHz = 240, maxHz = 1280) {
+  // Step 1: Fold octave gently so improvised melodies never poke shrill or disappear into mud.
+  let adjusted = Number(freqHz) || 440;
+  while (adjusted > maxHz) adjusted *= 0.5;
+  while (adjusted < minHz) adjusted *= 2.0;
+  return adjusted;
+}
+
+function stereoPanForFreq(freqHz) {
+  // Step 1: Map piano key pitch from low-left (-0.38) to high-right (+0.38) like a real bench.
+  const norm = clampNumber((Math.log2(Math.max(55, freqHz) / 65.41)) / 4.8, 0, 1);
+  return (norm - 0.5) * 0.76;
+}
 
 export class GardenAudio {
   constructor() {
@@ -120,10 +269,21 @@ export class GardenAudio {
     this.reverbSend = null;
     this.masterGain = null;
     this.musicTimer = 0.2;
+    this.leftHandTimer = 0.05;
     this.padTimer = 0.05;
     this.stepIdx = 0;
     this.chordIdx = 0;
+    this.sectionIdx = 0;
+    this.barCount = 0;
+    this.leftStepIdx = 0;
     this.patternIdx = 0;
+    this.variationSeed = 0;
+    this.melodyCursor = 2;
+    this.melodyDirection = 1;
+    this.currentEnergy = 0.22;
+    this.recentMotifs = [];
+    this.currentMotif = [];
+    this.lastChordHz = 0;
     this.lastMusicKey = "";
     this.rainNode = null;
     this.rainGain = null;
@@ -164,11 +324,11 @@ export class GardenAudio {
         const ctx = new AudioCtx();
         this.ctx = ctx;
 
-        // Warm master low-pass + soft compressor so audio stays silky & fatigue-free on headphones.
+        // Warm master low-pass + soft compressor: allows bright fast piano sparkle while staying silky.
         const masterLP = ctx.createBiquadFilter();
         masterLP.type = "lowpass";
-        masterLP.frequency.value = 2650;
-        masterLP.Q.value = 0.55;
+        masterLP.frequency.value = 3900;
+        masterLP.Q.value = 0.5;
 
         const limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -2;
@@ -303,21 +463,26 @@ export class GardenAudio {
     }
   }
 
-  _feltPiano(freq, duration = 2.4, velocity = 0.042, delay = 0) {
-    // Warm layered felt-piano note: soft sine body + detuned gentle overtone + damped hammer click.
+  _feltPiano(freq, duration = 2.4, velocity = 0.042, delay = 0, opts = null) {
+    // Acoustic-inspired piano voice: stretched wire partials, brightness-by-velocity filter,
+    // soft felt-hammer transient, and stereo bench panning (bass left, treble right).
     if (this.muted || !this.ctx || !this.musicBus || this.ctx.state !== "running") return;
     const now = this.ctx.currentTime + delay;
+    const brightness = clampNumber(opts?.brightness ?? this.currentEnergy ?? 0.3, 0, 1);
+    const attackSec = 0.026 - brightness * 0.017;
 
     const noteFilter = this.ctx.createBiquadFilter();
     noteFilter.type = "lowpass";
-    noteFilter.frequency.setValueAtTime(Math.min(2200, freq * 3.8), now);
-    noteFilter.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 1.4), now + duration * 0.8);
+    const cutoffStart = Math.min(4300, freq * (2.4 + brightness * 2.8));
+    const cutoffEnd = Math.max(320, freq * (1.2 + brightness * 0.45));
+    noteFilter.frequency.setValueAtTime(cutoffStart, now);
+    noteFilter.frequency.exponentialRampToValueAtTime(cutoffEnd, now + Math.max(0.25, duration * 0.72));
 
     const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0.0006, now);
-    env.gain.linearRampToValueAtTime(velocity, now + 0.028);
-    env.gain.exponentialRampToValueAtTime(velocity * 0.34, now + duration * 0.32);
-    env.gain.exponentialRampToValueAtTime(0.0006, now + duration);
+    env.gain.setValueAtTime(0.0005, now);
+    env.gain.linearRampToValueAtTime(velocity, now + Math.max(0.007, attackSec));
+    env.gain.exponentialRampToValueAtTime(velocity * 0.38, now + duration * 0.24);
+    env.gain.exponentialRampToValueAtTime(0.0005, now + duration);
 
     const oscBody = this.ctx.createOscillator();
     oscBody.type = "sine";
@@ -325,31 +490,72 @@ export class GardenAudio {
 
     const oscWarm = this.ctx.createOscillator();
     oscWarm.type = "triangle";
-    oscWarm.frequency.setValueAtTime(freq * 1.0018, now);
+    oscWarm.frequency.setValueAtTime(freq * 1.0014, now);
     const warmGain = this.ctx.createGain();
-    warmGain.gain.value = 0.24;
+    warmGain.gain.value = 0.22 + brightness * 0.14;
 
+    // Slight real piano wire inharmonic stretch on upper partials (decays quicker than body).
     const oscOct = this.ctx.createOscillator();
     oscOct.type = "sine";
-    oscOct.frequency.setValueAtTime(freq * 2.0, now);
+    oscOct.frequency.setValueAtTime(freq * 2.0012, now);
     const octGain = this.ctx.createGain();
-    octGain.gain.value = 0.08;
+    octGain.gain.setValueAtTime(0.09 + brightness * 0.11, now);
+    octGain.gain.exponentialRampToValueAtTime(0.002, now + duration * 0.45);
+
+    const oscThird = this.ctx.createOscillator();
+    oscThird.type = "sine";
+    oscThird.frequency.setValueAtTime(freq * 3.0045, now);
+    const thirdGain = this.ctx.createGain();
+    thirdGain.gain.setValueAtTime(0.015 + brightness * 0.055, now);
+    thirdGain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.42, duration * 0.24));
 
     oscBody.connect(noteFilter);
     oscWarm.connect(warmGain);
     warmGain.connect(noteFilter);
     oscOct.connect(octGain);
     octGain.connect(noteFilter);
+    oscThird.connect(thirdGain);
+    thirdGain.connect(noteFilter);
+
+    // Subtle felt-hammer micro-thump so fast and accented lines sound physically played.
+    let hammerSrc = null;
+    if (this.noiseBuffer && velocity >= 0.024) {
+      hammerSrc = this.ctx.createBufferSource();
+      hammerSrc.buffer = this.noiseBuffer;
+      const hammerFilter = this.ctx.createBiquadFilter();
+      hammerFilter.type = "bandpass";
+      hammerFilter.frequency.setValueAtTime(Math.min(2600, 620 + freq * 1.1), now);
+      hammerFilter.Q.value = 1.4;
+      const hammerGain = this.ctx.createGain();
+      const hammerPeak = velocity * (0.09 + brightness * 0.16);
+      hammerGain.gain.setValueAtTime(0.0005, now);
+      hammerGain.gain.linearRampToValueAtTime(hammerPeak, now + 0.003);
+      hammerGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.022);
+      hammerSrc.connect(hammerFilter);
+      hammerFilter.connect(hammerGain);
+      hammerGain.connect(noteFilter);
+      hammerSrc.start(now);
+      hammerSrc.stop(now + 0.028);
+    }
 
     noteFilter.connect(env);
-    env.connect(this.musicBus);
+    if (typeof this.ctx.createStereoPanner === "function") {
+      const panNode = this.ctx.createStereoPanner();
+      panNode.pan.setValueAtTime(stereoPanForFreq(freq), now);
+      env.connect(panNode);
+      panNode.connect(this.musicBus);
+    } else {
+      env.connect(this.musicBus);
+    }
 
     oscBody.start(now);
     oscWarm.start(now);
     oscOct.start(now);
+    oscThird.start(now);
     oscBody.stop(now + duration + 0.05);
     oscWarm.stop(now + duration + 0.05);
     oscOct.stop(now + duration + 0.05);
+    oscThird.stop(now + duration + 0.05);
   }
 
   _rhodesNote(freq, duration = 2.6, velocity = 0.052, delay = 0) {
@@ -433,14 +639,14 @@ export class GardenAudio {
     overtone.stop(now + 0.3);
   }
 
-  _playMoodVoice(voice, freq, duration, velocity, delay = 0) {
+  _playMoodVoice(voice, freq, duration, velocity, delay = 0, opts = null) {
     if (voice === "rhodes") return this._rhodesNote(freq, duration, velocity, delay);
     if (voice === "musicbox") return this._musicBoxNote(freq, duration, velocity, delay);
     if (voice === "celesta") {
-      this._feltPiano(freq, duration, velocity, delay);
+      this._feltPiano(freq, duration, velocity, delay, opts);
       return this._musicBoxNote(freq * 2.0, duration * 0.65, velocity * 0.32, delay);
     }
-    return this._feltPiano(freq, duration, velocity, delay);
+    return this._feltPiano(freq, duration, velocity, delay, opts);
   }
 
   _warmPad(freqs, duration = 6.2, peakGain = 0.015) {
@@ -613,7 +819,100 @@ export class GardenAudio {
     }
   }
 
-  tickAmbience(dt, musicKey, paused, explicitMoodId = "auto", duckRain = false, quietSnowWalk = false, biomeId = "") {
+  _pickNextMelodyDegree(scaleLen, energy, chordReset) {
+    // Step 1: Improvise organically from current cursor (mostly steps & thirds, rare leaps, never looping).
+    if (chordReset) {
+      this.melodyDirection = Math.random() < 0.5 ? 1 : -1;
+      const anchorOptions = [0, 2, 3, Math.min(scaleLen - 1, 4)];
+      return anchorOptions[Math.floor(Math.random() * anchorOptions.length)];
+    }
+    const roll = Math.random();
+    let delta = 0;
+    if (roll < 0.52) delta = this.melodyDirection * 1;
+    else if (roll < 0.74) delta = this.melodyDirection * 2;
+    else if (roll < 0.87) delta = -this.melodyDirection * 1;
+    else if (roll < 0.95) delta = (Math.random() < 0.5 ? 3 : -3);
+    else delta = 0;
+
+    // Step 2: Avoid repeating the last motif contour verbatim.
+    let nextCursor = this.melodyCursor + delta;
+    if (nextCursor >= scaleLen) {
+      this.melodyDirection = -1;
+      nextCursor = scaleLen - 1 - (Math.random() < 0.5 ? 1 : 0);
+    } else if (nextCursor < 0) {
+      this.melodyDirection = 1;
+      nextCursor = Math.random() < 0.5 ? 1 : 2;
+    }
+    const candidateKey = [...this.currentMotif.slice(-3), nextCursor - this.melodyCursor].join(",");
+    if (this.currentMotif.length >= 3 && this.recentMotifs.includes(candidateKey)) {
+      nextCursor = clampNumber(nextCursor + (this.melodyDirection > 0 ? -1 : 1), 0, scaleLen - 1);
+    }
+    if (Math.random() < (energy > 0.6 ? 0.25 : 0.18)) {
+      this.melodyDirection *= -1;
+    }
+    this.currentMotif.push(nextCursor - this.melodyCursor);
+    if (this.currentMotif.length > 6) {
+      this.recentMotifs.push(this.currentMotif.slice(-4).join(","));
+      if (this.recentMotifs.length > 10) this.recentMotifs.shift();
+      this.currentMotif.shift();
+    }
+    return clampNumber(nextCursor, 0, scaleLen - 1);
+  }
+
+  _playLeftHandStep(chord, energy, voice, chordChanged, paused, quietSnowWalk, barSec) {
+    // Step 1: Rotate accompaniment feel smoothly from slow rolled chords -> flowing waltz -> fast Alberti/octave drive.
+    const opts = { brightness: quietSnowWalk ? 0.14 : energy };
+    if (quietSnowWalk || paused || energy < 0.28) {
+      if (!chordChanged) return barSec * 0.5;
+      const roll = [chord.bass * 2, ...chord.arp.slice(1, 3)];
+      const vel = (paused ? 0.017 : 0.026) * (quietSnowWalk ? 0.72 : 1.0);
+      roll.forEach((hz, idx) => {
+        this._playMoodVoice(quietSnowWalk ? "felt" : voice, hz, 3.6 + idx * 0.4, vel * (idx === 0 ? 1.05 : 0.72), idx * 0.13, opts);
+      });
+      return barSec * 0.5;
+    }
+
+    if (energy < 0.62) {
+      // Mid-pace: mutate between airy broken-fifth, flowing 3/4 waltz, and gentle rolling arpeggio.
+      const style = this.variationSeed % 3;
+      const baseVel = 0.028 + energy * 0.014;
+      if (style === 1) {
+        const waltzNotes = [chord.bass * 2, chord.arp[2] || chord.pad[1], chord.arp[3] || chord.pad[2]];
+        const noteHz = waltzNotes[this.leftStepIdx % 3];
+        this._playMoodVoice(voice, noteHz, this.leftStepIdx % 3 === 0 ? 2.4 : 1.35, baseVel * (this.leftStepIdx % 3 === 0 ? 1.05 : 0.68), 0, opts);
+        this.leftStepIdx += 1;
+        return barSec / 3;
+      }
+      const pattern = style === 0 ? [chord.bass * 2, chord.arp[1], chord.arp[2], chord.arp[3]] : [chord.bass * 2, chord.arp[2], chord.arp[1], chord.arp[3]];
+      const noteHz = pattern[this.leftStepIdx % 4];
+      this._playMoodVoice(voice, noteHz, 2.0, baseVel * (this.leftStepIdx % 4 === 0 ? 1.02 : 0.72), 0, opts);
+      this.leftStepIdx += 1;
+      return barSec / 4;
+    }
+
+    // Fast/intense pace: alternate crisp Alberti drive and energetic octave-pulse propulsion!
+    const fastStyle = (this.barCount + this.variationSeed) % 2;
+    const fastVel = 0.036 + energy * 0.018;
+    const stepPos = this.leftStepIdx % 8;
+    if (fastStyle === 0) {
+      const alberti = [chord.bass * 2, chord.arp[2], chord.arp[1], chord.arp[3], chord.arp[2], chord.arp[3], chord.arp[1], chord.arp[2]];
+      const noteHz = alberti[stepPos] || chord.arp[0];
+      const accent = stepPos === 0 ? 1.15 : stepPos === 4 ? 0.96 : 0.72;
+      this._playMoodVoice(voice, noteHz, 0.72, fastVel * accent, 0, opts);
+    } else {
+      if (stepPos === 0 || stepPos === 4) {
+        this._playMoodVoice(voice, chord.bass, 0.85, fastVel * 1.18, 0, opts);
+        this._playMoodVoice(voice, chord.bass * 2, 0.68, fastVel * 0.88, 0.008, opts);
+      } else {
+        const innerHz = stepPos % 2 === 0 ? chord.arp[3] : chord.arp[1];
+        this._playMoodVoice(voice, innerHz || chord.pad[1], 0.48, fastVel * 0.66, 0, opts);
+      }
+    }
+    this.leftStepIdx += 1;
+    return barSec / 8;
+  }
+
+  tickAmbience(dt, musicKey, paused, explicitMoodId = "auto", duckRain = false, quietSnowWalk = false, biomeId = "", musicContext = null) {
     if (!this.ctx || this.ctx.state !== "running") return;
     this.ambienceClock += dt;
     const ambBiome = biomeId || musicKey || "meadow";
@@ -653,60 +952,121 @@ export class GardenAudio {
     }
     if (this.muted) return;
 
-    const key = BIOME_PROGRESSIONS[musicKey] ? musicKey : "meadow";
+    // Step 1: Smoothly slew gameplay energy (accelerates briskly, exhales softly back to calm!).
+    const fallbackEnergy = quietSnowWalk || paused ? 0.14 : (ambBiome === "lotus" || ambBiome === "shrine" || ambBiome === "ruins" ? 0.28 : 0.42);
+    const rawTarget = musicContext && Number.isFinite(musicContext.energy) ? musicContext.energy : fallbackEnergy;
+    const clampedTarget = quietSnowWalk ? 0.12 : paused ? Math.min(0.22, rawTarget) : clampNumber(rawTarget, 0.08, 1.0);
+    const slewRate = clampedTarget > this.currentEnergy ? 1.65 : 0.62;
+    this.currentEnergy += (clampedTarget - this.currentEnergy) * Math.min(1, dt * slewRate);
+    const energy = this.currentEnergy;
+
+    // Keep hall reverb lush when slow/intimate, drier and punchier during fast piano passages!
+    if (this.reverbSend) {
+      const sendLevel = 1.04 - energy * 0.48;
+      this.reverbSend.gain.setTargetAtTime(sendLevel, this.ctx.currentTime, 0.45);
+    }
+
+    const key = BIOME_SECTIONS[musicKey] ? musicKey : (BIOME_SECTIONS[ambBiome] ? ambBiome : "meadow");
     if (key !== this.lastMusicKey) {
       this.lastMusicKey = key;
+      this.sectionIdx = 0;
       this.chordIdx = 0;
       this.stepIdx = 0;
-      this.padTimer = Math.min(this.padTimer, 0.25);
+      this.leftStepIdx = 0;
+      this.padTimer = Math.min(this.padTimer, 0.22);
+      this.leftHandTimer = Math.min(this.leftHandTimer, 0.18);
     }
-    const prog = BIOME_PROGRESSIONS[key];
-    const chord = prog[this.chordIdx % prog.length];
+    const sections = BIOME_SECTIONS[key];
+    const activeSection = sections[this.sectionIdx % sections.length];
+    const chord = activeSection[this.chordIdx % activeSection.length];
+    const activeVoice = quietSnowWalk ? "felt" : (profile ? profile.voice : "felt");
 
-    // 1. Breathing harmonic string pad (hushed gently on the quiet snow walk before the Wishing Tree).
+    // Step 2: Continuous tempo mapping (54 BPM intimate ballad -> 92 BPM stroll -> 138 BPM urgent action!).
+    const baseBpm = 56 + energy * 86 + Math.sin(this.ambienceClock * 0.28) * (4 - energy * 2);
+    const barSec = clampNumber((4 * 60) / Math.max(48, baseBpm), 1.65, 4.95) * (quietSnowWalk ? 1.3 : 1.0);
+
+    // Step 3: Evolving chord changes + breathing string pad + harmonic section transitions (A -> B -> C).
     this.padTimer -= dt;
+    let chordJustChanged = false;
     if (this.padTimer <= 0) {
-      const padPeak = (profile ? profile.padGain : 0.021) * (quietSnowWalk ? 0.45 : 1.0);
-      const bassPeak = (profile ? profile.bassGain : 0.032) * (quietSnowWalk ? 0.45 : 1.0);
-      const fifthPeak = (profile ? profile.fifthGain : 0.019) * (quietSnowWalk ? 0.45 : 1.0);
-      this._warmPad(chord.pad, (profile ? profile.padSec : 5.6) + 1.2, paused ? padPeak * 0.55 : padPeak);
-      this._playMoodVoice(profile ? profile.voice : "felt", chord.pad[0], 3.8, paused ? bassPeak * 0.6 : bassPeak, 0.02);
-      this._playMoodVoice(profile ? profile.voice : "felt", chord.pad[1], 2.9, paused ? fifthPeak * 0.6 : fifthPeak, profile?.stepSec || 0.58);
-      this.padTimer = quietSnowWalk ? 7.4 : (profile ? profile.padSec : 5.2);
-      this.chordIdx = (this.chordIdx + 1) % prog.length;
-      if (this.chordIdx === 0 && !profile) {
-        this.patternIdx = (this.patternIdx + 1) % PHRASE_PATTERNS.length;
+      chordJustChanged = true;
+      const padPeak = (profile ? profile.padGain : 0.017 + energy * 0.008) * (quietSnowWalk ? 0.42 : 1.0);
+      this._warmPad(chord.pad, barSec + 1.15, paused ? padPeak * 0.55 : padPeak);
+      this.padTimer = barSec;
+      this.barCount += 1;
+      this.chordIdx = (this.chordIdx + 1) % activeSection.length;
+      if (this.chordIdx === 0) {
+        this.sectionIdx = (this.sectionIdx + 1 + (Math.random() < 0.22 ? 1 : 0)) % sections.length;
+        this.variationSeed = (this.variationSeed + 1 + Math.floor(Math.random() * 2)) % 6;
       }
+      this.leftHandTimer = 0.0;
+      this.leftStepIdx = 0;
     }
 
-    // 2. Track-specific melody phrasing & timbre (sparse felt-piano notes only during quietSnowWalk!).
+    // Step 4: Independent Left-Hand Accompaniment Engine (rolls / waltz / Alberti / octave pulse).
+    this.leftHandTimer -= dt;
+    if (this.leftHandTimer <= 0) {
+      this.leftHandTimer = this._playLeftHandStep(chord, energy, activeVoice, chordJustChanged, paused, quietSnowWalk, barSec);
+    }
+
+    // Step 5: Independent Right-Hand Improvising Melody (phrase arches, grace notes, chords, rests).
     this.musicTimer -= dt;
     if (this.musicTimer <= 0) {
-      const pat = profile ? profile.pattern : PHRASE_PATTERNS[this.patternIdx % PHRASE_PATTERNS.length];
-      const deg = pat[this.stepIdx % pat.length];
-      this.stepIdx += 1;
-      if (deg !== null && deg !== undefined) {
-        const octMul = profile ? profile.octaveShift : 1;
-        const rawHz = chord.melody[deg % chord.melody.length] * octMul;
-        const noteHz = rawHz > 1650 ? rawHz * 0.5 : (rawHz < 220 ? rawHz * 2 : rawHz);
-        const velBase = (paused ? (profile ? profile.melodyGain * 0.5 : 0.022) : (profile ? profile.melodyGain : 0.042)) * (quietSnowWalk ? 0.72 : 1.0);
-        const vel = velBase * (0.86 + Math.random() * 0.24);
-        this._playMoodVoice(quietSnowWalk ? "felt" : (profile ? profile.voice : "felt"), noteHz, profile?.voice === "musicbox" ? 1.9 : 2.6, vel, 0);
-        const graceProb = quietSnowWalk ? 0 : (profile ? profile.graceChance : 0.24);
-        if (!paused && Math.random() < graceProb) {
-          const graceRaw = chord.melody[(deg + 2) % chord.melody.length] * octMul;
-          const graceHz = graceRaw > 1650 ? graceRaw * 0.5 : (graceRaw < 220 ? graceRaw * 2 : graceRaw);
-          this._playMoodVoice(profile ? profile.voice : "felt", graceHz, 1.8, vel * 0.45, 0.14);
+      const restProb = quietSnowWalk ? 0.34 : paused ? 0.38 : energy < 0.28 ? 0.28 : energy < 0.62 ? 0.16 : 0.09;
+      if (!chordJustChanged && Math.random() < restProb) {
+        this.musicTimer = (barSec / (energy > 0.62 ? 8 : 4)) * (0.9 + Math.random() * 0.45);
+        return;
+      }
+      const nextDeg = this._pickNextMelodyDegree(chord.scale.length, energy, chordJustChanged);
+      this.melodyCursor = nextDeg;
+      const octMul = profile ? profile.octaveShift : (this.variationSeed % 4 === 3 && energy > 0.45 ? 2 : 1);
+      const rawHz = chord.scale[nextDeg % chord.scale.length] * octMul;
+      const noteHz = fitPianoRegister(rawHz, profile?.voice === "musicbox" ? 520 : 280, profile?.voice === "musicbox" ? 1680 : 1240);
+
+      // Phrase-arch dynamics + human timing softness.
+      const phraseWave = 0.86 + 0.24 * Math.sin((this.barCount * Math.PI * 0.5) + this.stepIdx * 0.65);
+      const baseGain = paused ? 0.024 : (profile ? profile.melodyGain : 0.036 + energy * 0.026);
+      const vel = baseGain * phraseWave * (0.88 + Math.random() * 0.22) * (quietSnowWalk ? 0.68 : 1.0);
+      const noteDur = profile?.voice === "musicbox" ? 1.8 : (energy > 0.66 ? 0.85 : energy > 0.32 ? 1.75 : 3.2);
+      const noteOpts = { brightness: quietSnowWalk ? 0.18 : energy };
+
+      // Occasional expressive grace-note appoggiatura before a main melody tone!
+      const graceProb = quietSnowWalk || paused ? 0 : (profile ? profile.graceChance : 0.14 + energy * 0.16);
+      if (Math.random() < graceProb && nextDeg > 0) {
+        const graceHz = fitPianoRegister(chord.scale[(nextDeg - 1) % chord.scale.length] * octMul, 280, 1240);
+        this._playMoodVoice(activeVoice, graceHz, 0.26, vel * 0.48, 0, noteOpts);
+        this._playMoodVoice(activeVoice, noteHz, noteDur, vel, 0.058, noteOpts);
+      } else {
+        this._playMoodVoice(activeVoice, noteHz, noteDur, vel, 0, noteOpts);
+      }
+
+      // Expressive harmony: warm 3rd/6th double at mid/high energy or shimmering octave bell at peaks!
+      if (!paused && !quietSnowWalk && Math.random() < (energy > 0.65 ? 0.36 : 0.18)) {
+        const harmonyDeg = (nextDeg + (energy > 0.65 ? 2 : 4)) % chord.scale.length;
+        const harmHz = fitPianoRegister(chord.scale[harmonyDeg] * octMul, 240, 1080);
+        if (Math.abs(harmHz - noteHz) > 40 && Math.abs(harmHz - this.lastChordHz) > 20) {
+          this._playMoodVoice(activeVoice, harmHz, noteDur * 0.9, vel * 0.56, 0.014, noteOpts);
+          this.lastChordHz = harmHz;
         }
       }
+      if (!paused && (ambBiome === "shrine" || ambBiome === "ruins" || energy > 0.78) && Math.random() < 0.20) {
+        const highEcho = fitPianoRegister(noteHz * 2, 520, 1650);
+        this._feltPiano(highEcho, 1.5, vel * 0.34, energy > 0.78 ? 0.01 : 0.19, { brightness: Math.min(1, energy + 0.15) });
+      }
+
+      this.stepIdx += 1;
+      const rubatoJitter = (Math.random() - 0.5) * (energy > 0.65 ? 0.018 : 0.075);
       if (quietSnowWalk) {
-        this.musicTimer = 1.65 + Math.random() * 0.55;
-      } else if (profile) {
-        const swing = profile.voice === "rhodes" && (this.stepIdx % 2 === 1) ? 0.08 : 0;
-        this.musicTimer = profile.stepSec + swing;
+        this.musicTimer = Math.max(0.95, 1.55 + Math.random() * 0.75);
+      } else if (energy > 0.72) {
+        const fastDiv = Math.random() < 0.42 ? 8 : 4;
+        this.musicTimer = Math.max(0.16, barSec / fastDiv + rubatoJitter);
+      } else if (energy > 0.34) {
+        const midDiv = Math.random() < 0.26 ? 6 : Math.random() < 0.55 ? 4 : 3;
+        this.musicTimer = Math.max(0.28, barSec / midDiv + rubatoJitter);
       } else {
-        const slow = key === "lotus" || key === "shrine" || key === "ruins" || key === "bamboo";
-        this.musicTimer = (slow ? 0.82 : 0.68) + Math.random() * 0.16;
+        const slowDiv = Math.random() < 0.45 ? 2 : 3;
+        this.musicTimer = Math.max(0.55, barSec / slowDiv + rubatoJitter);
       }
     }
   }

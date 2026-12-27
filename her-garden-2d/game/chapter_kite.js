@@ -56,9 +56,9 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
   const initialBeat = Math.max(1, Math.min(4, Number(savedBeat) || 1));
   const startRings = ringStartForBeat(initialBeat);
   const poppyKiteStartX = 296;
-  const poppyKiteStartY = 86;
-  const heroKiteStartX = 236;
-  const heroKiteStartY = 98;
+  const poppyKiteStartY = 78;
+  const heroKiteStartX = 226;
+  const heroKiteStartY = 122;
 
   return {
     active: true,
@@ -77,7 +77,7 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     camX: 0,
 
     // Ridge ground positions for Poppy & chapter-owned R. (walk onto ridge smoothly on Stage 1 launch!)
-    px: initialBeat === 1 ? 52 : 108,
+    px: initialBeat === 1 ? 74 : 112,
     py: RIDGE_GROUND_Y,
     pvx: 0,
     pvy: 0,
@@ -85,7 +85,7 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     pOnGround: true,
     pCrouch: false,
     pWalkPhase: 0,
-    hx: initialBeat === 1 ? 82 : 142,
+    hx: initialBeat === 1 ? 114 : 150,
     hy: RIDGE_GROUND_Y,
     hvx: 0,
     hFacing: 1,
@@ -230,8 +230,8 @@ function spawnWindRing(state) {
   const spawnDecoy = isStage2 && state.ringSerial % 3 === 0 && state.hintTier < 2;
 
   if (spawnDecoy) {
-    // Decoy ring spawns below/behind R.'s kite altitude so grabbing it crosses Poppy's upper-right line over R.'s string!
-    const decoyY = Math.max(114, Math.min(148, Math.round(state.heroKiteY + 34)));
+    // Decoy ring spawns below R.'s kite altitude so grabbing it pulls Poppy's line across R.'s string.
+    const decoyY = Math.max(128, Math.min(152, Math.round(state.heroKiteY + 28)));
     state.rings.push({
       x: 492,
       y: decoyY,
@@ -239,10 +239,10 @@ function spawnWindRing(state) {
       decoy: true,
       bobPhase: state.ringSerial * 1.3,
     });
-    // Pair decoy with a safe high thermal ring slightly behind it so smart observation is immediately rewarded!
+    // Pair decoy with a safe high golden ring cleanly below the top HUD bar.
     state.rings.push({
       x: 548,
-      y: Math.max(40, Math.min(76, Math.round(state.heroKiteY - 34))),
+      y: Math.max(66, Math.min(88, Math.round(state.heroKiteY - 38))),
       vx: -64,
       decoy: false,
       bobPhase: state.ringSerial * 1.9,
@@ -250,15 +250,15 @@ function spawnWindRing(state) {
     return;
   }
 
-  let ringY = 74;
+  let ringY = 84;
   if (state.beat === 1) {
-    const laneHeights = [62, 92, 52, 108, 76];
+    const laneHeights = [74, 102, 68, 118, 86];
     ringY = laneHeights[state.ringSerial % laneHeights.length];
   } else if (state.beat === 2) {
-    // Keep true rings safely above R.'s string lane or clear when Poppy trims well.
-    ringY = Math.max(38, Math.min(92, Math.round(state.heroKiteY - 26 + ((state.ringSerial % 2) * 14 - 7))));
+    // Keep true rings safely in the open upper lane above R.'s cruise string and below the HUD bar.
+    ringY = Math.max(66, Math.min(92, Math.round(state.heroKiteY - 38 + ((state.ringSerial % 2) * 10 - 5))));
   } else {
-    const stage3Heights = [48, 118, 66, 128, 86];
+    const stage3Heights = [70, 122, 82, 134, 96];
     ringY = stage3Heights[state.ringSerial % stage3Heights.length];
   }
 
@@ -305,9 +305,9 @@ function triggerKiteLineJolt(state, shortMsg, audio, helpers) {
   state.hitstopTimer = 0.05;
   state.stringCrossTimer = 0;
   state.stringCrossed = false;
-  // Bounce Poppy's kite upward/away from the hazard so it doesn't immediately re-collide!
-  state.poppyKiteY = Math.max(36, state.poppyKiteY - 28);
-  state.poppyKiteVy = -72;
+  // Bounce Poppy's kite upward/away from the hazard while keeping its top tip below the HUD bar.
+  state.poppyKiteY = Math.max(62, state.poppyKiteY - 24);
+  state.poppyKiteVy = -64;
   state.emoteActor = "both";
   state.emoteIdx = 5;
   state.emoteTimer = 0.95;
@@ -493,7 +493,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   if (state.resetTimer > 0) {
     state.resetTimer = Math.max(0, state.resetTimer - dt);
     state.poppyKiteX += (304 - state.poppyKiteX) * Math.min(1, dt * 6);
-    state.poppyKiteY += (74 - state.poppyKiteY) * Math.min(1, dt * 6);
+    state.poppyKiteY += (80 - state.poppyKiteY) * Math.min(1, dt * 6);
     stepKiteTailChain(state.poppyTail, state.poppyKiteX, state.poppyKiteY, dt, state.animTime, 3.0);
     stepKiteTailChain(state.heroTail, state.heroKiteX, state.heroKiteY, dt, state.animTime, 2.8);
     return;
@@ -537,9 +537,9 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
       const weaveDuration = 3.1;
       const progress = Math.min(1, state.finaleTimer / weaveDuration);
       const theta = Math.PI * (1 - progress); // sweeps from bottom tip (pi) up around lobes to top cleft (0)!
-      const heartScale = 2.55;
+      const heartScale = 2.2;
       const centerX = 264;
-      const centerY = 94;
+      const centerY = 104;
       const lobeX = 16 * Math.pow(Math.sin(theta), 3) * heartScale;
       const lobeY =
         (13 * Math.cos(theta) -
@@ -663,20 +663,15 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   const prevPx = state.px;
   const prevHx = state.hx;
   if (state.launchWalkTimer > 0) {
-    state.px = Math.min(108, state.px + 44 * dt);
-    state.hx = Math.min(142, state.hx + 46 * dt);
+    state.px = Math.min(112, state.px + 38 * dt);
+    state.hx = Math.min(150, state.hx + 38 * dt);
   } else if (reelInHeld && !letOutHeld) {
-    state.px = Math.max(36, state.px - 22 * dt);
-    if (state.px <= 38) {
-      recordBeatCleared(statsObj, "kite", state.beat);
-      state.aborted = true;
-      state.exiting = true;
-      return;
-    }
+    // Keep Poppy safely clear of the left frame edge; holding A reels the kite, never aborts the stage!
+    state.px = Math.max(68, state.px - 18 * dt);
   } else if (letOutHeld && !reelInHeld) {
-    state.px = Math.min(126, state.px + 18 * dt);
+    state.px = Math.min(130, state.px + 18 * dt);
   } else {
-    state.px += (104 - state.px) * Math.min(1, dt * 2.2);
+    state.px += (112 - state.px) * Math.min(1, dt * 2.2);
   }
   state.pvx = dt > 0 ? (state.px - prevPx) / dt : 0;
   state.hvx = dt > 0 ? (state.hx - prevHx) / dt : 0;
@@ -697,19 +692,19 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   state.poppyKiteVy += (targetVy - state.poppyKiteVy) * Math.min(1, dt * 7.5);
   state.poppyKiteVx += (targetVx - state.poppyKiteVx) * Math.min(1, dt * 7.0);
   state.poppyKiteX = Math.max(208, Math.min(404, state.poppyKiteX + state.poppyKiteVx * dt));
-  state.poppyKiteY = Math.max(32, Math.min(152, state.poppyKiteY + state.poppyKiteVy * dt));
+  state.poppyKiteY = Math.max(62, Math.min(154, state.poppyKiteY + state.poppyKiteVy * dt));
   state.pCrouch = climbHeld && state.gustStrength > 0.35;
 
-  // R.'s teal swallow kite smooth sine wave (L4 Tier 2 assist reels R.'s kite closer to x = 182 so strings stay open!)
-  state.heroPhase += dt * (state.beat >= 2 ? (Math.PI * 2) / 4.4 : (Math.PI * 2) / 5.4);
+  // R.'s teal swallow kite cruises calmly on a lower lane so Poppy flies clearly above without accidental launch crosses!
+  state.heroPhase += dt * (state.beat >= 2 ? (Math.PI * 2) / 5.2 : (Math.PI * 2) / 5.8);
   const assistShortLine = guidance.shouldAssist;
   const targetHeroKiteX = assistShortLine
-    ? 182 + Math.cos(state.heroPhase * 0.7) * 10
-    : (state.beat >= 2 ? 236 + Math.cos(state.heroPhase * 0.8) * 26 : 216 + Math.cos(state.heroPhase * 0.6) * 14);
-  const waveAmpY = assistShortLine ? 16 : (state.beat >= 2 ? 34 : 18);
-  const targetHeroKiteY = (assistShortLine ? 112 : 92) + Math.sin(state.heroPhase) * waveAmpY;
-  state.heroKiteX += (targetHeroKiteX - state.heroKiteX) * Math.min(1, dt * 4.5);
-  state.heroKiteY += (targetHeroKiteY - state.heroKiteY) * Math.min(1, dt * 4.5);
+    ? 192 + Math.cos(state.heroPhase * 0.7) * 10
+    : (state.beat >= 2 ? 228 + Math.cos(state.heroPhase * 0.75) * 18 : 216 + Math.cos(state.heroPhase * 0.6) * 14);
+  const waveAmpY = assistShortLine ? 10 : (state.beat >= 2 ? 16 : 12);
+  const targetHeroKiteY = (assistShortLine ? 128 : 120) + Math.sin(state.heroPhase) * waveAmpY;
+  state.heroKiteX += (targetHeroKiteX - state.heroKiteX) * Math.min(1, dt * 4.0);
+  state.heroKiteY += (targetHeroKiteY - state.heroKiteY) * Math.min(1, dt * 4.0);
 
   state.gustStrength = state.beat >= 2 ? 0.35 + 0.25 * Math.abs(Math.sin(state.heroPhase)) : 0.18;
 
@@ -719,7 +714,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   const heroHandX = state.hx + 7;
   const heroHandY = state.hy - 22;
   const crossHit =
-    state.beat >= 2
+    state.beat >= 2 && state.beatTimer >= 0.95
       ? computeSegmentIntersection(
           poppyHandX,
           poppyHandY,
@@ -743,7 +738,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     if (state.stringCrossTimer === dt || (state.stringCrossTimer > 0.18 && state.stringCrossTimer < 0.24)) {
       audio?.playGustWarn?.();
     }
-    const tangleThreshold = assistShortLine ? 0.98 : 0.76;
+    const tangleThreshold = assistShortLine ? 1.35 : 1.15;
     if (state.stringCrossTimer > tangleThreshold) {
       triggerKiteLineJolt(state, "STRING BURN! KEEP CLEAR", audio, helpers);
     }
@@ -808,7 +803,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
       if (state.crowTimer <= 0) {
         state.crowState = "caw";
         state.crowTimer = 0.82; // 0.8s L1 telegraph!
-        state.crowTargetY = Math.max(40, Math.min(142, Math.round(state.poppyKiteY)));
+        state.crowTargetY = Math.max(64, Math.min(144, Math.round(state.poppyKiteY)));
         state.crowY = state.crowTargetY;
         audio?.playBirdFlush?.();
       }
@@ -989,12 +984,12 @@ export function drawKiteChapter(
   if (imgs?.horizon) ctx.drawImage(imgs.horizon, 0, 0, 480, 270);
   if (imgs?.midHills) ctx.drawImage(imgs.midHills, 0, 0, 480, 270);
 
-  // Real painted windmill.png & spinning 8-frame windmill_blades_8.png on the west ridge crest!
+  // Real painted windmill.png & spinning 8-frame windmill_blades_8.png inset clear of the left frame edge!
   if (imgs?.windmill) {
-    ctx.drawImage(imgs.windmill, 24, RIDGE_GROUND_Y - 102);
+    ctx.drawImage(imgs.windmill, 32, RIDGE_GROUND_Y - 102);
     if (imgs?.windmillBlades8) {
       const bf = Math.floor(time * 5.2) % 8;
-      ctx.drawImage(imgs.windmillBlades8, bf * 88, 0, 88, 88, 16, RIDGE_GROUND_Y - 116, 88, 88);
+      ctx.drawImage(imgs.windmillBlades8, bf * 88, 0, 88, 88, 24, RIDGE_GROUND_Y - 116, 88, 88);
     }
   } else {
     ctx.fillStyle = "#2c1b33";
@@ -1109,9 +1104,9 @@ export function drawKiteChapter(
   const heroHandX = Math.round(state.hx + (sittingAfterglow ? 10 : 7));
   const heroHandY = Math.round(state.hy - (sittingAfterglow ? 12 : 22));
 
-  // R.'s teal kite string
+  // R.'s teal kite string (subtle natural sag so visual line matches collision segment!)
   const heroMidX = (heroHandX + state.heroKiteX) * 0.5;
-  const heroMidY = (heroHandY + state.heroKiteY) * 0.5 + 11;
+  const heroMidY = (heroHandY + state.heroKiteY) * 0.5 + 3;
   ctx.strokeStyle = state.stringCrossed ? "#f26b4a" : "#c9ebf2";
   ctx.lineWidth = 1.1;
   ctx.beginPath();
@@ -1119,10 +1114,10 @@ export function drawKiteChapter(
   ctx.quadraticCurveTo(heroMidX, heroMidY, state.heroKiteX, state.heroKiteY + 5);
   ctx.stroke();
 
-  // Poppy's crimson kite string arcs clearly overhead when standing left of R. (never slices across R.'s face/chest!)
-  const poppyMidX = (poppyHandX + state.poppyKiteX) * 0.5 - 12;
-  const poppyMidY = (poppyHandY + state.poppyKiteY) * 0.5 - 14 - (state.tugSmearTimer > 0 ? 5 : 0);
-  ctx.strokeStyle = state.stringCrossed ? "#fad672" : "rgba(255, 244, 226, 0.72)";
+  // Poppy's crimson kite string uses matching mild curve so spark marker sits right on the visual cross!
+  const poppyMidX = (poppyHandX + state.poppyKiteX) * 0.5;
+  const poppyMidY = (poppyHandY + state.poppyKiteY) * 0.5 + 2 - (state.tugSmearTimer > 0 ? 4 : 0);
+  ctx.strokeStyle = state.stringCrossed ? "#fad672" : "rgba(255, 244, 226, 0.8)";
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(poppyHandX, poppyHandY);
@@ -1321,10 +1316,10 @@ export function drawKiteChapter(
       const bw = state.stageBanner.length * 4 + 16;
       const bx = Math.round(240 - bw * 0.5);
       ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
-      ctx.fillRect(bx, 34, bw, 13);
+      ctx.fillRect(bx, 29, bw, 12);
       ctx.strokeStyle = "#fad672";
-      ctx.strokeRect(bx + 0.5, 34.5, bw - 1, 12);
-      drawPixelText(ctx, bx + 8, 38, state.stageBanner, "#fad672", "#1b1224");
+      ctx.strokeRect(bx + 0.5, 29.5, bw - 1, 11);
+      drawPixelText(ctx, bx + 8, 32, state.stageBanner, "#fad672", "#1b1224");
     }
 
     // 3 Silk Line-Knot durability diamonds right beside top HUD!
@@ -1354,10 +1349,10 @@ export function drawKiteChapter(
       const rw = Math.min(440, clipped.length * 4 + 16);
       const rx = Math.round(240 - rw * 0.5);
       ctx.fillStyle = "rgba(44, 27, 51, 0.94)";
-      ctx.fillRect(rx, 52, rw, 14);
+      ctx.fillRect(rx, 43, rw, 13);
       ctx.strokeStyle = "#f26b4a";
-      ctx.strokeRect(rx + 0.5, 52.5, rw - 1, 13);
-      drawPixelText(ctx, rx + 8, 56, clipped, "#fad672", "#1b1224");
+      ctx.strokeRect(rx + 0.5, 43.5, rw - 1, 12);
+      drawPixelText(ctx, rx + 8, 46, clipped, "#fad672", "#1b1224");
     }
 
     if (state.beat === 4 && state.finalePhase === "downdraft") {

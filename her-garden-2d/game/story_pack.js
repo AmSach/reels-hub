@@ -95,7 +95,7 @@ export const BIOMES = [
     whisper: "Glasshouse lights ahead and the night market right down the lane.",
     x0: 9000,
     x1: 11200,
-    music: "lotus",
+    music: "glasshouse",
     groundRow: 5,
     tint: "rgba(250, 214, 114, 0.08)",
   },

@@ -692,19 +692,29 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     triggerCartImpact(state, "CURVE JOLT! LEAN A/D", null, audio, helpers);
   }
 
-  // Step 7: Evaluate Stage 2 Crooked-Sign vs Ground-Chalk Fork Puzzle!
+  // Step 7: Evaluate Stage 2 Crooked-Sign vs Ground-Chalk Fork Puzzle (jumping over the hay bale clears it!).
   for (const fork of FORK_PUZZLES) {
-    if (!state.resolvedForks[fork.id] && state.trackX >= fork.splitX + 54) {
+    if (!state.resolvedForks[fork.id] && state.trackX >= fork.splitX + 56) {
       state.resolvedForks[fork.id] = true;
       if (state.currentLane !== fork.trueLane) {
-        state.resolvedForks[`${fork.id}_smashed`] = true;
-        triggerCartImpact(
-          state,
-          fork.signCrooked ? "WATCH THE CHALK!" : "WRONG LANE!",
-          null,
-          audio,
-          helpers
-        );
+        if (state.cartOffsetY < -14) {
+          // Clean airborne vault over the hay bale!
+          state.resolvedForks[`${fork.id}_smashed`] = true;
+          state.combo = (state.combo || 0) + 1;
+          state.turboTimer = Math.max(state.turboTimer || 0, 1.0);
+          state.floatingTexts.push({ x: 148, y: state.py - 56, text: `HAY VAULT x${state.combo}!`, color: "#fad672", life: 0 });
+          audio?.playNoteRing?.(Math.min(5, state.combo));
+          pushCartParticles(state, 146, state.py - 8, 12, ["#fad672", "#e59638", "#fff4e2"], 0.9);
+        } else {
+          state.resolvedForks[`${fork.id}_smashed`] = true;
+          triggerCartImpact(
+            state,
+            fork.signCrooked ? "WATCH CHALK OR JUMP!" : "HAY BALE! JUMP OR SWITCH",
+            null,
+            audio,
+            helpers
+          );
+        }
       } else {
         audio?.playNoteRing?.(2);
         pushCartParticles(state, 152, state.py - 16, 10, ["#fad672", "#fff4e2"], 0.9);
@@ -804,33 +814,43 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   }
 }
 
-function drawSpokedWheel(ctx, cx, cy, radius, angle) {
-  // Step 1: Draw a crisp #1b1224-outlined wooden cider-cart wheel with rotating cross-spokes.
+function drawSpokedWheel(ctx, cx, cy, radius, angle, damaged = false) {
+  // Handcrafted #1b1224-outlined iron-rimmed oak wagon wheel with rotating spokes (+ bent rim wobble when damaged!).
   ctx.save();
-  ctx.translate(Math.round(cx), Math.round(cy));
+  ctx.translate(Math.round(cx), Math.round(cy + (damaged ? Math.round(Math.sin(angle * 2) * 1.4) : 0)));
   ctx.fillStyle = "#1b1224";
   ctx.beginPath();
-  ctx.arc(0, 0, radius + 1, 0, Math.PI * 2);
+  ctx.arc(0, 0, radius + 1.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#864f3b";
+  // Iron tire outer band
+  ctx.fillStyle = damaged ? "#5c5360" : "#484556";
   ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.arc(0, 0, radius + 0.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#2c1b33";
+  // Warm oak felloe ring
+  ctx.fillStyle = damaged ? "#6e3e2f" : "#8e5538";
   ctx.beginPath();
-  ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
+  ctx.arc(0, 0, radius - 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#261724";
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 2.6, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = "#d9a86c";
-  ctx.lineWidth = 1.5;
-  for (let spoke = 0; spoke < 4; spoke++) {
+  const spokeCount = damaged ? 3 : 4;
+  ctx.strokeStyle = damaged ? "#b07d50" : "#dfb173";
+  ctx.lineWidth = 1.4;
+  for (let spoke = 0; spoke < spokeCount; spoke++) {
     const a = angle + (spoke * Math.PI) / 4;
     ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * -(radius - 2), Math.sin(a) * -(radius - 2));
-    ctx.lineTo(Math.cos(a) * (radius - 2), Math.sin(a) * (radius - 2));
+    ctx.moveTo(Math.cos(a) * -(radius - 2.2), Math.sin(a) * -(radius - 2.2));
+    ctx.lineTo(Math.cos(a) * (radius - 2.2), Math.sin(a) * (radius - 2.2));
     ctx.stroke();
   }
-  ctx.fillStyle = "#fad672";
+  // Brass axle cap
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-2, -2, 5, 5);
+  ctx.fillStyle = damaged ? "#b88a54" : "#fad672";
   ctx.fillRect(-1, -1, 3, 3);
   ctx.restore();
 }
@@ -1245,56 +1265,90 @@ export function drawCartChapter(
   ctx.fillStyle = "rgba(27, 18, 36, 0.34)";
   ctx.fillRect(cartCenterX - Math.round(shadowW * 0.5), Math.round(state.py) - 1, shadowW, 4);
 
-  // Solid steel/timber axle chassis bars linking both wheel hubs continuously into the cart bed (ZERO gap!).
+  // Damage level derived strictly from remaining barrel shields (3=mint, 2=scuffed, 1=battered, 0=cracked!).
+  const intactShields = Math.max(0, Math.min(3, state.shields ?? 3));
+  const damageLevel = 3 - intactShields;
+
+  // Smoke puffs trailing off battered cart (damage >= 2)
+  if (damageLevel >= 2 && state.beat < 4 && Math.random() < (damageLevel >= 3 ? 0.45 : 0.25)) {
+    state.sparks.push({
+      x: cartCenterX + 26,
+      y: cartBaseY - 22,
+      vx: -38 - Math.random() * 20,
+      vy: -18 - Math.random() * 14,
+      size: damageLevel >= 3 ? 4 : 3,
+      color: Math.random() < 0.35 && damageLevel >= 2 ? "#e59638" : "#6c6578",
+      life: 0,
+      maxLife: 0.48,
+    });
+  }
+
+  // Handcrafted iron leaf-springs & undercarriage chassis linking wheel hubs cleanly into wagon bed.
   const wheelHubY = wheelGroundY - 6;
   ctx.strokeStyle = "#1b1224";
   ctx.lineWidth = 4;
   ctx.beginPath();
+  ctx.moveTo(cartCenterX - 19, wheelHubY);
+  ctx.quadraticCurveTo(cartCenterX, wheelHubY + 2, cartCenterX + 19, wheelHubY);
   ctx.moveTo(cartCenterX - 18, wheelHubY);
-  ctx.lineTo(cartCenterX - 16, cartBaseY - 14);
+  ctx.lineTo(cartCenterX - 16, cartBaseY - 13);
   ctx.moveTo(cartCenterX + 18, wheelHubY);
-  ctx.lineTo(cartCenterX + 16, cartBaseY - 14);
-  ctx.moveTo(cartCenterX - 18, wheelHubY);
-  ctx.lineTo(cartCenterX + 18, wheelHubY);
+  ctx.lineTo(cartCenterX + 16, cartBaseY - 13);
   ctx.stroke();
-  ctx.strokeStyle = "#864f3b";
+  ctx.strokeStyle = "#524c60";
   ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.save();
   ctx.translate(cartCenterX, cartBaseY - 10);
-  ctx.rotate(cartRot);
+  ctx.rotate(cartRot + (damageLevel >= 2 ? 0.035 : 0));
   if (state.invulnTimer > 0 && Math.floor(time * 12) % 2 === 0) {
-    ctx.globalAlpha = 0.74;
+    ctx.globalAlpha = 0.78;
   }
 
   drawActorBacklightRim(ctx, 0, 10, 0.85);
 
-  // Cider barrels & red/gold apples inside the cart bed (bottom overlaps wheel axle frame cleanly!)
-  ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-30, -21, 60, 19);
-  ctx.fillStyle = "#864f3b";
-  ctx.fillRect(-28, -19, 56, 15);
-  ctx.fillStyle = "#d9a86c";
-  ctx.fillRect(-28, -13, 56, 2);
-  // Apples heaped in front crate
+  // Flowing wind-blown scarves BEHIND each rider (never cutting horizontally across Poppy's neck!).
+  const scarfLen = Math.max(6, Math.min(16, Math.round(state.scrollSpeed * 0.075)));
+  const scarfWave = Math.round(Math.sin(state.poppyScarfWave || time * 9) * 2.5);
   ctx.fillStyle = "#d83e3b";
-  ctx.fillRect(6, -24, 6, 5);
-  ctx.fillRect(16, -23, 6, 5);
-  ctx.fillStyle = "#fad672";
-  ctx.fillRect(11, -25, 6, 5);
+  ctx.fillRect(-35 - scarfLen, (state.ducking ? -22 : -32) + scarfWave, scarfLen, 2);
+  ctx.fillStyle = "#e5a64e";
+  ctx.fillRect(-33 - Math.round(scarfLen * 0.85), (state.ducking ? -19 : -28) - scarfWave, Math.round(scarfLen * 0.85), 2);
+
+  // Wooden wagon back-panel & side rails layered behind the riders
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-33, -24, 66, 20);
+  ctx.fillStyle = "#593424";
+  ctx.fillRect(-31, -22, 62, 16);
+
+  // Oak cider cask strapped to rear of wagon + apple heap sized to remaining shields!
+  if (intactShields >= 1) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(-30, -28, 12, 12);
+    ctx.fillStyle = "#9c5636";
+    ctx.fillRect(-29, -27, 10, 10);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(-29, -24, 10, 1);
+    ctx.fillRect(-29, -20, 10, 1);
+  }
+  const applePile = intactShields >= 3
+    ? [[8, -26, "#d83e3b"], [14, -27, "#fad672"], [20, -25, "#d83e3b"], [11, -23, "#c42f2d"], [17, -23, "#e88b3a"]]
+    : intactShields === 2
+      ? [[10, -25, "#d83e3b"], [16, -24, "#fad672"], [13, -22, "#c42f2d"]]
+      : [[14, -24, "#d83e3b"]];
+  for (const [ax, ay, col] of applePile) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(ax - 1, ay - 1, 7, 6);
+    ctx.fillStyle = col;
+    ctx.fillRect(ax, ay, 5, 4);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(ax + 1, ay, 1, 1);
+  }
 
   const lightCount = Array.isArray(state._localStats?.memory?.festivalLights)
     ? state._localStats.memory.festivalLights.length
     : 3;
-
-  // Flowing wind-blown scarf ribbons reacting dynamically to real downhill speed!
-  const scarfLen = Math.max(5, Math.min(16, Math.round(state.scrollSpeed * 0.075)));
-  const scarfWave = Math.round(Math.sin(state.poppyScarfWave || time * 9) * 2.5);
-  ctx.fillStyle = "#d83e3b";
-  ctx.fillRect(-16 - scarfLen, (state.ducking ? -21 : -30) + scarfWave, scarfLen, 2);
-  ctx.fillStyle = "#e5a64e";
-  ctx.fillRect(-36 - Math.round(scarfLen * 0.8), (state.ducking ? -21 : -31) - scarfWave, Math.round(scarfLen * 0.8), 2);
 
   // Use coupleDuet Row 3 col 7..9 for strong left/right cart leans & comic apple-on-R.'s-head bonk!
   const showBonkPose = state.beat === 4 && (state.bonkLanded || state.finalePhase === "afterglow");
@@ -1302,29 +1356,123 @@ export function drawCartChapter(
 
   if ((showBonkPose || showHardLean) && imgs?.coupleDuet) {
     const duetCol = showBonkPose ? 9 : state.tiltGauge < 0 ? 7 : 8;
-    ctx.drawImage(imgs.coupleDuet, duetCol * 64, 3 * 56, 64, 56, -32, -58, 64, 56);
+    ctx.drawImage(imgs.coupleDuet, duetCol * 64, 3 * 56, 64, 56, -32, -56, 64, 56);
     drawFestivalBackLantern(ctx, lightCount, false, time);
   } else {
-    // Individual expressive Poppy & R. riding aboard the cider cart (ducking, high-fiving, or steering!)
+    // Individual expressive Poppy & R. riding INSIDE the wagon walls!
     if (state.highFiveTimer > 0 && imgs?.interactExt) {
-      ctx.drawImage(imgs.interactExt, 9 * 48, 3 * 48, 48, 48, -36, -54, 48, 48);
-      ctx.drawImage(imgs.interactExt, 9 * 48, 2 * 48, 48, 48, -10, -54, 48, 48);
+      ctx.drawImage(imgs.interactExt, 9 * 48, 3 * 48, 48, 48, -36, -52, 48, 48);
+      ctx.drawImage(imgs.interactExt, 9 * 48, 2 * 48, 48, 48, -10, -52, 48, 48);
     } else {
       const isHurt = state.hurtTimer > 0;
       if (isHurt && imgs?.companionAction) {
-        ctx.drawImage(imgs.companionAction, 11 * 48, 0, 48, 48, -38, -54, 48, 48);
+        ctx.drawImage(imgs.companionAction, 11 * 48, 0, 48, 48, -38, -52, 48, 48);
       } else if (imgs?.companion) {
         const heroCol = isHurt ? 6 : state.ducking ? 5 : 2;
-        ctx.drawImage(imgs.companion, heroCol * 48, 0, 48, 48, -38, -54, 48, 48);
+        ctx.drawImage(imgs.companion, heroCol * 48, 0, 48, 48, -38, -52, 48, 48);
       }
       const poppySheet = styledPoppyImg || imgs?.poppy;
       if (poppySheet) {
         const pRow = isHurt ? 5 : state.ducking ? 4 : 0;
         const pCol = isHurt ? 4 : state.ducking ? 0 : Math.floor((state.trackX * 0.045)) % 3;
-        ctx.drawImage(poppySheet, pCol * 48, pRow * 48, 48, 48, -10, -54, 48, 48);
+        ctx.drawImage(poppySheet, pCol * 48, pRow * 48, 48, 48, -10, -52, 48, 48);
       }
     }
     drawFestivalBackLantern(ctx, lightCount, state.ducking, time);
+  }
+
+  // Handcrafted FOREGROUND wagon side-wall (3 oak planks, iron straps, curved front dash, bunting & lantern!)
+  // Rear slanted tailgate & forward pull-shafts
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-35, -24, 5, 19);
+  ctx.fillRect(30, -22, 6, 17);
+  ctx.fillStyle = "#7a442d";
+  ctx.fillRect(-34, -23, 3, 17);
+  ctx.fillRect(31, -21, 4, 15);
+  // Forward curved wooden wagon shafts
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(34, -12, 12, 4);
+  ctx.fillStyle = "#a86940";
+  ctx.fillRect(34, -11, 11, 2);
+
+  // Main 3-plank oak wall overlapping lower legs so characters actually stand INSIDE the cart!
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(-32, -20, 64, 17);
+  // Top plank (tilts loose at damageLevel >= 2!)
+  const plankDrop = damageLevel >= 2 ? 2 : 0;
+  ctx.fillStyle = "#a8633e";
+  ctx.fillRect(-30, -18 + (damageLevel >= 2 ? 1 : 0), damageLevel >= 1 ? 42 : 60, 4);
+  if (damageLevel < 1) {
+    ctx.fillStyle = "#c98656";
+    ctx.fillRect(-29, -18, 58, 1);
+  } else {
+    // Missing splintered corner notch when hurt!
+    ctx.fillStyle = "#a8633e";
+    ctx.fillRect(15, -18 + plankDrop, 15, 4);
+    ctx.fillStyle = "#4d271c";
+    ctx.fillRect(11, -18, 4, 5);
+  }
+  // Middle plank + grain seam
+  ctx.fillStyle = "#8a4d32";
+  ctx.fillRect(-30, -13, 60, 4);
+  ctx.fillStyle = "#b07246";
+  ctx.fillRect(-30, -13, 60, 1);
+  // Bottom plank + dark shadow lip
+  ctx.fillStyle = "#693824";
+  ctx.fillRect(-30, -8, 60, 4);
+
+  // Harvest red cloth pennant bunting along the wagon top rail
+  for (let bx = -24; bx <= 18; bx += 12) {
+    ctx.fillStyle = bx % 24 === 0 ? "#d83e3b" : "#fad672";
+    ctx.fillRect(bx, -17, 6, 3);
+    ctx.fillRect(bx + 1, -14, 4, 2);
+  }
+
+  // Iron vertical corner & center straps with brass rivets
+  for (const sxStrap of [-30, -1, 27]) {
+    ctx.fillStyle = "#2b2a38";
+    ctx.fillRect(sxStrap, -19, 3, 16);
+    ctx.fillStyle = damageLevel >= 2 ? "#756a78" : "#d9a86c";
+    ctx.fillRect(sxStrap + 1, -17, 1, 1);
+    ctx.fillRect(sxStrap + 1, -11, 1, 1);
+    ctx.fillRect(sxStrap + 1, -6, 1, 1);
+  }
+
+  // Real dark fracture cracks painted right across planks on damageLevel 1 / 2!
+  if (damageLevel >= 1) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(6, -15, 2, 3);
+    ctx.fillRect(8, -12, 2, 3);
+    ctx.fillRect(10, -9, 2, 4);
+  }
+  if (damageLevel >= 2) {
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(-19, -18, 2, 4);
+    ctx.fillRect(-17, -14, 2, 4);
+    ctx.fillRect(-15, -10, 2, 5);
+    ctx.fillStyle = "#f26b4a";
+    ctx.fillRect(12, -16, 2, 2);
+  }
+
+  // Brass swinging wagon lantern on the front rail (dims & flickers when battered!)
+  const lanternLit = damageLevel < 2 || Math.floor(time * 14) % 3 !== 0;
+  const lanternTilt = Math.round(Math.sin(time * 8 + state.tiltGauge * 5) * 1.5);
+  ctx.fillStyle = "#1b1224";
+  ctx.fillRect(31, -24, 6, 3);
+  ctx.fillRect(33 + lanternTilt, -21, 6, 8);
+  ctx.fillStyle = lanternLit ? "#fad672" : "#5e4e63";
+  ctx.fillRect(34 + lanternTilt, -19, 4, 5);
+  if (lanternLit) {
+    ctx.fillStyle = damageLevel === 0 ? "rgba(250, 214, 114, 0.28)" : "rgba(242, 107, 74, 0.24)";
+    ctx.beginPath();
+    ctx.arc(36 + lanternTilt, -17, damageLevel === 0 ? 11 : 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Red impact flash tint on wagon body during hit jolt
+  if (state.hurtTimer > 0.35) {
+    ctx.fillStyle = "rgba(242, 107, 74, 0.34)";
+    ctx.fillRect(-32, -20, 64, 17);
   }
 
   // Two steaming spiced cider mugs held in Stage 4 afterglow!
@@ -1339,9 +1487,9 @@ export function drawCartChapter(
 
   ctx.restore();
 
-  // Spoked wooden cart wheels locked strictly to ground level while the cart bed bounces on spring suspension!
-  drawSpokedWheel(ctx, cartCenterX - 18, wheelGroundY - 6, 8, state.wheelAngle);
-  drawSpokedWheel(ctx, cartCenterX + 18, wheelGroundY - 6, 8, state.wheelAngle);
+  // Spoked wooden cart wheels locked strictly to ground level (rear wheel wobbles on low durability!).
+  drawSpokedWheel(ctx, cartCenterX - 18, wheelGroundY - 6, 8, state.wheelAngle, damageLevel >= 2);
+  drawSpokedWheel(ctx, cartCenterX + 18, wheelGroundY - 6, 8, state.wheelAngle, false);
 
   // Floating combo / apple pickup popups lifted cleanly above rider heads
   if (drawPixelText && Array.isArray(state.floatingTexts)) {

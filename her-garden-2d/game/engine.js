@@ -929,8 +929,8 @@ const runtime = {
   companionEntity: createCompanionEntity(256, 208), // continuous valley-wide player-style teammate R.!
   windField: createWindField(220),
   ridgeKites: [
-    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2406, anchorY: 208, lineLength: 132, startX: 2450, startY: 82 }),
-    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2420, anchorY: 208, lineLength: 122, startX: 2472, startY: 96 }),
+    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2386, anchorY: 208, lineLength: 132, startX: 2430, startY: 82 }),
+    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2404, anchorY: 208, lineLength: 122, startX: 2456, startY: 96 }),
   ],
   titleOpen: false,
   meta: loadMetaState(),
@@ -2500,8 +2500,8 @@ function resetWalk(withOpening = true) {
   runtime.companionEntity = createCompanionEntity(256, 208);
   runtime.windField = createWindField(220);
   runtime.ridgeKites = [
-    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2406, anchorY: 208, lineLength: 132, startX: 2450, startY: 82 }),
-    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2420, anchorY: 208, lineLength: 122, startX: 2472, startY: 96 }),
+    createKiteEntity({ id: "ridge-crimson", kind: "crimson", anchorX: 2386, anchorY: 208, lineLength: 132, startX: 2430, startY: 82 }),
+    createKiteEntity({ id: "ridge-teal", kind: "teal", anchorX: 2404, anchorY: 208, lineLength: 122, startX: 2456, startY: 96 }),
   ];
   runtime.specialCutscene = null;
   runtime.activeChapter = null;
@@ -5152,7 +5152,39 @@ function physicsStep(rawDt) {
   const activeBiomeId = runtime.activeChapter
     ? ({ kite: "cliffside", cart: "orchard", market: "glasshouse", fog: "ruins", tower: "ruins", ice: "shrine" }[runtime.activeChapter.kind] || biomeAt(runtime.player.x).id)
     : biomeAt(runtime.player.x).id;
-  audio.tickAmbience(dt, activeMusic, runtime.modalOpen, musicMood, duckRain, quietSnowAudio, activeBiomeId);
+  // Step 1: Compute live gameplay intensity (0..1) so piano tempo, voicing & accompaniment match every moment.
+  const playerSpeed = Math.abs(runtime.player.vx || 0);
+  const inCourseZone = Boolean(courseAt(runtime.player.x));
+  let musicEnergy = 0.24;
+  if (runtime.titleOpen || runtime.modalOpen || runtime.specialCutscene || runtime.opening || runtime.letter12Scene || quietSnowAudio) {
+    musicEnergy = 0.14;
+  } else if (runtime.dogBoss?.active && !runtime.dogBoss?.defeated) {
+    musicEnergy = runtime.dogBoss.phase >= 3 ? 0.98 : 0.88;
+  } else if (runtime.chase?.active || runtime.coopMoments?.bridge?.active) {
+    musicEnergy = 0.92;
+  } else if (runtime.activeChapter) {
+    const chKind = runtime.activeChapter.kind;
+    musicEnergy = chKind === "cart" || chKind === "tower" || chKind === "ice"
+      ? 0.86
+      : chKind === "kite"
+        ? (runtime.activeChapter.state?.beat === 4 ? 0.34 : 0.78)
+        : chKind === "market"
+          ? 0.56
+          : 0.28;
+  } else if (runtime.rainDance?.active) {
+    musicEnergy = 0.62;
+  } else if (runtime.stoneDuel?.active) {
+    musicEnergy = 0.44;
+  } else if (inCourseZone) {
+    musicEnergy = 0.76;
+  } else if (runtime.player.dashTimer > 0 || playerSpeed > 115) {
+    musicEnergy = 0.68;
+  } else if (playerSpeed > 14) {
+    musicEnergy = 0.44;
+  } else if (runtime.player.idleTime > 2.0 || runtime.player.x >= FOREVER_PIER_X0) {
+    musicEnergy = 0.18;
+  }
+  audio.tickAmbience(dt, activeMusic, runtime.modalOpen, musicMood, duckRain, quietSnowAudio, activeBiomeId, { energy: musicEnergy });
 
   // Keep particles & expanding rings animated smoothly across cutscenes and hitstop (single tick!).
   for (let i = runtime.dust.length - 1; i >= 0; i--) {
@@ -9263,11 +9295,15 @@ function drawTerrain(camX) {
     const isDarkRock = biome.id === "bamboo" || biome.id === "ruins" || biome.id === "shrine";
     const strataImg = isDarkRock ? imgs.groundStrataStone : imgs.groundStrata;
 
+    const hasFlushLeft = Boolean(prevSpan && prevSpan.y === span.y);
+    const hasFlushRight = Boolean(nextSpan && nextSpan.y === span.y);
+
     for (let wx = span.x0; wx < span.x1; wx += TILE) {
       const sx = wx - intCamX;
       if (sx < -16 || sx > VIRTUAL_W) continue;
-      const isLeft = wx === span.x0;
-      const isRight = wx + TILE >= span.x1;
+      const tileW = Math.min(TILE, span.x1 - wx);
+      const isLeft = wx === span.x0 && !hasFlushLeft;
+      const isRight = wx + TILE >= span.x1 && !hasFlushRight;
       const tx = Math.floor(wx / TILE);
       const hash = (tx * 7 + span.y) | 0;
       let col = 1;
@@ -9280,11 +9316,11 @@ function drawTerrain(camX) {
       // Over Forever Pier (x >= 16340), render open timber boardwalk & pilings so moonlit sea reflects below!
       if (wx >= FOREVER_PIER_X0) {
         ctx.fillStyle = "#4f2e2b";
-        ctx.fillRect(sx, span.y + 4, TILE, 8);
+        ctx.fillRect(sx, span.y + 4, tileW, 8);
         ctx.fillStyle = "#864f3b";
-        ctx.fillRect(sx, span.y + 2, TILE, 4);
+        ctx.fillRect(sx, span.y + 2, tileW, 4);
         ctx.fillStyle = "#d9a86c";
-        ctx.fillRect(sx + 1, span.y + 1, TILE - 2, 2);
+        ctx.fillRect(sx + 1, span.y + 1, Math.max(0, tileW - 2), 2);
         if ((wx - FOREVER_PIER_X0) % 64 < TILE) {
           ctx.fillStyle = "#1b1224";
           ctx.fillRect(sx + 4, span.y + 11, 8, VIRTUAL_H - (span.y + 11));
@@ -9293,17 +9329,17 @@ function drawTerrain(camX) {
         }
         continue;
       }
-      ctx.drawImage(imgs.tiles, col * TILE, row * TILE, TILE, TILE, sx, span.y, TILE, TILE);
+      ctx.drawImage(imgs.tiles, col * TILE, row * TILE, tileW, TILE, sx, span.y, tileW, TILE);
 
       // Smooth continuous 256x64 organic earth & mossy slate strata (16-tile wave) + unique column flecks!
       if (strataImg) {
         const subX = (((tx % 16) + 16) % 16) * TILE;
         const depth = Math.max(0, VIRTUAL_H - (span.y + TILE));
         const drawH = Math.min(64, depth);
-        ctx.drawImage(strataImg, subX, 0, TILE, drawH, sx, span.y + TILE, TILE, drawH);
+        ctx.drawImage(strataImg, subX, 0, tileW, drawH, sx, span.y + TILE, tileW, drawH);
         if (depth > 64) {
           ctx.fillStyle = isDarkRock ? "#111220" : "#1a1118";
-          ctx.fillRect(sx, span.y + TILE + 64, TILE, depth - 64);
+          ctx.fillRect(sx, span.y + TILE + 64, tileW, depth - 64);
         }
         // Subtle deterministic stone/quartz accent breaking even 256px repetition!
         const fh = Math.abs((tx * 97 + Math.floor(tx / 16) * 31) % 100);
@@ -9373,11 +9409,11 @@ function drawTerrain(camX) {
       ctx.fillRect(ex - 5, ey, 10, 3);
       ctx.fillStyle = "#263638";
       ctx.fillRect(ex - 4, leftWater.surfaceY - 1, 8, 4);
-      // Two tiny stepping stones dipping toward water surface.
+      // Flush stone footing dipping cleanly into the water surface (no floating mid-air nub).
       ctx.fillStyle = "#1b1224";
-      ctx.fillRect(ex + 5, leftWater.surfaceY - 3, 7, 4);
+      ctx.fillRect(ex + 2, leftWater.surfaceY, 7, 5);
       ctx.fillStyle = "#5c687d";
-      ctx.fillRect(ex + 6, leftWater.surfaceY - 2, 5, 2);
+      ctx.fillRect(ex + 3, leftWater.surfaceY + 1, 5, 3);
     }
     const rightWater = span.x0 < FOREVER_PIER_X0 ? WATER_ZONES.find((w) => Math.abs(w.x1 - span.x0) <= 12) : null;
     if (rightWater) {
@@ -9385,15 +9421,15 @@ function drawTerrain(camX) {
       const ey = span.y;
       const botY = Math.max(ey + 18, rightWater.surfaceY + 12);
       ctx.fillStyle = "#1b1224";
-      ctx.fillRect(ex - 5, ey + 2, 10, botY - ey);
+      ctx.fillRect(ex - 3, ey + 2, 8, botY - ey);
       ctx.fillStyle = "#3d4559";
-      ctx.fillRect(ex - 4, ey + 3, 8, botY - ey - 2);
+      ctx.fillRect(ex - 2, ey + 3, 6, botY - ey - 2);
       ctx.fillStyle = "#5c687d";
-      ctx.fillRect(ex - 2, ey + 3, 6, 4);
+      ctx.fillRect(ex - 1, ey + 3, 5, 4);
       ctx.fillStyle = "#48745e";
-      ctx.fillRect(ex - 5, ey, 10, 3);
+      ctx.fillRect(ex - 3, ey, 8, 3);
       ctx.fillStyle = "#263638";
-      ctx.fillRect(ex - 4, rightWater.surfaceY - 1, 8, 4);
+      ctx.fillRect(ex - 2, rightWater.surfaceY - 1, 6, 4);
     }
   }
 }
@@ -11009,7 +11045,9 @@ function render() {
   if (Math.abs(pxNow - INDOOR_DOOR.x) < 40) drawWorldPrompt(INDOOR_DOOR.x, INDOOR_DOOR.y - 46, "E ENTER", 3);
   for (const gm of GRAMOPHONES) if (Math.abs(pxNow - (gm.x + 16)) < 50) drawWorldPrompt(gm.x + 16, gm.y - 34, "E MUSIC", 1);
   for (const sg of SPYGLASSES) if (Math.abs(pxNow - (sg.x + 16)) < 50) drawWorldPrompt(sg.x + 16, sg.y - 34, "E LOOK", 2);
-  if (!runtime.opening) {
+  // Suppress low-priority signpost E READ while R. is speaking right after the bridge or a board is already open.
+  const bridgeTalking = Boolean(runtime.coopMoments?.bridge?.done && !runtime.coopMoments?.bridge?.exited && (runtime.coopMoments?.bridge?.heroLineTimer || 0) > 0);
+  if (!runtime.opening && !runtime.signBubble && !bridgeTalking) {
     for (const sp of SIGNPOSTS) if (Math.abs(pxNow - (sp.x + 16)) < 48) drawWorldPrompt(sp.x + 16, sp.y - 34, "E READ", 1);
   }
   for (const wl of WISHING_WELLS) if ((runtime.wellWishCount || 0) < 3 && Math.abs(pxNow - (wl.x + 20)) < 52) drawWorldPrompt(wl.x + 20, wl.y - 46, "E WISH", 2);
@@ -11361,11 +11399,12 @@ function render() {
       : rm.t < 9.4
         ? { who: PERSONAL_CONFIG.herNickname || "Poppy", text: "Then your shoulder gets wet." }
         : { who: PERSONAL_CONFIG.yourName || "R.", text: "It's already wet. Just stay under till it lets up." };
+    const rainIsPoppy = rainTalk.who === (PERSONAL_CONFIG.herNickname || "Poppy");
     activeBubbles.push({
       name: rainTalk.who,
       text: rainTalk.text,
-      screenX: rx,
-      headY: ry - 52,
+      screenX: rainIsPoppy ? Math.round(runtime.player.x - camX) : rx,
+      headY: (rainIsPoppy ? runtime.player.y : ry) - 52,
       dist: 0,
       priority: -2,
     });
@@ -11610,10 +11649,11 @@ function render() {
             : cs.t < 9.8
               ? { who: PERSONAL_CONFIG.yourName || "R.", text: "Good enough. Don't look too close." }
               : { who: PERSONAL_CONFIG.yourName || "R.", text: "Oh, and catch the second note before we keep walking." };
+      const talkIsPoppy = talk.who === (PERSONAL_CONFIG.herNickname || "Poppy");
       activeBubbles.push({
         name: talk.who,
         text: talk.text,
-        screenX: cx + side * 26,
+        screenX: talkIsPoppy ? Math.round(p.x - camX) : (cx + side * 26),
         headY: Math.min(baseY, p.y) - 70,
         dist: 0,
         priority: -2,
@@ -12111,12 +12151,13 @@ function render() {
     const activeBeat = beats ? (ct.t < 1.2 ? beats[0] : beats[1]) : null;
     const lineSpeaker = activeBeat?.who || PERSONAL_CONFIG.yourName || "R.";
     const lineText = activeBeat?.text || ct.line;
+    const ctIsPoppy = lineSpeaker === (PERSONAL_CONFIG.herNickname || "Poppy");
     if (lineText) {
       activeBubbles.push({
         name: lineSpeaker,
         text: lineText,
-        screenX: hx,
-        headY: hy - 56,
+        screenX: ctIsPoppy ? Math.round(runtime.player.x - camX) : hx,
+        headY: (ctIsPoppy ? runtime.player.y : hy) - 56,
         dist: 0,
         priority: -5,
       });

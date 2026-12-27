@@ -155,7 +155,7 @@ export const STONE_CAIRNS = [
 // Hand-crafted wooden milepost signboards teasing secrets & directions!
 export const SIGNPOSTS = [
   { x: 268, y: 208, text: "Poppy Brook & Aqueduct ahead. Call the wind if you lose me." },
-  { x: 3672, y: 192, text: "Amber Orchard ahead. Shake a few apples down." },
+  { x: 3802, y: 192, text: "Amber Orchard ahead. Shake a few apples down." },
   { x: 5424, y: 208, text: "Three iron bells hang in the bamboo ahead." },
   { x: 7220, y: 208, text: "Rainy pond ahead. Bet I can skip a stone farther." },
   { x: 9032, y: 208, text: "Glasshouse ahead. Try the gramophone." },
