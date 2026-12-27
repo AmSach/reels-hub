@@ -10007,14 +10007,24 @@ function render() {
       ctx.strokeStyle = "#d9a86c";
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(gx, gy - 88, 11, 0, Math.PI * 2); ctx.stroke();
-      const minAng = -Math.PI * 0.5 + runtime.time * 0.35;
+      const towerNow = new Date();
+      const towerSec = towerNow.getSeconds() + towerNow.getMilliseconds() / 1000;
+      const towerMinAng = -Math.PI * 0.5 + ((towerNow.getMinutes() + towerSec / 60) / 60) * Math.PI * 2;
+      const towerHourAng = -Math.PI * 0.5 + (((towerNow.getHours() % 12) + towerNow.getMinutes() / 60) / 12) * Math.PI * 2;
+      const towerSecAng = -Math.PI * 0.5 + (Math.floor(towerSec) / 60) * Math.PI * 2;
       ctx.strokeStyle = PAL.inkDeep;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(gx, gy - 88);
-      ctx.lineTo(gx + Math.cos(minAng) * 9, gy - 88 + Math.sin(minAng) * 9);
+      ctx.lineTo(gx + Math.cos(towerMinAng) * 9, gy - 88 + Math.sin(towerMinAng) * 9);
       ctx.moveTo(gx, gy - 88);
-      ctx.lineTo(gx - 5, gy - 92);
+      ctx.lineTo(gx + Math.cos(towerHourAng) * 6, gy - 88 + Math.sin(towerHourAng) * 6);
+      ctx.stroke();
+      ctx.strokeStyle = "#d83e3b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 88);
+      ctx.lineTo(gx + Math.cos(towerSecAng) * 9.5, gy - 88 + Math.sin(towerSecAng) * 9.5);
       ctx.stroke();
 
       // Arched oak clocktower entrance doorway + warm flanking brass sconces
@@ -10342,6 +10352,26 @@ function render() {
     const spriteH = isExt ? 128 : 112;
     const imgSheet = isExt ? imgs.villageHousesExt : imgs.villageHouses;
     ctx.drawImage(imgSheet, vh.cell * 128, 0, 128, spriteH, hx, vh.y - (spriteH - 2), 128, spriteH);
+    // Sync every Clock Apothecary attic dial (villageHousesExt cell 0) live to local system time!
+    if (isExt && vh.cell === 0) {
+      const nowTime = new Date();
+      const dialCx = hx + 64;
+      const dialCy = vh.y - (spriteH - 2) + 32;
+      ctx.fillStyle = PAL.creamPaper;
+      ctx.beginPath();
+      ctx.arc(dialCx, dialCy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      const minuteAngle = ((nowTime.getMinutes() + nowTime.getSeconds() / 60) / 60) * Math.PI * 2 - Math.PI * 0.5;
+      const hourAngle = (((nowTime.getHours() % 12) + nowTime.getMinutes() / 60) / 12) * Math.PI * 2 - Math.PI * 0.5;
+      ctx.strokeStyle = PAL.inkDeep;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(dialCx, dialCy);
+      ctx.lineTo(Math.round(dialCx + Math.cos(hourAngle) * 3.2), Math.round(dialCy + Math.sin(hourAngle) * 3.2));
+      ctx.moveTo(dialCx, dialCy);
+      ctx.lineTo(Math.round(dialCx + Math.cos(minuteAngle) * 4.8), Math.round(dialCy + Math.sin(minuteAngle) * 4.8));
+      ctx.stroke();
+    }
     const hasChimney = (!isExt && (vh.cell === 0 || vh.cell === 2)) || (isExt && vh.cell === 1);
     if (hasChimney) {
       const chX = isExt ? hx + 98 : vh.cell === 0 ? hx + 92 : hx + 30;
