@@ -123,6 +123,7 @@ body {
 
 .stage-frame {
   position: relative;
+  box-sizing: content-box;
   width: calc(100vw - 32px);
   max-width: 100%;
   aspect-ratio: 16 / 9;

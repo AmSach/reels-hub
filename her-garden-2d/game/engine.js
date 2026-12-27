@@ -678,7 +678,8 @@ function syncViewportSize() {
   const rawRatio = availW / availH;
   // Full ultrawide & dual side-by-side ultrawide support (21:9=645, 32:9=960, dual 21:9=1290, dual 32:9=1920!).
   const prevW = VIRTUAL_W;
-  const nextW = Math.max(280, Math.min(1920, Math.round(VIRTUAL_H * rawRatio)));
+  // Keep minimum 16:9 (480x270) virtual stage so narrow/square split windows letterbox cleanly instead of cropping chapters or actors.
+  const nextW = Math.max(480, Math.min(1920, Math.round(VIRTUAL_H * rawRatio)));
   if (nextW !== VIRTUAL_W || canvas.width !== nextW) {
     VIRTUAL_W = nextW;
     if (ambientReady) runtime.virtualW = VIRTUAL_W;

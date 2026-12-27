@@ -1018,7 +1018,8 @@ export function drawIceChapter(
   yourName = "R."
 ) {
   if (!state) return;
-  const camX = Math.round(state.camX);
+  const drawW = Math.min(virtualW, CHAPTER_WIDTH);
+  const camX = Math.max(0, Math.min(Math.max(0, CHAPTER_WIDTH - drawW), Math.round(state.camX + (480 - drawW) * 0.5)));
   const shakeX = state.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 5) : 0;
   const shakeY = state.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
 

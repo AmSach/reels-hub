@@ -725,14 +725,14 @@ function stepEastArchFireworkFinale(state, deltaSec, audio, helpers) {
     helpers?.onSignature?.({
       id: "market_lantern",
       caption: "First firework",
-      focusX: 1800,
+      focusX: 800,
       focusY: 176,
       festivalLightId: "market_lantern",
       hardEarned: effort.hardEarned,
     });
     state.heroLine = "Wait for the big ones at the tree.";
     state.heroLineTimer = 3.6;
-    spawnHeartBurst(state, 1795, MARKET_FLOOR_Y - 42, 6);
+    spawnHeartBurst(state, 795, MARKET_FLOOR_Y - 42, 6);
   }
 
   if (state.finaleTimer >= 4.6 && !state.exiting) {
@@ -1387,7 +1387,10 @@ export function drawMarketChapter(
   yourName = "R."
 ) {
   if (!state) return;
-  const camX = Math.round(state.camX);
+  const drawW = Math.min(virtualW, MARKET_WIDTH);
+  const worldOffsetX = Math.max(0, Math.round((virtualW - drawW) * 0.5));
+  const baseCamX = Math.round(state.camX + (480 - drawW) * 0.5);
+  const camX = Math.max(0, Math.min(Math.max(0, MARKET_WIDTH - drawW), baseCamX));
   const poppyScreenX = Math.round(state.px - camX);
   const heroScreenX = Math.round(state.hx - camX);
   const poppySheet = styledPoppyImg || imgs?.poppy;
@@ -1424,6 +1427,9 @@ export function drawMarketChapter(
     }
   }
 
+  ctx.save();
+  ctx.translate(worldOffsetX, 0);
+
   for (const spark of state.fireworkSparks) {
     ctx.globalAlpha = Math.max(0, 1 - spark.life / spark.maxLife);
     ctx.fillStyle = spark.color;
@@ -1457,7 +1463,9 @@ export function drawMarketChapter(
   }
 
   // Stone-paved festival street using REAL tiles_world.png Row 4 stone tiles + ground_strata_stone.png!
-  for (let wx = Math.floor(camX / 16) * 16 - 16; wx < camX + virtualW + 32; wx += 16) {
+  const floorStartX = Math.floor((camX - worldOffsetX) / 16) * 16 - 16;
+  const floorEndX = camX - worldOffsetX + virtualW + 32;
+  for (let wx = floorStartX; wx < floorEndX; wx += 16) {
     const sx = Math.round(wx - camX);
     const tx = Math.floor(wx / 16);
     const col = 1 + (Math.abs(tx * 5) % 2);
@@ -1609,6 +1617,7 @@ export function drawMarketChapter(
     ctx.fillRect(hx2 - 1, hy2 + 1, 3, 2);
   }
   ctx.globalAlpha = 1;
+  ctx.restore();
 
   // Step 5: Render active sub-game overlays (Goldfish Tub, Bottle Ring Toss, 44x52 Lantern Painter, Photo Strip).
   if (state.activeStop === "goldfish") {
@@ -1650,7 +1659,7 @@ export function drawMarketChapter(
       const nearStop = findNearestMarketStop(state.px);
       if (nearStop && nearStop.prompt) {
         const pw = nearStop.prompt.length * 4 + 10;
-        const pxBox = Math.round(nearStop.x - camX - pw * 0.5);
+        const pxBox = Math.round(nearStop.x - camX + worldOffsetX - pw * 0.5);
         const pyBox = MARKET_FLOOR_Y - 88 + Math.round(Math.sin(time * 5) * 1.5);
         ctx.fillStyle = "rgba(24, 16, 34, 0.92)";
         ctx.fillRect(pxBox, pyBox, pw, 11);
@@ -1675,7 +1684,7 @@ export function drawMarketChapter(
       activeBubbles.push({
         name: yourName || "R.",
         text: state.heroLine,
-        screenX: heroScreenX,
+        screenX: heroScreenX + worldOffsetX,
         headY: MARKET_FLOOR_Y - 56,
         dist: 0,
         priority: -3,
@@ -1684,7 +1693,7 @@ export function drawMarketChapter(
       activeBubbles.push({
         name: herName || "Poppy",
         text: state.poppyLine,
-        screenX: poppyScreenX,
+        screenX: poppyScreenX + worldOffsetX,
         headY: MARKET_FLOOR_Y - 56,
         dist: 0,
         priority: -3,
