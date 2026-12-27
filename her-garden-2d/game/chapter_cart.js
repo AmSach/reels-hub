@@ -185,13 +185,16 @@ export function createCartChapter(returnX = CART_GATE.x, returnY = CART_GATE.y, 
     stageBanner: initialBeat > 1 ? `RESUMED STAGE ${initialBeat}/4` : "STAGE 1/4: ORCHARD HILL LAUNCH",
     stageBannerTimer: 2.2,
 
-    // Finale & apple-bonk choreography
+    // Finale & apple-bonk choreography + live tumbling spilled/falling orchard apples!
     finalePhase: initialBeat >= 4 ? "one_wheel" : "none", // "none" | "one_wheel" | "apple_rain" | "afterglow"
     finaleTimer: 0,
     afterglowStep: 0,
     signatureTriggered: false,
     bonkLanded: false,
     fallingApples: [],
+    spilledApples: [],
+    ambientAppleTimer: 0.7,
+    duckGraceTimer: 0,
     sparks: [],
 
     // Rider screen-anchor coordinates & dialogue
@@ -276,6 +279,20 @@ function triggerCartImpact(state, shortMsg, obsId, audio, helpers) {
   audio?.playThud?.();
   audio?.playStoneClack?.(0);
   pushCartParticles(state, 146, state.py - 14, 20, ["#d9a86c", "#864f3b", "#fad672", "#d83e3b"], 1.28);
+  // Launch chunky outlined red & gold apples tumbling out of the wagon crate on every bump!
+  if (!Array.isArray(state.spilledApples)) state.spilledApples = [];
+  for (let aIdx = 0; aIdx < 5; aIdx++) {
+    state.spilledApples.push({
+      x: 148 + (aIdx - 2) * 5,
+      y: state.py - 28,
+      vx: -38 - aIdx * 16 + (Math.random() - 0.5) * 26,
+      vy: -118 - Math.random() * 62,
+      color: aIdx % 3 === 0 ? "#fad672" : "#d83e3b",
+      bounces: 0,
+      life: 0,
+    });
+  }
+  if (state.spilledApples.length > 28) state.spilledApples.splice(0, state.spilledApples.length - 28);
 
   if (state.shields <= 0) {
     triggerCartReset(state, `${shortMsg} - REWIND STAGE!`, audio, helpers);
@@ -423,7 +440,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
   if (state.poppyLineTimer > 0) state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
   if (state.emoteTimer > 0) state.emoteTimer = Math.max(0, state.emoteTimer - dt);
 
-  // Step spark pool
+  // Step spark pool & live falling orchard/spilled apples across ALL stages (1..4)!
   for (let sIdx = state.sparks.length - 1; sIdx >= 0; sIdx--) {
     const sp = state.sparks[sIdx];
     sp.life += dt;
@@ -431,6 +448,42 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     sp.y += sp.vy * dt;
     sp.vy += 150 * dt;
     if (sp.life >= sp.maxLife) state.sparks.splice(sIdx, 1);
+  }
+  if (!Array.isArray(state.spilledApples)) state.spilledApples = [];
+  if (state.beat < 4 && state.resetTimer <= 0) {
+    state.ambientAppleTimer = (state.ambientAppleTimer ?? 0.9) - dt;
+    if (state.ambientAppleTimer <= 0) {
+      state.ambientAppleTimer = 0.85 + Math.random() * 0.95;
+      // Drop crisp red & gold apples off the scrolling orchard tree canopies overhead!
+      state.spilledApples.push({
+        x: 240 + Math.random() * 210,
+        y: 84 + Math.random() * 34,
+        vx: -(state.scrollSpeed || 120) * 0.65,
+        vy: 14 + Math.random() * 28,
+        color: Math.random() < 0.28 ? "#fad672" : "#d83e3b",
+        bounces: 0,
+        life: 0,
+      });
+    }
+  }
+  for (let aIdx = state.spilledApples.length - 1; aIdx >= 0; aIdx--) {
+    const ap = state.spilledApples[aIdx];
+    ap.life += dt;
+    ap.x += ap.vx * dt;
+    ap.y += ap.vy * dt;
+    ap.vy += 290 * dt;
+    if (ap.y >= BASE_GROUND_Y - 2) {
+      ap.y = BASE_GROUND_Y - 2;
+      if (ap.bounces < 2) {
+        ap.bounces += 1;
+        ap.vy = -78 / ap.bounces;
+        ap.vx *= 0.82;
+      } else {
+        ap.vy = 0;
+        ap.vx = -(state.scrollSpeed || 110) * 0.85;
+      }
+    }
+    if (ap.x < -16 || ap.life > 3.6) state.spilledApples.splice(aIdx, 1);
   }
 
   // Step 3: Handle soft stage checkpoint rewind when all 3 barrels crack or trestle gap is missed.
@@ -625,8 +678,10 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     }
   }
 
-  // Crouch / duck under boughs & tunnel beams (outside fork lane selection or whenever [S] held)
-  state.ducking = Boolean(downPressed && (!activeFork || state.trackX > activeFork.splitX + 24));
+  // Crouch / duck under boughs & tunnel beams (with 0.25s grace timer so brief releases still clear!)
+  const duckHeldNow = Boolean(downPressed && (!activeFork || state.trackX > activeFork.splitX + 24));
+  state.duckGraceTimer = duckHeldNow ? 0.25 : Math.max(0, (state.duckGraceTimer || 0) - dt);
+  state.ducking = duckHeldNow || state.duckGraceTimer > 0;
 
   // Responsive 120ms Jump Buffer + Coyote Time + fast [S] Air-Drop Smash!
   state.jumpBufferTimer = jumpPressed ? 0.12 : Math.max(0, (state.jumpBufferTimer || 0) - dt);
@@ -680,7 +735,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
       break;
     }
   }
-  const curvePush = activeCurve ? activeCurve.pushDir * (guidance.shouldAssist ? 0.42 : 0.74) : 0;
+  const curvePush = activeCurve ? activeCurve.pushDir * (guidance.shouldAssist ? 0.34 : 0.52) : 0;
   const playerLean = (leanRight ? 1 : 0) - (leanLeft ? 1 : 0);
   state.tiltGauge += (curvePush + playerLean * 1.15) * dt;
   if (!activeCurve && playerLean === 0) {
@@ -767,7 +822,7 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
 
     if (obs.kind === "trestle_gap") {
       if (state.trackX >= obs.x + 18 && state.trackX <= obs.x + obs.gapWidth - 14) {
-        if (state.cartOffsetY > -8) {
+        if (state.cartOffsetY > -4) {
           state.resolvedObstacles[obs.id] = true;
           triggerCartReset(state, "TRESTLE GAP! [SPACE] AT RAMP!", audio, helpers);
           return;
@@ -1204,24 +1259,109 @@ export function drawCartChapter(
         drawPixelText(ctx, osx - 16, beamY - 26, "DUCK!", "#fad672", "#1b1224");
       }
     } else if (obs.kind === "trestle_gap") {
-      // Deep canyon gap under the broken cider-mill trestle + glowing yellow launch ramp!
-      ctx.fillStyle = "#19213c";
-      ctx.fillRect(osx, BASE_GROUND_Y - 3, obs.gapWidth, 72);
-      // Launch ramp chevron on left lip
-      ctx.fillStyle = "#fad672";
+      // Handcrafted 16-bit broken orchard trestle ravine (depth gradient, cliff walls, snapped beams, river mist & timber ramp!).
+      const gapTop = BASE_GROUND_Y;
+      const gapH = Math.max(66, virtualH - gapTop + 4);
+      const gapGrad = ctx.createLinearGradient(0, gapTop, 0, gapTop + gapH);
+      gapGrad.addColorStop(0.0, "#6d526e");
+      gapGrad.addColorStop(0.32, "#3c3252");
+      gapGrad.addColorStop(0.75, "#232842");
+      gapGrad.addColorStop(1.0, "#3a5a78");
+      ctx.fillStyle = gapGrad;
+      ctx.fillRect(osx, gapTop, obs.gapWidth, gapH);
+
+      // Distant misty ridge silhouettes peeking behind the broken gorge opening
+      ctx.fillStyle = "rgba(182, 128, 148, 0.32)";
       ctx.beginPath();
-      ctx.moveTo(osx - 26, BASE_GROUND_Y);
-      ctx.lineTo(osx, BASE_GROUND_Y - 10);
-      ctx.lineTo(osx, BASE_GROUND_Y);
+      ctx.moveTo(osx, gapTop + 26);
+      ctx.lineTo(osx + Math.round(obs.gapWidth * 0.28), gapTop + 10);
+      ctx.lineTo(osx + Math.round(obs.gapWidth * 0.56), gapTop + 22);
+      ctx.lineTo(osx + Math.round(obs.gapWidth * 0.84), gapTop + 12);
+      ctx.lineTo(osx + obs.gapWidth, gapTop + 24);
+      ctx.lineTo(osx + obs.gapWidth, gapTop + gapH);
+      ctx.lineTo(osx, gapTop + gapH);
       ctx.closePath();
       ctx.fill();
+
+      // Shimmering creek far below in the valley floor + drifting warm mist bands
+      ctx.fillStyle = "#5b92b5";
+      ctx.fillRect(osx + 2, gapTop + gapH - 12, obs.gapWidth - 4, 12);
+      ctx.fillStyle = "#c9ebf2";
+      for (let rx = 8; rx < obs.gapWidth - 14; rx += 22) {
+        const waveShift = Math.round(Math.sin(time * 3 + rx) * 2);
+        ctx.fillRect(osx + rx + waveShift, gapTop + gapH - 9, 9, 2);
+      }
+      for (let mi = 0; mi < 3; mi++) {
+        const mx = osx + ((mi * 38 + Math.round(time * 10)) % Math.max(40, obs.gapWidth - 28));
+        ctx.fillStyle = "rgba(255, 232, 214, 0.24)";
+        ctx.fillRect(mx, gapTop + 34 + mi * 8, 28, 5);
+      }
+
+      // Snapped timber trestle bridge stubs & diagonal cross-braces extending from both cliffs
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(osx, gapTop - 2, 18, 9);
+      ctx.fillRect(osx + obs.gapWidth - 18, gapTop - 2, 18, 9);
+      ctx.fillStyle = "#7a442d";
+      ctx.fillRect(osx, gapTop, 15, 5);
+      ctx.fillRect(osx + obs.gapWidth - 15, gapTop, 15, 5);
+      ctx.fillStyle = "#c89442";
+      ctx.fillRect(osx, gapTop, 13, 2);
+      ctx.fillRect(osx + obs.gapWidth - 13, gapTop, 13, 2);
+      // Angled timber trestle pilings plunging into the mist
+      ctx.strokeStyle = "#1b1224";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(osx + 6, gapTop + 4);
+      ctx.lineTo(osx + 16, gapTop + 48);
+      ctx.moveTo(osx + obs.gapWidth - 6, gapTop + 4);
+      ctx.lineTo(osx + obs.gapWidth - 16, gapTop + 48);
+      ctx.stroke();
+      ctx.strokeStyle = "#6e4730";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Solid mossy stone cliff abutments anchoring left & right edges cleanly into the turf
+      for (const [cx0, isLeftSide] of [[osx - 9, true], [osx + obs.gapWidth - 2, false]]) {
+        ctx.fillStyle = "#1b1224";
+        ctx.fillRect(cx0, gapTop - 1, 11, gapH + 2);
+        ctx.fillStyle = "#483a4d";
+        ctx.fillRect(cx0 + (isLeftSide ? 1 : 2), gapTop + 1, 8, gapH);
+        ctx.fillStyle = "#70607c";
+        ctx.fillRect(cx0 + (isLeftSide ? 6 : 2), gapTop + 2, 3, gapH - 4);
+        ctx.fillStyle = "#48745e";
+        ctx.fillRect(cx0, gapTop - 1, 11, 5);
+        ctx.fillStyle = "#78b853";
+        ctx.fillRect(cx0 + 1, gapTop - 1, 9, 2);
+      }
+
+      // Handcrafted outlined timber launch ramp with bright gold chevrons on the left lip
+      ctx.fillStyle = "#1b1224";
+      ctx.beginPath();
+      ctx.moveTo(osx - 30, BASE_GROUND_Y + 2);
+      ctx.lineTo(osx + 1, BASE_GROUND_Y - 12);
+      ctx.lineTo(osx + 1, BASE_GROUND_Y + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#8a4d32";
+      ctx.beginPath();
+      ctx.moveTo(osx - 26, BASE_GROUND_Y + 1);
+      ctx.lineTo(osx - 1, BASE_GROUND_Y - 10);
+      ctx.lineTo(osx - 1, BASE_GROUND_Y + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#fad672";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(osx - 26, BASE_GROUND_Y);
+      ctx.lineTo(osx - 1, BASE_GROUND_Y - 10);
+      ctx.stroke();
       if (drawPixelText) {
         ctx.fillStyle = "rgba(27, 18, 36, 0.90)";
-        ctx.fillRect(osx - 39, BASE_GROUND_Y - 31, 58, 10);
+        ctx.fillRect(osx - 39, BASE_GROUND_Y - 46, 58, 10);
         ctx.strokeStyle = "#fad672";
         ctx.lineWidth = 1;
-        ctx.strokeRect(osx - 38.5, BASE_GROUND_Y - 30.5, 57, 9);
-        drawPixelText(ctx, osx - 36, BASE_GROUND_Y - 28, "JUMP [SPACE]!", "#fad672", "#1b1224");
+        ctx.strokeRect(osx - 38.5, BASE_GROUND_Y - 45.5, 57, 9);
+        drawPixelText(ctx, osx - 36, BASE_GROUND_Y - 43, "JUMP [SPACE]!", "#fad672", "#1b1224");
       }
     }
   }
@@ -1230,10 +1370,21 @@ export function drawCartChapter(
   const finishSx = worldToScreenX(TRACK_TOTAL_LENGTH);
   if (finishSx < 540) {
     const hayX = Math.max(138 + 38, finishSx + 30);
-    ctx.fillStyle = "#1b1224";
-    ctx.fillRect(hayX, BASE_GROUND_Y - 24, 46, 24);
-    ctx.fillStyle = "#fad672";
-    ctx.fillRect(hayX + 2, BASE_GROUND_Y - 22, 42, 20);
+    if (imgs?.hayBale) {
+      ctx.drawImage(imgs.hayBale, hayX, BASE_GROUND_Y - 22);
+      ctx.drawImage(imgs.hayBale, hayX + 18, BASE_GROUND_Y - 22);
+    } else {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(hayX, BASE_GROUND_Y - 24, 46, 24);
+      ctx.fillStyle = "#c98b32";
+      ctx.fillRect(hayX + 2, BASE_GROUND_Y - 22, 42, 20);
+      ctx.fillStyle = "#fad672";
+      ctx.fillRect(hayX + 2, BASE_GROUND_Y - 21, 42, 5);
+      ctx.fillRect(hayX + 4, BASE_GROUND_Y - 12, 38, 2);
+      ctx.fillStyle = "#864f3b";
+      ctx.fillRect(hayX + 12, BASE_GROUND_Y - 22, 2, 20);
+      ctx.fillRect(hayX + 32, BASE_GROUND_Y - 22, 2, 20);
+    }
     if (imgs?.villagers) {
       ctx.drawImage(imgs.villagers, 0, 0, 48, 48, Math.max(138 + 74, finishSx + 74), BASE_GROUND_Y - 42, 48, 48);
     }
@@ -1498,16 +1649,32 @@ export function drawCartChapter(
     }
   }
 
+  // Visibly falling orchard tree apples & tumbling spilled crate apples (Stages 1..4)!
+  for (const apple of (state.spilledApples || [])) {
+    const ax = Math.round(apple.x);
+    const ay = Math.round(apple.y);
+    if (ax < -10 || ax > 490) continue;
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(ax - 4, ay - 4, 9, 9);
+    ctx.fillStyle = apple.color;
+    ctx.fillRect(ax - 3, ay - 3, 7, 7);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(ax - 2, ay - 2, 2, 2);
+    ctx.fillStyle = "#78b853";
+    ctx.fillRect(ax, ay - 6, 3, 2);
+  }
   // Raining red & gold apples in Stage 4!
   for (const apple of state.fallingApples) {
     const ax = Math.round(apple.x);
     const ay = Math.round(apple.y);
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(ax - 3, ay - 3, 7, 7);
+    ctx.fillRect(ax - 4, ay - 4, 9, 9);
     ctx.fillStyle = apple.color;
-    ctx.fillRect(ax - 2, ay - 2, 5, 5);
+    ctx.fillRect(ax - 3, ay - 3, 7, 7);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(ax - 2, ay - 2, 2, 2);
     ctx.fillStyle = "#78b853";
-    ctx.fillRect(ax, ay - 4, 2, 2);
+    ctx.fillRect(ax, ay - 6, 3, 2);
   }
 
   // Co-op High-Five Starburst

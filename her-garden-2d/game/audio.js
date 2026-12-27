@@ -285,6 +285,10 @@ export class GardenAudio {
     this.currentMotif = [];
     this.lastChordHz = 0;
     this.lastMusicKey = "";
+    this.pendingMusicKey = null;
+    this.sfxGain = null;
+    this.musicCrossfadeGain = null;
+    this.crossfadeTimer = 0;
     this.rainNode = null;
     this.rainGain = null;
     this.rainTarget = 0;
@@ -324,32 +328,44 @@ export class GardenAudio {
         const ctx = new AudioCtx();
         this.ctx = ctx;
 
-        // Warm master low-pass + soft compressor: allows bright fast piano sparkle while staying silky.
+        // Warm master low-pass + gentle glue compressor (never brick-wall pumps or mutes piano!).
         const masterLP = ctx.createBiquadFilter();
         masterLP.type = "lowpass";
         masterLP.frequency.value = 3900;
         masterLP.Q.value = 0.5;
 
         const limiter = ctx.createDynamicsCompressor();
-        limiter.threshold.value = -2;
-        limiter.knee.value = 6;
-        limiter.ratio.value = 20;
+        limiter.threshold.value = -8;
+        limiter.knee.value = 14;
+        limiter.ratio.value = 3.5;
+        limiter.attack.value = 0.012;
+        limiter.release.value = 0.25;
 
         const masterGain = ctx.createGain();
-        masterGain.gain.value = 0.78;
+        masterGain.gain.value = 0.82;
         masterLP.connect(limiter);
         limiter.connect(masterGain);
         masterGain.connect(ctx.destination);
         this.masterGain = masterGain;
 
-        // Dedicated soft music bus (dry + warm stereo hall reverb).
+        // Separate gentle SFX bus so jumps/impacts/applause never pump or silence the piano bed.
+        const sfxGain = ctx.createGain();
+        sfxGain.gain.value = 0.85;
+        sfxGain.connect(masterLP);
+        this.sfxGain = sfxGain;
+
+        // Dedicated soft music bus with crossfade stage (dry + warm stereo hall reverb).
+        const musicCrossfadeGain = ctx.createGain();
+        musicCrossfadeGain.gain.value = 1.0;
         const musicBus = ctx.createGain();
         musicBus.gain.value = 0.92;
+        musicBus.connect(musicCrossfadeGain);
         const dryGain = ctx.createGain();
-        dryGain.gain.value = 0.62;
-        musicBus.connect(dryGain);
+        dryGain.gain.value = 0.64;
+        musicCrossfadeGain.connect(dryGain);
         dryGain.connect(masterLP);
         this.musicBus = musicBus;
+        this.musicCrossfadeGain = musicCrossfadeGain;
 
         const convolver = ctx.createConvolver();
         convolver.buffer = this._buildHallImpulse(ctx, 2.7);
@@ -357,10 +373,10 @@ export class GardenAudio {
         reverbReturn.gain.value = 0.36;
         const reverbLP = ctx.createBiquadFilter();
         reverbLP.type = "lowpass";
-        reverbLP.frequency.value = 1850;
+        reverbLP.frequency.value = 1950;
         const reverbSend = ctx.createGain();
-        reverbSend.gain.value = 0.9;
-        musicBus.connect(reverbSend);
+        reverbSend.gain.value = 0.88;
+        musicCrossfadeGain.connect(reverbSend);
         reverbSend.connect(convolver);
         convolver.connect(reverbLP);
         reverbLP.connect(reverbReturn);
@@ -702,7 +718,7 @@ export class GardenAudio {
     gain.gain.linearRampToValueAtTime(peakGain, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
     osc.connect(gain);
-    gain.connect(this.masterGain || this.ctx.destination);
+    gain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.03);
   }
@@ -723,7 +739,7 @@ export class GardenAudio {
     gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain || this.ctx.destination);
+    gain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
     src.start(now);
     src.stop(now + duration + 0.05);
   }
@@ -939,9 +955,10 @@ export class GardenAudio {
       this.breezeFilter.frequency.setTargetAtTime(bHz, this.ctx.currentTime, 0.8);
       this.breezeFilter.Q.setTargetAtTime(bQ, this.ctx.currentTime, 0.8);
     }
+    // Step 1: Smoothly slew breeze, reverb, and energy (no hard drop-outs when opening letters or changing zones!).
     if (this.breezeGain) {
-      const breezeTarget = this.muted || paused ? 0 : bVol * quietGain;
-      this.breezeGain.gain.setTargetAtTime(breezeTarget, this.ctx.currentTime, 0.6);
+      const breezeTarget = this.muted ? 0 : bVol * quietGain * (paused ? 0.38 : 1.0);
+      this.breezeGain.gain.setTargetAtTime(breezeTarget, this.ctx.currentTime, 0.85);
     }
     if (!this.muted && !paused && !this._duckRain && !quietSnowWalk) {
       this.ambientDetailTimer -= dt;
@@ -952,46 +969,66 @@ export class GardenAudio {
     }
     if (this.muted) return;
 
-    // Step 1: Smoothly slew gameplay energy (accelerates briskly, exhales softly back to calm!).
-    const fallbackEnergy = quietSnowWalk || paused ? 0.14 : (ambBiome === "lotus" || ambBiome === "shrine" || ambBiome === "ruins" ? 0.28 : 0.42);
+    const fallbackEnergy = quietSnowWalk || paused ? 0.16 : (ambBiome === "lotus" || ambBiome === "shrine" || ambBiome === "ruins" ? 0.28 : 0.42);
     const rawTarget = musicContext && Number.isFinite(musicContext.energy) ? musicContext.energy : fallbackEnergy;
-    const clampedTarget = quietSnowWalk ? 0.12 : paused ? Math.min(0.22, rawTarget) : clampNumber(rawTarget, 0.08, 1.0);
-    const slewRate = clampedTarget > this.currentEnergy ? 1.65 : 0.62;
+    const clampedTarget = quietSnowWalk ? 0.14 : paused ? Math.min(0.26, rawTarget) : clampNumber(rawTarget, 0.12, 0.96);
+    const slewRate = clampedTarget > this.currentEnergy ? 0.72 : 0.38;
     this.currentEnergy += (clampedTarget - this.currentEnergy) * Math.min(1, dt * slewRate);
     const energy = this.currentEnergy;
 
-    // Keep hall reverb lush when slow/intimate, drier and punchier during fast piano passages!
+    // Gentle reverb send curve (always keeps warm tail alive so transitions blend seamlessly).
     if (this.reverbSend) {
-      const sendLevel = 1.04 - energy * 0.48;
-      this.reverbSend.gain.setTargetAtTime(sendLevel, this.ctx.currentTime, 0.45);
+      const sendLevel = 1.02 - energy * 0.36;
+      this.reverbSend.gain.setTargetAtTime(sendLevel, this.ctx.currentTime, 0.7);
     }
 
-    const key = BIOME_SECTIONS[musicKey] ? musicKey : (BIOME_SECTIONS[ambBiome] ? ambBiome : "meadow");
-    if (key !== this.lastMusicKey) {
-      this.lastMusicKey = key;
-      this.sectionIdx = 0;
-      this.chordIdx = 0;
-      this.stepIdx = 0;
-      this.leftStepIdx = 0;
-      this.padTimer = Math.min(this.padTimer, 0.22);
-      this.leftHandTimer = Math.min(this.leftHandTimer, 0.18);
+    // Smooth musical biome key change: wait softly up to ~0.9s while easing crossfade instead of hard cutting mid-chord!
+    const desiredKey = BIOME_SECTIONS[musicKey] ? musicKey : (BIOME_SECTIONS[ambBiome] ? ambBiome : "meadow");
+    if (!this.lastMusicKey) {
+      this.lastMusicKey = desiredKey;
+    } else if (desiredKey !== this.lastMusicKey && this.pendingMusicKey !== desiredKey) {
+      this.pendingMusicKey = desiredKey;
+      this.crossfadeTimer = 0.75;
     }
+    if (this.pendingMusicKey) {
+      this.crossfadeTimer = Math.max(0, this.crossfadeTimer - dt);
+      if (this.musicCrossfadeGain) {
+        const duckTarget = 0.56 + (1 - Math.sin((1 - this.crossfadeTimer / 0.75) * Math.PI * 0.5)) * 0.44;
+        this.musicCrossfadeGain.gain.setTargetAtTime(Math.max(0.55, duckTarget), this.ctx.currentTime, 0.18);
+      }
+      if (this.crossfadeTimer <= 0 || this.padTimer <= 0.35) {
+        this.lastMusicKey = this.pendingMusicKey;
+        this.pendingMusicKey = null;
+        this.sectionIdx = 0;
+        this.chordIdx = 0;
+        this.leftStepIdx = 0;
+        this.padTimer = Math.min(this.padTimer, 0.12);
+        if (this.musicCrossfadeGain) {
+          this.musicCrossfadeGain.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.45);
+        }
+      }
+    } else if (this.musicCrossfadeGain) {
+      this.musicCrossfadeGain.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.35);
+    }
+    const key = this.lastMusicKey;
     const sections = BIOME_SECTIONS[key];
     const activeSection = sections[this.sectionIdx % sections.length];
     const chord = activeSection[this.chordIdx % activeSection.length];
     const activeVoice = quietSnowWalk ? "felt" : (profile ? profile.voice : "felt");
 
-    // Step 2: Continuous tempo mapping (54 BPM intimate ballad -> 92 BPM stroll -> 138 BPM urgent action!).
-    const baseBpm = 56 + energy * 86 + Math.sin(this.ambienceClock * 0.28) * (4 - energy * 2);
-    const barSec = clampNumber((4 * 60) / Math.max(48, baseBpm), 1.65, 4.95) * (quietSnowWalk ? 1.3 : 1.0);
+    // Step 2: Continuous tempo mapping (56 BPM intimate ballad -> 92 BPM stroll -> 126 BPM urgent action).
+    const baseBpm = 56 + energy * 72 + Math.sin(this.ambienceClock * 0.28) * (4 - energy * 2);
+    const barSec = clampNumber((4 * 60) / Math.max(50, baseBpm), 1.85, 4.75) * (quietSnowWalk ? 1.25 : 1.0);
+    // Gentle polyphony gain trim during fast passages so stacked notes never compress/pump!
+    const densityTrim = 1.0 - energy * 0.22;
 
     // Step 3: Evolving chord changes + breathing string pad + harmonic section transitions (A -> B -> C).
     this.padTimer -= dt;
     let chordJustChanged = false;
     if (this.padTimer <= 0) {
       chordJustChanged = true;
-      const padPeak = (profile ? profile.padGain : 0.017 + energy * 0.008) * (quietSnowWalk ? 0.42 : 1.0);
-      this._warmPad(chord.pad, barSec + 1.15, paused ? padPeak * 0.55 : padPeak);
+      const padPeak = (profile ? profile.padGain : 0.018 + energy * 0.006) * densityTrim * (quietSnowWalk ? 0.55 : 1.0);
+      this._warmPad(chord.pad, barSec + 1.55, paused ? padPeak * 0.65 : padPeak);
       this.padTimer = barSec;
       this.barCount += 1;
       this.chordIdx = (this.chordIdx + 1) % activeSection.length;
@@ -1012,9 +1049,9 @@ export class GardenAudio {
     // Step 5: Independent Right-Hand Improvising Melody (phrase arches, grace notes, chords, rests).
     this.musicTimer -= dt;
     if (this.musicTimer <= 0) {
-      const restProb = quietSnowWalk ? 0.34 : paused ? 0.38 : energy < 0.28 ? 0.28 : energy < 0.62 ? 0.16 : 0.09;
+      const restProb = quietSnowWalk ? 0.24 : paused ? 0.28 : energy < 0.28 ? 0.18 : energy < 0.62 ? 0.14 : 0.08;
       if (!chordJustChanged && Math.random() < restProb) {
-        this.musicTimer = (barSec / (energy > 0.62 ? 8 : 4)) * (0.9 + Math.random() * 0.45);
+        this.musicTimer = Math.max(0.24, barSec / (energy > 0.62 ? 6 : 4));
         return;
       }
       const nextDeg = this._pickNextMelodyDegree(chord.scale.length, energy, chordJustChanged);
@@ -1024,10 +1061,10 @@ export class GardenAudio {
       const noteHz = fitPianoRegister(rawHz, profile?.voice === "musicbox" ? 520 : 280, profile?.voice === "musicbox" ? 1680 : 1240);
 
       // Phrase-arch dynamics + human timing softness.
-      const phraseWave = 0.86 + 0.24 * Math.sin((this.barCount * Math.PI * 0.5) + this.stepIdx * 0.65);
-      const baseGain = paused ? 0.024 : (profile ? profile.melodyGain : 0.036 + energy * 0.026);
-      const vel = baseGain * phraseWave * (0.88 + Math.random() * 0.22) * (quietSnowWalk ? 0.68 : 1.0);
-      const noteDur = profile?.voice === "musicbox" ? 1.8 : (energy > 0.66 ? 0.85 : energy > 0.32 ? 1.75 : 3.2);
+      const phraseWave = 0.88 + 0.2 * Math.sin((this.barCount * Math.PI * 0.5) + this.stepIdx * 0.65);
+      const baseGain = paused ? 0.026 : (profile ? profile.melodyGain : 0.036 + energy * 0.022) * densityTrim;
+      const vel = baseGain * phraseWave * (0.9 + Math.random() * 0.18) * (quietSnowWalk ? 0.72 : 1.0);
+      const noteDur = profile?.voice === "musicbox" ? 1.85 : (energy > 0.66 ? 0.95 : energy > 0.32 ? 1.85 : 3.2);
       const noteOpts = { brightness: quietSnowWalk ? 0.18 : energy };
 
       // Occasional expressive grace-note appoggiatura before a main melody tone!
