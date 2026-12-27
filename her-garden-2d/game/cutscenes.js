@@ -16,13 +16,15 @@ export function computeCompletion(stats) {
   const letters = stats.foundIds?.size || 0;
   const stars = stats.memoryIds?.size || 0;
   const polaroids = stats.polaroidIds?.size || 0;
-  const lanterns = stats.litLanternIds?.size || 0;
+  const hasHomeLantern = Boolean(stats.litLanternIds?.has("l-meadow-1"));
+  const lanterns = Math.max(0, (stats.litLanternIds?.size || 0) - (hasHomeLantern ? 1 : 0));
+  const lanternTotal = Math.max(1, LANTERNS.length - 1);
   const sidequests = stats.sidequestsDone?.size || 0;
   const chase = stats.chaseWon ? 1 : 0;
   const catNote = stats.bonusCatRead ? 1 : 0;
 
   const done = letters + stars + polaroids + lanterns + sidequests + chase + catNote;
-  const total = LETTERS.length + MEMORY_STARS.length + POLAROID_PICKUPS.length + LANTERNS.length + SIDEQUEST_CATALOG.length + 2;
+  const total = LETTERS.length + MEMORY_STARS.length + POLAROID_PICKUPS.length + lanternTotal + SIDEQUEST_CATALOG.length + 2;
   const pct = Math.min(100, Math.round((done / total) * 100));
   return {
     done,
@@ -33,7 +35,7 @@ export function computeCompletion(stats) {
       letters: `${letters}/${LETTERS.length}`,
       stars: `${stars}/${MEMORY_STARS.length}`,
       polaroids: `${polaroids}/${POLAROID_PICKUPS.length}`,
-      lanterns: `${lanterns}/${LANTERNS.length}`,
+      lanterns: `${lanterns}/${lanternTotal}`,
       sidequests: `${sidequests}/${SIDEQUEST_CATALOG.length}`,
       chase: chase === 1,
       catNote: catNote === 1,

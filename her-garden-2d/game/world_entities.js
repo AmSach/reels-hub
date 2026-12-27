@@ -549,7 +549,7 @@ export function stepWindLetterEntity(letter, dt, windField, groundYAtFn, player,
 
 // === AUTONOMOUS ANIMAL AI BRAINS (Bunnies & Frogs) ===
 
-export function stepBunnyBrain(bunny, dt, player, groundYAtFn) {
+export function stepBunnyBrain(bunny, dt, player, groundYAtFn, thorns = []) {
   const stepDt = Math.min(0.06, Math.max(0.001, dt));
   if (!bunny.aiState) {
     bunny.aiState = "rest";
@@ -621,13 +621,15 @@ export function stepBunnyBrain(bunny, dt, player, groundYAtFn) {
   if (shouldMove) {
     bunny.dir = dx >= 0 ? 1 : -1;
     const stepX = bunny.x + bunny.dir * Math.min(Math.abs(dx), moveSpeed * stepDt);
+    const centerFloor = groundYAtFn(stepX + 12);
     const nextFloor = groundYAtFn(stepX);
-    if (nextFloor !== null && Math.abs(nextFloor - bunny.y) <= 28) {
+    const nearSpike = Array.isArray(thorns) && thorns.some((th) => Math.abs((stepX + 12) - (th.x + 8 * (th.count || 2))) < 20);
+    if (nextFloor !== null && centerFloor === nextFloor && Math.abs(nextFloor - bunny.y) <= 20 && !nearSpike) {
       bunny.x = stepX;
       bunny.y = nextFloor;
-      // Trigger realistic vertical bunny hop whenever grounded & moving!
+      // Trigger realistic subtle bunny hop whenever grounded & moving!
       if ((bunny.hopOffset || 0) <= 0.1) {
-        bunny.hopVy = bunny.aiState === "startled" ? -118 : bunny.aiState === "follow" ? -102 : -76;
+        bunny.hopVy = bunny.aiState === "startled" ? -92 : bunny.aiState === "follow" ? -78 : -58;
       }
       bunny.hopTimer += stepDt * (moveSpeed / 9.5);
     } else {

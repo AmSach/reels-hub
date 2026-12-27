@@ -3108,7 +3108,9 @@ function handleInteract(worldX = null, worldY = null) {
   };
   for (const entry of CHAPTER_GATE_LIST) {
     if (allow(entry.gate.prompt) && Math.abs(rx - entry.gate.x) < 48 && Math.abs(ry - (entry.gate.y - 20)) < 56) {
-      const savedBeat = getSavedBeat(runtime.stats, entry.kind);
+      const lights = runtime.stats.memory?.festivalLights || [];
+      const alreadyWon = Array.isArray(lights) && lights.includes(entry.kind);
+      const savedBeat = alreadyWon ? 1 : getSavedBeat(runtime.stats, entry.kind);
       runtime.player.vx = 0;
       runtime.player.vy = 0;
       runtime.player.umbrellaOpen = false;
@@ -6847,8 +6849,8 @@ function physicsStep(rawDt) {
       }
     }
   } else if (probeGround !== null && prevY > probeGround + 10) {
-    // Effortless water-bank step-out: swimming against a brook/pond lip pops Poppy smoothly onto the grass!
-    if (p.inWater && dir !== 0 && prevY - probeGround <= 22) {
+    // Effortless water-bank step-out: swimming or hopping out of a brook/pond lip pops Poppy smoothly onto the grass!
+    if ((p.inWater || waterZoneAt(prevX)) && dir !== 0 && prevY - probeGround <= 28) {
       p.x = nextX;
       p.y = probeGround;
       p.vy = 0;
@@ -8189,7 +8191,7 @@ function physicsStep(rawDt) {
 
   // Autonomous Bunny AI Brains (rest, graze, groom, wander, curious toward crouched Poppy, startled flee, friendly follow + real hop gravity!)
   for (const b of runtime.bunnies) {
-    stepBunnyBrain(b, dt, p, groundYAt);
+    stepBunnyBrain(b, dt, p, groundYAt, THORNS);
   }
 
   // Autonomous Lilypad Frog AI Brains (blink, spontaneous croak ripples, tiny hops, startled splash leap, swim return!)

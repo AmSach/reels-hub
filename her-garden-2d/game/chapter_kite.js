@@ -101,12 +101,26 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     damagePopup: "",
     damagePopupTimer: 0,
 
-    // Dialogue & top HUD fields
-    heroLine: "First kites go up together, try not to cross strings.",
-    heroLineTimer: 5.2,
+    // Dialogue & top HUD fields matched accurately to resumed beat (never shows Stage 1 copy on Stage 4!)
+    heroLine:
+      initialBeat === 4
+        ? "Whoa wind just dropped, pull up!"
+        : initialBeat === 3
+          ? "Watch that crow, it keeps diving at the tails."
+          : initialBeat === 2
+            ? "Wind's pulling mine right - skip the high ones if they're sketchy."
+            : "First kites go up together, try not to cross strings.",
+    heroLineTimer: 4.8,
     poppyLine: "",
     poppyLineTimer: 0,
-    hudTitle: "KITE RIDGE - STAGE 1/4: LAUNCH & TRIM",
+    hudTitle:
+      initialBeat === 4
+        ? "KITE RIDGE - STAGE 4/4: SUNSET SKY-HEART"
+        : initialBeat === 3
+          ? `KITE RIDGE - STAGE 3/4: STORM CROW (${startRings}/16)`
+          : initialBeat === 2
+            ? `KITE RIDGE - STAGE 2/4: TANGLE LANES (${startRings}/11)`
+            : "KITE RIDGE - STAGE 1/4: LAUNCH (0/5)",
     hudProgress: startRings / 16,
     signatureTriggered: false,
 
@@ -155,9 +169,9 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     tugSmearTimer: 0,
     highFiveTimer: 0,
     stageBanner: initialBeat === 1
-      ? "STAGE 1/4: LAUNCH & LINE TRIM"
+      ? ""
       : `STAGE ${initialBeat}/4: KITE RIDGE`,
-    stageBannerTimer: 2.6,
+    stageBannerTimer: initialBeat === 1 ? 0 : 2.2,
     emoteActor: "hero",
     emoteIdx: -1,
     emoteTimer: 0,
@@ -588,8 +602,9 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
         state.finalePhase = "afterglow";
         state.finaleTimer = 0;
         state.afterglowStep = 0;
-        state.px = 132;
-        state.hx = 158;
+        // Match coupleDuet row 3 col 6 orientation: R. sits LEFT, Poppy sits RIGHT so bubble tails point correctly!
+        state.hx = 132;
+        state.px = 158;
         state.heroLine = "Didn't even tangle once. Left the next note down by that stone post.";
         state.heroLineTimer = 5.4;
         state.poppyLine = "Good run on the ridge.";
@@ -1367,12 +1382,13 @@ export function drawKiteChapter(
     } else if (sittingAfterglow && state.finaleTimer >= 1.2) {
       const exitPrompt = state.afterglowStep === 0 ? "E TALK TOGETHER" : "E WALK ON";
       const ew = exitPrompt.length * 4 + 12;
-      const ex = Math.round(146 - ew * 0.5);
+      const ex = Math.round(145 - ew * 0.5);
+      // Place prompt below their grass bench feet so it never collides with speech bubbles overhead!
       ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
-      ctx.fillRect(ex, 142, ew, 11);
+      ctx.fillRect(ex, 206, ew, 11);
       ctx.strokeStyle = "#fad672";
-      ctx.strokeRect(ex + 0.5, 142.5, ew - 1, 10);
-      drawPixelText(ctx, ex + 6, 145, exitPrompt, "#fad672", "#1b1224");
+      ctx.strokeRect(ex + 0.5, 206.5, ew - 1, 10);
+      drawPixelText(ctx, ex + 6, 209, exitPrompt, "#fad672", "#1b1224");
     }
   }
 
