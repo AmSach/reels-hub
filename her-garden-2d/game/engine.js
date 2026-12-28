@@ -601,6 +601,10 @@ const ASSET_MANIFEST = {
   groundStrataStone: "./assets/world/ground_strata_stone.png",
   coupleDuet: "./assets/world/couple_duet_sheet.png?v=20261228b",
   coupleDuetMask: "./assets/world/couple_duet_poppy_mask.png?v=20261228b",
+  coupleRainDance: "./assets/world/couple_rain_dance_sheet.png?v=20261228f",
+  coupleRainDanceMask: "./assets/world/couple_rain_dance_poppy_mask.png?v=20261228f",
+  coupleIceSkate: "./assets/world/couple_ice_skate_sheet.png?v=20261228f",
+  coupleIceSkateMask: "./assets/world/couple_ice_skate_poppy_mask.png?v=20261228f",
   festivalActors: "./assets/world/festival_actors_sheet.png",
   interactExt: "./assets/world/poppy_interact_ext_sheet.png?v=20261227g",
 };
@@ -742,6 +746,8 @@ const audio = new GardenAudio();
 const imgs = {};
 let styledPoppyImg = null;
 let styledDuetImg = null;
+let styledRainDanceImg = null;
+let styledIceSkateImg = null;
 let styledImgs = imgs;
 const keys = new Set();
 
@@ -752,8 +758,22 @@ function refreshStyledPoppy() {
   if (imgs.coupleDuet) {
     styledDuetImg = buildStyledDuetSheet(imgs.coupleDuet, imgs.coupleDuetMask, activeStyle);
   }
-  styledImgs = styledDuetImg && styledDuetImg !== imgs.coupleDuet
-    ? { ...imgs, coupleDuet: styledDuetImg }
+  if (imgs.coupleRainDance) {
+    styledRainDanceImg = buildStyledDuetSheet(imgs.coupleRainDance, imgs.coupleRainDanceMask, activeStyle);
+  }
+  if (imgs.coupleIceSkate) {
+    styledIceSkateImg = buildStyledDuetSheet(imgs.coupleIceSkate, imgs.coupleIceSkateMask, activeStyle);
+  }
+  const hasAnyCustom = (styledDuetImg && styledDuetImg !== imgs.coupleDuet)
+    || (styledRainDanceImg && styledRainDanceImg !== imgs.coupleRainDance)
+    || (styledIceSkateImg && styledIceSkateImg !== imgs.coupleIceSkate);
+  styledImgs = hasAnyCustom
+    ? {
+        ...imgs,
+        coupleDuet: styledDuetImg || imgs.coupleDuet,
+        coupleRainDance: styledRainDanceImg || imgs.coupleRainDance,
+        coupleIceSkate: styledIceSkateImg || imgs.coupleIceSkate,
+      }
     : imgs;
 }
 
@@ -9952,6 +9972,19 @@ function render() {
     ctx.translate(fx, fy);
     ctx.scale(scale, scale);
     ctx.translate(-fx, -fy);
+  } else if (runtime.rainDance?.active && !runtime.indoor) {
+    // Gentle cinematic camera breathing centered on the dancing couple under the umbrella.
+    const rd = runtime.rainDance;
+    const isBigPose = rd.phase === "finale" || rd.activeChoreo === "cathedral_lift" || rd.activeChoreo === "dip";
+    const poseFrac = rd.phase === "finale"
+      ? 1
+      : (rd.poseKind !== "idle" ? Math.sin(Math.min(1, rd.poseTimer / Math.max(0.25, rd.poseDuration || 0.8)) * Math.PI) : 0);
+    const scale = 1.04 + (isBigPose ? 0.09 : 0.04) * poseFrac;
+    const fx = Math.max(60, Math.min(VIRTUAL_W - 60, rd.centerX + (rd.glideX || 0) - camX));
+    const fy = Math.max(60, Math.min(VIRTUAL_H - 40, rd.groundY - 34));
+    ctx.translate(fx, fy);
+    ctx.scale(scale, scale);
+    ctx.translate(-fx, -fy);
   }
   ctx.translate(0, shakeY);
 
@@ -13463,8 +13496,10 @@ function render() {
       if (fill) fill.style.width = `${Math.round(Math.min(100, (runtime.noiseLevel || 0) * 100))}%`;
     }
   }
-  // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars & story bridges).
-  if (!runtime.cutscene && !runtime.opening && !runtime.storyBridge) {
+  // Restore zoomed world transform before drawing screen-space HUD so corners never clip!
+  ctx.restore();
+  // Minimal SNES-era pixel HUD (hidden during cinematic cutscene bars, story bridges, and Rain Dance!).
+  if (!runtime.cutscene && !runtime.opening && !runtime.storyBridge && !runtime.rainDance?.active) {
     const curBiome = biomeAt(runtime.player.x);
     const label = `${curBiome.act}: ${curBiome.name}`;
     const lw = label.length * 4 + 12;
@@ -13539,7 +13574,6 @@ function render() {
     ctx.fillStyle = PAL.goldGlow; ctx.fillRect(sealX + 2, 12, 2, 1);
     drawPixelText(ctx, sealX + 12, 12, countText, PAL.creamPaper, PAL.inkPlum);
   }
-  ctx.restore();
 }
 
 // Step 10: Fixed-timestep 120Hz physics + 24Hz film-vibe presentation cadence.

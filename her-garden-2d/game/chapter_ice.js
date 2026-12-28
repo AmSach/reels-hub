@@ -22,7 +22,7 @@ import {
   awardFestivalLight,
 } from "./photo_reel.js";
 import { clampChapterActor, expDamp } from "./physics_guard.js";
-import { drawChoreographedCouple, createPartnerMotionState } from "./partner_choreo.js";
+import { drawChoreographedCouple, createPartnerMotionState, isChoreoFrameStop } from "./partner_choreo.js";
 import { renderDanceGpuAtmosphere, drawEtherealMagicVortex } from "./dance_gpu_fx.js";
 
 export const ICE_GATE = {
@@ -1141,7 +1141,7 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
     drawActorBacklightRim(ctx, heroScreenX, state.hy, 0.95);
   }
 
-  // Case 1: Live TWO-BODY asynchronous figure-skating choreography (separate R. & Poppy, dynamic side-swaps, articulated arms!).
+  // Case 1: Dedicated bespoke 96x84 figure-skating key-pose sheets (zero noodle arms, crisp steel blades!).
   const inPairedSkate = state.subPhase === "skating" && state.pOnGround && state.highFiveTimer <= 0;
   if (inPairedSkate) {
     const danceProg = state.danceDuration > 0 ? Math.max(0, Math.min(1, 1 - state.danceTimer / state.danceDuration)) : 0;
@@ -1150,20 +1150,6 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
     const effProg = (state.danceMove && state.danceMove !== "none")
       ? danceProg
       : ((state.skatePhase * 0.22) % 1);
-    if (!isReflection && state.spinTimer > 0.1) {
-      ctx.save();
-      ctx.strokeStyle = activeMove === "arabesque" || activeMove === "mirror" ? "#8ce0d2" : "#fad672";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(pairScreenX, Math.round(state.py - 22), 21, danceProg * Math.PI * 2 - 0.8, danceProg * Math.PI * 2 + 1.5);
-      ctx.stroke();
-      ctx.strokeStyle = "#f8bcc8";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(pairScreenX, Math.round(state.py - 18), 25, danceProg * Math.PI * 2 + 1.2, danceProg * Math.PI * 2 + 3.0);
-      ctx.stroke();
-      ctx.restore();
-    }
     drawChoreographedCouple({
       ctx,
       mode: "ice",
@@ -1363,7 +1349,9 @@ export function drawIceChapter(
   ctx.save();
   ctx.translate(shakeX, shakeY);
   // Dynamic cinematic zoom centered gracefully around the skating pair while keeping HUD sharp!
-  const zoom = state.camZoom ?? 1.0;
+  const activeDanceProg = state.danceDuration > 0 ? Math.max(0, Math.min(1, 1 - state.danceTimer / state.danceDuration)) : 0;
+  const hitZoomBump = state.danceMove && state.danceMove !== "none" && isChoreoFrameStop(state.danceMove, activeDanceProg) ? 0.045 : 0;
+  const zoom = (state.camZoom ?? 1.0) + hitZoomBump;
   const focusY = state.camFocusY ?? (ICE_SURFACE_Y - 34);
   if (Math.abs(zoom - 1.0) > 0.002) {
     ctx.translate(virtualW * 0.5, focusY);
@@ -1577,8 +1565,8 @@ export function drawIceChapter(
     ctx.fillRect(rx - 18, ICE_SURFACE_Y, 36, 2);
     ctx.fillStyle = "#fff4e2";
     ctx.fillRect(rx - 12, ICE_SURFACE_Y + 1, 24, 1);
-    if (!cleared && Math.abs(state.px - ring.x) < 62 && drawPixelText) {
-      drawPixelText(ctx, rx - 14, ICE_SURFACE_Y - 62, "E DANCE", "#fad672", "#1b1224");
+    if (!cleared && (!state.danceMove || state.danceMove === "none") && Math.abs(state.px - ring.x) < 62 && drawPixelText) {
+      drawPixelText(ctx, rx - 14, ICE_SURFACE_Y - 68, "E DANCE", "#fad672", "#1b1224");
     }
     ctx.restore();
   }
@@ -1887,9 +1875,22 @@ export function drawIceChapter(
     }
   }
 
-  // GPU WebGL iridescent aurora curtains, moonlight shafts, bloom halo & shockwave pulse!
+  // Soft radial stage dimming during active figure-dance moves & snowbank afterglow so silhouettes pop!
   const iceCoupleX = Math.round(((state.px + state.hx) * 0.5) - camX);
-  const iceIntensity = Math.min(1.4, 0.52 + (state.styleCombo || 0) * 0.16 + (state.auroraBoost || 0) * 0.5 + (state.subPhase === "afterglow" ? 0.5 : 0));
+  const danceActiveNow = (state.danceMove && state.danceMove !== "none") || state.subPhase === "afterglow";
+  if (danceActiveNow) {
+    ctx.save();
+    const dimGrad = ctx.createRadialGradient(iceCoupleX, state.py - 28, 36, iceCoupleX, state.py - 28, 175);
+    dimGrad.addColorStop(0, "rgba(12, 18, 38, 0.0)");
+    dimGrad.addColorStop(0.55, "rgba(12, 18, 38, 0.22)");
+    dimGrad.addColorStop(1, "rgba(10, 14, 30, 0.40)");
+    ctx.fillStyle = dimGrad;
+    ctx.fillRect(0, 0, virtualW, virtualH);
+    ctx.restore();
+  }
+
+  // GPU WebGL iridescent aurora curtains, moonlight shafts, bloom halo & shockwave pulse!
+  const iceIntensity = Math.min(1.15, 0.40 + (state.styleCombo || 0) * 0.12 + (state.auroraBoost || 0) * 0.40 + (state.subPhase === "afterglow" ? 0.35 : 0));
   const icePulse = state.spinTimer > 0 && state.danceDuration > 0
     ? Math.max(0, Math.min(1, 1 - state.danceTimer / state.danceDuration))
     : 0;

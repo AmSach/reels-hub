@@ -941,78 +941,25 @@ function drawMonsoonPuddles(ctx, rd, camX, time, drawPixelText) {
 }
 
 function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
-  // Step 1: Dramatic expressive waltz choreography with squash/stretch, golden ribbon spirals, spinning parasol halo & puddle energy!
+  // Step 1: Dramatic expressive waltz choreography driven by dedicated 96x84 key-pose sprite sheets!
   const coupleX = Math.round(rd.centerX + rd.glideX + (rd.introStepX || 0) * 0.45 - camX);
-  const footY = Math.round(rd.groundY + (rd.hopY || 0));
-  const comboBoost = rd.combo >= 3 ? 1.3 : 1.0;
-  drawActorBacklightRim(ctx, coupleX, Math.round(rd.groundY), (rd.phase === "finale" ? 1.45 : 1.0) * comboBoost);
+  const footY = Math.round(rd.groundY);
+  const comboBoost = rd.combo >= 3 ? 1.25 : 1.0;
+  drawActorBacklightRim(ctx, coupleX, footY, (rd.phase === "finale" ? 1.35 : 0.95) * comboBoost);
 
-  // Pulsing golden spotlight & rotating petal ring on the wet grass when chaining a combo!
+  // Subtle warm golden floor pool on wet grass when chaining a combo (keeps upper silhouette crystal clear).
   if (rd.phase === "finale" || rd.combo >= 2 || rd.poseKind === "crown") {
     ctx.save();
-    const ringR = 22 + Math.sin(time * 7) * 3 + (rd.poseKind === "crown" ? 8 : 0);
-    ctx.strokeStyle = rd.poseKind === "crown" ? "rgba(248, 188, 200, 0.72)" : "rgba(250, 214, 114, 0.58)";
-    ctx.lineWidth = 2;
+    const ringR = 24 + Math.sin(time * 6) * 2 + (rd.poseKind === "crown" ? 6 : 0);
+    ctx.strokeStyle = rd.poseKind === "crown" ? "rgba(248, 188, 200, 0.56)" : "rgba(250, 214, 114, 0.46)";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(coupleX, Math.round(rd.groundY) - 1, ringR, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(coupleX, footY - 1, ringR, 5, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Swirling silk waltz ribbons & floating rose petals trailing behind spins, glides & dips!
-  if (rd.poseKind !== "idle" && rd.poseKind !== "stumble") {
-    ctx.save();
-    const ribbonCount = rd.poseKind === "crown" || rd.poseKind === "final_dip" ? 3 : 2;
-    for (let rb = 0; rb < ribbonCount; rb++) {
-      ctx.strokeStyle = rb === 0 ? "rgba(250, 214, 114, 0.68)" : rb === 1 ? "rgba(248, 188, 200, 0.66)" : "rgba(140, 224, 210, 0.62)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let seg = 0; seg <= 10; seg++) {
-        const ang = time * (rd.poseKind === "crown" ? 11 : 6) + rb * 2.1 + seg * 0.42;
-        const rad = 14 + seg * 1.8;
-        const rx = coupleX + Math.cos(ang) * rad;
-        const ry = footY - 10 - seg * 4.2 + Math.sin(ang * 1.3) * 4;
-        if (seg === 0) ctx.moveTo(rx, ry);
-        else ctx.lineTo(rx, ry);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // High-energy choreographic swing: wide side sweeps, jaunty bounce leaps, dizzying crown pirouettes & deep final dip!
-  let dynamicX = 0;
-  let dynamicY = 0;
-  let dynamicRot = rd.leanAngle || 0;
-  let squashX = 1.0;
-  let squashY = 1.0;
-  if (rd.poseKind === "west") {
-    dynamicX = -Math.sin(Math.min(1, rd.poseTimer / 0.52) * Math.PI) * 14;
-    dynamicY = -Math.sin(Math.min(1, rd.poseTimer / 0.52) * Math.PI) * 7;
-    dynamicRot -= 0.14;
-  } else if (rd.poseKind === "east") {
-    dynamicX = Math.sin(Math.min(1, rd.poseTimer / 0.52) * Math.PI) * 14;
-    dynamicY = -Math.sin(Math.min(1, rd.poseTimer / 0.52) * Math.PI) * 7;
-    dynamicRot += 0.14;
-  } else if (rd.poseKind === "crown") {
-    dynamicY = -Math.abs(Math.sin(rd.poseTimer * 9.5)) * 16;
-    dynamicRot += Math.sin(rd.poseTimer * 14) * 0.16;
-    squashX = 0.92 + Math.sin(rd.poseTimer * 18) * 0.08;
-    squashY = 1.08 - Math.sin(rd.poseTimer * 18) * 0.06;
-  } else if (rd.poseKind === "center") {
-    dynamicY = -Math.sin(Math.min(1, rd.poseTimer / 0.45) * Math.PI) * 12;
-  } else if (rd.poseKind === "final_dip") {
-    dynamicRot += rd.phaseTimer < 3.1 ? -0.22 : Math.sin(time * 8) * 0.1;
-  }
-  if (rd.poseKind !== "idle" && rd.poseTimer < 0.12) {
-    squashX = 1.14;
-    squashY = 0.88;
-  } else if (Math.abs((rd.hopY || 0) + dynamicY) > 3) {
-    squashX = 0.93;
-    squashY = 1.08;
-  }
-
-  // Step 2: Live TWO-BODY asynchronous salsa choreography (separate R. & Poppy, dynamic side-swaps, articulated hands, tilting umbrella!).
+  // Step 2: Bespoke 5-key pose choreography (anticipation -> baked smear -> apex frame-stop -> follow -> recover).
   const moveName = rd.phase === "finale"
     ? "dip"
     : (rd.poseKind === "idle" || rd.poseKind === "stumble" || rd.poseKind === "breather")
@@ -1028,8 +975,8 @@ function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
     moveName,
     moveProgress: moveProg,
     time,
-    anchorX: coupleX + dynamicX * 0.45,
-    groundY: Math.round(rd.groundY),
+    anchorX: coupleX,
+    groundY: footY,
     sideSign: rd.sideSign || 1,
     facingDir: 1,
     imgs,
@@ -1039,28 +986,10 @@ function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
     motionState: rd.motionState || (rd.motionState = createPartnerMotionState()),
   });
 
-  // Step 3: Bold curved #fff4e2 / #fad672 / #f8bcc8 motion smear crescent on step impact!
-  ctx.save();
-  ctx.translate(Math.round(coupleX + dynamicX * 0.45), Math.round(footY + dynamicY * 0.45));
-  if (rd.smearTimer > 0) {
-    ctx.strokeStyle = rd.poseKind === "crown" ? "#f8bcc8" : (rd.smearTimer > 0.07 ? "#fff4e2" : "#fad672");
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    if (rd.poseKind === "crown") {
-      ctx.arc(0, -24, 22, 0.1 * Math.PI, 1.3 * Math.PI);
-    } else {
-      const startAng = rd.smearDir < 0 ? 0.55 * Math.PI : -0.25 * Math.PI;
-      const endAng = rd.smearDir < 0 ? 1.25 * Math.PI : 0.45 * Math.PI;
-      ctx.arc(0, -18, 20, startAng, endAng);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // Floating playful move callout lifted well above the beat-dot bar & umbrella crown!
+  // Floating playful move callout lifted safely into open sky clear of the beat-dot bar & umbrella crown.
   if (rd.poseKind !== "idle" && rd.poseKind !== "stumble" && rd.poseTimer < 0.72 && !rd.popupText) {
     const moveLabel =
-      rd.activeChoreo === "underarm" ? (rd.combo >= 3 ? "DOUBLE UNDERARM!!" : "UNDERARM TURN!") :
+      rd.activeChoreo === "underarm" ? (rd.combo >= 3 ? "DOUBLE UNDERARM!" : "UNDERARM TURN!") :
       rd.activeChoreo === "cathedral_lift" ? "STARLIGHT LIFT!" :
       rd.activeChoreo === "ribbon_release" ? "SILK FREE-SPIN!" :
       rd.activeChoreo === "promenade_arc" ? "MOONLIT PROMENADE!" :
@@ -1071,13 +1000,13 @@ function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
     ctx.font = "bold 7px monospace";
     ctx.textAlign = "center";
     ctx.fillStyle = "#1b1224";
-    ctx.fillText(moveLabel, coupleX + 1, Math.round(rd.groundY - 90));
+    ctx.fillText(moveLabel, coupleX + 1, 43);
     ctx.fillStyle = rd.combo >= 3 ? "#f8bcc8" : "#fad672";
-    ctx.fillText(moveLabel, coupleX, Math.round(rd.groundY - 91));
+    ctx.fillText(moveLabel, coupleX, 42);
     ctx.restore();
   }
   if (rd.emoteTimer > 0 && rd.emoteCol >= 0 && imgs?.emotes) {
-    drawOutlinedEmote15x(ctx, imgs.emotes, rd.emoteCol, coupleX + 18, Math.round(footY + dynamicY - 78));
+    drawOutlinedEmote15x(ctx, imgs.emotes, rd.emoteCol, coupleX + 30, Math.round(footY - 68));
   }
 }
 
@@ -1095,9 +1024,20 @@ export function drawRainDance(
 ) {
   if (!rd || !rd.active) return;
 
-  // GPU volumetric god-rays, lantern bloom, dream bokeh, shockwave pulse & time-freeze prism wash!
+  // Soft radial stage dimming so the couple & crimson umbrella pop crisply off the twilight garden!
   const rainFocusX = Math.round(rd.centerX + rd.glideX - camX);
-  const rainIntensity = Math.min(1.35, 0.55 + rd.combo * 0.14 + (rd.phase === "finale" ? 0.55 : 0));
+  const wVal = virtualW || 480;
+  ctx.save();
+  const dimGrad = ctx.createRadialGradient(rainFocusX, rd.groundY - 28, 34, rainFocusX, rd.groundY - 28, 175);
+  dimGrad.addColorStop(0, "rgba(22, 16, 36, 0.0)");
+  dimGrad.addColorStop(0.58, "rgba(20, 14, 34, 0.24)");
+  dimGrad.addColorStop(1, "rgba(14, 10, 26, 0.42)");
+  ctx.fillStyle = dimGrad;
+  ctx.fillRect(0, 0, wVal, 270);
+  ctx.restore();
+
+  // GPU volumetric god-rays, lantern bloom, dream bokeh, shockwave pulse & time-freeze prism wash!
+  const rainIntensity = Math.min(1.15, 0.42 + rd.combo * 0.11 + (rd.phase === "finale" ? 0.42 : 0));
   const rainPulse = rd.poseTimer < 0.72 ? Math.min(1, rd.poseTimer / 0.72) : 0;
   renderDanceGpuAtmosphere(ctx, {
     virtualW: virtualW || 480,
@@ -1163,16 +1103,16 @@ export function drawRainDance(
   }
   ctx.globalAlpha = 1;
 
-  // Step 5: Draw compact floating verse beat dots & step popup feedback above the umbrella.
+  // Step 5: Draw compact verse beat dots high in the open sky so they NEVER overlap the umbrella!
   const centerScreenX = Math.round(rd.centerX - camX);
   if (rd.phase === "verse" && typeof drawPixelText === "function") {
     const verseSpec = VERSE_CHOREOGRAPHY[rd.verseIndex];
     const totalDots = verseSpec.steps.length;
     const barWidth = totalDots * 7 + 6;
-    const barX = Math.round(centerScreenX - barWidth * 0.5);
-    const barY = Math.round(rd.groundY - 76);
+    const barX = Math.round((virtualW || 480) * 0.5 - barWidth * 0.5);
+    const barY = 25;
 
-    ctx.fillStyle = "rgba(27, 18, 36, 0.86)";
+    ctx.fillStyle = "rgba(27, 18, 36, 0.84)";
     ctx.fillRect(barX, barY, barWidth, 8);
     ctx.strokeStyle = "#fad672";
     ctx.lineWidth = 1;
@@ -1191,9 +1131,9 @@ export function drawRainDance(
   }
 
   if (rd.popupTimer > 0 && rd.popupText && typeof drawPixelText === "function") {
-    const riseOffset = Math.round((1 - Math.min(1, rd.popupTimer)) * 8);
-    const textX = Math.round(centerScreenX - (rd.popupText.length * 4) * 0.5);
-    drawPixelText(ctx, textX, Math.round(rd.groundY - 88 - riseOffset), rd.popupText, rd.popupColor, "#1b1224");
+    const riseOffset = Math.round((1 - Math.min(1, rd.popupTimer)) * 5);
+    const textX = Math.round((virtualW || 480) * 0.5 - (rd.popupText.length * 4) * 0.5);
+    drawPixelText(ctx, textX, Math.round(39 - riseOffset * 0.4), rd.popupText, rd.popupColor, "#1b1224");
   }
 
   // Step 6: Route live banter & emotional lines into activeBubbles (Poppy first during quick exchanges, then R.).
