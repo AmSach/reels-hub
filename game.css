@@ -31,22 +31,36 @@ body {
 .topbar {
   position: fixed;
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 12px;
+  left: auto;
+  transform: none;
   z-index: 25;
   display: flex;
   align-items: center;
-  gap: 7px;
-  max-width: calc(100vw - 20px);
+  gap: 5px;
+  max-width: calc(100vw - 24px);
   overflow-x: auto;
-  padding: 5px 12px;
-  background: rgba(27, 18, 36, 0.88);
-  border: 1px solid rgba(201, 156, 174, 0.42);
+  padding: 4px 10px;
+  background: rgba(27, 18, 36, 0.72);
+  border: 1px solid rgba(201, 156, 174, 0.34);
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 244, 226, 0.12), 0 8px 26px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 226, 0.12), 0 6px 22px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   white-space: nowrap;
+  opacity: 0.82;
+  transition: opacity 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.topbar .brand {
+  display: none;
+}
+
+.topbar:hover,
+.topbar:focus-within {
+  opacity: 1;
+  background: rgba(27, 18, 36, 0.92);
+  border-color: rgba(250, 214, 114, 0.55);
 }
 
 .brand {
@@ -113,22 +127,23 @@ body {
 }
 
 .shell {
-  width: 100%;
-  height: 100%;
+  width: 100vw;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 50px 16px 56px;
+  padding: 0;
 }
 
 .stage-frame {
   position: relative;
-  box-sizing: content-box;
-  width: calc(100vw - 32px);
-  max-width: 100%;
-  aspect-ratio: 16 / 9;
-  border: 2px solid #4b436e;
-  box-shadow: 0 0 0 1px #1b1224, 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(252, 228, 188, 0.14);
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  border: 0;
+  box-shadow: none;
   background: var(--ink-deep);
   overflow: hidden;
 }
@@ -167,7 +182,7 @@ body {
 
 .whisper-bar {
   position: absolute;
-  top: 52px;
+  top: 48px;
   left: 50%;
   max-width: min(560px, 78%);
   padding: 6px 14px;
@@ -263,7 +278,7 @@ body {
 
 .toast {
   position: absolute;
-  top: 10px;
+  top: 50px;
   left: 50%;
   transform: translateX(-50%);
   padding: 3px 10px;
@@ -289,11 +304,11 @@ body {
   top: 48px;
 }
 
-/* Diegetic next-goal compass tucked neatly under hearts (click to pulse Guiding Wind!) */
+/* Diegetic next-goal compass tucked neatly under biome badge (click to pulse Guiding Wind!) */
 .goal-tracker {
   position: absolute;
-  top: 112px;
-  left: 22px;
+  top: 96px;
+  left: 20px;
   padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid rgba(250, 214, 114, 0.36);
@@ -713,22 +728,36 @@ body {
 .bottombar {
   position: fixed;
   bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 14px;
+  transform: none;
   z-index: 25;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 12px;
-  max-width: calc(100vw - 20px);
-  padding: 5px 14px;
-  background: rgba(27, 18, 36, 0.86);
-  border: 1px solid rgba(201, 156, 174, 0.35);
+  gap: 10px;
+  max-width: calc(100vw - 28px);
+  padding: 4px 12px;
+  background: rgba(20, 13, 28, 0.62);
+  border: 1px solid rgba(201, 156, 174, 0.28);
   border-radius: 999px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   color: #f2d6cc;
   white-space: nowrap;
+  opacity: 0.68;
+  transition: opacity 160ms ease, background 160ms ease;
+}
+
+body[data-in-chapter="1"] .bottombar,
+body[data-in-chapter="1"] .toast {
+  display: none;
+}
+
+.bottombar:hover {
+  opacity: 1;
+  background: rgba(27, 18, 36, 0.9);
 }
 
 .bottombar span[hidden] {
@@ -1971,14 +2000,20 @@ kbd {
 }
 
 @media (pointer: coarse), (max-width: 900px) {
+  .topbar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
   .shell {
     flex-direction: column;
     justify-content: center;
     gap: 0;
-    padding: 74px 0 0;
+    padding: 58px 0 0;
   }
   .stage-frame {
     width: 100%;
+    height: auto;
     max-width: 720px;
     border-left: 0;
     border-right: 0;

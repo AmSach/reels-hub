@@ -737,15 +737,17 @@ lightGlowCtx.fillRect(0, 0, 128, 128);
 
 let ambientReady = false;
 function syncViewportSize() {
-  const isShortLandscape = window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
-  const shellPadX = isShortLandscape ? 0 : window.innerWidth <= 640 ? 12 : 32;
-  const shellPadY = isShortLandscape ? 0 : window.innerWidth <= 640 ? 84 : 114;
+  const isCoarsePortrait = window.matchMedia?.("(pointer: coarse)")?.matches && window.innerHeight >= window.innerWidth;
+  const isNarrowPhone = window.innerWidth <= 900 && window.innerHeight >= window.innerWidth;
+  const useStackedPhone = isCoarsePortrait || isNarrowPhone;
+  const shellPadX = 0;
+  const shellPadY = useStackedPhone ? 62 : 0;
   const availW = Math.max(240, window.innerWidth - shellPadX);
   const availH = Math.max(220, window.innerHeight - shellPadY);
   const rawRatio = availW / availH;
-  // Full ultrawide & dual side-by-side ultrawide support (21:9=645, 32:9=960, dual 21:9=1290, dual 32:9=1920!).
+  // Full edge-to-edge viewport scaling across laptops, desktops, ultrawides & dual monitors!
   const prevW = VIRTUAL_W;
-  // Keep minimum 16:9 (480x270) virtual stage so narrow/square split windows letterbox cleanly instead of cropping chapters or actors.
+  // Keep minimum 16:9 (480x270) virtual stage so narrow split windows never crop chapters or actors.
   const nextW = Math.max(480, Math.min(1920, Math.round(VIRTUAL_H * rawRatio)));
   if (nextW !== VIRTUAL_W || canvas.width !== nextW) {
     VIRTUAL_W = nextW;
@@ -788,12 +790,19 @@ function syncViewportSize() {
   }
   const isDual = rawRatio >= 3.2;
   document.body.dataset.dualMonitor = isDual ? "1" : "0";
-  // Keep stage crisp & filling ultrawide or dual-ultrawide viewports without warping pixels!
+  // Fill 100% of desktop/landscape windows edge-to-edge without black framing or distortion!
   const frameEl = document.querySelector(".stage-frame");
   if (frameEl) {
     const aspect = VIRTUAL_W / VIRTUAL_H;
-    frameEl.style.aspectRatio = `${VIRTUAL_W} / ${VIRTUAL_H}`;
-    frameEl.style.width = `min(${availW}px, ${(availH * aspect).toFixed(1)}px)`;
+    if (!useStackedPhone && rawRatio >= 16 / 9 - 0.02 && rawRatio <= 1920 / 270 + 0.02) {
+      frameEl.style.aspectRatio = "auto";
+      frameEl.style.width = "100vw";
+      frameEl.style.height = "100dvh";
+    } else {
+      frameEl.style.aspectRatio = `${VIRTUAL_W} / ${VIRTUAL_H}`;
+      frameEl.style.width = `min(${availW}px, ${(availH * aspect).toFixed(1)}px)`;
+      frameEl.style.height = "auto";
+    }
   }
   forceRenderNext = true;
 }
@@ -5017,6 +5026,28 @@ document.getElementById("closeDrawerBtn").addEventListener("click", () => toggle
 document.getElementById("closeStyleBtn")?.addEventListener("click", () => toggleStyleDrawer(false));
 document.getElementById("muteBtn").addEventListener("click", toggleMute);
 document.getElementById("crtBtn").addEventListener("click", toggleCrt);
+const fullscreenBtnEl = document.getElementById("fullscreenBtn");
+if (fullscreenBtnEl) {
+  const syncFsBtn = () => {
+    const isFs = Boolean(document.fullscreenElement);
+    fullscreenBtnEl.textContent = isFs ? "Exit Full" : "Full";
+    fullscreenBtnEl.classList.toggle("active", isFs);
+  };
+  fullscreenBtnEl.addEventListener("click", async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (_err) {
+      showToast("Press F11 for full screen.", 1.8);
+    }
+    syncFsBtn();
+    setTimeout(syncViewportSize, 80);
+  });
+  document.addEventListener("fullscreenchange", () => {
+    syncFsBtn();
+    syncViewportSize();
+  });
+}
 let restartConfirmTimer = 0;
 const restartBtnEl = document.getElementById("restartBtn");
 if (restartBtnEl) {
@@ -10298,6 +10329,7 @@ function drawLighting(camX) {
 }
 
 function render() {
+  document.body.dataset.inChapter = runtime.activeChapter ? "1" : "0";
   const shakeX = runtime.shake > 0 ? Math.round((Math.random() - 0.5) * runtime.shakeAmp * 2) : 0;
   const shakeY = runtime.shake > 0 ? Math.round((Math.random() - 0.5) * runtime.shakeAmp * 1.5) : 0;
   const camX = Math.round(runtime.camX) + shakeX;
@@ -13967,22 +13999,26 @@ function render() {
       drawPixelText(ctx, 10, 42, `CRYSTALS ${cryCount}/2`, PAL.waterFoam, PAL.inkDeep);
     }
 
-    const countText = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
-    const cw = countText.length * 4 + 24;
-    const cx = VIRTUAL_W - 8 - cw;
-    ctx.fillStyle = "rgba(27, 18, 36, 0.88)";
-    ctx.fillRect(cx, 7, cw, 15);
-    ctx.strokeStyle = PAL.inkPlum; ctx.strokeRect(cx + 0.5, 7.5, cw - 1, 14);
-    ctx.strokeStyle = PAL.cloudShadow; ctx.strokeRect(cx + 1.5, 8.5, cw - 3, 12);
-    const sealX = cx + 6;
-    ctx.fillStyle = PAL.goldGlow;
-    ctx.fillRect(sealX + 1, 10, 5, 1); ctx.fillRect(sealX + 1, 18, 5, 1);
-    ctx.fillRect(sealX - 1, 12, 1, 5); ctx.fillRect(sealX + 7, 12, 1, 5);
-    ctx.fillRect(sealX, 11, 7, 7);
-    ctx.fillStyle = PAL.poppyRed;
-    ctx.fillRect(sealX + 1, 11, 5, 7); ctx.fillRect(sealX, 12, 7, 5);
-    ctx.fillStyle = PAL.goldGlow; ctx.fillRect(sealX + 2, 12, 2, 1);
-    drawPixelText(ctx, sealX + 12, 12, countText, PAL.creamPaper, PAL.inkPlum);
+    // Hide duplicate canvas wax seal badge since floating top-right pill bar already shows live 0/12 count!
+    const topBarActive = Boolean(document.querySelector(".topbar"));
+    if (!topBarActive) {
+      const countText = `${runtime.stats.foundIds.size}/${LETTERS.length}`;
+      const cw = countText.length * 4 + 24;
+      const cx = VIRTUAL_W - 8 - cw;
+      ctx.fillStyle = "rgba(27, 18, 36, 0.88)";
+      ctx.fillRect(cx, 7, cw, 15);
+      ctx.strokeStyle = PAL.inkPlum; ctx.strokeRect(cx + 0.5, 7.5, cw - 1, 14);
+      ctx.strokeStyle = PAL.cloudShadow; ctx.strokeRect(cx + 1.5, 8.5, cw - 3, 12);
+      const sealX = cx + 6;
+      ctx.fillStyle = PAL.goldGlow;
+      ctx.fillRect(sealX + 1, 10, 5, 1); ctx.fillRect(sealX + 1, 18, 5, 1);
+      ctx.fillRect(sealX - 1, 12, 1, 5); ctx.fillRect(sealX + 7, 12, 1, 5);
+      ctx.fillRect(sealX, 11, 7, 7);
+      ctx.fillStyle = PAL.poppyRed;
+      ctx.fillRect(sealX + 1, 11, 5, 7); ctx.fillRect(sealX, 12, 7, 5);
+      ctx.fillStyle = PAL.goldGlow; ctx.fillRect(sealX + 2, 12, 2, 1);
+      drawPixelText(ctx, sealX + 12, 12, countText, PAL.creamPaper, PAL.inkPlum);
+    }
   }
 }
 
