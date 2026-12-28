@@ -18,7 +18,7 @@ const HERO_THROW_LINES = [
 const HERO_PLOP_LINES = [
   "Okay, that rock was definitely rigged.",
   "Straight to the bottom. Pretend that never happened.",
-  "Hey, a dramatic splash still counts for style.",
+  "Hey, a big splash still counts.",
 ];
 
 const HERO_LOSE_ROUND_LINES = [

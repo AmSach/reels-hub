@@ -17,9 +17,9 @@ export const BOSS_ARENA = {
 };
 
 export const LANTERN_STEPS = [
-  { label: "Cup Flame", prompt: "E CUP FLAME", line: "Shivering like me before coffee. Cup your hands beside mine?" },
-  { label: "Warm Paper", prompt: "E WARM PAPER", line: "Feel it catch? Whole sky's waiting on this one." },
-  { label: "Release Lantern", prompt: "E RELEASE", line: "One, two... let fate take it up." },
+  { label: "Cup Flame", prompt: "E CUP FLAME", line: "Wind keeps blowing it out. Shield it with me?" },
+  { label: "Warm Paper", prompt: "E WARM PAPER", line: "Okay, it's catching now." },
+  { label: "Release Lantern", prompt: "E RELEASE", line: "One, two... let go." },
 ];
 
 export function createPassiveBoss() {

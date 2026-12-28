@@ -148,12 +148,12 @@ const WISH_OPTIONS = [
   {
     key: "stay_like_this",
     label: "[1 / A] Wish we stay just like this",
-    poppyText: "I wished for one stolen moment that never learns how to end.",
+    poppyText: "I just wanted to stay like this a little longer.",
   },
   {
     key: "never_rush",
     label: "[2 / D] Wish tonight never has to rush",
-    poppyText: "I wished the whole sky stayed on pause right here with us.",
+    poppyText: "I wished we didn't have to rush tonight.",
   },
 ];
 
@@ -424,7 +424,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.shakeTimer = 0.14;
     audio?.playThud?.();
     pushTowerSparks(state, DOOR_KNOCKER_POS.x, DOOR_KNOCKER_POS.y - 42, 10, ["#8f5932", "#a6a5ba", "#4c4d66"]);
-    state.heroLine = "Solid rust. Clearly this tower wants a dramatic entrance.";
+    state.heroLine = "Still rust. Give it a second, I'll boost you.";
     state.heroLineTimer = 3.2;
     return true;
   }
@@ -438,7 +438,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.poppyLine = "";
     if (state.brakeActive && !state.brakeCommented) {
       state.brakeCommented = true;
-      state.heroLine = "Nicely done. That humbled the whole clockwork beast.";
+      state.heroLine = "Nice, that stopped the wheel.";
       state.heroLineTimer = 2.0;
     }
     return true;
@@ -484,7 +484,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.hitstopTimer = 0.05;
     audio?.playUpdraftWhoosh?.();
     pushTowerSparks(state, state.px, state.py - 12, 14, ["#fad672", "#fff4e2", "#f8bcc8"]);
-    state.heroLine = "Fly, trouble. Drop the rope before I start crying dramatic tears.";
+    state.heroLine = "Okay, throw the rope down when you're up.";
     state.heroLineTimer = 3.8;
     return true;
   }
@@ -499,7 +499,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.pendingClimb = { ropeId: 1, ropeX: 270, fromY: 1076, toY: 972, duration: 1.08 };
     audio?.playNoteRing?.(2);
     pushTowerSparks(state, 270, 972, 12, ["#fad672", "#d9a86c", "#fff4e2"]);
-    state.poppyLine = "Here's your lifeline, dramatic. Climb up.";
+    state.poppyLine = "Here, grab it.";
     state.poppyLineTimer = 1.6;
     return true;
   }
@@ -517,7 +517,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.hitstopTimer = 0.05;
     audio?.playUpdraftWhoosh?.();
     pushTowerSparks(state, state.px, state.py - 12, 14, ["#fad672", "#fff4e2", "#f8bcc8"]);
-    state.heroLine = "One more launch toward the stars. Don't leave me hanging.";
+    state.heroLine = "One more boost up. Ready?";
     state.heroLineTimer = 3.8;
     return true;
   }
@@ -532,7 +532,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.pendingClimb = { ropeId: 2, ropeX: 132, fromY: 744, toY: FLOOR3_CLOCK_DECK_Y, duration: 1.08 };
     audio?.playNoteRing?.(4);
     pushTowerSparks(state, 132, FLOOR3_CLOCK_DECK_Y, 12, ["#fad672", "#d9a86c", "#fff4e2"]);
-    state.poppyLine = "Catch, hero. I'm not waiting all night.";
+    state.poppyLine = "Got it, come up.";
     state.poppyLineTimer = 1.6;
     return true;
   }
@@ -602,11 +602,10 @@ function advanceTowerFloor(state, nextBeat, audio, helpers) {
         : "FLOOR 4/4: STARLIGHT BELFRY";
   state.stageBannerTimer = 2.3;
   if (nextBeat === 3) {
-    state.heroLine =
-      "Wait till the brass hand bows flat, then steal our ride up.";
+    state.heroLine = "Wait till the big hand lines up, then hop on.";
     state.heroLineTimer = 4.8;
   } else if (nextBeat === 4) {
-    state.heroLine = "Wind's out for blood. Hold the ivy, or I'm starting a dramatic rescue.";
+    state.heroLine = "Wind's picking up. Hold onto the ivy when it blows.";
     state.heroLineTimer = 4.8;
   }
 }
@@ -881,7 +880,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (guidance.shouldStorySave) {
     // Never teleport players across floors! Instead widen Lift Gondola dwell assist & pulse gentle hint.
     if (state.beat === 3 && state.heroLineTimer <= 0.2) {
-      state.heroLine = "The brass lift's waiting like a throne. Step up to the sky with me.";
+      state.heroLine = "Lift's right there. Come on up.";
       state.heroLineTimer = 4.2;
     }
   }
@@ -996,8 +995,8 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (compassTick.shouldNudge && state.heroLineTimer <= 0.2) {
     state.heroLine =
       state.beat === 3
-        ? "Brass chain lift's right by the dial. Don't make me ride solo."
-        : "Chalk mark's right there, trouble. Step up and I'll launch you.";
+        ? "Lift's by the clock face, right there."
+        : "Right here, step up and I'll lift you.";
     state.heroLineTimer = 4.4;
   }
 

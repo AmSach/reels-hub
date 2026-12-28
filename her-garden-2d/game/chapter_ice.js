@@ -45,10 +45,10 @@ const SAFE_EAST_BANK_X = 1860;
 const AFTERGLOW_BANK_X = 1940;
 
 const AURORA_CHIME_RINGS = [
-  { index: 0, x: 230, line: "Zero falls so far. Don't ruin my reputation now." },
-  { index: 1, x: 385, line: "Drop me and we grow wings on the way down." },
-  { index: 2, x: 540, line: "Look down. We're literally skating across the entire sky." },
-  { index: 3, x: 695, line: "Dark cracks ahead. Leap when I squeeze your hand." },
+  { index: 0, x: 230, line: "Okay, neither of us fell yet." },
+  { index: 1, x: 385, line: "Hold on, picking up speed." },
+  { index: 2, x: 540, line: "Look down, you can see the whole sky." },
+  { index: 3, x: 695, line: "Crack ahead. Jump with me." },
 ];
 
 const ICE_ARCH_BELLS = [
@@ -404,7 +404,7 @@ function triggerHeavePull(state, audio, helpers) {
     state.slipGaspTimer = 0.55;
     state.shakeTimer = 0.28;
     state.hy = 211;
-    state.poppyLine = "I AM NOT losing you to a puddle. Don't let go!";
+    state.poppyLine = "I'm not leaving you in there. Hold on!";
     state.poppyLineTimer = 2.4;
     setChapterPopup(state, "ICE LIP CHIPPED! ONE BIG PULL 2/3!", 1.4);
     spawnIceSprayFan(state, HERO_HOLE_X + 14, ICE_SURFACE_Y, 1, 10);
@@ -440,7 +440,7 @@ function beginSnowbankAfterglow(state, audio, helpers, arrivedSmoothly = false) 
   state.shakeTimer = arrivedSmoothly ? 0.12 : 0.2;
   state.hudTitle = "STAGE 4/4: ON THE BANK";
   state.hudProgress = 1.0;
-  state.heroLine = "Okay damn, I'd melt. Even half-frozen, you still win this round.";
+  state.heroLine = "Thanks... okay, that was way too cold.";
   state.heroLineTimer = 3.6;
   state.poppyLine = "";
   setChapterPopup(state, "PULLED HIM OUT!", 1.9);
@@ -759,11 +759,11 @@ function stepFractureCutscene(state, deltaSec, audio, helpers) {
     state.pFacing = 1;
     state.hFacing = 1;
     if (previousTimer < 0.15) {
-      state.poppyLine = "Wait, did the whole sky just crack under us?";
+      state.poppyLine = "Wait, did the ice just crack?";
       state.poppyLineTimer = 1.6;
       audio?.playBridgeCrack?.();
     } else if (previousTimer < 0.9 && elapsed >= 0.9) {
-      state.heroLine = "No, no, get to the bank! *heart broken again*";
+      state.heroLine = "Back up, get to the bank!";
       state.heroLineTimer = 1.1;
       state.shakeTimer = 0.22;
       spawnIceSprayFan(state, state.hx + 8, ICE_SURFACE_Y, 1, 5);
@@ -788,9 +788,9 @@ function stepFractureCutscene(state, deltaSec, audio, helpers) {
       state.hx = HERO_HOLE_X;
       state.hy = 218;
       state.shakeTimer = 0.45;
-      state.heroLine = "Stay back! I'm not watching you fall through for me.";
+      state.heroLine = "Stay back, don't walk on that part!";
       state.heroLineTimer = 3.6;
-      state.poppyLine = "Shut up, you idiot. I'm pulling you out!";
+      state.poppyLine = "Be quiet, I'm pulling you out.";
       state.poppyLineTimer = 2.8;
       spawnIceSprayFan(state, HERO_HOLE_X, ICE_SURFACE_Y, 1, 14);
       spawnIceSprayFan(state, HERO_HOLE_X, ICE_SURFACE_Y, -1, 14);
@@ -845,7 +845,7 @@ function stepActBRescue(state, deltaSec, keys, audio, helpers) {
   const compassState = stepIdleCompass(state.compass, deltaSec, state.px, state.knockbackTimer > 0, false);
   state.compassPulse = compassState.pulseAlpha;
   if (compassState.shouldNudge && state.hintTier === 0) {
-    state.heroLine = "Stay flat! I'm not watching this lake swallow both of us.";
+    state.heroLine = "Stay low, the ice is thin here!";
     state.heroLineTimer = 3.6;
   }
 

@@ -224,7 +224,7 @@ export const LETTERS = [
     title: "04. YOU WORRY MORE THAN I DO",
     salutation: "Somebody in this partnership clearly carries survival instinct for two.",
     paragraphs: [
-      "My sense of self-preservation is practically ornamental, and we both know it. Zero sleep, skipped meals, some wildly reckless plan I have not thought through for five seconds - it barely even registers that trouble could find me.",
+      "My sense of self-preservation is basically non-existent, and we both know it. Zero sleep, skipped meals, some reckless plan I barely thought through - it does not even cross my mind that something could go wrong.",
       "Then I casually drop it into conversation for two seconds and you launch a full-blown emergency rescue mission, asking if I am actively trying to get myself killed, worrying ten times harder about me than I have ever bothered to worry about myself.",
       "You do not even pause before stepping in. You just start scolding me into eating, sleeping, and acting sane as if keeping this idiot alive is written into your permanent contract.",
       "I laugh when you glare at me for being reckless, because sincere words still jam in my throat. Even so, you are the only person on earth who actually makes me stop, look twice, and come back in one piece.",
@@ -245,7 +245,7 @@ export const LETTERS = [
     salutation: "Effective immediately, stop opening your texts with sorry.",
     paragraphs: [
       "Half your messages still open with 'sorry for bothering you' right before delivering the exact sentence that rescues my whole evening from the ditch.",
-      "You will record a four-minute voice note about your day or some stray cat with main-character energy, freeze halfway through to accuse yourself of talking too much, and apologize to the air.",
+      "You will record a four-minute voice note about your day or some stray cat you ran into, pause halfway through to say you are talking too much, and apologize for it.",
       "I have never once tapped 2x speed on a voice note from you. Not once. Most nights I hold off until my room is dead quiet so I can sit there and catch every word like it matters, because it does.",
       "Never apologize for taking up space with me. Send the ten-minute edition. I want all of it.",
     ],
@@ -265,7 +265,7 @@ export const LETTERS = [
     salutation: "The evening the sky picked our side.",
     paragraphs: [
       "Remember how the sky waited until the exact second we stepped outside, then broke open like it had a personal vendetta? Zero umbrella between us, both of us sprinting under that tiny blue chai-stall roof while my jacket failed miserably at shielding even one of your shoulders.",
-      "We stood there completely soaked, and you announced 'okay we need tea right now' with the calm authority of a royal decree.",
+      "We stood there completely soaked, and you just went 'okay we need tea right now' like it was already settled.",
       "We squeezed onto that wobbly wet bench while rain hammered our shoes, holding hot paper cups just to thaw our fingers back into human shape.",
       "Walked back drenched with fogged-up glasses, quietly dragging every step across the pavement because I was not ready to let the evening close its curtain yet.",
     ],
@@ -408,7 +408,7 @@ export const SECRET_LETTER_13 = {
   salutation: "Guilty as charged - you didn't miss a single one.",
   paragraphs: [
     "You really climbed every ledge, raided every alcove, and refused to leave even one confession behind unopened.",
-    "I slipped things into those twelve pages I normally bury under a mountain of jokes and theatrical drama, because saying all of that straight to your face in one sitting would have wrecked me halfway through.",
+    "I slipped things into those twelve pages I normally bury under a bunch of jokes, because saying all of that straight to your face in one sitting would have wrecked me halfway through.",
     "Read every single word, huh? Good. I meant every syllable. And no, this does not cancel my IOUs - late-night food is still on my tab.",
   ],
   sign: "no take-backs, ever",
@@ -421,7 +421,7 @@ export const BONUS_CAT_NOTE = {
   paragraphs: [
     "I tucked a spare note back here because I knew the millisecond a sleepy cat appeared in the grass, the entire quest could wait its turn.",
     "You run around all week acting untouchable, then instantly dissolve onto the sidewalk negotiating with a stray cat like it is about to answer back in complete sentences.",
-    "And yes, for the record, your diplomacy with street cats still outranks your diplomacy with humans. Take your time.",
+    "And yes, you are still way better with street cats than you are with people. Take your time.",
   ],
   sign: "tell him I said hi",
 };
@@ -499,7 +499,7 @@ export function getClimaxPayload(mode, stats) {
 
   const routeEcho =
     stats.routeScore?.highroad > stats.routeScore?.waterside
-      ? "You even took the high ledges just to keep things dramatic."
+      ? "You even climbed the high ledges on the way here."
       : stats.routeScore?.waterside > 0
         ? "You lingered by the water and stole the quiet route."
         : "";

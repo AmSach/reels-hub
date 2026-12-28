@@ -620,11 +620,11 @@ const CHAPTER_GATE_LIST = [
 ];
 
 const CHAPTER_INTRO_LINES = {
-  kite: "Wind's wild tonight. Red reel's yours, let's watch who loses first.",
-  cart: "Brakes just surrendered. Hop on, I'll safeguard this fool of a cart.",
-  market: "Every lantern's showing off tonight. First wish is on me.",
-  tower: "Door's dead bolted. Good thing we were built to climb anyway.",
-  ice: "Half the sky's trapped under our boots. Borrow my hand?",
+  kite: "Good wind tonight. Take the red one.",
+  cart: "Brakes gave out. Hop on the back!",
+  market: "Market's still open. Come take a look.",
+  tower: "Door's locked. Guess we're climbing.",
+  ice: "Lake's frozen over. Give me your hand.",
 };
 
 function isCoreChapterCleared(kind) {
@@ -1017,10 +1017,10 @@ function makeDefaultStats() {
 
 // Interactive opening scene alternating cleanly between Companion (R.) and Poppy via sharp #speechBubble!
 const OPENING_SCRIPT = [
-  { who: "R.", text: "Hey. Don't roast the pixel art, I stayed up way too late building this." },
-  { who: "Poppy", text: "Wait, seriously? You built a whole game? When did you sleep?" },
-  { who: "R.", text: "Barely. Hid twelve notes around the valley. No rush.", giveLetter: true },
-  { who: "R.", text: "First one's right there. Open it whenever." },
+  { who: "R.", text: "Hey. Come walk with me for a minute." },
+  { who: "Poppy", text: "Wait, what is all this?" },
+  { who: "R.", text: "Left a few notes around. Nothing fancy.", giveLetter: true },
+  { who: "R.", text: "First one's right there." },
 ];
 
 const runtime = {
@@ -5688,12 +5688,12 @@ function physicsStep(rawDt) {
       }
       if (chState.exitDone) {
         const CHAPTER_OUTRO_LINES = {
-          kite: "My string's still tied in knots. Calling that 1-0 to you.",
-          cart: "Not one barrel shattered. I demand applause right now.",
-          market: "Still not admitting who tore the first scoop. Wait for the view.",
-          fog: "Told you I wasn't letting go. Tower's up ahead.",
-          tower: "Not spoiling my wish yet. Collect it under the Wishing Tree.",
-          ice: "Freezing, yes. Still keeping score though, you saved my life.",
+          kite: "Mine got tangled. You got me on that one.",
+          cart: "Okay, not a single barrel broke.",
+          market: "Still not saying who tore the first scoop.",
+          fog: "Right here. Tower's just ahead.",
+          tower: "Not telling you my wish yet.",
+          ice: "Okay, I'm freezing. Thanks for pulling me out.",
         };
         // Start exit walk right at the doorway and walk smoothly west if stepping out of an uncleared core chapter (zero blink!).
         const isUnskippableCore = entry.kind === "tower" || entry.kind === "ice";
@@ -8376,7 +8376,7 @@ function physicsStep(rawDt) {
         oh.phase = "exit";
       } else if (runtime.player.x > 290 && oh.lineTimer <= 0 && oh.waveTimer <= 0) {
         oh.waveTimer = 2.4;
-        oh.line = "Chase the wind east, trouble. I'll catch up right behind you.";
+        oh.line = "Come on, it blew east. I'll be right behind you.";
         oh.lineTimer = 2.8;
       }
     } else {
@@ -8491,27 +8491,27 @@ function physicsStep(rawDt) {
             id: "wb-orchard",
             x: 5040,
             sparkColor: "#fad672",
-            first: { who: "hero", text: "Survived a runaway cider cart without losing a barrel. Putting that on my resume." },
-            second: { who: "poppy", text: "HOW DARE you take credit when your eyes were shut half the hill." },
+            first: { who: "hero", text: "Not one broken barrel. I'm taking full credit." },
+            second: { who: "poppy", text: "You literally closed your eyes on that last bump." },
           },
           {
             id: "wb-glasshouse",
             x: 9460,
             sparkColor: "#f7b267",
-            first: { who: "poppy", text: "Burnt sugar and caramel down there. We're obviously not skipping that." },
+            first: { who: "poppy", text: "Smells like sugar and apples down there. We're stopping." },
             second: {
               who: "hero",
               text: currentIous >= 3
-                ? "Market's ahead. Try not to add a fourth IOU to my tragic debt."
-                : "Market's ahead. Try not to hustle another IOU out of me tonight.",
+                ? "Market's right there. Please stop winning IOUs off me."
+                : "Market's right there. Go easy on my wallet.",
             },
           },
           {
             id: "wb-ruins",
             x: 11760,
             sparkColor: "#c9ebf2",
-            first: { who: "hero", text: "Cold just turned theatrical. Say the word and my jacket's yours." },
-            second: { who: "poppy", text: "I'm fine. Just stay where I can actually see you, okay?" },
+            first: { who: "hero", text: "Getting cold up here. Want my jacket?" },
+            second: { who: "poppy", text: "I'm good. Just don't walk too far ahead." },
           },
         ];
         for (const wb of WALK_BANTERS) {
@@ -8590,7 +8590,7 @@ function physicsStep(rawDt) {
             runtime.openingHost.reactVy = -112;
             runtime.openingHost.facing = 1;
             runtime.openingHost.phase = "wave";
-            runtime.openingHost.line = "Seriously? Even the wind wants to steal my notes?";
+            runtime.openingHost.line = "Oh come on, the wind just grabbed it.";
             runtime.openingHost.lineTimer = 4.2;
           }
           showToast("A gust took Note 01. Run east to catch it.", 3.6);
@@ -12526,14 +12526,14 @@ function render() {
 
     if (cs.settled && cs.t >= 0.4 && cs.t < 10.6) {
       const talk = cs.t < 2.2
-        ? { who: PERSONAL_CONFIG.yourName || "R.", text: "Hold on, stop moving a sec. Why'd you pick three?" }
+        ? { who: PERSONAL_CONFIG.yourName || "R.", text: "Wait, stand still a second." }
         : cs.t < 5.0
-          ? { who: PERSONAL_CONFIG.herNickname || "Poppy", text: "Wait did you seriously learn how to weave stems?" }
+          ? { who: PERSONAL_CONFIG.herNickname || "Poppy", text: "What are you doing with those?" }
           : cs.t < 8.0
-            ? { who: PERSONAL_CONFIG.yourName || "R.", text: "Two-minute video. Don't move so I don't poke your ear." }
+            ? { who: PERSONAL_CONFIG.yourName || "R.", text: "Trying to tie a crown. Don't laugh if it falls apart." }
             : cs.t < 9.8
-              ? { who: PERSONAL_CONFIG.yourName || "R.", text: "Good enough. Don't look too close." }
-              : { who: PERSONAL_CONFIG.yourName || "R.", text: "Oh, and catch the second note before we keep walking." };
+              ? { who: PERSONAL_CONFIG.yourName || "R.", text: "There. Actually looks nice on you." }
+              : { who: PERSONAL_CONFIG.yourName || "R.", text: "Note two's just ahead whenever you're ready." };
       const talkIsPoppy = talk.who === (PERSONAL_CONFIG.herNickname || "Poppy");
       activeBubbles.push({
         name: talk.who,
@@ -12995,72 +12995,72 @@ function render() {
         enterDuet: [3, 5],
         exitDuet: [3, 6],
         enterBeats: [
-          { who: "R.", text: "Wind's picking a fight tonight. Red reel's yours." },
-          { who: "Poppy", text: "Bold talk from the guy who's about to tangle first." },
+          { who: "R.", text: "Wind's actually good tonight. Take the red one." },
+          { who: "Poppy", text: "Fine, just don't tangle mine." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Okay fine, we actually flew for a second. Don't get cocky." },
-          { who: "R.", text: "Call it 1-0 to me. Canyon bridge ahead." },
+          { who: "Poppy", text: "Okay, that was actually fun." },
+          { who: "R.", text: "Bridge is right ahead." },
         ],
       },
       cart: {
         enterDuet: [3, 7],
         exitDuet: [3, 8],
         enterBeats: [
-          { who: "R.", text: "Brakes just surrendered. Climb on, fate's driving now." },
-          { who: "Poppy", text: "If you tip this cart I'm never letting you live it down!" },
+          { who: "R.", text: "Wait, the brakes gave out. Get on!" },
+          { who: "Poppy", text: "Just steer around the bumps!" },
         ],
         exitBeats: [
-          { who: "Poppy", text: "You look like you lost a fistfight with an apple tree." },
-          { who: "R.", text: "Pure battle scars. And the cider's still hot." },
+          { who: "Poppy", text: "You have twigs in your hair." },
+          { who: "R.", text: "Still got the cider though." },
         ],
       },
       market: {
         enterDuet: [5, 0],
         exitDuet: [5, 4],
         enterBeats: [
-          { who: "R.", text: "Every lantern's showing off tonight. First wish is on me." },
-          { who: "Poppy", text: "Tear the first scoop and it's 0-1 before dinner." },
+          { who: "R.", text: "Stalls are still open. Let's look around." },
+          { who: "Poppy", text: "Goldfish scoop first." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Still tasting caramel apple. Worth the detour." },
-          { who: "R.", text: "Everything gets louder from here. Stay with me." },
+          { who: "Poppy", text: "That caramel apple was worth stopping for." },
+          { who: "R.", text: "Yeah, glad we did. Come on." },
         ],
       },
       fog: {
         enterDuet: [2, 0],
         exitDuet: [1, 8],
         enterBeats: [
-          { who: "R.", text: "Mist got bold fast. Stay right by my shoulder." },
-          { who: "Poppy", text: "Don't vanish ahead where I can't yell at you." },
+          { who: "R.", text: "Can barely see two steps out. Stay close." },
+          { who: "Poppy", text: "Don't walk ahead of me." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Don't ever disappear like that again." },
-          { who: "R.", text: "Not a chance. You're stuck with me till dawn." },
+          { who: "Poppy", text: "Don't wander off like that again." },
+          { who: "R.", text: "Sorry. Right here." },
         ],
       },
       tower: {
         enterDuet: [3, 0],
         exitDuet: [4, 2],
         enterBeats: [
-          { who: "R.", text: "Door's dead bolted. Step on my hands, let's steal the sky." },
-          { who: "Poppy", text: "Drop me and you're answering to the afterlife." },
+          { who: "R.", text: "Door's locked. I'll boost you up." },
+          { who: "Poppy", text: "Better not drop me." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Wait, the whole valley actually glowed from up there." },
-          { who: "R.", text: "All that sky, and I still only looked at you." },
+          { who: "Poppy", text: "Everything looked so quiet from up there." },
+          { who: "R.", text: "Yeah. Glad we climbed it." },
         ],
       },
       ice: {
         enterDuet: [2, 0],
         exitDuet: [2, 8],
         enterBeats: [
-          { who: "R.", text: "Entire sky's frozen under our boots. Hand?" },
-          { who: "Poppy", text: "Only if we're crashing together when it breaks." },
+          { who: "R.", text: "Ice looks solid enough near the bank. Hand?" },
+          { who: "Poppy", text: "Slow steps, okay?" },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Keep my scarf on, idiot. You're shaking." },
-          { who: "R.", text: "Worth freezing for. Wait, yeah, I'm keeping it." },
+          { who: "Poppy", text: "Keep my scarf on, you're shivering." },
+          { who: "R.", text: "Thanks. Think I'm keeping it." },
         ],
       },
     };

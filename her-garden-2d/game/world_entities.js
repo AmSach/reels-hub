@@ -721,11 +721,11 @@ export function stepFrogBrain(frog, pad, dt, player, time) {
 // instead of popping in/out as isolated cameos or marching off-screen!
 
 const MISSION_WAIT_ANCHORS = [
-  { id: "kite", gateX: 2360, waitX: 2332, triggerRange: 280, line: "Wind's picking a fight tonight. Claim the red reel before I ruin your score." },
-  { id: "cart", gateX: 3890, waitX: 3862, triggerRange: 280, line: "Hot cider ahead. Try not to start a courtroom trial over the brakes." },
-  { id: "market", gateX: 9848, waitX: 9818, triggerRange: 260, line: "Whole lane lit up like a movie set. First scoop's on my tab, trouble." },
-  { id: "tower", gateX: 12724, waitX: 12694, triggerRange: 340, line: "Front door's dead to us. Ivy isn't. Shall we steal the sky?" },
-  { id: "ice", gateX: 14174, waitX: 14138, triggerRange: 340, line: "The lake froze over for us. Take my hand before I act brave alone." },
+  { id: "kite", gateX: 2360, waitX: 2332, triggerRange: 280, line: "Good wind right here. Want to try the kites?" },
+  { id: "cart", gateX: 3890, waitX: 3862, triggerRange: 280, line: "Cider stall's right here. Come help me with this cart." },
+  { id: "market", gateX: 9848, waitX: 9818, triggerRange: 260, line: "Market's still lit up. Want to stop by?" },
+  { id: "tower", gateX: 12724, waitX: 12694, triggerRange: 340, line: "Door's locked shut. Come on, we can climb up." },
+  { id: "ice", gateX: 14174, waitX: 14138, triggerRange: 340, line: "Lake's frozen over. Give me your hand before we step out." },
 ];
 
 function clampSafeGroundStep(prevX, nextX, groundYAtFn, edgePad = 14) {
