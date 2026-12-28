@@ -8,6 +8,11 @@
       "permanent": true
     },
     {
+      "source": "/her-garden-2d/",
+      "destination": "/",
+      "permanent": true
+    },
+    {
       "source": "/her-garden-2d/:path*",
       "destination": "/:path*",
       "permanent": true
