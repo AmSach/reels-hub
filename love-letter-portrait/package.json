@@ -1,6 +1,0 @@
-{
-  "name": "love-letter-portrait",
-  "private": true,
-  "description": "A portrait written only with \"I love you\" in 12 languages. Move the mouse to colour it. By @arpita_techai",
-  "scripts": { "start": "npx --yes serve -l 5173 ." }
-}

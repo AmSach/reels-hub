@@ -1,6 +1,0 @@
-{
-  "name": "i-miss-you-universe",
-  "private": true,
-  "description": "A tiny universe where every dot of the orbits is \"I miss you\". By @arpita_techai",
-  "scripts": { "start": "npx --yes serve -l 5173 ." }
-}

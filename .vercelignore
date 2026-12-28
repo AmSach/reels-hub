@@ -1,10 +1,7 @@
 .git
 .github
 **/node_modules
-her-garden/src
-her-garden/public
-love-words-flower/src
-particle-rose-bouquet/src
 **/__pycache__
 docs
+tools
 *.log

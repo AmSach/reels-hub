@@ -1,6 +1,0 @@
-{
-  "name": "one-tree-four-seasons",
-  "private": true,
-  "description": "One tree, four seasons: a three.js tree that grows from its roots and lives through the year. By @arpita_techai",
-  "scripts": { "start": "npx --yes serve -l 5173 ." }
-}
