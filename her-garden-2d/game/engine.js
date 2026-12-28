@@ -619,6 +619,69 @@ const CHAPTER_GATE_LIST = [
   { kind: "ice", gate: ICE_GATE, create: createIceChapter, step: stepIceChapter, draw: drawIceChapter, interact: interactIceChapter },
 ];
 
+const CHAPTER_INTRO_LINES = {
+  kite: "Wind's sharp up here. You get the red reel.",
+  cart: "Brakes just gave out. Trust me, hop on.",
+  market: "Lanterns look good on you. First scoop's mine.",
+  tower: "Door won't budge. Good thing you're light.",
+  ice: "Glass looks smooth tonight. Borrow my hand?",
+};
+
+function isCoreChapterCleared(kind) {
+  const lights = runtime.stats.memory?.festivalLights || [];
+  const beats = runtime.stats.memory?.beatsCleared || {};
+  if (kind === "tower") {
+    return (Array.isArray(lights) && (lights.includes("clocktower") || lights.includes("tower")))
+      || (beats.tower || 0) >= 4;
+  }
+  if (kind === "ice") {
+    return (Array.isArray(lights) && (lights.includes("ice_rescue") || lights.includes("ice")))
+      || (beats.ice || 0) >= 4;
+  }
+  if (kind === "barkus") {
+    return Boolean(runtime.dogBoss?.defeated);
+  }
+  return false;
+}
+
+function beginChapterEntryTransition(entry) {
+  if (!entry) return false;
+  const lights = runtime.stats.memory?.festivalLights || [];
+  const alreadyWon = Array.isArray(lights) && (
+    lights.includes(entry.kind)
+    || (entry.kind === "tower" && lights.includes("clocktower"))
+    || (entry.kind === "ice" && lights.includes("ice_rescue"))
+  );
+  const savedBeat = alreadyWon ? 1 : getSavedBeat(runtime.stats, entry.kind);
+  runtime.player.vx = 0;
+  runtime.player.vy = 0;
+  runtime.player.umbrellaOpen = false;
+  runtime.player.manualUmbrella = false;
+  runtime.player.umbrellaProg = 0;
+  const liveGateHero = getLiveHeroPosition(entry.gate.x, 380);
+  runtime.chapterTransition = {
+    phase: "enter",
+    kind: entry.kind,
+    savedBeat,
+    returnX: runtime.player.x,
+    returnY: runtime.player.y,
+    returnFacing: runtime.player.facing >= 0 ? 1 : -1,
+    returnHeroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
+    returnHeroY: liveGateHero ? liveGateHero.y : runtime.player.y,
+    gateX: entry.gate.x,
+    gateY: entry.gate.y,
+    heroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
+    line: CHAPTER_INTRO_LINES[entry.kind] || "Ready? Let's go in.",
+    t: 0,
+    duration: 2.4,
+  };
+  toggleStyleDrawer(false);
+  runtime.whisperTimer = 0;
+  document.getElementById("whisperBar")?.classList.remove("on");
+  audio.playTaskUnlock?.();
+  return true;
+}
+
 function getChapterSpec(kind) {
   return CHAPTER_GATE_LIST.find((entry) => entry.kind === kind) || null;
 }
@@ -3224,44 +3287,9 @@ function handleInteract(worldX = null, worldY = null) {
     return;
   }
   // Enter any of the 6 self-contained Lantern Festival Chapters via a smooth animated outerworld step-in cutscene!
-  const CHAPTER_INTRO_LINES = {
-    kite: "Wind's decent up here. Red reel?",
-    cart: "Brake rope snapped. Hop on the back?",
-    market: "Lanterns are up. Tonight's on me.",
-    tower: "Door's rusted shut. Ivy looks sturdy though.",
-    ice: "Edge looks solid. Take my hand?",
-  };
   for (const entry of CHAPTER_GATE_LIST) {
     if (allow(entry.gate.prompt) && Math.abs(rx - entry.gate.x) < 48 && Math.abs(ry - (entry.gate.y - 20)) < 56) {
-      const lights = runtime.stats.memory?.festivalLights || [];
-      const alreadyWon = Array.isArray(lights) && lights.includes(entry.kind);
-      const savedBeat = alreadyWon ? 1 : getSavedBeat(runtime.stats, entry.kind);
-      runtime.player.vx = 0;
-      runtime.player.vy = 0;
-      runtime.player.umbrellaOpen = false;
-      runtime.player.manualUmbrella = false;
-      runtime.player.umbrellaProg = 0;
-      const liveGateHero = getLiveHeroPosition(entry.gate.x, 380);
-      runtime.chapterTransition = {
-        phase: "enter",
-        kind: entry.kind,
-        savedBeat,
-        returnX: runtime.player.x,
-        returnY: runtime.player.y,
-        returnFacing: runtime.player.facing >= 0 ? 1 : -1,
-        returnHeroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
-        returnHeroY: liveGateHero ? liveGateHero.y : runtime.player.y,
-        gateX: entry.gate.x,
-        gateY: entry.gate.y,
-        heroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
-        line: CHAPTER_INTRO_LINES[entry.kind] || "Ready? Let's go in.",
-        t: 0,
-        duration: 2.4,
-      };
-      toggleStyleDrawer(false);
-      runtime.whisperTimer = 0;
-      document.getElementById("whisperBar")?.classList.remove("on");
-      audio.playTaskUnlock?.();
+      beginChapterEntryTransition(entry);
       return;
     }
   }
@@ -5181,6 +5209,8 @@ function makeChapterHelpers(kind) {
     },
     onWinTower: (wishKey) => {
       if (wishKey) runtime.stats.memory.clocktowerWish = wishKey;
+      awardFestivalLight(runtime.stats, "clocktower");
+      recordBeatCleared(runtime.stats, "tower", 4);
       const l9 = LETTERS.find((lt) => lt.id === "no-movie-lines") || LETTERS[8];
       if (l9) {
         for (const lan of runtime.lanterns) {
@@ -5585,15 +5615,20 @@ function physicsStep(rawDt) {
       }
       if (chState.exitDone) {
         const CHAPTER_OUTRO_LINES = {
-          kite: "Still untangling mine. Bridge is up ahead.",
-          cart: "Not a barrel broken. Cider's still hot.",
-          market: "Yeah, glad we stopped. Wait till later.",
-          fog: "Made it out. Clocktower's right up the ridge.",
-          tower: "Not telling you my wish yet. Ask under the tree.",
-          ice: "Hands are freezing. Only the shrine pass left.",
+          kite: "My string's still knotted. Bridge is ahead.",
+          cart: "Not one barrel lost. Cider's still warm.",
+          market: "Good detour. Better view ahead.",
+          fog: "Made it out. Tower's up the ridge.",
+          tower: "Wish stays secret till the tree. Nice climb.",
+          ice: "Hands are numb. Keep the scarf, shrine's ahead.",
         };
-        // Always remember & return Poppy and R. right back to where they stood before entering!
-        const outX = Number.isFinite(chState.returnX) ? chState.returnX : entry.gate.x;
+        // Return right to pre-entry spot, EXCEPT backing slightly west if stepping out of an uncleared core chapter!
+        const isUnskippableCore = entry.kind === "tower" || entry.kind === "ice";
+        const mustBackOff = !chState.won && isUnskippableCore && !isCoreChapterCleared(entry.kind);
+        const rawOutX = mustBackOff
+          ? (entry.gate.x - 52)
+          : (Number.isFinite(chState.returnX) ? chState.returnX : entry.gate.x);
+        const outX = groundYAt(rawOutX) !== null ? rawOutX : (entry.gate.x - (mustBackOff ? 40 : 0));
         const outY = groundYAt(outX) ?? (Number.isFinite(chState.returnY) ? chState.returnY : entry.gate.y);
         runtime.player.x = outX;
         runtime.player.y = outY;
@@ -8258,7 +8293,7 @@ function physicsStep(rawDt) {
         oh.phase = "exit";
       } else if (runtime.player.x > 290 && oh.lineTimer <= 0 && oh.waveTimer <= 0) {
         oh.waveTimer = 2.4;
-        oh.line = "Right there - follow the wind east! I'll catch up on the ridge!";
+        oh.line = "Chase the wind east, trouble. I'll catch up right behind you.";
         oh.lineTimer = 2.8;
       }
     } else {
@@ -8345,10 +8380,20 @@ function physicsStep(rawDt) {
         THORNS,
         runtime.windField,
         runtime.time,
-        (gateId) => Boolean(runtime.stats.memory?.festivalLights?.includes(gateId)),
+        (gateId) => Boolean(
+          runtime.stats.memory?.festivalLights?.includes(gateId)
+          || (gateId === "tower" && isCoreChapterCleared("tower"))
+          || (gateId === "ice" && isCoreChapterCleared("ice"))
+        ),
         spawnDust,
         runtime.camX,
-        VIRTUAL_W
+        VIRTUAL_W,
+        {
+          waterZoneAt,
+          staticPlatforms: STATIC_PLATFORMS,
+          movingPlatforms: runtime.moving,
+          lilypads: LILYPADS,
+        }
       );
       stepHeroWeather(runtime.companionEntity, dt, Math.abs(runtime.companionEntity.vx || 0));
       // Guarantee Wishing Ribbon gift unlocks reliably when walking with R. into Twilight Ruins!
@@ -8363,7 +8408,7 @@ function physicsStep(rawDt) {
             id: "wb-orchard",
             x: 5040,
             sparkColor: "#fad672",
-            first: { who: "hero", text: "Still can't believe none of those cider barrels shattered." },
+            first: { who: "hero", text: "Still amazed none of those cider barrels gave up." },
             second: { who: "poppy", text: "You had your eyes shut for half that hill." },
           },
           {
@@ -8374,15 +8419,15 @@ function physicsStep(rawDt) {
             second: {
               who: "hero",
               text: currentIous >= 3
-                ? "Market's right ahead. Don't make me owe you a fourth IOU."
-                : "Market's right ahead. Try not to win a third IOU off me tonight.",
+                ? "Market's ahead. Don't hustle a fourth IOU out of me."
+                : "Market's ahead. Try not to win another IOU tonight.",
             },
           },
           {
             id: "wb-ruins",
             x: 11760,
             sparkColor: "#c9ebf2",
-            first: { who: "hero", text: "Air's turning sharp up here. Tell me if your hands freeze." },
+            first: { who: "hero", text: "Air's biting up here. My jacket's yours if you cave." },
             second: { who: "poppy", text: "I'm fine. Just don't disappear into the fog again." },
           },
         ];
@@ -8462,7 +8507,7 @@ function physicsStep(rawDt) {
             runtime.openingHost.reactVy = -112;
             runtime.openingHost.facing = 1;
             runtime.openingHost.phase = "wave";
-            runtime.openingHost.line = "Oh come on, the wind really just took it?";
+            runtime.openingHost.line = "Seriously? Even the wind wants to steal my notes?";
             runtime.openingHost.lineTimer = 4.2;
           }
           showToast("A gust took Note 01. Run east to catch it.", 3.6);
@@ -8705,6 +8750,34 @@ function physicsStep(rawDt) {
       }
       runtime.storyBridge = nextBridge;
       p.vx = 0;
+    }
+  }
+
+  // Strictly UNSKIPPABLE core story chapters: Starlight Clocktower (12724) & Frozen Mirror Lake (14174)!
+  // Blocks dashing/jumping past from the west and smoothly launches the duet step-in cutscene once arrived.
+  if (
+    !runtime.titleOpen
+    && !runtime.opening
+    && !runtime.modalOpen
+    && !runtime.drawerOpen
+    && !runtime.cutscene
+    && !runtime.specialCutscene
+    && !runtime.storyBridge
+    && !runtime.activeChapter
+    && !runtime.chapterTransition
+    && !runtime.deathSeq
+  ) {
+    for (const coreKind of ["tower", "ice"]) {
+      if (isCoreChapterCleared(coreKind)) continue;
+      const coreEntry = getChapterSpec(coreKind);
+      if (!coreEntry) continue;
+      const gx = coreEntry.gate.x;
+      if (p.x >= gx - 10 && p.x <= gx + 160) {
+        if (p.x > gx + 8) p.x = gx + 8;
+        p.vx = Math.min(0, p.vx);
+        beginChapterEntryTransition(coreEntry);
+        return;
+      }
     }
   }
 
@@ -12841,72 +12914,72 @@ function render() {
         enterDuet: [3, 5],
         exitDuet: [3, 6],
         enterBeats: [
-          { who: "R.", text: "Wind's up. Grab the red reel before it takes off." },
+          { who: "R.", text: "Wind's wild tonight. Red reel's all yours." },
           { who: "Poppy", text: "Only if you don't tangle yours first." },
         ],
         exitBeats: [
           { who: "Poppy", text: "Okay, fine. That was actually fun." },
-          { who: "R.", text: "Told you. Canyon bridge is right ahead." },
+          { who: "R.", text: "Told you. Bridge's right ahead." },
         ],
       },
       cart: {
         enterDuet: [3, 7],
         exitDuet: [3, 8],
         enterBeats: [
-          { who: "R.", text: "Brake rope just snapped, hop on the back!" },
+          { who: "R.", text: "Brake rope snapped. Hold on, I've got balance." },
           { who: "Poppy", text: "Hold onto the crates, don't tip it!" },
         ],
         exitBeats: [
           { who: "Poppy", text: "You look like you wrestled a tree." },
-          { who: "R.", text: "Not a word. Cider's still hot though." },
+          { who: "R.", text: "Not a scratch. Cider's still hot." },
         ],
       },
       market: {
         enterDuet: [5, 0],
         exitDuet: [5, 4],
         enterBeats: [
-          { who: "R.", text: "Market's open down the lane. Tonight's on me." },
+          { who: "R.", text: "Lanterns look good on you. Tonight's on me." },
           { who: "Poppy", text: "If you tear the first goldfish scoop, I'm not letting you live it down." },
         ],
         exitBeats: [
           { who: "Poppy", text: "Still tasting caramel apple." },
-          { who: "R.", text: "Yeah, glad we stopped. Wait till later." },
+          { who: "R.", text: "Worth the detour. Save room for the view." },
         ],
       },
       fog: {
         enterDuet: [2, 0],
         exitDuet: [1, 8],
         enterBeats: [
-          { who: "R.", text: "Mist got thick fast. Stay close to my coat." },
+          { who: "R.", text: "Mist turned thick fast. Stick by my shoulder." },
           { who: "Poppy", text: "Don't walk ahead where I can't see you." },
         ],
         exitBeats: [
           { who: "Poppy", text: "Seriously, don't vanish like that again." },
-          { who: "R.", text: "My bad. Not letting go till we're out." },
+          { who: "R.", text: "Fair. Not letting go till we're out." },
         ],
       },
       tower: {
         enterDuet: [3, 0],
         exitDuet: [4, 2],
         enterBeats: [
-          { who: "R.", text: "Door's rusted shut. Step on my hands, I'll boost you." },
+          { who: "R.", text: "Front door's out. Step up, I've got your weight." },
           { who: "Poppy", text: "Don't drop me." },
         ],
         exitBeats: [
           { who: "Poppy", text: "Sky looked crazy from up there." },
-          { who: "R.", text: "Yeah. Glad you climbed up with me." },
+          { who: "R.", text: "Whole valley lit up for you." },
         ],
       },
       ice: {
         enterDuet: [2, 0],
         exitDuet: [2, 8],
         enterBeats: [
-          { who: "R.", text: "Ice looks clear near the shore. Hand?" },
+          { who: "R.", text: "Mirror ice looks unreal. Hand first, slow steps." },
           { who: "Poppy", text: "Go slow. If it cracks I'm blaming you." },
         ],
         exitBeats: [
           { who: "Poppy", text: "Keep the scarf on. You're still shivering." },
-          { who: "R.", text: "Thanks, seriously. Thought I was going under." },
+          { who: "R.", text: "Worth freezing for. Keep my scarf." },
         ],
       },
     };

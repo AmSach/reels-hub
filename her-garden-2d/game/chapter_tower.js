@@ -310,7 +310,7 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     resetTimer: 0,
     resetReason: "",
     heroLine:
-      "Door's rusted shut. Stand on the chalk mark and I'll boost you up.",
+      "Door's dead bolted. Chalk mark's yours, I've got the lift.",
     heroLineTimer: 5.0,
     poppyLine: "",
     poppyLineTimer: 0,
@@ -370,7 +370,7 @@ function lockWishChoice(state, wishIdx, audio, helpers) {
   state.poppyLine = chosen.poppyText;
   state.poppyLineTimer = 4.2;
   state.heroLine =
-    "Not telling my wish yet. Ask me under the Wishing Tree.";
+    "Not spoiling my wish yet. Ask under the Wishing Tree.";
   state.heroLineTimer = 5.4;
   state.emoteActor = "both";
   state.emoteIdx = 1;
@@ -424,7 +424,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.shakeTimer = 0.14;
     audio?.playThud?.();
     pushTowerSparks(state, DOOR_KNOCKER_POS.x, DOOR_KNOCKER_POS.y - 42, 10, ["#8f5932", "#a6a5ba", "#4c4d66"]);
-    state.heroLine = "Yeah, rusted solid. Guess we're climbing.";
+    state.heroLine = "Yep, solid rust. Guess we earn the view.";
     state.heroLineTimer = 3.2;
     return true;
   }
@@ -438,7 +438,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.poppyLine = "";
     if (state.brakeActive && !state.brakeCommented) {
       state.brakeCommented = true;
-      state.heroLine = "Oh nice, that slowed the big wheel right down.";
+      state.heroLine = "Smooth move. Big wheel's half asleep now.";
       state.heroLineTimer = 2.0;
     }
     return true;
@@ -454,7 +454,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.poppyLine = "";
     if (state.shutterClosed && !state.shutterCommented) {
       state.shutterCommented = true;
-      state.heroLine = "Way less drafty with those closed.";
+      state.heroLine = "Much better. Less like a wind tunnel.";
       state.heroLineTimer = 2.0;
     }
     return true;
@@ -475,7 +475,7 @@ export function interactTowerChapter(state, audio, helpers) {
   if (
     Math.abs(state.px - 284) <= 34 &&
     Math.abs(state.py - 1076) <= 14 &&
-    Math.abs(state.hx - state.px) <= 48
+    Math.abs(state.hx - state.px) <= 64
   ) {
     state.pvy = -332;
     state.px = 286;
@@ -484,7 +484,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.hitstopTimer = 0.05;
     audio?.playUpdraftWhoosh?.();
     pushTowerSparks(state, state.px, state.py - 12, 14, ["#fad672", "#fff4e2", "#f8bcc8"]);
-    state.heroLine = "Up you go, drop the rope once you're up.";
+    state.heroLine = "Go on, show off. Drop the rope up top.";
     state.heroLineTimer = 3.8;
     return true;
   }
@@ -508,7 +508,7 @@ export function interactTowerChapter(state, audio, helpers) {
   if (
     Math.abs(state.px - 112) <= 36 &&
     Math.abs(state.py - 744) <= 14 &&
-    Math.abs(state.hx - state.px) <= 48
+    Math.abs(state.hx - state.px) <= 64
   ) {
     state.pvy = -336;
     state.px = 112;
@@ -517,7 +517,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.hitstopTimer = 0.05;
     audio?.playUpdraftWhoosh?.();
     pushTowerSparks(state, state.px, state.py - 12, 14, ["#fad672", "#fff4e2", "#f8bcc8"]);
-    state.heroLine = "Toss that rope down so I can come up.";
+    state.heroLine = "One more launch. Toss the line when you're set.";
     state.heroLineTimer = 3.8;
     return true;
   }
@@ -603,10 +603,10 @@ function advanceTowerFloor(state, nextBeat, audio, helpers) {
   state.stageBannerTimer = 2.3;
   if (nextBeat === 3) {
     state.heroLine =
-      "Wait for the brass arm to line up level, then hop on.";
+      "Wait till the brass arm levels off, then steal the ride.";
     state.heroLineTimer = 4.8;
   } else if (nextBeat === 4) {
-    state.heroLine = "Wind hits hard up here. Grab the ivy whenever that flag whips out.";
+    state.heroLine = "Belfry wind's rude tonight. Hold the ivy when that flag snaps.";
     state.heroLineTimer = 4.8;
   }
 }
@@ -879,7 +879,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (guidance.shouldStorySave) {
     // Never teleport players across floors! Instead widen Lift Gondola dwell assist & pulse gentle hint.
     if (state.beat === 3 && state.heroLineTimer <= 0.2) {
-      state.heroLine = "Step onto the brass chain lift right here to ride straight up to Floor 4.";
+      state.heroLine = "Brass chain lift's right by the dial. Easy ride up.";
       state.heroLineTimer = 4.2;
     }
   }
@@ -994,8 +994,8 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (compassTick.shouldNudge && state.heroLineTimer <= 0.2) {
     state.heroLine =
       state.beat === 3
-        ? "Step onto the brass chain lift beside the dial to ride straight up."
-        : "Stand at the chalk mark so I can boost you up.";
+        ? "Brass chain lift's right by the dial. Hop on with me."
+        : "Stand on the chalk mark, trouble. I've got the lift.";
     state.heroLineTimer = 4.4;
   }
 
@@ -1211,7 +1211,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     }
     const wantBoostSpot1 = !state.rope1Dropped && state.py < 1090 && state.hy > 1020 && state.hy < 1100;
     const wantBoostSpot2 = state.rope1Dropped && !state.rope2Dropped && state.py < 760 && state.hy > 700 && state.hy < 770;
-    const wantElevator = (state.ridingLift || (state.py < FLOOR3_CLOCK_DECK_Y - 30 && state.py >= FLOOR4_BELFRY_DECK_Y - 12)) && state.hy >= FLOOR3_CLOCK_DECK_Y - 24 && state.hy <= FLOOR3_CLOCK_DECK_Y + 20;
+    const wantElevator = (state.ridingLift || state.py < FLOOR3_CLOCK_DECK_Y - 30) && state.hy >= FLOOR3_CLOCK_DECK_Y - 24 && state.hy <= FLOOR3_CLOCK_DECK_Y + 20;
 
     let goalX = state.hx;
     let goalY = state.hy;
@@ -1234,12 +1234,36 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
       if (state.hStrolling) {
         goalX = Math.max(54, Math.min(426, state.px + (state.hSide || -1) * 44));
         goalY = state.py;
-        // Real Floor 4 ledge-by-ledge climb waypoints (never leaps straight through solid stone to summit!)
-        if (state.py < state.hy - 32 && state.hy <= FLOOR4_BELFRY_DECK_Y + 6 && state.hy > BALCONY_SUMMIT_Y + 8) {
-          if (state.hy > 322) { goalX = 160; goalY = 316; }
-          else if (state.hy > 270) { goalX = 276; goalY = 264; }
-          else if (state.hy > 218) { goalX = 180; goalY = 212; }
-          else { goalX = 244; goalY = BALCONY_SUMMIT_Y; }
+        // Full 4-floor waypoint recovery planner so R. climbs back smartly using real jumps, ropes & lift!
+        if (state.py < state.hy - 32) {
+          if (state.hy > 1130) {
+            goalX = 132; goalY = 1126;
+          } else if (state.hy > 1084 && state.hy <= 1130) {
+            goalX = 256; goalY = 1076;
+          } else if (state.rope1Dropped && (state.rope1Unroll || 0) >= 0.9 && state.hy >= 1066 && state.hy <= 1084) {
+            goalX = 270; goalY = 1076;
+            if (Math.abs(state.hx - 270) < 16 && !state.heroClimb) {
+              state.heroClimb = { ropeX: 270, fromY: 1076, toY: 972, t: 0, duration: 1.05 };
+            }
+          } else if (state.hy >= 960 && state.hy <= 984) {
+            goalX = 310; goalY = FLOOR2_DECK_Y;
+          } else if (state.hy > 862 && state.hy <= 920) {
+            goalX = 172; goalY = 850;
+          } else if (state.hy > 806 && state.hy <= 862) {
+            goalX = 304; goalY = 794;
+          } else if (state.hy > 750 && state.hy <= 806) {
+            goalX = 136; goalY = 744;
+          } else if (state.rope2Dropped && (state.rope2Unroll || 0) >= 0.9 && state.hy >= 734 && state.hy <= 750) {
+            goalX = 132; goalY = 744;
+            if (Math.abs(state.hx - 132) < 16 && !state.heroClimb) {
+              state.heroClimb = { ropeX: 132, fromY: 744, toY: FLOOR3_CLOCK_DECK_Y, t: 0, duration: 1.05 };
+            }
+          } else if (state.hy <= FLOOR4_BELFRY_DECK_Y + 6 && state.hy > BALCONY_SUMMIT_Y + 8) {
+            if (state.hy > 322) { goalX = 160; goalY = 316; }
+            else if (state.hy > 270) { goalX = 276; goalY = 264; }
+            else if (state.hy > 218) { goalX = 180; goalY = 212; }
+            else { goalX = 244; goalY = BALCONY_SUMMIT_Y; }
+          }
         }
       }
     }
@@ -1266,8 +1290,8 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
           state.hOnGround = true;
           pushTowerSparks(state, state.hx, state.hy, 5, ["#fad672", "#fff4e2"]);
         } else if (reachableClimb || (nearEdge && verticalStep >= -24 && verticalStep <= 62 && Math.abs(dxGoal) > 16)) {
-          const dyClimb = Math.max(24, Math.min(60, verticalStep));
-          state.hvy = -Math.min(262, Math.max(204, Math.sqrt(2 * 540 * (dyClimb + 12))));
+          const dyClimb = Math.max(24, Math.min(62, verticalStep));
+          state.hvy = -Math.min(266, Math.max(204, Math.sqrt(2 * 540 * (dyClimb + 12))));
           state.hvx = moveDirH * Math.min(118, Math.max(70, Math.abs(dxGoal) * 1.4));
           state.hOnGround = false;
           state.hJumpCd = 0.45;

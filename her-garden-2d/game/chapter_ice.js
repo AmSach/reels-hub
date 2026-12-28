@@ -45,10 +45,10 @@ const SAFE_EAST_BANK_X = 1860;
 const AFTERGLOW_BANK_X = 1940;
 
 const AURORA_CHIME_RINGS = [
-  { index: 0, x: 230, line: "Okay, didn't fall, calling that a win." },
-  { index: 1, x: 385, line: "If you drop me I'm haunting you." },
-  { index: 2, x: 540, line: "Wait look down, you can see the sky through the ice." },
-  { index: 3, x: 695, line: "Dark cracks ahead, jump with me." },
+  { index: 0, x: 230, line: "Zero falls so far. I'm impressed." },
+  { index: 1, x: 385, line: "Drop me now and I'm haunting you." },
+  { index: 2, x: 540, line: "Look down. Whole sky's trapped under our boots." },
+  { index: 3, x: 695, line: "Cracks ahead. Stick with me on the jump." },
 ];
 
 const ICE_ARCH_BELLS = [
@@ -146,8 +146,8 @@ export function createIceChapter(returnX = ICE_GATE.x, returnY = ICE_GATE.y, sav
     hvx: 0,
     hFacing: 1,
     heroLine: startAtRescue
-      ? "Stay back, the middle won't hold if you stand up."
-      : "Take my hand, faster across the ice.",
+      ? "Easy, stay low. Middle's thinner than it looks."
+      : "Take my hand. I'll catch you if you slip.",
     heroLineTimer: 3.8,
     poppyLine: "",
     poppyLineTimer: 0,
@@ -440,7 +440,7 @@ function beginSnowbankAfterglow(state, audio, helpers, arrivedSmoothly = false) 
   state.shakeTimer = arrivedSmoothly ? 0.12 : 0.2;
   state.hudTitle = "STAGE 4/4: ON THE BANK";
   state.hudProgress = 1.0;
-  state.heroLine = "Okay that was freezing. Thanks, seriously.";
+  state.heroLine = "Okay, freezing, slightly dramatic. Thanks for saving me.";
   state.heroLineTimer = 3.6;
   state.poppyLine = "";
   setChapterPopup(state, "PULLED HIM OUT!", 1.9);
@@ -584,7 +584,7 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
       state.pOnGround = true;
       state.hx = 754;
       state.hy = ICE_SURFACE_Y;
-      state.heroLine = "Ice gets dark and thin ahead, watch your step.";
+      state.heroLine = "Dark ice ahead. Lighter feet, okay?";
       state.heroLineTimer = 2.8;
     }
     return;
@@ -685,7 +685,7 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
     state.beatTimer = 0;
     state.highFiveTimer = 0.52;
     state.hitstopTimer = 0.055;
-    state.heroLine = "Nice, keep gliding steady.";
+    state.heroLine = "Smooth. Keep that rhythm rolling.";
     state.heroLineTimer = 3.2;
     setChapterPopup(state, "STAGE 2/4 - THIN ICE AHEAD!", 1.6);
     recordBeatCleared(helpers?.stats || {}, "ice", 2);
@@ -708,7 +708,7 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
         if (state.hintTier >= 3) {
           state.pvy = -188;
           state.pOnGround = false;
-          state.heroLine = "Got you, jump over that crack.";
+          state.heroLine = "Got you. Hop that crack.";
           state.heroLineTimer = 2.2;
           audio?.playJump?.();
           break;
@@ -788,7 +788,7 @@ function stepFractureCutscene(state, deltaSec, audio, helpers) {
       state.hx = HERO_HOLE_X;
       state.hy = 218;
       state.shakeTimer = 0.45;
-      state.heroLine = "Stay back, middle looks really thin.";
+      state.heroLine = "Wait, stay back. Middle's giving out.";
       state.heroLineTimer = 3.6;
       state.poppyLine = "Hold on, I'm pulling you up.";
       state.poppyLineTimer = 2.8;

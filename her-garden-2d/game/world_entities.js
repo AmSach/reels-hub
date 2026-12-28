@@ -721,11 +721,11 @@ export function stepFrogBrain(frog, pad, dt, player, time) {
 // instead of popping in/out as isolated cameos or marching off-screen!
 
 const MISSION_WAIT_ANCHORS = [
-  { id: "kite", gateX: 2360, waitX: 2332, triggerRange: 170, line: "Pretty windy right here. Wanna try those kites?" },
-  { id: "cart", gateX: 3890, waitX: 3862, triggerRange: 190, line: "Hey, smells like warm cider over there." },
-  { id: "market", gateX: 9848, waitX: 9818, triggerRange: 165, line: "Market's open. Want to walk through?" },
-  { id: "tower", gateX: 12724, waitX: 12694, triggerRange: 165, line: "Clocktower's right up here if you want to climb." },
-  { id: "ice", gateX: 14174, waitX: 14138, triggerRange: 165, line: "Lake froze over. Slow steps, okay?" },
+  { id: "kite", gateX: 2360, waitX: 2332, triggerRange: 280, line: "Wind's begging for trouble. Ready to lose a kite race?" },
+  { id: "cart", gateX: 3890, waitX: 3862, triggerRange: 280, line: "Smells like hot cider. Try not to wreck the cart." },
+  { id: "market", gateX: 9848, waitX: 9818, triggerRange: 260, line: "Whole lane's lit up. First snack's on me." },
+  { id: "tower", gateX: 12724, waitX: 12694, triggerRange: 340, line: "Door's locked, ivy's not. Race me to the stars?" },
+  { id: "ice", gateX: 14174, waitX: 14138, triggerRange: 340, line: "Lake turned to glass. Keep up, I've got you." },
 ];
 
 function clampSafeGroundStep(prevX, nextX, groundYAtFn, edgePad = 14) {
@@ -768,6 +768,8 @@ export function createCompanionEntity(startX = 256, startY = 208) {
     waitLineTimer: 0,
     activeAnchorId: null,
     waitingAtEdge: false,
+    inWater: false,
+    stuckTimer: 0,
     gateWaveTimer: 0,
     reactionTimer: 0,
     playerDistX: 0,
@@ -786,6 +788,8 @@ export function adoptCompanionAt(entity, worldX, worldY, facing = 1, sideHint = 
   entity.facing = facing >= 0 ? 1 : -1;
   if (sideHint === -1 || sideHint === 1) entity.side = sideHint;
   entity.onGround = true;
+  entity.inWater = false;
+  entity.stuckTimer = 0;
   entity.aiState = "idle";
   entity.waitLine = "";
   entity.waitLineTimer = 0;
@@ -810,34 +814,62 @@ function isThornNear(thorns, probeX, curY) {
   for (const thorn of thorns) {
     const thornW = Math.max(24, (thorn.count || 2) * 16);
     const center = thorn.x + thornW * 0.5;
-    if (Math.abs(probeX - center) < thornW * 0.5 + 26 && Math.abs((thorn.y ?? curY) - curY) < 32) {
+    if (Math.abs(probeX - center) < thornW * 0.5 + 16 && Math.abs((thorn.y ?? curY) - curY) < 30) {
       return true;
     }
   }
   return false;
 }
 
-function findJumpableLandingX(startX, dir, maxDist, groundYAtFn, refY) {
-  // Step 1: Scan ahead past a chasm/water drop for a reachable solid landing bank (<= 132px gap).
-  let seenVoid = false;
-  for (let offset = 10; offset <= maxDist; offset += 8) {
-    const probeX = startX + dir * offset;
-    const probeGy = groundYAtFn(probeX);
-    if (probeGy === null) {
-      seenVoid = true;
-    } else if (seenVoid && probeGy >= refY - 34 && probeGy <= refY + 48) {
-      return { x: probeX + dir * 10, y: probeGy, gap: offset };
+function supportYAt(probeX, groundYAtFn, worldCtx, refY = 208) {
+  // Step 1: Check solid ground first, then lilypads, moving rafts, and reachable static ledges.
+  const dryGy = groundYAtFn(probeX);
+  if (dryGy !== null) return dryGy;
+  if (!worldCtx) return null;
+  if (Array.isArray(worldCtx.lilypads)) {
+    for (const pad of worldCtx.lilypads) {
+      if (Math.abs(probeX - pad.x) <= 18 && pad.y >= refY - 40 && pad.y <= refY + 46) return pad.y;
+    }
+  }
+  if (Array.isArray(worldCtx.movingPlatforms)) {
+    for (const raft of worldCtx.movingPlatforms) {
+      if (probeX >= raft.x - 4 && probeX <= raft.x + (raft.w || 48) + 4 && raft.y >= refY - 48 && raft.y <= refY + 52) {
+        return raft.y;
+      }
+    }
+  }
+  if (Array.isArray(worldCtx.staticPlatforms)) {
+    for (const plat of worldCtx.staticPlatforms) {
+      if (probeX >= plat.x - 2 && probeX <= plat.x + (plat.w || 48) + 2 && plat.y >= refY - 44 && plat.y <= refY + 42) {
+        return plat.y;
+      }
     }
   }
   return null;
 }
 
-export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, windField, time, isGateCompletedFn, onDustFn, camX = null, virtualW = 480) {
-  // Step 1: Real player-style physics teammate AI!
-  // Follows Poppy warmly across the whole valley, vaults red spikes, leaps reachable gaps,
-  // hops stone/grass terraces, and waits waving beside nearby mission gates!
+function findJumpableLandingX(startX, dir, maxDist, groundYAtFn, refY, worldCtx = null) {
+  // Step 1: Scan ahead past a chasm/water drop for a reachable solid bank, lilypad, or moving raft (<= 156px gap).
+  let seenVoid = false;
+  for (let offset = 10; offset <= maxDist; offset += 8) {
+    const probeX = startX + dir * offset;
+    const probeGy = supportYAt(probeX, groundYAtFn, worldCtx, refY);
+    if (probeGy === null) {
+      seenVoid = true;
+    } else if (seenVoid && probeGy >= refY - 44 && probeGy <= refY + 48) {
+      return { x: probeX + dir * 8, y: probeGy, gap: offset };
+    }
+  }
+  return null;
+}
+
+export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, windField, time, isGateCompletedFn, onDustFn, camX = null, virtualW = 480, worldCtx = null) {
+  // Step 1: Smart autonomous player-style teammate AI!
+  // Follows Poppy warmly across the valley, leads eagerly to upcoming mission gates, vaults red spikes,
+  // chains lilypads & rafts, swims real ponds instead of freezing on banks, and recovers cleanly if outrun.
   if (!entity || !entity.active || !player) return;
   const stepDt = Math.min(0.05, Math.max(0.001, dt));
+  const prevX = entity.x;
   entity.jumpCooldown = Math.max(0, (entity.jumpCooldown || 0) - stepDt);
   entity.landSquash = Math.max(0, (entity.landSquash || 0) - stepDt * 5.2);
   entity.waitLineTimer = Math.max(0, (entity.waitLineTimer || 0) - stepDt);
@@ -847,7 +879,12 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   entity.playerDistY = Math.abs(player.y - entity.y);
   entity.scarfWave += stepDt * (4.8 + Math.abs(entity.vx) * 0.045);
 
-  // Pick goal target: nearby unfinished mission gate anchor -> wait warmly waving; else walk beside Poppy!
+  const waterAtFn = worldCtx && typeof worldCtx.waterZoneAt === "function" ? worldCtx.waterZoneAt : () => null;
+  const dryAtEntity = groundYAtFn(entity.x);
+  const supportAtEntity = supportYAt(entity.x, groundYAtFn, worldCtx, entity.y);
+  const waterUnderEntity = supportAtEntity === null ? waterAtFn(entity.x) : null;
+
+  // Pick goal target: nearby unfinished mission gate anchor -> jog ahead warmly waving; else walk beside Poppy!
   let chosenAnchor = null;
   for (const anchor of MISSION_WAIT_ANCHORS) {
     if (typeof isGateCompletedFn === "function" && isGateCompletedFn(anchor.id)) continue;
@@ -863,11 +900,11 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   } else if (entity.side !== -1 && entity.side !== 1) {
     entity.side = -1;
   }
-  // Relaxed human comfort gap (48..62px) so R. feels like a separate person walking WITH her!
-  const comfortGap = 54 + Math.round(Math.sin((time || 0) * 0.37) * 7);
+  // Relaxed human comfort gap (44..58px) so R. feels like a separate person walking WITH her!
+  const comfortGap = 50 + Math.round(Math.sin((time || 0) * 0.37) * 6);
   let goalX = player.x + entity.side * comfortGap;
   // Never pin R. right against a cliff/water lip behind Poppy: flip calmly to the open dry side!
-  if (groundYAtFn(goalX) === null) {
+  if (groundYAtFn(goalX) === null && !waterAtFn(goalX)) {
     const openSideX = player.x - entity.side * 38;
     if (groundYAtFn(openSideX) !== null && !isThornNear(thorns, openSideX, player.y)) {
       goalX = openSideX;
@@ -893,42 +930,40 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       }
     }
   }
-  // Personal-space invariant is handled smoothly via goalX steering (never snap entity.x in 1 frame!).
+  // Proactive ahead-lead: jog up to unfinished gates so R. waves and introduces the moment before Poppy arrives!
   if (chosenAnchor) {
-    // Only walk toward the safe wait anchor if Poppy isn't already standing right beside the gate!
-    // Keeps R. warmly beside her instead of randomly walking off to a hardcoded coordinate.
-    if (Math.abs(player.x - chosenAnchor.gateX) > 72) {
+    if (player.x <= chosenAnchor.gateX - 18 || Math.abs(player.x - chosenAnchor.gateX) > 64) {
       goalX = chosenAnchor.waitX;
     }
     if (entity.activeAnchorId !== chosenAnchor.id) {
       entity.activeAnchorId = chosenAnchor.id;
       entity.waitLine = chosenAnchor.line;
-      entity.waitLineTimer = 4.2;
-      entity.gateWaveTimer = 2.2;
+      entity.waitLineTimer = 4.6;
+      entity.gateWaveTimer = 2.6;
     }
-    // Hide anchor bubble once Poppy is right beside the gate OR on a high upper ledge.
-    if (Math.abs(player.x - chosenAnchor.gateX) <= 50 || entity.playerDistY > 24 || entity.playerDistX > 115) {
-      entity.waitLineTimer = 0;
+    if (entity.playerDistY > 36 || entity.playerDistX > 180) {
+      entity.waitLineTimer = Math.min(entity.waitLineTimer, 0.25);
     }
   } else {
     entity.activeAnchorId = null;
     if (entity.waitLineTimer <= 0) entity.waitLine = "";
   }
 
-  // Off-screen-only edge catch-up when Poppy crosses a water gap so R. NEVER pops into mid-screen!
+  // Tighter strictly off-screen rejoin so R. never strands far behind, never loops backward, and never pops on-screen!
   const rawDistToPlayer = Math.abs(player.x - entity.x);
   const playerIsDry = groundYAtFn(player.x) !== null;
-  const isOffScreen = camX !== null && (entity.x < camX - 28 || entity.x > camX + virtualW + 28);
-  if (isOffScreen && playerIsDry && (rawDistToPlayer > 480 || (entity.waitingAtEdge && rawDistToPlayer > 240))) {
+  const isOffScreen = camX !== null && (entity.x < camX - 24 || entity.x > camX + virtualW + 24);
+  if (isOffScreen && !entity.inWater && playerIsDry && (rawDistToPlayer > 260 || (entity.waitingAtEdge && rawDistToPlayer > 140))) {
     const enterFromLeft = player.x >= entity.x;
-    const edgeBaseX = enterFromLeft ? (camX - 30) : (camX + virtualW + 30);
+    const edgeBaseX = enterFromLeft ? (camX - 28) : (camX + virtualW + 28);
     let spawnX = null;
     let spawnGy = null;
-    for (let off = 0; off <= 140; off += 12) {
+    for (let off = 0; off <= 160; off += 12) {
       const probeX = enterFromLeft ? Math.max(20, edgeBaseX - off) : (edgeBaseX + off);
-      const strictlyOffScreen = enterFromLeft ? (probeX <= camX - 26) : (probeX >= camX + virtualW + 26);
+      const strictlyOffScreen = enterFromLeft ? (probeX <= camX - 22) : (probeX >= camX + virtualW + 22);
       if (!strictlyOffScreen) continue;
-      if (enterFromLeft && probeX <= entity.x) continue;
+      if (enterFromLeft && probeX <= entity.x + 4) continue;
+      if (!enterFromLeft && probeX >= entity.x - 4) continue;
       const probeGy = groundYAtFn(probeX);
       if (probeGy !== null) {
         spawnX = probeX;
@@ -944,6 +979,8 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       entity.facing = enterFromLeft ? 1 : -1;
       entity.side = enterFromLeft ? -1 : 1;
       entity.onGround = true;
+      entity.inWater = false;
+      entity.stuckTimer = 0;
       entity.waitingAtEdge = false;
       entity.alphaFade = 1.0;
     }
@@ -955,23 +992,59 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   const moveDir = dx >= 0 ? 1 : -1;
   entity.waitingAtEdge = false;
 
-  // Step 2: Natural human hysteresis (stay relaxed when close; only stroll once Poppy drifts > 76px away!).
-  if (rawDistToPlayer > 76 || (chosenAnchor && Math.abs(goalX - entity.x) > 36)) {
+  // Step 2: Natural human hysteresis + brisk ahead-lead pace when guiding Poppy to a chapter gate!
+  if (rawDistToPlayer > 70 || (chosenAnchor && distToGoal > 28)) {
     entity.isStrolling = true;
-  } else if (Math.abs(dx) <= 18 && rawDistToPlayer <= 64) {
+  } else if (distToGoal <= 16 && rawDistToPlayer <= 60) {
     entity.isStrolling = false;
   }
   let targetVx = 0;
-  if (entity.isStrolling && distToGoal > 14) {
-    const baseSpeed = distToGoal > 145 ? 142 : distToGoal > 72 ? 108 : Math.min(86, Math.max(44, distToGoal * 1.9));
+  if (entity.isStrolling && distToGoal > 12) {
+    const leadingCore = chosenAnchor && (chosenAnchor.id === "tower" || chosenAnchor.id === "ice");
+    const baseSpeed = leadingCore
+      ? Math.min(176, Math.max(122, distToGoal * 1.6))
+      : distToGoal > 130 ? 168 : distToGoal > 64 ? 124 : Math.min(92, Math.max(46, distToGoal * 2.0));
     targetVx = moveDir * baseSpeed;
   }
 
-  // Keep cleanly inside world & check ahead for spikes, terraces, and water/chasm drops!
+  // Step 3: Swimming physics when crossing real ponds/lakes instead of freezing at shorelines!
+  if (entity.inWater && waterUnderEntity) {
+    const swimSpeed = Math.min(128, Math.max(76, distToGoal * 1.4));
+    targetVx = distToGoal > 10 ? moveDir * swimSpeed : 0;
+    entity.vx += (targetVx - entity.vx) * Math.min(1, stepDt * 6.0);
+    entity.x = Math.max(36, Math.min(16764, entity.x + entity.vx * stepDt));
+    entity.y = waterUnderEntity.surfaceY + 4 + Math.sin((time || 0) * 6.5 + entity.x * 0.08) * 1.4;
+    entity.vy = 0;
+    entity.onGround = false;
+    entity.wetness = Math.min(1, (entity.wetness || 0) + stepDt * 0.55);
+    if (Math.random() < stepDt * 4.5 && Math.abs(entity.vx) > 20) {
+      onDustFn?.(entity.x - moveDir * 4, waterUnderEntity.surfaceY + 1, 1, "#c9ebf2");
+    }
+    const climbOutGy = supportYAt(entity.x + moveDir * 14, groundYAtFn, worldCtx, entity.y);
+    if (climbOutGy !== null) {
+      entity.x += moveDir * 12;
+      entity.y = climbOutGy;
+      entity.vy = -172;
+      entity.onGround = false;
+      entity.inWater = false;
+      entity.jumpCooldown = 0.28;
+      entity.aiState = "leap";
+      onDustFn?.(entity.x, waterUnderEntity.surfaceY, 4, "#c9ebf2");
+    }
+    entity.facing = Math.abs(entity.vx) > 6 ? (entity.vx >= 0 ? 1 : -1) : (player.x >= entity.x ? 1 : -1);
+    entity.walkPhase += (Math.abs(entity.vx) / 14.0) * stepDt;
+    entity.aiState = "swim";
+    entity.stuckTimer = 0;
+    return;
+  } else if (entity.inWater && !waterUnderEntity) {
+    entity.inWater = false;
+  }
+
+  // Keep cleanly inside world & check ahead for spikes, terraces, lilypads, rafts, and water!
   const lookDist = entity.onGround ? 18 : 10;
   const aheadX = entity.x + moveDir * lookDist;
-  const curGy = groundYAtFn(entity.x) ?? entity.y;
-  const aheadGy = groundYAtFn(aheadX);
+  const curGy = supportAtEntity ?? entity.y;
+  const aheadGy = supportYAt(aheadX, groundYAtFn, worldCtx, curGy);
 
   if (entity.onGround && entity.jumpCooldown <= 0) {
     // A0) Active underfoot thorn escape ONLY if landing side is solid ground (never vault off a cliff!).
@@ -982,32 +1055,44 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
         entity.vy = -212;
         entity.vx = escapeDir * 124;
         entity.onGround = false;
-        entity.jumpCooldown = 0.36;
+        entity.jumpCooldown = 0.34;
         entity.aiState = "vault";
         onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
       }
-    } else if (isThornNear(thorns, entity.x + moveDir * 24, curGy) && groundYAtFn(entity.x + moveDir * 44) !== null) {
-      // Vault over thorns even when Poppy stops right next to a windbreak wall!
-      if (distToGoal > 6 || isThornNear(thorns, entity.x + Math.sign(entity.vx || moveDir) * 16, curGy)) {
+    } else if (isThornNear(thorns, entity.x + moveDir * 20, curGy) && supportYAt(entity.x + moveDir * 42, groundYAtFn, worldCtx, curGy) !== null) {
+      if (distToGoal > 6 || isThornNear(thorns, entity.x + Math.sign(entity.vx || moveDir) * 14, curGy)) {
         entity.vy = -224;
-        entity.vx = moveDir * Math.max(122, Math.abs(targetVx));
+        entity.vx = moveDir * Math.max(126, Math.abs(targetVx));
         entity.onGround = false;
-        entity.jumpCooldown = 0.42;
+        entity.jumpCooldown = 0.40;
         entity.aiState = "vault";
         onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
       }
     } else if (aheadGy === null) {
-      // B) Real water/chasm gap ahead -> wait smoothly on the bank while Poppy crosses wide ponds!
-      //    Never blindly teleport off a bank OR leap into uncrossable open water.
-      const playerBeyondEdge = moveDir > 0 ? player.x > entity.x + 28 : player.x < entity.x - 28;
-      const landing = playerBeyondEdge ? findJumpableLandingX(entity.x, moveDir, 128, groundYAtFn, curGy) : null;
-      if (landing) {
-        entity.vy = landing.gap > 88 ? -258 : -224;
-        entity.vx = moveDir * Math.min(168, Math.max(126, landing.gap * 1.45));
+      // B) Gap or pond ahead -> jump onto reachable bank/lilypad/raft, OR swim cleanly into water!
+      const playerBeyondEdge = moveDir > 0 ? player.x > entity.x + 20 : player.x < entity.x - 20;
+      const landing = (playerBeyondEdge || chosenAnchor)
+        ? findJumpableLandingX(entity.x, moveDir, 156, groundYAtFn, curGy, worldCtx)
+        : null;
+      const waterAhead = waterAtFn(aheadX) || waterAtFn(entity.x + moveDir * 28);
+      if (landing && landing.gap <= 148) {
+        entity.vy = landing.gap > 88 ? -262 : -224;
+        entity.vx = moveDir * Math.min(176, Math.max(128, landing.gap * 1.48));
         entity.onGround = false;
-        entity.jumpCooldown = 0.52;
+        entity.jumpCooldown = 0.48;
         entity.aiState = "leap";
         onDustFn?.(entity.x, entity.y, 5, "#f7ecd8");
+      } else if (waterAhead && (playerBeyondEdge || Boolean(player.inWater) || chosenAnchor)) {
+        // Hop smoothly into the pond and swim right after Poppy!
+        entity.x += moveDir * 22;
+        entity.y = waterAhead.surfaceY + 4;
+        entity.vx = moveDir * 88;
+        entity.vy = 0;
+        entity.onGround = false;
+        entity.inWater = true;
+        entity.aiState = "swim";
+        onDustFn?.(entity.x, waterAhead.surfaceY, 6, "#c9ebf2");
+        return;
       } else {
         targetVx = 0;
         entity.vx = 0;
@@ -1015,32 +1100,42 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
         entity.aiState = "wave_edge";
         entity.facing = player.x >= entity.x ? 1 : -1;
       }
-    } else if (aheadGy < curGy - 7 && curGy - aheadGy <= 42) {
+    } else if (aheadGy < curGy - 7 && curGy - aheadGy <= 46) {
       // C) Springy terrace step-up hop onto elevated ground!
-      entity.vy = -Math.max(158, (curGy - aheadGy) * 5.8 + 90);
+      entity.vy = -Math.max(162, (curGy - aheadGy) * 5.8 + 94);
       entity.onGround = false;
-      entity.jumpCooldown = 0.28;
+      entity.jumpCooldown = 0.26;
       entity.aiState = "vault";
       onDustFn?.(entity.x, entity.y, 3, "#f7ecd8");
     }
   }
 
-  // Smooth horizontal acceleration & real airborne carry with HARD ground edge clamp!
-  const accel = entity.onGround ? 9.5 : 3.2;
+  // Smooth horizontal acceleration & real airborne carry with safe edge check (only clamps against real cliffs, not water we want to swim!).
+  const accel = entity.onGround ? 10.5 : 3.6;
   entity.vx += (targetVx - entity.vx) * Math.min(1, stepDt * accel);
   if (Math.abs(entity.vx) < 2.2 && targetVx === 0) entity.vx = 0;
-  const rawStep = Math.max(-156 * stepDt, Math.min(156 * stepDt, entity.vx * stepDt));
+  const rawStep = Math.max(-178 * stepDt, Math.min(178 * stepDt, entity.vx * stepDt));
   const rawNextX = Math.max(36, Math.min(16764, entity.x + rawStep));
   if (entity.onGround) {
-    const safeMove = clampSafeGroundStep(entity.x, rawNextX, groundYAtFn, 14);
-    const nextGy = groundYAtFn(safeMove.x) ?? curGy;
-    // Hard thorn stop: never allow decelerating horizontal drift to step straight into red spikes!
+    const safeMove = clampSafeGroundStep(entity.x, rawNextX, (px) => supportYAt(px, groundYAtFn, worldCtx, curGy), 12);
+    const nextGy = supportYAt(safeMove.x, groundYAtFn, worldCtx, curGy) ?? curGy;
     if (isThornNear(thorns, safeMove.x, nextGy) && !isThornNear(thorns, entity.x, curGy)) {
       entity.vx = 0;
     } else {
       entity.x = safeMove.x;
     }
     if (safeMove.blocked) {
+      const lipWater = waterAtFn(entity.x + moveDir * 22);
+      if (lipWater && (Math.abs(player.x - entity.x) > 36 || Boolean(player.inWater) || chosenAnchor)) {
+        entity.x += moveDir * 20;
+        entity.y = lipWater.surfaceY + 4;
+        entity.vx = moveDir * 88;
+        entity.onGround = false;
+        entity.inWater = true;
+        entity.aiState = "swim";
+        onDustFn?.(entity.x, lipWater.surfaceY, 5, "#c9ebf2");
+        return;
+      }
       entity.vx = 0;
       entity.waitingAtEdge = true;
       entity.aiState = "wave_edge";
@@ -1051,7 +1146,7 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   }
 
   // Real vertical gravity + crisp landing squash & dust!
-  const floorGy = groundYAtFn(entity.x);
+  const floorGy = supportYAt(entity.x, groundYAtFn, worldCtx, entity.y);
   if (floorGy !== null) {
     if (!entity.onGround || entity.y < floorGy - 1.5) {
       const wasAir = !entity.onGround;
@@ -1071,13 +1166,24 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
       entity.vy = 0;
       entity.onGround = true;
     }
+  } else if (waterAtFn(entity.x)) {
+    const wz = waterAtFn(entity.x);
+    entity.vy = Math.min(320, entity.vy + 540 * stepDt);
+    entity.y += entity.vy * stepDt;
+    if (entity.y >= wz.surfaceY + 4) {
+      entity.y = wz.surfaceY + 4;
+      entity.vy = 0;
+      entity.onGround = false;
+      entity.inWater = true;
+      entity.aiState = "swim";
+      onDustFn?.(entity.x, wz.surfaceY, 6, "#c9ebf2");
+    }
   } else {
     // Airborne over a gap: keep arcing forward smoothly until solid land arrives!
     entity.onGround = false;
     entity.vy = Math.min(320, entity.vy + 540 * stepDt);
     entity.y += entity.vy * stepDt;
     if (entity.y > 236) {
-      // Safety net back onto nearest REAL dry bank (never snaps to mid-air y=192 over wide water!).
       let safeX = entity.x;
       let safeGy = groundYAtFn(player.x);
       if (safeGy !== null) {
@@ -1098,6 +1204,30 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
         entity.onGround = true;
       }
     }
+  }
+
+  // Anti-stuck watchdog: if strolling toward a goal but barely moving for >0.55s, execute an athletic hop!
+  if (entity.isStrolling && distToGoal > 30 && Math.abs(entity.x - prevX) < 12 * stepDt) {
+    entity.stuckTimer = (entity.stuckTimer || 0) + stepDt;
+    if (entity.stuckTimer > 0.55 && entity.onGround && entity.jumpCooldown <= 0) {
+      entity.stuckTimer = 0;
+      const aheadW = waterAtFn(entity.x + moveDir * 24);
+      if (aheadW) {
+        entity.x += moveDir * 22;
+        entity.y = aheadW.surfaceY + 4;
+        entity.inWater = true;
+        entity.onGround = false;
+      } else {
+        entity.vy = -224;
+        entity.vx = moveDir * 136;
+        entity.onGround = false;
+        entity.jumpCooldown = 0.45;
+        entity.aiState = "leap";
+        onDustFn?.(entity.x, entity.y, 4, "#f7ecd8");
+      }
+    }
+  } else {
+    entity.stuckTimer = 0;
   }
 
   // Velocity-locked animation state (never runs in place!)
@@ -1202,12 +1332,21 @@ export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, act
   if (screenX < -56 || screenX > virtualW + 56) return;
   const drawY = Math.round(entity.y);
 
-  // Soft shrinking shadow on the ground beneath jump arcs
+  // Soft shrinking shadow on the ground beneath jump arcs, OR gentle ripple rings while swimming!
   const airH = entity.onGround ? 0 : 12;
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, entity.alphaFade ?? 1));
-  ctx.fillStyle = "rgba(27, 18, 36, 0.28)";
-  ctx.fillRect(screenX - Math.max(5, 9 - Math.round(airH * 0.25)), drawY - 1, Math.max(10, 18 - Math.round(airH * 0.5)), 3);
+  if (entity.inWater) {
+    ctx.fillStyle = "rgba(201, 235, 242, 0.55)";
+    const ripW = 18 + Math.round(Math.sin(time * 7.2) * 3);
+    ctx.fillRect(screenX - Math.round(ripW * 0.5), drawY - 1, ripW, 2);
+    ctx.beginPath();
+    ctx.rect(screenX - 28, drawY - 48, 56, 48);
+    ctx.clip();
+  } else {
+    ctx.fillStyle = "rgba(27, 18, 36, 0.28)";
+    ctx.fillRect(screenX - Math.max(5, 9 - Math.round(airH * 0.25)), drawY - 1, Math.max(10, 18 - Math.round(airH * 0.5)), 3);
+  }
 
   const isWalking = entity.onGround && Math.abs(entity.vx) > 5;
   const isJumping = !entity.onGround;
@@ -1262,11 +1401,11 @@ export function drawCompanionEntity(ctx, entity, imgs, camX, virtualW, time, act
   if (
     entity.waitLine
     && entity.waitLineTimer > 0
-    && (entity.playerDistY || 0) <= 24
-    && (entity.playerDistX || 0) <= 115
+    && (entity.playerDistY || 0) <= 36
+    && (entity.playerDistX || 0) <= 180
     && Array.isArray(activeBubbles)
-    && screenX > 64
-    && screenX < virtualW - 64
+    && screenX > 52
+    && screenX < virtualW - 52
   ) {
     activeBubbles.push({
       name: yourName || "R.",
