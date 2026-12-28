@@ -29,10 +29,10 @@ export const ARENA_LANTERNS = [
 ];
 
 const HERO_GUARD_LINES = [
-  "Eyes on me, take his blind side.",
-  "Keep dancing, he lands where you pause.",
-  "East golden drift hits twice as hard.",
-  "Cover me if he clips my guard.",
+  "Eyes are on me. Ruin his whole night from behind.",
+  "Keep dancing, he lands wherever you stand still.",
+  "East golden drift hits like a courtroom verdict.",
+  "If he breaks my guard, avenge my dramatic honor.",
 ];
 
 // Gentle non-KO Barkus knockback: tumbles Poppy, scatters up to 2 loose snowballs,
@@ -479,7 +479,7 @@ export function befriendBarkus(dog, player, audio, helpers) {
   dog.treatAnimT = 3.8;
   dog.treatTossFromX = player ? player.x : (dog.heroX || 15460);
   dog.treatTossFromY = (player ? player.y : DOG_ARENA.groundY) - 18;
-  dog.heroLine = "Caught it mid-air. Guess he's family now.";
+  dog.heroLine = "Caught it straight mid-air. Fine, he owns my heart too now.";
   audio?.playPet?.();
   audio?.playTaskUnlock?.();
   helpers?.buzz?.([14, 20, 26]);
@@ -494,7 +494,7 @@ export function startPatchUpR(dog, player, audio, helpers) {
   if (!dog || !dog.defeated || dog.injuryState !== "waiting") return false;
   dog.injuryState = "healing";
   dog.injuryTimer = 0;
-  dog.heroLine = "Just a scrape. Nothing dramatic.";
+  dog.heroLine = "Just a scratch. Don't worry, I've survived worse tragedies.";
   audio.playStyleSwap?.();
   helpers.addShake(0.14, 1.4);
   helpers.buzz([18, 22, 18]);
@@ -509,12 +509,12 @@ function chooseNextAttack(dog) {
     if (slot === 0) {
       dog.dogState = "leap_windup";
       dog.stateTimer = 0.56;
-      dog.heroLine = "Big jump, watch where he drops.";
+      dog.heroLine = "Big leap! Let's see where gravity drops him.";
     } else if (slot === 1) {
       dog.dogState = "howl_windup";
       dog.stateTimer = 0.68;
       dog.howlSent = false;
-      dog.heroLine = "Snow wave, jump!";
+      dog.heroLine = "Snow wave incoming. Jump, or I'm calling that 1-0 to the dog.";
     } else if (slot === 2) {
       dog.dogState = "feint";
       dog.stateTimer = 0.36;
@@ -538,11 +538,11 @@ function chooseNextAttack(dog) {
       dog.dogState = "howl_windup";
       dog.stateTimer = 0.76;
       dog.howlSent = false;
-      dog.heroLine = "Wave again, jump it!";
+      dog.heroLine = "Another wave. Jump it before he steals the highlight reel.";
     } else if (slot === 2) {
       dog.dogState = "leap_windup";
       dog.stateTimer = 0.64;
-      dog.heroLine = "Going over me, get behind him!";
+      dog.heroLine = "Going right over me. Ruin his grand landing from behind.";
     } else {
       dog.dogState = "windup";
       dog.stateTimer = 0.80;
@@ -678,7 +678,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       dog.injuryTimer += dt;
       if (dog.injuryTimer >= 2.3 && !dog.bandaidGiven) {
         dog.bandaidGiven = true;
-        dog.heroLine = "Okay, that actually helped a lot.";
+        dog.heroLine = "Okay damn, I'd melt. Thanks, that actually fixed me.";
         audio.playTaskUnlock?.();
         helpers.onRBandaid?.();
         helpers.triggerMagicCleanse(dog.heroX, DOG_ARENA.groundY, "R. PATCHED UP!", true);
@@ -692,7 +692,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         dog.restStartT = 0;
         // Start Barkus OFF-SCREEN east where he bolted so he visibly trots cautiously back!
         dog.mercifulDogX = 15820;
-        dog.heroLine = "He's back. Toss him a macaron?";
+        dog.heroLine = "Oh look, the villain's back for redemption. Toss him a macaron?";
       }
     } else if (dog.injuryState === "resting") {
       dog.restStartT = (dog.restStartT || 0) + dt;
@@ -734,11 +734,11 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       }
       if (Math.abs(player.x - dog.heroX) < 76) {
         if (dog.befriended && (dog.treatAnimT || 0) > 2.2) {
-          dog.heroLine = "Caught it mid-air. Guess he's family now.";
+          dog.heroLine = "Caught it straight mid-air. Fine, he's family now.";
         } else if (dog.befriended && (dog.treatAnimT || 0) > 0.2) {
-          dog.heroLine = "Go ahead, buddy. Meet us at the tree.";
+          dog.heroLine = "Go ahead, legend. Save us a seat under the tree.";
         } else if (!dog.befriended && prevDogX <= 15516) {
-          dog.heroLine = "He remembers we spared him. Macaron truce?";
+          dog.heroLine = "He remembers mercy. Macaron truce?";
         } else {
           dog.heroLine = dog.celebrateTimer > 0
             ? "I'll stay right here for a bit. Wait, is he coming back?"
@@ -757,12 +757,11 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   dog.heroStumble = Math.max(0, dog.heroStumble - dt * 2.8);
   dog.exposedWindow = Math.max(0, dog.exposedWindow - dt);
 
-  // Trigger Barkus ambush reliably once Poppy reaches the arena road (cannot be skipped by dashing past!).
-  if (!dog.active && !dog.defeated && player.x >= DOG_ARENA.x0 + 62) {
-    if (player.x > DOG_ARENA.x1 - 28) player.x = DOG_ARENA.x1 - 28;
-    // Ensure R. enters right beside Poppy on foot if he trailed west of the pass!
-    if (!Number.isFinite(dog.heroX) || dog.heroX < DOG_ARENA.x0 + 8) {
-      dog.heroX = Math.max(DOG_ARENA.x0 + 18, Math.min(player.x - 24, DOG_ARENA.x1 - 92));
+  // Trigger Barkus ambush early on the pass approach (zero backward player snap even at full dash!).
+  if (!dog.active && !dog.defeated && player.x >= DOG_ARENA.x0 + 20) {
+    // Keep R.'s REAL position so he sprints visibly into frame from west (zero teleport pop!).
+    if (!Number.isFinite(dog.heroX)) {
+      dog.heroX = Math.max(20, player.x - 190);
     }
     dog.active = true;
     dog.dogState = "ambush";
@@ -773,12 +772,17 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     dog.dogX = 15582;
     dog.dogY = DOG_ARENA.groundY;
     dog.dogDir = -1;
-    dog.heroLine = "Nearly there, promise.";
+    dog.heroLine = "Still with me? Good. Don't let go of the evening just yet.";
     return;
   }
   if (!dog.active) return;
-  if (!dog.defeated && player.x > DOG_ARENA.x1 - 24) {
-    player.x = DOG_ARENA.x1 - 24;
+  // Soft snowbank drag cushions the east arena edge naturally (hard bound only past outer wall).
+  if (!dog.defeated && player.x > DOG_ARENA.x1 - 44 && player.vx > 0) {
+    const edgeFactor = Math.max(0, (player.x - (DOG_ARENA.x1 - 44)) / 24);
+    player.vx *= Math.max(0, 1 - dt * (5 + edgeFactor * 14));
+  }
+  if (!dog.defeated && player.x > DOG_ARENA.x1 - 18) {
+    player.x = DOG_ARENA.x1 - 18;
     player.vx = Math.min(0, player.vx);
   }
   if (player.x < DOG_ARENA.x0 - 120) {
@@ -802,13 +806,14 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       const sideTarget = Math.min(DOG_ARENA.x1 - 88, player.x + 38);
       dog.heroPrevX = dog.heroX;
       const dxAmbush = sideTarget - dog.heroX;
-      dog.heroX += Math.sign(dxAmbush) * Math.min(Math.abs(dxAmbush), 132 * dt);
+      const catchSpeed = Math.abs(dxAmbush) > 85 ? 210 : 132;
+      dog.heroX += Math.sign(dxAmbush) * Math.min(Math.abs(dxAmbush), catchSpeed * dt);
       dog.heroMoving = Math.abs(dog.heroX - dog.heroPrevX) > 0.25 || Math.abs(player.vx) > 10;
       dog.heroVx = dt > 0 ? Math.abs(dog.heroX - dog.heroPrevX) / dt : 0;
       if (dog.heroMoving) dog.heroWalkPhase = (dog.heroWalkPhase || 0) + dt * Math.max(2.6, Math.min(9.0, Math.max(dog.heroVx, Math.abs(player.vx)) * 0.085));
       dog.heroLine = dog.ambushT < 1.3
-        ? "Nearly there, promise. My legs tapped out miles back."
-        : "Wait. Way too quiet out here.";
+        ? "Still with me? Good. If we fall, we're blaming fate."
+        : "Wait. Whole mountain just held its breath.";
     } else if (dog.ambushT < 4.8) {
       if (!dog.ambushRustled) {
         dog.ambushRustled = true;
@@ -823,7 +828,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       const shieldTarget = Math.min(DOG_ARENA.x1 - 74, player.x + 42);
       const dxShield = shieldTarget - dog.heroX;
       dog.heroX += Math.sign(dxShield) * Math.min(Math.abs(dxShield), 138 * dt);
-      dog.heroLine = "Behind me. Looks like we woke the landlord.";
+      dog.heroLine = "Behind me, quick. I refuse to lose to a dog twice in one lifetime.";
     } else {
       const u = Math.min(1, (dog.ambushT - 4.8) / 0.85);
       dog.dogX = 15582 + (15512 - 15582) * easeOutCubic(u);
@@ -851,7 +856,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         }
       }
       if (dog.ambushT >= 6.1) {
-        dog.heroLine = "Got his eyes. Hit his back when he charges.";
+        dog.heroLine = "I'll hold the front line. Tear his plot armor apart from behind.";
       }
       if (dog.ambushT >= 8.0) {
         dog.dogState = "windup";
@@ -1001,7 +1006,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     if (Math.abs(player.x - dog.heroX) < 22 && dog.heroWindedTimer < 2.85) {
       dog.heroWindedTimer = 0;
       dog.heroGuard = DOG_ARENA.maxGuard;
-      dog.heroLine = "I'm fine. Hit him.";
+      dog.heroLine = "Still breathing. Make him regret touching my broom.";
       addShockRing(dog, dog.heroX, DOG_ARENA.groundY - 20, 28, "#fad672");
       addPopup(dog, dog.heroX, DOG_ARENA.groundY - 40, "RALLIED!", "#fad672");
       audio.playTaskUnlock?.();

@@ -620,11 +620,11 @@ const CHAPTER_GATE_LIST = [
 ];
 
 const CHAPTER_INTRO_LINES = {
-  kite: "Wind's sharp up here. You get the red reel.",
-  cart: "Brakes just gave out. Trust me, hop on.",
-  market: "Lanterns look good on you. First scoop's mine.",
-  tower: "Door won't budge. Good thing you're light.",
-  ice: "Glass looks smooth tonight. Borrow my hand?",
+  kite: "Wind's wild tonight. Red reel's yours, let's watch who loses first.",
+  cart: "Brakes just surrendered. Hop on, I'll safeguard this fool of a cart.",
+  market: "Every lantern's showing off tonight. First wish is on me.",
+  tower: "Door's dead bolted. Good thing we were built to climb anyway.",
+  ice: "Half the sky's trapped under our boots. Borrow my hand?",
 };
 
 function isCoreChapterCleared(kind) {
@@ -653,27 +653,33 @@ function beginChapterEntryTransition(entry) {
     || (entry.kind === "ice" && lights.includes("ice_rescue"))
   );
   const savedBeat = alreadyWon ? 1 : getSavedBeat(runtime.stats, entry.kind);
-  runtime.player.vx = 0;
-  runtime.player.vy = 0;
+  // Preserve live parkour momentum (vx, vy, onGround) so entry glides smoothly instead of hitting a brick wall!
+  runtime.player.vx = Math.max(-165, Math.min(165, runtime.player.vx || 0));
+  runtime.player.vy = Number.isFinite(runtime.player.vy) ? runtime.player.vy : 0;
   runtime.player.umbrellaOpen = false;
   runtime.player.manualUmbrella = false;
   runtime.player.umbrellaProg = 0;
   const liveGateHero = getLiveHeroPosition(entry.gate.x, 380);
+  const startHeroX = liveGateHero ? liveGateHero.x : Math.max(entry.gate.x - 160, runtime.camX - 24);
   runtime.chapterTransition = {
     phase: "enter",
     kind: entry.kind,
     savedBeat,
     returnX: runtime.player.x,
-    returnY: runtime.player.y,
+    returnY: groundYAt(runtime.player.x) ?? entry.gate.y,
     returnFacing: runtime.player.facing >= 0 ? 1 : -1,
     returnHeroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
-    returnHeroY: liveGateHero ? liveGateHero.y : runtime.player.y,
+    returnHeroY: liveGateHero ? liveGateHero.y : (groundYAt(entry.gate.x + 18) ?? entry.gate.y),
     gateX: entry.gate.x,
     gateY: entry.gate.y,
-    heroX: liveGateHero ? liveGateHero.x : (entry.gate.x + 18),
+    heroX: startHeroX,
+    heroY: liveGateHero ? liveGateHero.y : (groundYAt(startHeroX) ?? entry.gate.y),
+    heroWalking: false,
+    heroWalkPhase: 0,
+    settleT: 0,
     line: CHAPTER_INTRO_LINES[entry.kind] || "Ready? Let's go in.",
     t: 0,
-    duration: 2.4,
+    duration: 2.15,
   };
   toggleStyleDrawer(false);
   runtime.whisperTimer = 0;
@@ -5511,43 +5517,95 @@ function physicsStep(rawDt) {
   if (runtime.chapterTransition) {
     const ct = runtime.chapterTransition;
     ct.t += dt;
-    runtime.player.scaleX = 1;
-    runtime.player.scaleY = 1;
-    runtime.player.skidTimer = 0;
-    runtime.player.dashTimer = 0;
+    runtime.player.dashTimer = Math.max(0, (runtime.player.dashTimer || 0) - dt);
     runtime.player.twirlTimer = 0;
-    if (runtime.afterimages?.length) runtime.afterimages.length = 0;
     const entry = getChapterSpec(ct.kind);
     if (!entry) {
       runtime.chapterTransition = null;
       return;
     }
     if (ct.phase === "enter") {
-      const targetPx = ct.gateX - 8;
+      // Smooth spring-damper deceleration preserves parkour run/dash/jump arcs into the doorway (zero snapping!).
+      const targetPx = ct.gateX - 10;
       const dx = targetPx - runtime.player.x;
-      const stepPx = Math.sign(dx) * Math.min(Math.abs(dx), 68 * dt);
-      runtime.player.x += stepPx;
-      runtime.player.vx = dt > 0 ? stepPx / dt : 0;
-      runtime.player.y = groundYAt(runtime.player.x) ?? ct.gateY;
-      runtime.player.onGround = true;
-      runtime.player.facing = 1;
-      if (Math.abs(runtime.player.vx) > 4) {
-        runtime.player.animTime += dt;
+      const desiredVx = Math.abs(dx) > 2 ? Math.max(-108, Math.min(108, dx * 3.1)) : 0;
+      const accelRate = Math.abs(runtime.player.vx) > Math.abs(desiredVx) ? 6.4 : 8.5;
+      runtime.player.vx += (desiredVx - runtime.player.vx) * Math.min(1, dt * accelRate);
+      if (Math.abs(dx) <= 2 && Math.abs(runtime.player.vx) < 6) runtime.player.vx = 0;
+      runtime.player.x += runtime.player.vx * dt;
+      // Softly cushion beyond the doorway lip without teleporting backward!
+      if (runtime.player.x > ct.gateX + 26 && runtime.player.vx > 0) {
+        runtime.player.vx *= Math.max(0, 1 - dt * 10);
+      }
+
+      // Real gravity landing if Poppy dashed or jumped straight into the trigger zone!
+      const floorY = groundYAt(runtime.player.x) ?? ct.gateY;
+      if (!runtime.player.onGround || runtime.player.y < floorY - 1.5) {
+        runtime.player.vy = Math.min(380, (runtime.player.vy || 0) + 540 * dt);
+        runtime.player.y += runtime.player.vy * dt;
+        if (runtime.player.y >= floorY && runtime.player.vy >= 0) {
+          runtime.player.y = floorY;
+          if (runtime.player.vy > 85) {
+            runtime.player.scaleX = 1.18;
+            runtime.player.scaleY = 0.84;
+            spawnDust(runtime.player.x, floorY, 5, PAL.creamPaper);
+            audio.playLand?.(surfaceTypeAt(runtime.player.x), 0.6);
+          }
+          runtime.player.vy = 0;
+          runtime.player.onGround = true;
+        }
+      } else {
+        runtime.player.y = floorY;
+        runtime.player.vy = 0;
+        runtime.player.onGround = true;
+      }
+      runtime.player.scaleX = expDamp(runtime.player.scaleX ?? 1, 1, 12, dt);
+      runtime.player.scaleY = expDamp(runtime.player.scaleY ?? 1, 1, 12, dt);
+      runtime.player.facing = dx >= -4 ? 1 : -1;
+      if (Math.abs(runtime.player.vx) > 4 && runtime.player.onGround) {
+        runtime.player.animTime += dt * Math.min(1.6, Math.max(0.7, Math.abs(runtime.player.vx) / 72));
+        if (Math.abs(runtime.player.vx) > 85 && Math.random() < dt * 10) {
+          spawnDust(runtime.player.x - Math.sign(runtime.player.vx) * 5, floorY, 1, PAL.creamPaper);
+        }
+      }
+
+      // Walk R. physically to his mark beside the doorway (zero pop-in!).
+      const heroTargetX = ct.gateX + 18;
+      const hDx = heroTargetX - (ct.heroX ?? heroTargetX);
+      if (Math.abs(hDx) > 3) {
+        const hStep = Math.sign(hDx) * Math.min(Math.abs(hDx), 140 * dt);
+        ct.heroX = (ct.heroX ?? heroTargetX) + hStep;
+        ct.heroY = groundYAt(ct.heroX) ?? ct.gateY;
+        ct.heroWalking = true;
+        ct.heroFacing = hStep >= 0 ? 1 : -1;
+        ct.heroWalkPhase = (ct.heroWalkPhase || 0) + (Math.abs(hStep) / Math.max(0.001, dt) / 14.5) * dt;
+      } else {
+        ct.heroWalking = false;
+        ct.heroFacing = runtime.player.x >= (ct.heroX ?? heroTargetX) ? 1 : -1;
+      }
+
+      // Begin the duet/dialogue beat ONLY once Poppy has landed and settled naturally beside R.!
+      const arrived = runtime.player.onGround && Math.abs(dx) < 16 && Math.abs(hDx) < 22;
+      if (arrived) {
+        ct.settleT = (ct.settleT || 0) + dt;
+        runtime.player.facing = 1;
       }
       const focusCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, ct.gateX - VIRTUAL_W * 0.46));
-      runtime.camX = expDamp(runtime.camX, focusCam, 6.5, dt);
-      if (ct.t >= ct.duration) {
+      runtime.camX = expDamp(runtime.camX, focusCam, 5.2, dt);
+      if ((ct.settleT || 0) >= 1.95 || ct.t >= 4.2) {
         runtime.player.vx = 0;
+        runtime.player.vy = 0;
+        if (runtime.afterimages?.length) runtime.afterimages.length = 0;
         const currentIous = (runtime.stats.items?.pond_charm || 0) > 0 ? 3 : 2;
         const startBeat = entry.kind === "tower" ? 1 : ct.savedBeat;
         const chState = entry.create(ct.returnX, ct.returnY, startBeat, currentIous);
-        // Preserve exact pre-entry Poppy & R. coordinates so exit returns RIGHT where they stood!
         if (chState && typeof chState === "object") {
           chState.returnX = ct.returnX;
           chState.returnY = ct.returnY;
           chState.returnFacing = ct.returnFacing ?? 1;
           chState.returnHeroX = ct.returnHeroX;
           chState.returnHeroY = ct.returnHeroY;
+          chState.entryHeroX = ct.heroX;
         }
         runtime.storyBridge = null;
         runtime.activeChapter = {
@@ -5559,35 +5617,48 @@ function physicsStep(rawDt) {
       return;
     }
     if (ct.phase === "exit") {
-      // Return Poppy & R. smoothly right back onto their exact saved pre-entry location (win OR abort!).
+      // Return Poppy & R. smoothly on foot back to their saved spot (or gently west if taking a breather!).
       const rawOutTarget = Number.isFinite(ct.returnX) ? ct.returnX : entry.gate.x;
       const outTargetX = groundYAt(rawOutTarget) !== null ? rawOutTarget : entry.gate.x;
       const dx = outTargetX - runtime.player.x;
-      const stepPx = Math.sign(dx) * Math.min(Math.abs(dx), 68 * dt);
-      runtime.player.x += stepPx;
-      runtime.player.vx = dt > 0 ? stepPx / dt : 0;
-      runtime.player.y = groundYAt(runtime.player.x) ?? (Number.isFinite(ct.returnY) ? ct.returnY : entry.gate.y);
+      const desiredVx = Math.abs(dx) > 2 ? Math.sign(dx) * Math.min(78, Math.max(36, Math.abs(dx) * 3.0)) : 0;
+      runtime.player.vx += (desiredVx - (runtime.player.vx || 0)) * Math.min(1, dt * 8.0);
+      if (Math.abs(dx) <= 2) {
+        runtime.player.x = outTargetX;
+        runtime.player.vx = 0;
+      } else {
+        runtime.player.x += runtime.player.vx * dt;
+      }
+      const exitFloorY = groundYAt(runtime.player.x) ?? (Number.isFinite(ct.returnY) ? ct.returnY : entry.gate.y);
+      runtime.player.y = expDamp(runtime.player.y, exitFloorY, 14, dt);
       runtime.player.onGround = true;
-      runtime.player.facing = ct.returnFacing ?? (ct.won ? 1 : -1);
+      runtime.player.scaleX = 1;
+      runtime.player.scaleY = 1;
+      runtime.player.facing = Math.abs(dx) > 3 ? (dx >= 0 ? 1 : -1) : (ct.returnFacing ?? (ct.won ? 1 : -1));
+      if (Math.abs(runtime.player.vx) > 4) {
+        runtime.player.animTime += dt;
+      }
       if (Number.isFinite(ct.returnHeroX)) {
         const hDx = ct.returnHeroX - ct.heroX;
         if (Math.abs(hDx) > 2) {
-          const nextHeroX = ct.heroX + Math.sign(hDx) * Math.min(Math.abs(hDx), 76 * dt);
+          const nextHeroX = ct.heroX + Math.sign(hDx) * Math.min(Math.abs(hDx), 82 * dt);
           if (groundYAt(nextHeroX) !== null) {
             ct.heroX = nextHeroX;
+            ct.heroY = groundYAt(nextHeroX) ?? ct.heroY;
             ct.heroWalking = true;
+            ct.heroFacing = hDx >= 0 ? 1 : -1;
+            ct.heroWalkPhase = (ct.heroWalkPhase || 0) + (82 / 14.5) * dt;
           } else {
             ct.heroWalking = false;
           }
         } else {
           ct.heroWalking = false;
+          ct.heroFacing = runtime.player.x >= ct.heroX ? 1 : -1;
         }
       }
       const focusCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
-      runtime.camX = expDamp(runtime.camX, focusCam, 6.5, dt);
-      if (ct.t >= ct.duration) {
-        runtime.player.x = outTargetX;
-        runtime.player.y = groundYAt(outTargetX) ?? (Number.isFinite(ct.returnY) ? ct.returnY : runtime.player.y);
+      runtime.camX = expDamp(runtime.camX, focusCam, 5.5, dt);
+      if (ct.t >= ct.duration && Math.abs(dx) <= 4) {
         runtime.player.vx = 0;
         const savedHX = Number.isFinite(ct.returnHeroX) ? ct.returnHeroX : (outTargetX + 20);
         const handoffX = groundYAt(savedHX) !== null ? savedHX : (groundYAt(outTargetX - 24) !== null ? outTargetX - 24 : outTargetX);
@@ -5615,50 +5686,60 @@ function physicsStep(rawDt) {
       }
       if (chState.exitDone) {
         const CHAPTER_OUTRO_LINES = {
-          kite: "My string's still knotted. Bridge is ahead.",
-          cart: "Not one barrel lost. Cider's still warm.",
-          market: "Good detour. Better view ahead.",
-          fog: "Made it out. Tower's up the ridge.",
-          tower: "Wish stays secret till the tree. Nice climb.",
-          ice: "Hands are numb. Keep the scarf, shrine's ahead.",
+          kite: "My string's still tied in knots. Calling that 1-0 to you.",
+          cart: "Not one barrel shattered. I demand applause right now.",
+          market: "Still not admitting who tore the first scoop. Wait for the view.",
+          fog: "Told you I wasn't letting go. Tower's up ahead.",
+          tower: "Not spoiling my wish yet. Collect it under the Wishing Tree.",
+          ice: "Freezing, yes. Still keeping score though, you saved my life.",
         };
-        // Return right to pre-entry spot, EXCEPT backing slightly west if stepping out of an uncleared core chapter!
+        // Start exit walk right at the doorway and walk smoothly west if stepping out of an uncleared core chapter (zero blink!).
         const isUnskippableCore = entry.kind === "tower" || entry.kind === "ice";
         const mustBackOff = !chState.won && isUnskippableCore && !isCoreChapterCleared(entry.kind);
-        const rawOutX = mustBackOff
-          ? (entry.gate.x - 52)
+        const doorX = entry.gate.x - 10;
+        const rawOutTargetX = mustBackOff
+          ? (entry.gate.x - 62)
           : (Number.isFinite(chState.returnX) ? chState.returnX : entry.gate.x);
-        const outX = groundYAt(rawOutX) !== null ? rawOutX : (entry.gate.x - (mustBackOff ? 40 : 0));
-        const outY = groundYAt(outX) ?? (Number.isFinite(chState.returnY) ? chState.returnY : entry.gate.y);
-        runtime.player.x = outX;
-        runtime.player.y = outY;
-        runtime.player.vx = 0;
+        const outTargetX = groundYAt(rawOutTargetX) !== null ? rawOutTargetX : (entry.gate.x - (mustBackOff ? 44 : 0));
+        const outStartX = mustBackOff ? (groundYAt(doorX) !== null ? doorX : outTargetX) : outTargetX;
+        const outStartY = groundYAt(outStartX) ?? (Number.isFinite(chState.returnY) ? chState.returnY : entry.gate.y);
+        runtime.player.x = outStartX;
+        runtime.player.y = outStartY;
+        runtime.player.vx = mustBackOff ? -48 : 0;
         runtime.player.vy = 0;
         runtime.player.onGround = true;
-        runtime.camX = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, runtime.player.x - VIRTUAL_W * 0.42));
         runtime.activeChapter = null;
-        const savedExitHeroX = Number.isFinite(chState.returnHeroX) ? chState.returnHeroX : (outX + 20);
+        const savedExitHeroX = mustBackOff
+          ? (outTargetX - 22)
+          : (Number.isFinite(chState.returnHeroX) ? chState.returnHeroX : (outTargetX + 20));
         const safeExitHeroX = groundYAt(savedExitHeroX) !== null
           ? savedExitHeroX
-          : (groundYAt(outX - 24) !== null ? outX - 24 : outX);
+          : (groundYAt(outTargetX - 24) !== null ? outTargetX - 24 : outTargetX);
+        const startExitHeroX = mustBackOff
+          ? (Number.isFinite(chState.entryHeroX) ? chState.entryHeroX : (entry.gate.x + 12))
+          : safeExitHeroX;
+        const exitTargetHeroX = mustBackOff ? (outTargetX + 20) : safeExitHeroX;
         runtime.chapterTransition = {
           phase: "exit",
           kind: entry.kind,
           won: Boolean(chState.won),
-          returnX: outX,
-          returnY: outY,
-          returnFacing: chState.returnFacing ?? (chState.won ? 1 : -1),
-          returnHeroX: safeExitHeroX,
-          returnHeroY: groundYAt(safeExitHeroX) ?? (Number.isFinite(chState.returnHeroY) ? chState.returnHeroY : outY),
+          returnX: outTargetX,
+          returnY: groundYAt(outTargetX) ?? outStartY,
+          returnFacing: mustBackOff ? -1 : (chState.returnFacing ?? (chState.won ? 1 : -1)),
+          returnHeroX: exitTargetHeroX,
+          returnHeroY: groundYAt(exitTargetHeroX) ?? (Number.isFinite(chState.returnHeroY) ? chState.returnHeroY : outStartY),
           gateX: entry.gate.x,
           gateY: entry.gate.y,
-          heroX: safeExitHeroX,
+          heroX: startExitHeroX,
+          heroY: groundYAt(startExitHeroX) ?? outStartY,
           heroWalking: false,
+          heroWalkPhase: 0,
+          settleT: 0,
           line: chState.won
             ? (CHAPTER_OUTRO_LINES[entry.kind] || "Let's keep going east.")
-            : "Taking a break here till you want to go back in.",
+            : "Stepping back for a breath. I'm right here whenever you're ready.",
           t: 0,
-          duration: chState.won ? 2.4 : 1.35,
+          duration: chState.won ? 2.2 : 1.15,
         };
         saveProgress();
         syncHeaderCounters();
@@ -8408,27 +8489,27 @@ function physicsStep(rawDt) {
             id: "wb-orchard",
             x: 5040,
             sparkColor: "#fad672",
-            first: { who: "hero", text: "Still amazed none of those cider barrels gave up." },
-            second: { who: "poppy", text: "You had your eyes shut for half that hill." },
+            first: { who: "hero", text: "Survived a runaway cider cart without losing a barrel. Putting that on my resume." },
+            second: { who: "poppy", text: "HOW DARE you take credit when your eyes were shut half the hill." },
           },
           {
             id: "wb-glasshouse",
             x: 9460,
             sparkColor: "#f7b267",
-            first: { who: "poppy", text: "Smells like burnt sugar and caramel down there." },
+            first: { who: "poppy", text: "Burnt sugar and caramel down there. We're obviously not skipping that." },
             second: {
               who: "hero",
               text: currentIous >= 3
-                ? "Market's ahead. Don't hustle a fourth IOU out of me."
-                : "Market's ahead. Try not to win another IOU tonight.",
+                ? "Market's ahead. Try not to add a fourth IOU to my tragic debt."
+                : "Market's ahead. Try not to hustle another IOU out of me tonight.",
             },
           },
           {
             id: "wb-ruins",
             x: 11760,
             sparkColor: "#c9ebf2",
-            first: { who: "hero", text: "Air's biting up here. My jacket's yours if you cave." },
-            second: { who: "poppy", text: "I'm fine. Just don't disappear into the fog again." },
+            first: { who: "hero", text: "Cold just turned theatrical. Say the word and my jacket's yours." },
+            second: { who: "poppy", text: "I'm fine. Just stay where I can actually see you, okay?" },
           },
         ];
         for (const wb of WALK_BANTERS) {
@@ -8754,7 +8835,7 @@ function physicsStep(rawDt) {
   }
 
   // Strictly UNSKIPPABLE core story chapters: Starlight Clocktower (12724) & Frozen Mirror Lake (14174)!
-  // Blocks dashing/jumping past from the west and smoothly launches the duet step-in cutscene once arrived.
+  // Gently catches momentum right as Poppy arrives at the landmark (zero backward snap or brick-wall stop!).
   if (
     !runtime.titleOpen
     && !runtime.opening
@@ -8772,9 +8853,7 @@ function physicsStep(rawDt) {
       const coreEntry = getChapterSpec(coreKind);
       if (!coreEntry) continue;
       const gx = coreEntry.gate.x;
-      if (p.x >= gx - 10 && p.x <= gx + 160) {
-        if (p.x > gx + 8) p.x = gx + 8;
-        p.vx = Math.min(0, p.vx);
+      if (p.x >= gx - 34 && p.x <= gx + 140) {
         beginChapterEntryTransition(coreEntry);
         return;
       }
@@ -12914,91 +12993,93 @@ function render() {
         enterDuet: [3, 5],
         exitDuet: [3, 6],
         enterBeats: [
-          { who: "R.", text: "Wind's wild tonight. Red reel's all yours." },
-          { who: "Poppy", text: "Only if you don't tangle yours first." },
+          { who: "R.", text: "Wind's picking a fight tonight. Red reel's yours." },
+          { who: "Poppy", text: "Bold talk from the guy who's about to tangle first." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Okay, fine. That was actually fun." },
-          { who: "R.", text: "Told you. Bridge's right ahead." },
+          { who: "Poppy", text: "Okay fine, we actually flew for a second. Don't get cocky." },
+          { who: "R.", text: "Call it 1-0 to me. Canyon bridge ahead." },
         ],
       },
       cart: {
         enterDuet: [3, 7],
         exitDuet: [3, 8],
         enterBeats: [
-          { who: "R.", text: "Brake rope snapped. Hold on, I've got balance." },
-          { who: "Poppy", text: "Hold onto the crates, don't tip it!" },
+          { who: "R.", text: "Brakes just surrendered. Climb on, fate's driving now." },
+          { who: "Poppy", text: "If you tip this cart I'm never letting you live it down!" },
         ],
         exitBeats: [
-          { who: "Poppy", text: "You look like you wrestled a tree." },
-          { who: "R.", text: "Not a scratch. Cider's still hot." },
+          { who: "Poppy", text: "You look like you lost a fistfight with an apple tree." },
+          { who: "R.", text: "Pure battle scars. And the cider's still hot." },
         ],
       },
       market: {
         enterDuet: [5, 0],
         exitDuet: [5, 4],
         enterBeats: [
-          { who: "R.", text: "Lanterns look good on you. Tonight's on me." },
-          { who: "Poppy", text: "If you tear the first goldfish scoop, I'm not letting you live it down." },
+          { who: "R.", text: "Every lantern's showing off tonight. First wish is on me." },
+          { who: "Poppy", text: "Tear the first scoop and it's 0-1 before dinner." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Still tasting caramel apple." },
-          { who: "R.", text: "Worth the detour. Save room for the view." },
+          { who: "Poppy", text: "Still tasting caramel apple. Worth the detour." },
+          { who: "R.", text: "Everything gets louder from here. Stay with me." },
         ],
       },
       fog: {
         enterDuet: [2, 0],
         exitDuet: [1, 8],
         enterBeats: [
-          { who: "R.", text: "Mist turned thick fast. Stick by my shoulder." },
-          { who: "Poppy", text: "Don't walk ahead where I can't see you." },
+          { who: "R.", text: "Mist got bold fast. Stay right by my shoulder." },
+          { who: "Poppy", text: "Don't vanish ahead where I can't yell at you." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Seriously, don't vanish like that again." },
-          { who: "R.", text: "Fair. Not letting go till we're out." },
+          { who: "Poppy", text: "Don't ever disappear like that again." },
+          { who: "R.", text: "Not a chance. You're stuck with me till dawn." },
         ],
       },
       tower: {
         enterDuet: [3, 0],
         exitDuet: [4, 2],
         enterBeats: [
-          { who: "R.", text: "Door's jammed. Step up, I've got you." },
-          { who: "Poppy", text: "Don't drop me." },
+          { who: "R.", text: "Door's dead bolted. Step on my hands, let's steal the sky." },
+          { who: "Poppy", text: "Drop me and you're answering to the afterlife." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Sky looked crazy from up there." },
-          { who: "R.", text: "Whole valley lit up for you." },
+          { who: "Poppy", text: "Wait, the whole valley actually glowed from up there." },
+          { who: "R.", text: "All that sky, and I still only looked at you." },
         ],
       },
       ice: {
         enterDuet: [2, 0],
         exitDuet: [2, 8],
         enterBeats: [
-          { who: "R.", text: "Clear ice tonight. Take my hand." },
-          { who: "Poppy", text: "Go slow. If it cracks I'm blaming you." },
+          { who: "R.", text: "Entire sky's frozen under our boots. Hand?" },
+          { who: "Poppy", text: "Only if we're crashing together when it breaks." },
         ],
         exitBeats: [
-          { who: "Poppy", text: "Keep the scarf on. You're still shivering." },
-          { who: "R.", text: "Worth freezing for. Keep my scarf." },
+          { who: "Poppy", text: "Keep my scarf on, idiot. You're shaking." },
+          { who: "R.", text: "Worth freezing for. Wait, yeah, I'm keeping it." },
         ],
       },
     };
     const sceneMeta = CHAPTER_TRANSITION_SCENES[ct.kind];
     const hx = Math.round((ct.heroX ?? ct.gateX + 18) - camX);
-    const hy = Math.round(groundYAt(ct.heroX ?? ct.gateX + 18) ?? ct.gateY);
-    const useDuetPose = Boolean(ctOwnsPoppy && sceneMeta);
+    const hy = Math.round(groundYAt(ct.heroX ?? ct.gateX + 18) ?? ct.heroY ?? ct.gateY);
+    const ctTime = ct.phase === "enter" ? (ct.settleT || 0) : ct.t;
+    const useDuetPose = Boolean(ctOwnsPoppy && sceneMeta && (ct.phase === "exit" || (ct.settleT || 0) > 0.02));
     if (useDuetPose) {
       const [dRow, dCol] = ct.phase === "enter" ? sceneMeta.enterDuet : sceneMeta.exitDuet;
       const midX = Math.round(((runtime.player.x + (ct.heroX ?? ct.gateX + 18)) * 0.5) - camX);
-      const duetIn = Math.min(1, Math.max(0, (ct.t - 0.72) / 0.28));
-      const duetOut = Math.min(1, Math.max(0, (2.15 - ct.t) / 0.28));
+      const duetIn = Math.min(1, Math.max(0, (ctTime - 0.16) / 0.34));
+      const duetOut = Math.min(1, Math.max(0, ((ct.phase === "enter" ? 1.85 : 2.05) - ctTime) / 0.28));
       const duetAlpha = Math.min(duetIn, duetOut);
       if (duetAlpha < 0.96 && imgs.companion) {
         ctx.save();
         ctx.globalAlpha = 1 - duetAlpha;
         ctx.translate(hx, hy);
-        ctx.scale(runtime.player.x >= (ct.heroX ?? ct.gateX + 18) ? 1 : -1, 1);
-        ctx.drawImage(imgs.companion, 0, 0, 48, 48, -24, -42, 48, 48);
+        ctx.scale(ct.heroFacing ?? (runtime.player.x >= (ct.heroX ?? ct.gateX + 18) ? 1 : -1), 1);
+        const hCol = ct.heroWalking ? 1 + (Math.floor((ct.heroWalkPhase || runtime.time * 6)) % 2) : 0;
+        ctx.drawImage(imgs.companion, hCol * 48, 0, 48, 48, -24, -42, 48, 48);
         ctx.restore();
       }
       ctx.save();
@@ -13007,18 +13088,18 @@ function render() {
       ctx.restore();
     } else {
       const hWalk = Boolean(ct.heroWalking);
-      const hCol = hWalk ? 1 + (Math.floor(runtime.time * 6) % 2) : (ct.phase === "enter" ? 3 : 4);
+      const hCol = hWalk ? 1 + (Math.floor(ct.heroWalkPhase || runtime.time * 6) % 2) : (ct.phase === "enter" ? 3 : 4);
       ctx.save();
       ctx.translate(hx, hy);
-      const ctFaceDir = ct.heroWalking ? 1 : (runtime.player.x >= (ct.heroX ?? ct.gateX + 18) ? 1 : -1);
+      const ctFaceDir = ct.heroWalking ? (ct.heroFacing ?? 1) : (runtime.player.x >= (ct.heroX ?? ct.gateX + 18) ? 1 : -1);
       ctx.scale(ctFaceDir, 1);
       ctx.drawImage(imgs.companion, hCol * 48, 0, 48, 48, -24, -42, 48, 48);
       ctx.restore();
     }
     const beats = ct.phase === "enter" ? sceneMeta?.enterBeats : (ct.won ? sceneMeta?.exitBeats : null);
-    const activeBeat = beats ? (ct.t < 1.2 ? beats[0] : beats[1]) : null;
+    const activeBeat = beats && ctTime > 0.05 ? (ctTime < 1.0 ? beats[0] : beats[1]) : null;
     const lineSpeaker = activeBeat?.who || PERSONAL_CONFIG.yourName || "R.";
-    const lineText = activeBeat?.text || ct.line;
+    const lineText = ct.phase === "enter" && (ct.settleT || 0) <= 0.05 ? "" : (activeBeat?.text || ct.line);
     const ctIsPoppy = lineSpeaker === (PERSONAL_CONFIG.herNickname || "Poppy");
     if (lineText) {
       activeBubbles.push({

@@ -1214,13 +1214,13 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     // Gentle 4-beat buildup: invite -> Poppy reacts & warms the paper -> make a wish -> count & release!
     if (lt.stage === 0 && lt.seqT >= 3.2 && lt.seqT < 5.8 && !lt.poppyReplied) {
       lt.poppyReplied = true;
-      lt.poppyLine = "Okay, hold the bottom steady while the wick catches.";
+      lt.poppyLine = "Hold the bottom steady, don't let our wish catch fire yet.";
       lt.poppyLineTimer = 2.5;
       audio?.playNoteRing?.(2);
     } else if (lt.stage === 0 && lt.seqT >= 5.8) {
       lt.stage = 1;
       lt.poppyLine = "";
-      lt.heroLine = "Make a wish. No, I'm not telling mine.";
+      lt.heroLine = "Make a wish. No, I'm not letting you read mine early.";
       lt.heroLineTimer = 3.0;
       audio?.playNoteRing?.(3);
       addRing(lt.rings, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 28, 28, "#f8bcc8", 0.55);
@@ -1234,7 +1234,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
       }
       if (lt.seqT >= 9.2) {
         lt.stage = 2;
-        lt.heroLine = "Okay, one, two, let go.";
+        lt.heroLine = "One, two... let the sky keep it for us.";
         lt.heroLineTimer = 3.0;
       }
     } else if (lt.stage === 2 && !lt.released && lt.seqT >= 12.6) {
@@ -1271,7 +1271,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
           cm.handHold.heroX = lt.heroX;
           cm.handHold.heroY = LANTERN_TOSS.groundY;
           cm.handHold.heroInitialized = true;
-          cm.handHold.line = "Walk toward the Shrine together?";
+          cm.handHold.line = "One last walk toward the Shrine. No hiding anymore.";
           cm.handHold.lineTimer = 3.8;
         }
         helpers?.triggerMagicCleanse?.(player.x, player.y, "LANTERNS SENT!", true);
