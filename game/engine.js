@@ -1039,6 +1039,7 @@ const runtime = {
   modalOpen: false,
   activeLetterId: null,
   lingeringLetter: null,
+  lingeringPolaroid: null,
   drawerOpen: false,
   lastBiomeId: "meadow",
   lastSeasonId: "spring",
@@ -1664,14 +1665,25 @@ function isGateOpen(_gateId, _stats) {
   return true;
 }
 
-function showMiniCard({ title, body, imgSrc = null, duration = 6.2, onClick = null }) {
+function showMiniCard({ title, body, imgSrc = null, imgKind = "photo", fallbackSrc = null, duration = 8.5, onClick = null }) {
   const card = document.getElementById("miniCard");
   if (!card) return;
   const img = document.getElementById("miniCardImg");
   if (imgSrc) {
+    img.classList.toggle("is-sprite", imgKind === "envelope");
+    img.onerror = () => {
+      img.onerror = null;
+      if (fallbackSrc) {
+        img.src = fallbackSrc;
+      } else {
+        img.hidden = true;
+      }
+    };
     img.src = imgSrc;
     img.hidden = false;
   } else {
+    img.onerror = null;
+    img.classList.remove("is-sprite");
     img.hidden = true;
   }
   document.getElementById("miniCardTitle").textContent = title;
@@ -1690,12 +1702,16 @@ function collectPolaroidQuietly(slot) {
   setPoppyMood("sparkle", 2, 1.3);
   saveProgress();
   syncHeaderCounters();
-  // Show real vintage Polaroid thumbnail & caption while keeping full gameplay flow uninterrupted!
+  runtime.lingeringPolaroid = { slot, timer: 9.0 };
+  const slotCfg = POLAROID_SLOTS_CONFIG[slot.id] || {};
+  const previewSrc = slotCfg.customSrc || "./assets/world/photo_placeholder.png";
   showMiniCard({
     title: slot.title,
-    body: window.matchMedia("(pointer: coarse)").matches ? "Photo saved - tap to view" : "Photo saved - click to view",
-    imgSrc: "./assets/world/photo_placeholder.png",
-    duration: 5.5,
+    body: window.matchMedia?.("(pointer: coarse)")?.matches ? "Tap here or press A to view" : "Press E or click to view",
+    imgSrc: previewSrc,
+    imgKind: "photo",
+    fallbackSrc: "./assets/world/photo_placeholder.png",
+    duration: 8.5,
     onClick: () => openPolaroid(slot),
   });
   if (runtime.stats.polaroidIds.size >= POLAROID_PICKUPS.length && !runtime.stats.secretsFound.has("starlight-echo")) {
@@ -1817,6 +1833,8 @@ function awardItem(itemKey, amount = 1, toastLabel = null) {
       activeCameo.done = true;
     }
     if (runtime.openingHost?.active) runtime.openingHost.active = false;
+    // Deactivate persistent companion so R. is never duplicated behind craftScene!
+    if (runtime.companionEntity) runtime.companionEntity.active = false;
     const side = startX < runtime.player.x ? -1 : 1;
     runtime.craftScene = {
       t: 0,
@@ -1922,12 +1940,14 @@ function collectLetterQuietly(letter) {
     saveProgress();
     syncHeaderCounters();
   }
-  runtime.lingeringLetter = { letter, timer: 6.5 };
+  runtime.lingeringLetter = { letter, timer: 9.0 };
   const isTouch = window.matchMedia?.("(pointer: coarse)")?.matches;
   showMiniCard({
     title: `Saved: ${letter.title}`,
-    body: isTouch ? "Tap here or press A to read" : "Click here or press E to read",
-    duration: 5.5,
+    body: isTouch ? "Tap here or press A to read" : "Press E or click to read",
+    imgSrc: "./assets/phase0/envelope_glow.png",
+    imgKind: "envelope",
+    duration: 8.5,
     onClick: () => openLetter(letter),
   });
 }
@@ -1976,6 +1996,7 @@ function openLetter(letter) {
 }
 
 function openPolaroid(slot) {
+  runtime.lingeringPolaroid = null;
   runtime.stats.polaroidIds.add(slot.id);
   runtime.modalOpen = true;
   audio.playShutter();
@@ -2521,6 +2542,7 @@ function startOpeningConversation() {
   runtime.miniCardTimer = 0;
   runtime.miniCardAction = null;
   runtime.lingeringLetter = null;
+  runtime.lingeringPolaroid = null;
   document.getElementById("whisperBar")?.classList.remove("on");
   document.getElementById("toast")?.classList.remove("on");
   document.getElementById("miniCard") && (document.getElementById("miniCard").hidden = true);
@@ -2728,6 +2750,7 @@ function resetWalk(withOpening = true) {
   runtime.miniCardTimer = 0;
   runtime.miniCardAction = null;
   runtime.lingeringLetter = null;
+  runtime.lingeringPolaroid = null;
   runtime.gramoBanner = "";
   runtime.gramoBannerTimer = 0;
   runtime.styleOpen = false;
@@ -3176,6 +3199,22 @@ function handleInteract(worldX = null, worldY = null) {
     return;
   }
   if (runtime.rainDance?.active) {
+    if (runtime.rainDance.phase === "intro" && runtime.rainDance.phaseTimer >= 1.8) {
+      // Allow polite [E] skip into the waltz once the mood-setting intro has landed.
+      runtime.rainDance.introLetterbox = 0;
+      runtime.rainDance.phase = "verse";
+      runtime.rainDance.phaseTimer = 0;
+      runtime.rainDance.watchdogTimer = 0;
+      runtime.rainDance.beatIndex = 0;
+      runtime.rainDance.beatClock = 0;
+      runtime.rainDance.beatResolved = false;
+      runtime.rainDance.hudTitle = "UMBRELLA WALTZ - VERSE 1/3";
+      runtime.rainDance.heroLine = "";
+      runtime.rainDance.heroLineTimer = 0;
+      runtime.rainDance.poppyLine = "";
+      runtime.rainDance.poppyLineTimer = 0;
+      audio.playPedestal?.(0);
+    }
     return;
   }
 
@@ -3316,10 +3355,25 @@ function handleInteract(worldX = null, worldY = null) {
     audio.playPedestal?.(0);
     return;
   }
-  if (worldX === null && runtime.lingeringLetter && runtime.lingeringLetter.timer > 0 && runtime.player.onGround && !runtime.player.inWater && Math.abs(runtime.player.vy) < 6 && allow("E READ NOTE")) {
+  // Active letter/photo preview card ALWAYS honors [E] even beside signposts, lanterns, or benches!
+  if (worldX === null && runtime.lingeringLetter && runtime.lingeringLetter.timer > 0 && !runtime.opening && !runtime.storyBridge && !runtime.activeChapter && !runtime.chapterTransition) {
     const targetLetter = runtime.lingeringLetter.letter;
     runtime.lingeringLetter = null;
+    const mcEl = document.getElementById("miniCard");
+    if (mcEl) mcEl.hidden = true;
+    runtime.miniCardTimer = 0;
+    runtime.miniCardAction = null;
     openLetter(targetLetter);
+    return;
+  }
+  if (worldX === null && runtime.lingeringPolaroid && runtime.lingeringPolaroid.timer > 0 && !runtime.opening && !runtime.storyBridge && !runtime.activeChapter && !runtime.chapterTransition) {
+    const targetSlot = runtime.lingeringPolaroid.slot;
+    runtime.lingeringPolaroid = null;
+    const mcEl = document.getElementById("miniCard");
+    if (mcEl) mcEl.hidden = true;
+    runtime.miniCardTimer = 0;
+    runtime.miniCardAction = null;
+    openPolaroid(targetSlot);
     return;
   }
   // Letters FIRST so Polaroid shrines never hijack [E] when standing near a letter ledge (e.g. Letter 07 vs p3)!
@@ -5774,6 +5828,20 @@ function physicsStep(rawDt) {
       runtime.player.skidTimer = 0;
       runtime.player.dashTimer = 0;
       runtime.player.twirlTimer = 0;
+      // Never freeze Poppy floating mid-air if a story bridge starts during a jump!
+      const pSupY = groundYAt(runtime.player.x) ?? (runtime.player.x >= FOREVER_PIER_X0 && runtime.player.x <= FOREVER_PIER_X1 ? 192 : null);
+      if (pSupY !== null && runtime.player.y < pSupY - 0.5) {
+        runtime.player.vy = Math.min(340, (runtime.player.vy || 0) + 640 * dt);
+        runtime.player.y = Math.min(pSupY, runtime.player.y + runtime.player.vy * dt);
+        if (runtime.player.y >= pSupY) {
+          runtime.player.vy = 0;
+          runtime.player.onGround = true;
+        }
+      } else if (pSupY !== null) {
+        runtime.player.y = pSupY;
+        runtime.player.vy = 0;
+        runtime.player.onGround = true;
+      }
       if (runtime.storyBridge.propKind === "firefly_street_ignite") {
         runtime.player.expr = "soft_smile";
       }
@@ -5838,7 +5906,7 @@ function physicsStep(rawDt) {
     runtime.camX += (targetCam - runtime.camX) * Math.min(1, dt * 4.2);
     const chaseHudEl = document.getElementById("chaseHud");
     if (chaseHudEl) {
-      if (runtime.rainDance.active && runtime.rainDance.hudTitle) {
+      if (runtime.rainDance.active && runtime.rainDance.phase !== "intro" && runtime.rainDance.hudTitle) {
         chaseHudEl.hidden = false;
         document.getElementById("chaseHudTitle").textContent = runtime.rainDance.hudTitle;
         document.getElementById("chaseFill").style.width = `${Math.max(0, Math.min(100, (runtime.rainDance.hudProgress || 0) * 100)).toFixed(1)}%`;
@@ -5896,14 +5964,14 @@ function physicsStep(rawDt) {
     p.animTime += dt;
     p.exprTimer = Math.max(0, p.exprTimer - dt);
 
-    // Step 0: Never freeze Poppy mid-air! Apply gravity until she lands cleanly on grass or a ledge.
+    // Step 0: Never freeze Poppy mid-air! Apply gravity until she lands cleanly on grass or a solid ledge lip.
     if (!cs.settled) {
       p.vy += 880 * dt;
       p.y += p.vy * dt;
       const gAtX = groundYAt(p.x);
       let platY = null;
       for (const pl of STATIC_PLATFORMS) {
-        if (p.x >= pl.x - 4 && p.x <= pl.x + pl.w + 4 && pl.y >= p.y - 12 && pl.y <= p.y + 20) {
+        if (p.x >= pl.x + 1 && p.x <= pl.x + pl.w - 1 && pl.y >= p.y - 12 && pl.y <= p.y + 20) {
           platY = platY === null ? pl.y : Math.min(platY, pl.y);
         }
       }
@@ -6181,24 +6249,34 @@ function physicsStep(rawDt) {
     runtime.player.manualUmbrella = false;
   }
   const cRainCheck = runtime.cameos.find((cm) => cm.id === "c-rain");
-  const br05aSeen = Boolean(runtime.stats.memory?.bridgesSeen?.includes?.("BR-05a"));
+  // R. keeps holding the red umbrella OVER Poppy the entire time on Lotus Island until she walks/jumps ahead past him!
+  if (cRainCheck?.active && !cRainCheck.handedToPoppy && runtime.player.x > cRainCheck.curX + 42) {
+    cRainCheck.handedToPoppy = true;
+    cRainCheck.umbrellaProg = Math.min(cRainCheck.umbrellaProg, 0.25);
+    cRainCheck.whisper = "Here, keep the spare one for the walk ahead.";
+    if (!runtime.stats.items?.umbrella_charm) {
+      awardItem("umbrella_charm", 1, "Umbrella handed over.");
+    } else {
+      showToast("Umbrella handed over.", 2.2);
+    }
+    audio.playUmbrellaOpen?.();
+  }
+  const cRainStillSheltering = Boolean(cRainCheck?.active && !cRainCheck.handedToPoppy);
   const cRainHandedOff = Boolean(
-    (runtime.stats.items?.umbrella_charm && (br05aSeen || cRainCheck?.done || (cRainCheck?.gifted && (cRainCheck?.giftHandoffTimer || 0) >= 0.22) || runtime.player.x >= 8080))
+    (!cRainStillSheltering && runtime.stats.items?.umbrella_charm && (cRainCheck?.handedToPoppy || cRainCheck?.done || runtime.player.x >= 8160))
     || runtime.player.manualUmbrella
   );
   const underHeroUmbrella = Boolean(
-    cRainCheck?.active
+    cRainStillSheltering
     && cRainCheck.umbrellaProg > 0.2
-    && !(cRainCheck.gifted && (cRainCheck.giftHandoffTimer || 0) >= 0.22)
     && Math.abs(runtime.player.x - cRainCheck.curX) < 62
   );
   if (underHeroUmbrella) {
     runtime.player.wetness = Math.max(0, runtime.player.wetness - dt * 1.8);
   }
-  // Keep Poppy's own umbrella strictly closed BEFORE R. shelters her and hands over the spare umbrella!
+  // Keep Poppy's own umbrella strictly folded while R. shelters her; open it once she steps ahead past him!
   const inBridgeUmbrella = runtime.storyBridge?.propKind === "red_umbrella_open";
-  const waitingForGift = Boolean(cRainCheck?.active && cRainCheck.gifted && (cRainCheck.giftHandoffTimer || 0) < 0.22);
-  const wantUmbrella = cRainHandedOff && (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella && !waitingForGift && !runtime.rainMoment && !inBridgeUmbrella && !runtime.stoneDuel?.active;
+  const wantUmbrella = cRainHandedOff && (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella && !runtime.rainMoment && !inBridgeUmbrella && !runtime.stoneDuel?.active;
   const rp = runtime.player;
   if (wantUmbrella && !rp.umbrellaOpen) {
     rp.umbrellaOpen = true;
@@ -7525,10 +7603,10 @@ function physicsStep(rawDt) {
       return false;
     };
     for (const sp of STATIC_PLATFORMS) {
-      if (p.x >= sp.x - 6 && p.x <= sp.x + sp.w + 6 && tryLand(sp.y)) break;
-      if (p.vy > 0 && !p.onGround) {
-        const nudge = computeCornerNudgeX(p.x, p.y, sp.x, sp.w, sp.y, 7);
-        if (nudge !== 0 && sweepOneWayLanding(prevY, p.y, sp.y, p.vy, p.dropThroughIgnoreY, 8, 2)) {
+      if (p.x >= sp.x - 1.5 && p.x <= sp.x + sp.w + 1.5 && tryLand(sp.y)) break;
+      if (p.vy > 0 && !p.onGround && p.y < sp.y - 1) {
+        const nudge = computeCornerNudgeX(p.x, p.y, sp.x, sp.w, sp.y, 4);
+        if (nudge !== 0 && sweepOneWayLanding(prevY, p.y, sp.y, p.vy, p.dropThroughIgnoreY, 7, 1)) {
           p.x += nudge;
           if (runtime.physicsGuardStats) runtime.physicsGuardStats.cornerNudges += 1;
           if (tryLand(sp.y)) break;
@@ -7537,13 +7615,13 @@ function physicsStep(rawDt) {
     }
     if (!p.onGround) {
       for (const mp of runtime.moving) {
-        if (p.x >= mp.x - 6 && p.x <= mp.x + mp.w + 6 && tryLand(mp.y + 3, mp.id)) break;
+        if (p.x >= mp.x - 2 && p.x <= mp.x + mp.w + 2 && tryLand(mp.y + 3, mp.id)) break;
       }
     }
     if (!p.onGround) {
       for (const br of runtime.bridges) {
         if (br.state === "gone") continue;
-        if (p.x >= br.x - 6 && p.x <= br.x + br.w + 6) {
+        if (p.x >= br.x - 2 && p.x <= br.x + br.w + 2) {
           if (tryLand(br.y + 2, null, () => {
             if (br.state === "idle") { br.state = "shaking"; br.timer = br.shakeDur || 0.48; setPoppyMood("surprised", 3, 0.7); buzz(12); }
           })) break;
@@ -7644,6 +7722,8 @@ function physicsStep(rawDt) {
         runtime.ledgeGrabTarget = { x: lipProbeX + lipDir * 3, y: lipY };
         p.vx = 0;
         p.vy = 0;
+        p.dashTimer = 0;
+        p.twirlTimer = 0;
         p.facing = lipDir;
         audio.playLand?.("stone", 0.5);
         spawnDust(lipProbeX, lipY + 2, 3, PAL.creamPaper);
@@ -8238,11 +8318,22 @@ function physicsStep(rawDt) {
     runtime.lingeringLetter.timer -= dt;
     if (runtime.lingeringLetter.timer <= 0) runtime.lingeringLetter = null;
   }
+  if (runtime.lingeringPolaroid) {
+    runtime.lingeringPolaroid.timer -= dt;
+    if (runtime.lingeringPolaroid.timer <= 0) runtime.lingeringPolaroid = null;
+  }
   for (const letter of LETTERS) {
     if (!runtime.stats.foundIds.has(letter.id)) {
       const dist = Math.hypot(p.x - (letter.x + 10), p.y - 20 - (letter.y + 8));
       if (dist < 32 && !runtime.modalOpen && !runtime.opening && !(letter.id === LETTERS[0].id && runtime.noteEscape?.active) && !isLetter12Gated(letter)) {
-        collectLetterQuietly(letter);
+        const taskState = evalLetterTask(letter, runtime.stats, runtime);
+        if (taskState.unlocked) {
+          collectLetterQuietly(letter);
+        } else if (runtime.lockNoticeCd <= 0) {
+          runtime.lockNoticeCd = 2.6;
+          audio.playLocked();
+          showToast(`Sealed: ${taskState.text}`, 2.6);
+        }
       }
       if (p.x > letter.x + 220 && !runtime.stats.skippedIds.has(letter.id)) {
         runtime.stats.skippedIds.add(letter.id);
@@ -10664,7 +10755,8 @@ function render() {
     const promptX = cRainSpot?.active && Math.abs(cRainSpot.curX - RAIN_DANCE_SPOT.x) < 96
       ? Math.round((RAIN_DANCE_SPOT.x + cRainSpot.curX) * 0.5)
       : RAIN_DANCE_SPOT.x;
-    drawWorldPrompt(promptX, RAIN_DANCE_SPOT.y - 68, RAIN_DANCE_SPOT.prompt, 6);
+    // Place prompt cleanly BELOW their feet so R.'s overhead speech bubble never hides the Rain Dance button!
+    drawWorldPrompt(promptX, RAIN_DANCE_SPOT.y + 18, RAIN_DANCE_SPOT.prompt, 7);
   }
 
   // Muddy bank patches (wet dark clay crust + sheen lip!).
@@ -11837,8 +11929,16 @@ function render() {
       ctx.fillRect(sapX + 14, ny - 4, 1, 4);
     }
   }
-  const bridgeOrDanceOwnsHero = Boolean(runtime.storyBridge || runtime.rainDance?.active);
-  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq || bridgeOrDanceOwnsHero));
+  const bridgeOrDanceOwnsHero = Boolean(
+    runtime.storyBridge
+    || runtime.rainDance?.active
+    || runtime.chapterTransition
+    || runtime.activeChapter
+    || runtime.craftScene
+    || runtime.specialCutscene
+    || runtime.opening
+  );
+  drawPassiveBoss(ctx, runtime.boss, camX, runtime.time, VIRTUAL_W, drawWorldPrompt, imgs, activeBubbles, Boolean(runtime.stats.memory?.rBandaid), PERSONAL_CONFIG.yourName || "R.", Boolean(runtime.deathSeq || bridgeOrDanceOwnsHero || runtime.cutscene || runtime.letter12Scene));
   drawDogBoss(
     ctx,
     runtime.dogBoss,
@@ -11963,8 +12063,10 @@ function render() {
   for (const b of runtime.bunnies) if (b.friendlyTimer <= 0 && Math.abs(pxNow - (b.x + 10)) < 46) drawWorldPrompt(b.x + 10, b.y - 24, "E PET", 2);
   for (const l of runtime.lanterns) if (!l.lit && !isAnyCoopMomentExclusive(runtime.coopMoments) && Math.abs(pxNow - (l.x + 12)) < 46) drawWorldPrompt(l.x + 12, l.y - 54, "E LIGHT", 2);
   for (const pl of POLAROID_PICKUPS) if (!runtime.stats.polaroidIds.has(pl.id) && Math.abs(pxNow - (pl.x + 10)) < 54) drawWorldPrompt(pl.x + 10, pl.y - 10, "E VIEW", 3);
-  if (runtime.lingeringLetter && runtime.lingeringLetter.timer > 0 && runtime.player.onGround && !runtime.player.inWater && Math.abs(runtime.player.vy) < 6 && !runtime.opening && !runtime.storyBridge && !runtime.activeChapter && !runtime.chapterTransition && !runtime.coopMoments?.lantern?.active && !(runtime.dogBoss?.active && !runtime.dogBoss?.defeated)) {
-    drawWorldPrompt(runtime.player.x, runtime.player.y - 54, "E READ NOTE", 5);
+  if (runtime.lingeringLetter && runtime.lingeringLetter.timer > 0 && !runtime.opening && !runtime.storyBridge && !runtime.activeChapter && !runtime.chapterTransition && !runtime.coopMoments?.lantern?.active && !(runtime.dogBoss?.active && !runtime.dogBoss?.defeated)) {
+    drawWorldPrompt(runtime.player.x, runtime.player.y - 54, "E READ NOTE", 6);
+  } else if (runtime.lingeringPolaroid && runtime.lingeringPolaroid.timer > 0 && !runtime.opening && !runtime.storyBridge && !runtime.activeChapter && !runtime.chapterTransition && !runtime.coopMoments?.lantern?.active && !(runtime.dogBoss?.active && !runtime.dogBoss?.defeated)) {
+    drawWorldPrompt(runtime.player.x, runtime.player.y - 54, "E VIEW PHOTO", 6);
   }
   if (runtime.stoneDuel?.active) {
     drawStoneDuel(ctx, runtime.stoneDuel, imgs, camX, runtime.time, drawPixelText, activeBubbles, PERSONAL_CONFIG.yourName || "R.", VIRTUAL_W);
@@ -12214,12 +12316,12 @@ function render() {
     ctx.translate(cx, Math.round(c.curY ?? c.y) + cBreathY + flinchHopY);
     ctx.scale(c.facing < 0 ? -1 : 1, 1);
     drawIblLitSprite(ctx, imgs.companion, fi * 48, 0, 48, 48, -24, -42, c.curX, c.curY ?? c.y, c.facing < 0 ? -1 : 1, runtime.ibl, runtime.iblVisibleLights);
-    if (c.pose === "rain_umbrella" && imgs.umbrellaSheet && c.umbrellaProg > 0.04) {
+    if (c.pose === "rain_umbrella" && imgs.umbrellaSheet && c.umbrellaProg > 0.04 && !c.handedToPoppy) {
       const cFrame = Math.min(5, Math.floor(c.umbrellaProg * 5.99));
-      // Use umbrella_sheet.png's single built-in wooden handle & J-hook aligned cleanly to R.'s outstretched hand!
-      const shelterReach = !walking && Math.abs(runtime.player.x - c.curX) < 62 ? 8 : 0;
+      // Keep R.'s umbrella actively centered overhead over Poppy until she walks/jumps ahead past him!
+      const shelterReach = !walking && Math.abs(runtime.player.x - c.curX) < 62 ? 10 : 0;
       ctx.save();
-      if (shelterReach > 0) ctx.rotate(0.05);
+      if (shelterReach > 0) ctx.rotate(0.06);
       ctx.drawImage(imgs.umbrellaSheet, cFrame * 48, 0, 48, 40, -14 + shelterReach, -61, 48, 40);
       ctx.restore();
     }

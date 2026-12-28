@@ -54,16 +54,49 @@ export function computeWallSlideSafeMove(prevX, nextX, prevY, halfW, probeGround
   return { x: safeX, blocked: false, stepUpY };
 }
 
-export function computeCornerNudgeX(playerX, playerY, ledgeX, ledgeW, ledgeY, maxNudge = 8) {
-  // Step 1: Gently slide rising/descending toes past outer corners of narrow floating ledges.
+export function computeCornerNudgeX(playerX, playerY, ledgeX, ledgeW, ledgeY, maxNudge = 5) {
+  // Step 1: Only nudge toes softly INWARD onto a platform lip when jumping past it; never push onto thin air.
   if (!Number.isFinite(playerX) || !Number.isFinite(ledgeX) || !Number.isFinite(ledgeW)) return 0;
   const verticalGap = Math.abs(playerY - ledgeY);
-  if (verticalGap > 10) return 0;
+  if (verticalGap > 8) return 0;
   const leftDist = ledgeX - playerX;
   if (leftDist > 0 && leftDist <= maxNudge) return leftDist + 1;
   const rightDist = playerX - (ledgeX + ledgeW);
   if (rightDist > 0 && rightDist <= maxNudge) return -(rightDist + 1);
   return 0;
+}
+
+export function resolveSupportSurface(worldX, refY, groundYAtFn, waterZoneAtFn, pierRange = null, extraPlatforms = null) {
+  // Step 1: Unified single-source-of-truth support surface for grounded cutscenes, bridges, and AI actors.
+  // Never reports dry ground over open water or empty sky; water returns its true swimming surfaceY.
+  if (!Number.isFinite(worldX)) return { y: null, kind: "void", surfaceY: null, water: null };
+  const dryY = typeof groundYAtFn === "function" ? groundYAtFn(worldX) : null;
+  if (dryY !== null && Number.isFinite(dryY)) {
+    return { y: dryY, kind: "ground", surfaceY: dryY, water: null };
+  }
+  if (pierRange && worldX >= pierRange.x0 && worldX <= pierRange.x1) {
+    const pierY = Number.isFinite(pierRange.y) ? pierRange.y : 192;
+    return { y: pierY, kind: "pier", surfaceY: pierY, water: null };
+  }
+  if (Array.isArray(extraPlatforms)) {
+    let bestPlatY = null;
+    for (const plat of extraPlatforms) {
+      if (!plat || plat.state === "gone") continue;
+      if (worldX >= plat.x + 1 && worldX <= plat.x + (plat.w || 48) - 1) {
+        if (!Number.isFinite(refY) || (plat.y >= refY - 14 && plat.y <= refY + 26)) {
+          bestPlatY = bestPlatY === null ? plat.y : Math.min(bestPlatY, plat.y);
+        }
+      }
+    }
+    if (bestPlatY !== null) {
+      return { y: bestPlatY, kind: "platform", surfaceY: bestPlatY, water: null };
+    }
+  }
+  const waterZone = typeof waterZoneAtFn === "function" ? waterZoneAtFn(worldX) : null;
+  if (waterZone && Number.isFinite(waterZone.surfaceY)) {
+    return { y: waterZone.surfaceY + 4, kind: "water", surfaceY: waterZone.surfaceY, water: waterZone };
+  }
+  return { y: null, kind: "void", surfaceY: null, water: null };
 }
 
 export function enforceActorInvariants(actor, bounds, groundYAtFn, safeFallback, guardStats = null) {

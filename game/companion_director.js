@@ -191,20 +191,16 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
     c.phase = "stay";
     c.isWalking = false;
 
-    // Shelter & comfort Poppy first under c-rain's umbrella (3.2s together) BEFORE handing over the spare!
+    // Keep R. actively sheltering Poppy under the red umbrella the entire time she's nearby!
+    // Handover happens cleanly in engine.js ONLY once she actually walks or jumps ahead past him!
     if (c.giftItem && !c.gifted) {
       const closeDist = Math.abs(p.x - c.curX);
       if (c.pose === "rain_umbrella") {
-        if (closeDist < 62) {
+        if (closeDist < 62 && !c.handedToPoppy) {
           c.comfortTimer = (c.comfortTimer || 0) + dt;
-          if (c.comfortTimer >= 3.2) {
-            c.gifted = true;
-            c.giftHandoffTimer = 0.001;
-            c.whisper = "Here, keep the spare one for the walk ahead.";
-            helpers?.onGiftItem?.(c);
-          } else {
-            c.whisper = "Come in close till the rain lets up.";
-          }
+          c.whisper = c.comfortTimer < 3.6
+            ? "Come in close till the rain lets up."
+            : "I've got the umbrella, stay right under it.";
         }
       } else if (closeDist < 78) {
         c.gifted = true;

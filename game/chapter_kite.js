@@ -152,16 +152,40 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     resetTimer: 0,
     resetReason: "",
 
-    // Stage 3 Storm-Crow duel state
-    crowState: "idle", // idle | caw | swoop | recover
-    crowTimer: 1.6,
-    crowX: 444,
-    crowY: 76,
+    // Stage 3 Storm-Crow duel state (5-state curved-flight AI targeting live kites with zero teleports!)
+    crowState: "patrol", // patrol | stalk | caw | swoop | recover
+    crowTimer: 1.5,
+    crowX: 438,
+    crowY: 66,
+    crowVx: -20,
+    crowVy: 0,
+    crowAngle: 0,
+    crowTargetActor: "poppy", // poppy | hero
+    crowTargetX: 296,
     crowTargetY: 84,
+    crowStartX: 438,
+    crowStartY: 66,
+    crowCtrlX: 350,
+    crowCtrlY: 118,
+    crowEndX: 112,
+    crowEndY: 60,
+    crowProgress: 0,
+    crowFeathers: [],
+    crowWingPhase: 0,
 
-    // Stage 4 Downdraft -> Sky-Heart Weave -> Grass Stargaze Afterglow
+    // Stage 4 Downdraft -> Bezier Launch Bridge -> Eased Sky-Heart Weave -> Smooth Settle Glide
     finalePhase: initialBeat === 4 ? "downdraft" : "none", // none | downdraft | heart_weave | afterglow
     finaleTimer: 0,
+    heartStartPoppyX: poppyKiteStartX,
+    heartStartPoppyY: poppyKiteStartY,
+    heartStartHeroX: heroKiteStartX,
+    heartStartHeroY: heroKiteStartY,
+    settleStartPoppyX: poppyKiteStartX,
+    settleStartPoppyY: poppyKiteStartY,
+    settleStartHeroX: heroKiteStartX,
+    settleStartHeroY: heroKiteStartY,
+    poppyKiteAngle: 0,
+    heroKiteAngle: 0,
     heartTrail: [],
     afterglowStep: 0,
 
@@ -181,6 +205,63 @@ export function createKiteChapter(returnX = KITE_GATE.x, returnY = KITE_GATE.y, 
     compass: createIdleCompass(),
     _localStats: { memory: { fails: {}, hintsUsed: {}, beatsCleared: {}, festivalLights: [] } },
   };
+}
+
+function easeInOutCubic(u) {
+  const t = Math.max(0, Math.min(1, u));
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function easeOutCubic(u) {
+  const t = Math.max(0, Math.min(1, u));
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeInOutSine(u) {
+  const t = Math.max(0, Math.min(1, u));
+  return -(Math.cos(Math.PI * t) - 1) * 0.5;
+}
+
+function evalCubicBezier(p0, p1, p2, p3, u) {
+  const t = Math.max(0, Math.min(1, u));
+  const inv = 1 - t;
+  return (
+    inv * inv * inv * p0 +
+    3 * inv * inv * t * p1 +
+    3 * inv * t * t * p2 +
+    t * t * t * p3
+  );
+}
+
+function evalQuadBezier(p0, p1, p2, u) {
+  const t = Math.max(0, Math.min(1, u));
+  const inv = 1 - t;
+  return inv * inv * p0 + 2 * inv * t * p1 + t * t * p2;
+}
+
+function heartCurveOffset(theta, heartScale = 2.2) {
+  // Exact parametric heart formula: x = +-16 sin^3(t)*s, y = -(13 cos t - 5 cos 2t - 2 cos 3t - cos 4t)*s*0.78
+  const lobeX = 16 * Math.pow(Math.sin(theta), 3) * heartScale;
+  const lobeY =
+    (13 * Math.cos(theta) -
+      5 * Math.cos(2 * theta) -
+      2 * Math.cos(3 * theta) -
+      Math.cos(4 * theta)) *
+    (heartScale * 0.78);
+  return { lobeX, lobeY };
+}
+
+function captureHeartWeaveStart(state) {
+  // Snapshot exact live kite positions so Stage 4 launch-to-heart NEVER teleports on frame 1!
+  state.heartStartPoppyX = state.poppyKiteX;
+  state.heartStartPoppyY = state.poppyKiteY;
+  state.heartStartHeroX = state.heroKiteX;
+  state.heartStartHeroY = state.heroKiteY;
+  state.finalePhase = "heart_weave";
+  state.finaleTimer = 0;
+  state.heartTrail = [];
+  state.tugSmearTimer = 0.28;
+  state.hitstopTimer = 0.05;
 }
 
 function pushBurstParticles(state, centerX, centerY, count, paletteCols, speedScale = 1.0) {
@@ -335,8 +416,10 @@ function triggerStageReset(state, reasonText, audio, helpers) {
   state.stringCrossTimer = 0;
   state.stringCrossed = false;
   state.rings = [];
-  state.crowState = "idle";
+  state.crowState = "patrol";
   state.crowTimer = 1.8;
+  state.crowProgress = 0;
+  state.crowFeathers = [];
   state.ringsCaught = ringStartForBeat(state.beat);
   state.lineKnots = state.maxKnots || 3;
   state.shakeTimer = 0.36;
@@ -404,8 +487,11 @@ function advanceKiteBeat(state, nextBeat, audio, helpers) {
   } else if (nextBeat === 3) {
     state.stageBanner = "STAGE 3/4: STORM-CROW RIDGE DUEL";
     state.stageBannerTimer = 2.8;
-    state.crowState = "idle";
+    state.crowState = "patrol";
     state.crowTimer = 1.35;
+    state.crowX = 438;
+    state.crowY = 66;
+    state.crowFeathers = [];
     state.heroLine = "Watch that crow, it keeps diving at the tails.";
     state.heroLineTimer = 4.6;
   } else if (nextBeat === 4) {
@@ -413,7 +499,11 @@ function advanceKiteBeat(state, nextBeat, audio, helpers) {
     state.stageBannerTimer = 2.6;
     state.finalePhase = "downdraft";
     state.finaleTimer = 0;
-    state.heroLine = "Air just dropped out, pull up quick!";
+    state.heartStartPoppyX = state.poppyKiteX;
+    state.heartStartPoppyY = state.poppyKiteY;
+    state.heartStartHeroX = state.heroKiteX;
+    state.heartStartHeroY = state.heroKiteY;
+    state.heroLine = "Wind's dipping out, keep pulling up!";
     state.heroLineTimer = 4.2;
     audio?.playGustBlast?.();
   }
@@ -431,9 +521,7 @@ export function interactKiteChapter(state, audio, helpers) {
 
   if (state.beat === 4) {
     if (state.finalePhase === "downdraft") {
-      state.finalePhase = "heart_weave";
-      state.finaleTimer = 0;
-      state.tugSmearTimer = 0.24;
+      captureHeartWeaveStart(state);
       audio?.playUpdraftWhoosh?.();
       return true;
     }
@@ -556,95 +644,119 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     return;
   }
 
-  // Step 3: Stage 4 Downdraft -> Twin-Kite Sky-Heart Weave -> Ridge Grass Stargaze Afterglow!
+  // Step 3: Stage 4 Eased Downdraft -> Bezier Launch Bridge -> Parametric Heart Trace -> Smooth Settle Glide!
   if (state.beat === 4) {
     state.hudTitle = "KITE RIDGE - STAGE 4/4: SUNSET SKY-HEART";
     state.hudProgress = 1.0;
     state.finaleTimer += dt;
+    const prevPoppyX = state.poppyKiteX;
+    const prevPoppyY = state.poppyKiteY;
+    const prevHeroX = state.heroKiteX;
+    const prevHeroY = state.heroKiteY;
+    const centerX = 264;
+    const centerY = 104;
+    const heartScale = 2.2;
+    const bottomOffset = heartCurveOffset(Math.PI, heartScale);
+    const bottomTipX = centerX + bottomOffset.lobeX;
+    const bottomTipY = centerY - bottomOffset.lobeY;
 
     if (state.finalePhase === "downdraft") {
-      state.gustStrength = 1.0;
-      // Dip both kites to y = 188 (10px above the y = 198 ridge grass!)
-      const dipTargetY = RIDGE_GROUND_Y - 10;
-      state.poppyKiteY += (dipTargetY - state.poppyKiteY) * Math.min(1, dt * 3.8);
-      state.heroKiteY += (dipTargetY - 2 - state.heroKiteY) * Math.min(1, dt * 3.8);
-      state.poppyKiteX += (278 - state.poppyKiteX) * Math.min(1, dt * 3.0);
-      state.heroKiteX += (216 - state.heroKiteX) * Math.min(1, dt * 3.0);
+      // Smooth cubic wind-fade stall curve + gentle damped flutter instead of slamming straight down!
+      const stallU = Math.min(1, state.finaleTimer / 2.2);
+      const stallCurve = easeInOutCubic(stallU);
+      state.gustStrength = 0.22 + 0.72 * Math.sin(stallU * Math.PI * 0.5);
+      const baseDipY = Math.min(178, (state.heartStartPoppyY ?? 90) + stallCurve * 82);
+      const heroDipY = Math.min(176, (state.heartStartHeroY ?? 116) + stallCurve * 58);
+      const stallSway = Math.sin(state.finaleTimer * 3.4) * (6 * (1 - stallCurve * 0.4));
+      const targetPoppyX = expDamp(state.poppyKiteX, 286 + stallSway, 2.4, dt);
+      const targetHeroX = expDamp(state.heroKiteX, 224 - stallSway * 0.8, 2.4, dt);
+      const liftBonus = (keys?.has?.("Space") || keys?.has?.("KeyW") || keys?.has?.("ArrowUp")) ? -28 : 0;
+      state.poppyKiteX = targetPoppyX;
+      state.heroKiteX = targetHeroX;
+      state.poppyKiteY = expDamp(state.poppyKiteY, Math.max(82, baseDipY + liftBonus), 2.8, dt);
+      state.heroKiteY = expDamp(state.heroKiteY, Math.max(88, heroDipY + liftBonus * 0.7), 2.8, dt);
 
       const pullUpPressed =
         keys?.has?.("Space") ||
         keys?.has?.("KeyW") ||
         keys?.has?.("ArrowUp") ||
-        state.finaleTimer >= 3.4;
-      if (pullUpPressed && state.finaleTimer >= 0.45) {
-        state.finalePhase = "heart_weave";
-        state.finaleTimer = 0;
-        state.heartTrail = [];
-        state.tugSmearTimer = 0.28;
-        state.hitstopTimer = 0.055;
-        state.poppyLine = "Catch that warm gust!";
+        state.finaleTimer >= 3.2;
+      if (pullUpPressed && state.finaleTimer >= 0.65) {
+        captureHeartWeaveStart(state);
+        state.poppyLine = "Caught the wind!";
         state.poppyLineTimer = 2.6;
         audio?.playUpdraftWhoosh?.();
         pushBurstParticles(state, state.poppyKiteX, state.poppyKiteY, 14, ["#fad672", "#f8bcc8", "#fff4e2"], 1.1);
       }
     } else if (state.finalePhase === "heart_weave") {
-      state.gustStrength = 0.45;
-      // Parametric twin-kite heart curve painting across the sunset sky (x center = 258, y center = 94)
-      // Exact formula: x = cx +- 16*sin^3(t)*s, y = cy - (13*cos(t) - 5*cos(2t) - 2*cos(3t) - cos(4t))*s
-      const weaveDuration = 3.1;
-      const progress = Math.min(1, state.finaleTimer / weaveDuration);
-      const theta = Math.PI * (1 - progress); // sweeps from bottom tip (pi) up around lobes to top cleft (0)!
-      const heartScale = 2.2;
-      const centerX = 264;
-      const centerY = 104;
-      const lobeX = 16 * Math.pow(Math.sin(theta), 3) * heartScale;
-      const lobeY =
-        (13 * Math.cos(theta) -
-          5 * Math.cos(2 * theta) -
-          2 * Math.cos(3 * theta) -
-          Math.cos(4 * theta)) *
-        (heartScale * 0.78);
+      // Phase A (0..1.1s): Smooth cubic Bezier climb from exact live downdraft spots right into the heart bottom tip!
+      // Phase B (1.1..4.7s): Eased twin-kite sky-heart trace (slow lift, sweeping lobes, graceful top cleft hold!).
+      const bridgeDuration = 1.1;
+      const traceDuration = 3.6;
+      const holdDuration = 0.65;
+      if (state.finaleTimer < bridgeDuration) {
+        state.gustStrength = 0.65;
+        const u = easeOutCubic(state.finaleTimer / bridgeDuration);
+        const pStartX = state.heartStartPoppyX ?? prevPoppyX;
+        const pStartY = state.heartStartPoppyY ?? prevPoppyY;
+        const hStartX = state.heartStartHeroX ?? prevHeroX;
+        const hStartY = state.heartStartHeroY ?? prevHeroY;
+        // Graceful outward-sweeping anticipation Bezier arc into bottom tip (zero linear snap!).
+        state.poppyKiteX = evalCubicBezier(pStartX, pStartX + 34, bottomTipX + 26, bottomTipX, u);
+        state.poppyKiteY = evalCubicBezier(pStartY, pStartY - 12, bottomTipY + 18, bottomTipY, u);
+        state.heroKiteX = evalCubicBezier(hStartX, hStartX - 34, bottomTipX - 26, bottomTipX, u);
+        state.heroKiteY = evalCubicBezier(hStartY, hStartY - 12, bottomTipY + 18, bottomTipY, u);
+      } else {
+        state.gustStrength = 0.45;
+        const rawProgress = Math.min(1, (state.finaleTimer - bridgeDuration) / traceDuration);
+        const easedProgress = easeInOutSine(rawProgress);
+        const theta = Math.PI * (1 - easedProgress);
+        const { lobeX, lobeY } = heartCurveOffset(theta, heartScale);
+        state.poppyKiteX = centerX + lobeX;
+        state.poppyKiteY = centerY - lobeY;
+        state.heroKiteX = centerX - lobeX;
+        state.heroKiteY = centerY - lobeY;
 
-      state.poppyKiteX = centerX + lobeX;
-      state.poppyKiteY = centerY - lobeY;
-      state.heroKiteX = centerX - lobeX;
-      state.heroKiteY = centerY - lobeY;
-
-      state.heartTrail.push({
-        px: state.poppyKiteX,
-        py: state.poppyKiteY,
-        hx: state.heroKiteX,
-        hy: state.heroKiteY,
-        age: 0,
-      });
-      if (state.heartTrail.length > 160) state.heartTrail.shift();
-
-      if (progress >= 0.72 && !state.signatureTriggered) {
-        state.signatureTriggered = true;
-        const statsObj = helpers?.stats || state._localStats;
-        awardFestivalLight(statsObj, "kite");
-        const effort = getEffortCelebrationLine(statsObj, "kite", "R.");
-        state.heroLine = effort.line;
-        state.heroLineTimer = 4.6;
-        state.emoteActor = "both";
-        state.emoteIdx = 1; // double_heart
-        state.emoteTimer = 2.4;
-        pushBurstParticles(state, centerX, centerY - 6, 24, ["#fad672", "#f8bcc8", "#fff4e2", "#f26b4a"], 1.25);
-        helpers?.onSignature?.({
-          id: "kite",
-          caption: "Kites over Windmill Ridge",
-          focusX: 240,
-          focusY: 118,
-          festivalLightId: "kite",
-          hardEarned: effort.hardEarned,
+        state.heartTrail.push({
+          px: state.poppyKiteX,
+          py: state.poppyKiteY,
+          hx: state.heroKiteX,
+          hy: state.heroKiteY,
+          age: 0,
         });
-        helpers?.onWinKite?.();
+        if (state.heartTrail.length > 220) state.heartTrail.shift();
+
+        if (rawProgress >= 0.72 && !state.signatureTriggered) {
+          state.signatureTriggered = true;
+          const statsObj = helpers?.stats || state._localStats;
+          awardFestivalLight(statsObj, "kite");
+          const effort = getEffortCelebrationLine(statsObj, "kite", "R.");
+          state.heroLine = effort.line;
+          state.heroLineTimer = 4.6;
+          state.emoteActor = "both";
+          state.emoteIdx = 1; // double_heart
+          state.emoteTimer = 2.4;
+          pushBurstParticles(state, centerX, centerY - 6, 24, ["#fad672", "#f8bcc8", "#fff4e2", "#f26b4a"], 1.25);
+          helpers?.onSignature?.({
+            id: "kite",
+            caption: "Kites over Windmill Ridge",
+            focusX: 240,
+            focusY: 118,
+            festivalLightId: "kite",
+            hardEarned: effort.hardEarned,
+          });
+          helpers?.onWinKite?.();
+        }
       }
 
-      if (state.finaleTimer >= weaveDuration + 0.55) {
+      if (state.finaleTimer >= bridgeDuration + traceDuration + holdDuration) {
         state.finalePhase = "afterglow";
         state.finaleTimer = 0;
         state.afterglowStep = 0;
+        state.settleStartPoppyX = state.poppyKiteX;
+        state.settleStartPoppyY = state.poppyKiteY;
+        state.settleStartHeroX = state.heroKiteX;
+        state.settleStartHeroY = state.heroKiteY;
         // Match coupleDuet row 3 col 6 orientation: R. sits LEFT, Poppy sits RIGHT so bubble tails point correctly!
         state.hx = 132;
         state.px = 158;
@@ -655,11 +767,16 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
       }
     } else if (state.finalePhase === "afterglow") {
       state.gustStrength = 0.25;
-      // Both sit on the warm grass while kites sway gently inside the sky-heart!
-      state.poppyKiteX = 286 + Math.sin(state.animTime * 1.4) * 7;
-      state.poppyKiteY = 76 + Math.cos(state.animTime * 1.7) * 5;
-      state.heroKiteX = 242 - Math.sin(state.animTime * 1.4) * 7;
-      state.heroKiteY = 80 + Math.sin(state.animTime * 1.6) * 5;
+      // Smooth cubic glide out from heart cleft into gentle figure-8 hover (zero teleport!).
+      const settleU = easeInOutCubic(Math.min(1, state.finaleTimer / 1.35));
+      const hoverPoppyX = 286 + Math.sin(state.animTime * 1.4) * 7;
+      const hoverPoppyY = 76 + Math.cos(state.animTime * 1.7) * 5;
+      const hoverHeroX = 242 - Math.sin(state.animTime * 1.4) * 7;
+      const hoverHeroY = 80 + Math.sin(state.animTime * 1.6) * 5;
+      state.poppyKiteX = (state.settleStartPoppyX ?? hoverPoppyX) + (hoverPoppyX - (state.settleStartPoppyX ?? hoverPoppyX)) * settleU;
+      state.poppyKiteY = (state.settleStartPoppyY ?? hoverPoppyY) + (hoverPoppyY - (state.settleStartPoppyY ?? hoverPoppyY)) * settleU;
+      state.heroKiteX = (state.settleStartHeroX ?? hoverHeroX) + (hoverHeroX - (state.settleStartHeroX ?? hoverHeroX)) * settleU;
+      state.heroKiteY = (state.settleStartHeroY ?? hoverHeroY) + (hoverHeroY - (state.settleStartHeroY ?? hoverHeroY)) * settleU;
 
       if (
         state.finaleTimer >= 2.2 &&
@@ -672,6 +789,16 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
         state.exiting = true;
       }
     }
+
+    // Derive real kite velocity + banking roll angle directly from actual delta movement!
+    state.poppyKiteVx = dt > 0 ? (state.poppyKiteX - prevPoppyX) / dt : 0;
+    state.poppyKiteVy = dt > 0 ? (state.poppyKiteY - prevPoppyY) / dt : 0;
+    const pAngleGoal = Math.max(-0.55, Math.min(0.55, state.poppyKiteVy * 0.004 + state.poppyKiteVx * 0.0025));
+    const hVelX = dt > 0 ? (state.heroKiteX - prevHeroX) / dt : 0;
+    const hVelY = dt > 0 ? (state.heroKiteY - prevHeroY) / dt : 0;
+    const hAngleGoal = Math.max(-0.55, Math.min(0.55, hVelY * 0.004 + hVelX * 0.0025));
+    state.poppyKiteAngle = expDamp(state.poppyKiteAngle || 0, pAngleGoal, 10, dt);
+    state.heroKiteAngle = expDamp(state.heroKiteAngle || 0, hAngleGoal, 10, dt);
 
     stepKiteTailChain(state.poppyTail, state.poppyKiteX, state.poppyKiteY, dt, state.animTime, 3.6);
     stepKiteTailChain(state.heroTail, state.heroKiteX, state.heroKiteY, dt, state.animTime + 0.9, 3.4);
@@ -868,48 +995,150 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
     }
   }
 
-  // Step 7: Stage 3 Storm-Crow Duel (0.8s "CAW!" telegraph + playBirdFlush() -> horizontal altitude swoop!)
+  // Step 7: Stage 3 Smart Curved-Flight Storm-Crow AI (patrol -> stalk -> caw -> parabolic swoop -> banked return, ZERO teleports!)
   if (state.beat === 3) {
+    if (!Array.isArray(state.crowFeathers)) state.crowFeathers = [];
+    for (let fi = state.crowFeathers.length - 1; fi >= 0; fi--) {
+      const ft = state.crowFeathers[fi];
+      ft.life += dt;
+      ft.x += ft.vx * dt + Math.sin(state.animTime * 7 + fi) * 8 * dt;
+      ft.y += ft.vy * dt;
+      ft.vy += 18 * dt;
+      if (ft.life >= ft.maxLife) state.crowFeathers.splice(fi, 1);
+    }
+
+    const prevCrowX = state.crowX;
+    const prevCrowY = state.crowY;
+    const wingSpeed = state.crowState === "swoop" ? 3.5 : state.crowState === "caw" ? 13.5 : state.crowState === "recover" ? 11.5 : 8.5;
+    state.crowWingPhase = (state.crowWingPhase || 0) + dt * wingSpeed;
     state.crowTimer -= dt;
-    if (state.crowState === "idle") {
-      state.crowX = 442 + Math.cos(state.animTime * 3.0) * 10;
-      state.crowY = expDamp(state.crowY, state.poppyKiteY, 3.2, dt);
+
+    if (state.crowState === "patrol" || state.crowState === "idle") {
+      state.crowState = "patrol";
+      // Smooth high figure-8 patrol scanning both kites on the eastern ridge sky.
+      const patrolX = 418 + Math.sin(state.animTime * 1.4) * 26;
+      const patrolY = 66 + Math.sin(state.animTime * 2.8) * 14;
+      state.crowX = expDamp(state.crowX, patrolX, 4.2, dt);
+      state.crowY = expDamp(state.crowY, patrolY, 4.2, dt);
+      if (state.crowTimer <= 0) {
+        // Alternate smart target selection (mostly Poppy's crimson kite, occasional feint at R.'s teal kite!).
+        state.crowTargetActor = (state.ringSerial % 4 === 2) ? "hero" : "poppy";
+        state.crowState = "stalk";
+        state.crowTimer = 0.72;
+        state.crowStartX = state.crowX;
+        state.crowStartY = state.crowY;
+        const aimX = state.crowTargetActor === "hero" ? state.heroKiteX : state.poppyKiteX;
+        const aimY = state.crowTargetActor === "hero" ? state.heroKiteY : state.poppyKiteY;
+        state.crowTargetX = Math.max(204, Math.min(392, aimX + (state.crowTargetActor === "poppy" ? (state.poppyKiteVx || 0) * 0.32 : 0)));
+        state.crowTargetY = Math.max(60, Math.min(138, aimY));
+        state.crowEndX = 424;
+        state.crowEndY = Math.max(54, state.crowTargetY - 22);
+      }
+    } else if (state.crowState === "stalk") {
+      // Smooth cubic glide to perch above the predicted target altitude (zero vertical pop!).
+      const stalkU = easeInOutCubic(Math.min(1, 1 - state.crowTimer / 0.72));
+      state.crowX = (state.crowStartX ?? 420) + (state.crowEndX - (state.crowStartX ?? 420)) * stalkU;
+      state.crowY = (state.crowStartY ?? 66) + (state.crowEndY - (state.crowStartY ?? 66)) * stalkU;
       if (state.crowTimer <= 0) {
         state.crowState = "caw";
-        state.crowTimer = 0.82; // 0.8s L1 telegraph!
-        state.crowTargetY = Math.max(64, Math.min(144, Math.round(state.poppyKiteY)));
-        state.crowY = state.crowTargetY;
+        state.crowTimer = 0.78;
+        const liveAimX = state.crowTargetActor === "hero" ? state.heroKiteX : state.poppyKiteX;
+        const liveAimY = state.crowTargetActor === "hero" ? state.heroKiteY : state.poppyKiteY;
+        // Build real quadratic Bezier parabolic dive arc previewed during CAW!
+        state.crowStartX = state.crowX;
+        state.crowStartY = state.crowY;
+        state.crowTargetX = Math.max(204, Math.min(388, liveAimX + (state.crowTargetActor === "poppy" ? (state.poppyKiteVx || 0) * 0.25 : 0)));
+        state.crowTargetY = Math.max(66, Math.min(144, liveAimY));
+        state.crowCtrlX = state.crowTargetX;
+        state.crowCtrlY = state.crowTargetY + 34; // deep diving belly pulling UP through the kite lane!
+        state.crowEndX = 112;
+        state.crowEndY = Math.max(50, state.crowTargetY - 36);
         audio?.playBirdFlush?.();
+        if (state.crowTargetActor === "hero") {
+          state.heroLine = "Whoa, it's after my tail!";
+          state.heroLineTimer = 2.0;
+        }
+        // Ruffle burst of 3 black crow feathers on CAW!
+        for (let i = 0; i < 3; i++) {
+          state.crowFeathers.push({
+            x: state.crowX + (i - 1) * 6,
+            y: state.crowY + 4,
+            vx: -18 - i * 8,
+            vy: -10 + i * 6,
+            life: 0,
+            maxLife: 1.0,
+          });
+        }
       }
     } else if (state.crowState === "caw") {
-      state.crowX = 438;
-      state.crowY = state.crowTargetY;
+      // Hover-bob threateningly while flaring wings & showing the curved dive trajectory!
+      state.crowX = (state.crowStartX ?? 424) + Math.sin(state.animTime * 28) * 1.4;
+      state.crowY = (state.crowStartY ?? 66) + Math.sin(state.animTime * 16) * 2.0;
       if (state.crowTimer <= 0) {
         state.crowState = "swoop";
-        state.crowTimer = 1.45;
+        state.crowProgress = 0;
+        state.crowTimer = assistShortLine ? 1.38 : 1.12;
       }
     } else if (state.crowState === "swoop") {
-      const swoopSpeed = assistShortLine ? 215 : 285;
-      state.crowX -= swoopSpeed * dt;
-      state.crowY = state.crowTargetY;
-      const crowDist = Math.hypot(state.poppyKiteX - state.crowX, state.poppyKiteY - state.crowY);
-      if (crowDist < 16) {
-        state.crowState = "recover";
-        state.crowTimer = 0.85;
-        triggerKiteLineJolt(state, "CROW SNAG! DUCK ON CAW", audio, helpers);
+      // Fly smoothly along the EXACT quadratic Bezier dive curve shown in CAW!
+      const swoopDur = assistShortLine ? 1.38 : 1.12;
+      state.crowProgress = Math.min(1, state.crowProgress + dt / swoopDur);
+      const u = easeInOutSine(state.crowProgress);
+      state.crowX = evalQuadBezier(state.crowStartX, state.crowCtrlX, state.crowEndX, u);
+      state.crowY = evalQuadBezier(state.crowStartY, state.crowCtrlY, state.crowEndY, u);
+      if (Math.random() < dt * 12) {
+        state.crowFeathers.push({
+          x: state.crowX + 8,
+          y: state.crowY + 2,
+          vx: 16 + Math.random() * 14,
+          vy: -6 + Math.random() * 12,
+          life: 0,
+          maxLife: 0.75,
+        });
       }
-      if (state.crowX < 118 || state.crowTimer <= 0) {
+      // If targeting R.'s kite, R. actively dips/dodges away at the last moment!
+      if (state.crowTargetActor === "hero" && Math.abs(state.crowX - state.heroKiteX) < 52) {
+        state.heroKiteY = expDamp(state.heroKiteY, state.heroKiteY > 105 ? 82 : 148, 8.5, dt);
+      }
+      const crowDist = Math.hypot(state.poppyKiteX - state.crowX, state.poppyKiteY - state.crowY);
+      if (crowDist < 17 && state.invulnTimer <= 0) {
         state.crowState = "recover";
-        state.crowTimer = 0.9;
+        state.crowProgress = 0;
+        state.crowStartX = state.crowX;
+        state.crowStartY = state.crowY;
+        state.crowCtrlX = (state.crowX + 418) * 0.5;
+        state.crowCtrlY = 26;
+        state.crowEndX = 418;
+        state.crowEndY = 66;
+        state.crowTimer = 1.4;
+        triggerKiteLineJolt(state, "CROW SNAG! WATCH THE ARC", audio, helpers);
+      } else if (state.crowProgress >= 1 || state.crowTimer <= 0) {
+        // Bank cleanly HIGH across the sky back to patrol (ZERO teleporting from x=112 -> x=456!).
+        state.crowState = "recover";
+        state.crowProgress = 0;
+        state.crowStartX = state.crowX;
+        state.crowStartY = state.crowY;
+        state.crowCtrlX = 278;
+        state.crowCtrlY = 28;
+        state.crowEndX = 418;
+        state.crowEndY = 66;
+        state.crowTimer = 1.45;
       }
     } else if (state.crowState === "recover") {
-      state.crowX = 456 - (0.9 - Math.max(0, state.crowTimer)) * 14;
-      state.crowY = 58;
-      if (state.crowTimer <= 0) {
-        state.crowState = "idle";
-        state.crowTimer = 1.9;
+      state.crowProgress = Math.min(1, state.crowProgress + dt / 1.45);
+      const u = easeInOutCubic(state.crowProgress);
+      state.crowX = evalQuadBezier(state.crowStartX, state.crowCtrlX, state.crowEndX, u);
+      state.crowY = evalQuadBezier(state.crowStartY, state.crowCtrlY, state.crowEndY, u);
+      if (state.crowProgress >= 1) {
+        state.crowState = "patrol";
+        state.crowTimer = 1.35;
       }
     }
+
+    state.crowVx = dt > 0 ? (state.crowX - prevCrowX) / dt : 0;
+    state.crowVy = dt > 0 ? (state.crowY - prevCrowY) / dt : 0;
+    const rawAngle = Math.atan2(state.crowVy, Math.abs(state.crowVx) + 18);
+    state.crowAngle = expDamp(state.crowAngle || 0, Math.max(-0.62, Math.min(0.62, rawAngle)), 11, dt);
   }
 
   // Update HUD strings & tail physics
@@ -922,6 +1151,9 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   state.hudTitle = stageTitles[state.beat] || KITE_GATE.title;
   state.hudProgress = Math.min(1, state.ringsCaught / 16);
 
+  const pAngleGoal = Math.max(-0.55, Math.min(0.55, state.poppyKiteVy * 0.0038 + state.poppyKiteVx * 0.0022));
+  state.poppyKiteAngle = expDamp(state.poppyKiteAngle || 0, pAngleGoal, 10, dt);
+  state.heroKiteAngle = expDamp(state.heroKiteAngle || 0, Math.cos(state.heroPhase) * 0.14, 6, dt);
   stepKiteTailChain(state.poppyTail, state.poppyKiteX, state.poppyKiteY, dt, state.animTime, 3.4 + state.gustStrength * 2.0);
   stepKiteTailChain(state.heroTail, state.heroKiteX, state.heroKiteY, dt, state.animTime + 1.2, 3.0 + state.gustStrength * 1.6);
   clampChapterActor(state, "px", "py", "pvx", "pvy", { minX: 48, maxX: 160, minY: RIDGE_GROUND_Y - 110, maxY: RIDGE_GROUND_Y + 4 }, 112, RIDGE_GROUND_Y);
@@ -929,7 +1161,7 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   clampChapterActor(state, "heroKiteX", "heroKiteY", "heroKiteVx", "heroKiteVy", { minX: 44, maxX: 444, minY: 24, maxY: RIDGE_GROUND_Y - 16 }, 226, 122);
 }
 
-function drawDiamondKite(ctx, kiteX, kiteY, tailKnots, isPoppy, imgs, time, smearTimer = 0) {
+function drawDiamondKite(ctx, kiteX, kiteY, tailKnots, isPoppy, imgs, time, smearTimer = 0, bankAngle = null) {
   // Step 1: Draw 5-ribbon fluttering tail first so kite body layers cleanly on top!
   const ribbonPalette = isPoppy
     ? ["#d83e3b", "#fad672", "#f8bcc8", "#fff4e2", "#f26b4a"]
@@ -971,7 +1203,7 @@ function drawDiamondKite(ctx, kiteX, kiteY, tailKnots, isPoppy, imgs, time, smea
   // Step 2: Use festivalActors Row 2 col 0..1 (crimson) / col 2..3 (teal) if loaded, else crisp pixel diamond/swallow kite!
   const drawX = Math.round(kiteX);
   const drawY = Math.round(kiteY);
-  const tilt = Math.sin(time * 3.8 + (isPoppy ? 0 : 1.4)) * 0.12;
+  const tilt = Number.isFinite(bankAngle) ? bankAngle : Math.sin(time * 3.8 + (isPoppy ? 0 : 1.4)) * 0.12;
   ctx.translate(drawX, drawY);
   ctx.rotate(tilt);
 
@@ -1014,6 +1246,154 @@ function drawDiamondKite(ctx, kiteX, kiteY, tailKnots, isPoppy, imgs, time, smea
     ctx.fillStyle = "#fad672";
     ctx.fillRect(-2, -3, 5, 4);
   }
+  ctx.restore();
+}
+
+function drawAnimatedStormCrow(ctx, state, drawPixelText, imgs, time) {
+  // Hand-animated 16-bit articulated storm crow with full wingbeat cycle, hinged beak CAW, dive-tuck & tail rudder!
+  if (state.beat !== 3) return;
+  if (Array.isArray(state.crowFeathers)) {
+    for (const ft of state.crowFeathers) {
+      ctx.globalAlpha = Math.max(0, 1 - ft.life / ft.maxLife);
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(Math.round(ft.x), Math.round(ft.y), 4, 2);
+      ctx.fillStyle = "#4c4d66";
+      ctx.fillRect(Math.round(ft.x + 1), Math.round(ft.y), 2, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const cx = Math.round(state.crowX);
+  const cy = Math.round(state.crowY);
+  if (state.crowState === "caw") {
+    // Draw the EXACT curved quadratic Bezier dive trajectory the crow will swoop along!
+    ctx.save();
+    ctx.strokeStyle = "rgba(250, 214, 114, 0.65)";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(state.crowStartX, state.crowStartY);
+    ctx.quadraticCurveTo(state.crowCtrlX, state.crowCtrlY, state.crowEndX, state.crowEndY);
+    ctx.stroke();
+    ctx.restore();
+    if (drawPixelText) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(cx - 18, cy - 26, 26, 10);
+      ctx.strokeStyle = "#fad672";
+      ctx.strokeRect(cx - 17.5, cy - 25.5, 25, 9);
+      drawPixelText(ctx, cx - 14, cy - 23, "CAW!", "#fad672", "#1b1224");
+    }
+    drawOutlinedEmote15x(ctx, imgs?.emotes, 3, cx + 10, cy - 36);
+  }
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  const flyingRight = (state.crowVx || 0) > 6;
+  if (flyingRight) ctx.scale(-1, 1);
+  ctx.rotate(flyingRight ? -(state.crowAngle || 0) : (state.crowAngle || 0));
+
+  if (state.crowState === "swoop") {
+    // Crisp high-speed air-smear ribbons trailing behind the sleek diving crow!
+    ctx.strokeStyle = "rgba(255, 244, 226, 0.85)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(10, -6); ctx.lineTo(28, -3);
+    ctx.moveTo(12, 3); ctx.lineTo(30, 5);
+    ctx.stroke();
+  }
+
+  const wingWave = Math.sin(state.crowWingPhase || time * 9);
+  const isSwoop = state.crowState === "swoop";
+  const isCaw = state.crowState === "caw";
+  const wingLiftY = isSwoop ? -2 : isCaw ? -11 - Math.abs(wingWave) * 3 : wingWave * 11;
+  const wingSweepX = isSwoop ? 12 : isCaw ? 3 : 5;
+  const tailFan = isCaw ? 4 : Math.round(wingWave * 2);
+
+  // Far back wing (darker plum-indigo for clean 3D silhouette separation!)
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(0, -1);
+  ctx.lineTo(wingSweepX + 3, wingLiftY - 4);
+  ctx.lineTo(10, wingLiftY + 2);
+  ctx.lineTo(3, 1);
+  ctx.closePath();
+  ctx.fill();
+
+  // Articulated forked tail feathers
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(7, -1);
+  ctx.lineTo(17, -4 - tailFan * 0.5);
+  ctx.lineTo(14, 0);
+  ctx.lineTo(18, 4 + tailFan * 0.5);
+  ctx.lineTo(6, 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#4c4d66";
+  ctx.fillRect(9, -1, 5, 2);
+
+  // Torso body (outlined #1b1224 -> deep plum #2c1b33 -> slate rim #4c4d66)
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 10, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#2c1b33";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 8.5, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#4c4d66";
+  ctx.fillRect(-5, -3, 8, 2);
+
+  // Head & animated hinged beak opening wide on CAW!
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.arc(-8, -2, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#2c1b33";
+  ctx.beginPath();
+  ctx.arc(-8, -2, 4, 0, Math.PI * 2);
+  ctx.fill();
+  const beakOpen = isCaw ? 3 + Math.round(Math.abs(Math.sin(time * 24)) * 2) : 0;
+  ctx.fillStyle = "#fad672";
+  ctx.beginPath();
+  ctx.moveTo(-11, -3);
+  ctx.lineTo(-17, -2 - beakOpen * 0.5);
+  ctx.lineTo(-11, -1);
+  ctx.closePath();
+  ctx.fill();
+  if (beakOpen > 0) {
+    ctx.fillStyle = "#d83e3b";
+    ctx.fillRect(-14, -2, 3, beakOpen);
+    ctx.fillStyle = "#e59638";
+    ctx.beginPath();
+    ctx.moveTo(-11, -1);
+    ctx.lineTo(-16, beakOpen);
+    ctx.lineTo(-11, 1);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Fierce golden glint eye (flares during stalk & caw!)
+  ctx.fillStyle = isCaw || state.crowState === "stalk" || isSwoop ? "#fad672" : "#fff4e2";
+  ctx.fillRect(-10, -4, 2, 2);
+
+  // Near foreground articulated flapping wing with scalloped primary feathers
+  ctx.fillStyle = "#1b1224";
+  ctx.beginPath();
+  ctx.moveTo(-3, -1);
+  ctx.lineTo(wingSweepX, wingLiftY - 2);
+  ctx.lineTo(wingSweepX + 9, wingLiftY + (isSwoop ? 1 : 4));
+  ctx.lineTo(6, 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#4c4d66";
+  ctx.beginPath();
+  ctx.moveTo(-1, -1);
+  ctx.lineTo(wingSweepX, wingLiftY);
+  ctx.lineTo(wingSweepX + 6, wingLiftY + (isSwoop ? 1 : 3));
+  ctx.lineTo(4, 1);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.restore();
 }
 
@@ -1222,63 +1602,12 @@ export function drawKiteChapter(
     }
   }
 
-  // Step 6: Draw Both Kites + 5-Ribbon Tails!
-  drawDiamondKite(ctx, state.heroKiteX, state.heroKiteY, state.heroTail, false, imgs, time, 0);
-  drawDiamondKite(ctx, state.poppyKiteX, state.poppyKiteY, state.poppyTail, true, imgs, time, state.tugSmearTimer);
+  // Step 6: Draw Both Kites + Velocity-Banked Tilt + 5-Ribbon Tails!
+  drawDiamondKite(ctx, state.heroKiteX, state.heroKiteY, state.heroTail, false, imgs, time, 0, state.heroKiteAngle);
+  drawDiamondKite(ctx, state.poppyKiteX, state.poppyKiteY, state.poppyTail, true, imgs, time, state.tugSmearTimer, state.poppyKiteAngle);
 
-  // Step 7: Stage 3 Storm-Crow (0.8s "CAW!" telegraph + dashed lane cue + horizontal swoop!)
-  if (state.beat === 3 && state.crowState !== "idle") {
-    const cx = Math.round(state.crowX);
-    const cy = Math.round(state.crowY);
-    if (state.crowState === "caw") {
-      // L1 altitude lane telegraph before swoop
-      ctx.save();
-      ctx.strokeStyle = "rgba(250, 214, 114, 0.55)";
-      ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      ctx.moveTo(148, cy);
-      ctx.lineTo(432, cy);
-      ctx.stroke();
-      ctx.restore();
-      if (drawPixelText) {
-        ctx.fillStyle = "#1b1224";
-        ctx.fillRect(cx - 18, cy - 22, 24, 10);
-        ctx.strokeStyle = "#fad672";
-        ctx.strokeRect(cx - 17.5, cy - 21.5, 23, 9);
-        drawPixelText(ctx, cx - 14, cy - 19, "CAW!", "#fad672", "#1b1224");
-      }
-      drawOutlinedEmote15x(ctx, imgs?.emotes, 3, cx + 8, cy - 34);
-    }
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    if (state.crowState === "swoop") {
-      // Crisp wind-smear lines trailing behind the left-diving crow (on its right/+X tail side)!
-      ctx.strokeStyle = "#fff4e2";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(10, -5);
-      ctx.lineTo(26, -2);
-      ctx.moveTo(12, 4);
-      ctx.lineTo(28, 2);
-      ctx.stroke();
-    }
-    if (imgs?.festivalActors) {
-      // Flip horizontally because festivalActors crow (Row 1 col 4..7) is drawn facing +X right, while it flies -X left!
-      ctx.scale(-1, 1);
-      const crowCol =
-        state.crowState === "caw" ? 6 : state.crowState === "swoop" ? 7 : 4 + (Math.floor(time * 8) % 2);
-      ctx.drawImage(imgs.festivalActors, crowCol * 48, 1 * 48, 48, 48, -24, -24, 48, 48);
-    } else {
-      const flap = Math.round(Math.sin(time * 16) * 4);
-      ctx.fillStyle = "#1b1224";
-      ctx.fillRect(-9, -4, 18, 8);
-      ctx.fillRect(-4, -8 - flap, 9, 6);
-      ctx.fillStyle = "#fad672";
-      ctx.fillRect(-13, -2, 5, 3);
-    }
-    ctx.restore();
-  }
+  // Step 7: Stage 3 Smart Animated Storm-Crow (wingbeat, dive-tuck, hinged beak CAW & curved arc preview!)
+  drawAnimatedStormCrow(ctx, state, drawPixelText, imgs, time);
 
   // Step 8: Draw Poppy & R. on the Sunset Ridge (Backlight Rims + CoupleDuet / InteractExt Poses!)
   const lightCount = (helpersLightCount(state) || 0);

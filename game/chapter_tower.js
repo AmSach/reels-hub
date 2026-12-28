@@ -733,19 +733,24 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
       state.summitDuetBlend = 0;
 
       if (state.hy > BALCONY_SUMMIT_Y + 8) {
-        // Real ledge-by-ledge jump climb for R. onto the summit (zero teleport!)
+        // Real ledge-by-ledge jump climb for R. onto the summit (latch jump target until landing!).
         const prevHy = state.hy;
         state.hJumpCd = Math.max(0, (state.hJumpCd || 0) - dt);
         let wpX = 244;
         let wpY = BALCONY_SUMMIT_Y;
-        if (state.hy > 322) { wpX = 160; wpY = 316; }
-        else if (state.hy > 270) { wpX = 276; wpY = 264; }
-        else if (state.hy > 218) { wpX = 180; wpY = 212; }
+        if (!state.hOnGround && Number.isFinite(state.hJumpGoalX)) {
+          wpX = state.hJumpGoalX;
+          wpY = state.hJumpGoalY;
+        } else if (state.hy > 322) { wpX = 170; wpY = 316; }
+        else if (state.hy > 270) { wpX = 264; wpY = 264; }
+        else if (state.hy > 218) { wpX = 186; wpY = 212; }
         const dxW = wpX - state.hx;
         const dirW = dxW >= 0 ? 1 : -1;
-        state.hvx = dirW * Math.min(116, Math.max(58, Math.abs(dxW) * 2.2));
+        state.hvx = dirW * Math.min(132, Math.max(58, Math.abs(dxW) * 2.2));
         if (state.hOnGround && state.hJumpCd <= 0 && (state.hy - wpY) >= 18) {
-          state.hvy = -Math.min(262, Math.max(210, Math.sqrt(2 * 540 * ((state.hy - wpY) + 12))));
+          state.hvy = -Math.min(286, Math.max(216, Math.sqrt(2 * 540 * ((state.hy - wpY) + 18))));
+          state.hJumpGoalX = wpX;
+          state.hJumpGoalY = wpY;
           state.hOnGround = false;
           state.hJumpCd = 0.36;
         }
@@ -764,6 +769,7 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
           }
         }
         if (state.hy > BASE_COURTYARD_Y) { state.hy = BASE_COURTYARD_Y; state.hvy = 0; state.hOnGround = true; }
+        if (state.hOnGround) { state.hJumpGoalX = null; state.hJumpGoalY = null; }
         if (Math.abs(state.hvx) > 4 && state.hOnGround) state.hWalkPhase = (state.hWalkPhase || 0) + (Math.abs(state.hvx) / 14) * dt;
         state.hFacing = dirW;
       } else {
@@ -1215,7 +1221,11 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
 
     let goalX = state.hx;
     let goalY = state.hy;
-    if (wantElevator) {
+    // Latch active mid-air jump target until landing so crossing a floor Y threshold never reverses him mid-flight!
+    if (!state.hOnGround && Number.isFinite(state.hJumpGoalX)) {
+      goalX = state.hJumpGoalX;
+      goalY = state.hJumpGoalY;
+    } else if (wantElevator) {
       goalX = FLOOR3_LIFT_RAIL.x;
       goalY = state.liftY;
     } else if (wantBoostSpot1) {
@@ -1234,67 +1244,75 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
       if (state.hStrolling) {
         goalX = Math.max(54, Math.min(426, state.px + (state.hSide || -1) * 44));
         goalY = state.py;
-        // Full 4-floor waypoint recovery planner so R. climbs back smartly using real jumps, ropes & lift!
-        if (state.py < state.hy - 32) {
+        // Full 4-floor edge-to-edge waypoint planner (walks to takeoff edge before jumping across gaps/gears!).
+        if (state.py < state.hy - 28) {
           if (state.hy > 1130) {
-            goalX = 132; goalY = 1126;
+            goalX = 122; goalY = 1126;
           } else if (state.hy > 1084 && state.hy <= 1130) {
-            goalX = 256; goalY = 1076;
+            goalX = state.hx < 156 ? 166 : 226; goalY = state.hx < 156 ? 1126 : 1076;
           } else if (state.rope1Dropped && (state.rope1Unroll || 0) >= 0.9 && state.hy >= 1066 && state.hy <= 1084) {
             goalX = 270; goalY = 1076;
-            if (Math.abs(state.hx - 270) < 16 && !state.heroClimb) {
+            if (Math.abs(state.hx - 270) < 18 && !state.heroClimb) {
               state.heroClimb = { ropeX: 270, fromY: 1076, toY: 972, t: 0, duration: 1.05 };
             }
-          } else if (state.hy >= 960 && state.hy <= 984) {
-            goalX = 310; goalY = FLOOR2_DECK_Y;
-          } else if (state.hy > 862 && state.hy <= 920) {
+          } else if (state.hy > 918 && state.hy <= 982) {
+            goalX = 298; goalY = FLOOR2_DECK_Y;
+          } else if (state.hy > 860 && state.hy <= 918) {
+            // Walk directly beneath Gear A so R. lands cleanly on its moving brass crown (y=850).
             goalX = 172; goalY = 850;
-          } else if (state.hy > 806 && state.hy <= 862) {
-            goalX = 304; goalY = 794;
-          } else if (state.hy > 750 && state.hy <= 806) {
-            goalX = 136; goalY = 744;
+          } else if (state.hy > 804 && state.hy <= 860) {
+            // Step to Gear A's right lip (x=192) before leaping cleanly across to Gear B (x=304, y=794)!
+            goalX = state.hx < 184 ? 192 : 300; goalY = state.hx < 184 ? 850 : 794;
+          } else if (state.hy > 750 && state.hy <= 804) {
+            // Step to Gear B's left lip (x=280) before leaping cleanly onto the Floor 2 upper boost deck (x=184, y=744)!
+            goalX = state.hx > 286 ? 280 : 182; goalY = state.hx > 286 ? 794 : 744;
           } else if (state.rope2Dropped && (state.rope2Unroll || 0) >= 0.9 && state.hy >= 734 && state.hy <= 750) {
             goalX = 132; goalY = 744;
-            if (Math.abs(state.hx - 132) < 16 && !state.heroClimb) {
+            if (Math.abs(state.hx - 132) < 18 && !state.heroClimb) {
               state.heroClimb = { ropeX: 132, fromY: 744, toY: FLOOR3_CLOCK_DECK_Y, t: 0, duration: 1.05 };
             }
           } else if (state.hy <= FLOOR4_BELFRY_DECK_Y + 6 && state.hy > BALCONY_SUMMIT_Y + 8) {
-            if (state.hy > 322) { goalX = 160; goalY = 316; }
-            else if (state.hy > 270) { goalX = 276; goalY = 264; }
-            else if (state.hy > 218) { goalX = 180; goalY = 212; }
+            if (state.hy > 322) { goalX = 170; goalY = 316; }
+            else if (state.hy > 270) { goalX = 264; goalY = 264; }
+            else if (state.hy > 218) { goalX = 186; goalY = 212; }
             else { goalX = 244; goalY = BALCONY_SUMMIT_Y; }
           }
         }
       }
     }
 
-    // ZERO invisible mid-air rope teleports! R. climbs ONLY real stepping stones & rides the real elevator!
+    // Real second-player physics with crisp human double-jump/dash reach across gears & ledges (zero teleports!).
     {
       const dxGoal = goalX - state.hx;
       const moveDirH = dxGoal >= 0 ? 1 : -1;
-      const desiredHvx = Math.abs(dxGoal) > 8 ? moveDirH * Math.min(110, Math.max(56, Math.abs(dxGoal) * 1.9)) : 0;
-      state.hvx += (desiredHvx - (state.hvx || 0)) * Math.min(1, dt * (state.hOnGround ? 10 : 4));
+      const airMaxSpeed = 164;
+      const groundMaxSpeed = 128;
+      const maxSpd = state.hOnGround ? groundMaxSpeed : airMaxSpeed;
+      const desiredHvx = Math.abs(dxGoal) > 6 ? moveDirH * Math.min(maxSpd, Math.max(64, Math.abs(dxGoal) * 2.1)) : 0;
+      state.hvx += (desiredHvx - (state.hvx || 0)) * Math.min(1, dt * (state.hOnGround ? 12 : 6.5));
       if (Math.abs(state.hvx) < 2 && desiredHvx === 0) state.hvx = 0;
 
-      // Real platforming jump planning capped to Poppy's human jump height (~63px max, NEVER launches through ceilings!).
+      // Real platforming jump planning matched to Poppy's true tower jump reach (<= 66px vertical, <= 165px horizontal!).
       if (state.hOnGround && state.hJumpCd <= 0) {
         const curLedge = findSupportingTowerLedge(state.hx, state.hy);
-        const nearEdge = curLedge && ((moveDirH > 0 && state.hx >= curLedge.x + curLedge.w - 16) || (moveDirH < 0 && state.hx <= curLedge.x + 16));
+        const nearEdge = curLedge && ((moveDirH > 0 && state.hx >= curLedge.x + curLedge.w - 18) || (moveDirH < 0 && state.hx <= curLedge.x + 18));
         const verticalStep = state.hy - goalY;
-        const reachableClimb = verticalStep >= 18 && verticalStep <= 62 && Math.abs(dxGoal) <= 130;
-        const shouldHopLift = wantElevator && Math.abs(state.hx - FLOOR3_LIFT_RAIL.x) < 42 && Math.abs(state.liftY - state.hy) < 38;
+        const reachableClimb = verticalStep >= 18 && verticalStep <= 66 && Math.abs(dxGoal) <= 165;
+        const shouldHopLift = wantElevator && Math.abs(state.hx - FLOOR3_LIFT_RAIL.x) < 52 && Math.abs(state.liftY - state.hy) < 46;
         if (shouldHopLift) {
           state.hRidingLift = true;
           state.hy = state.liftY;
           state.hvy = 0;
           state.hOnGround = true;
           pushTowerSparks(state, state.hx, state.hy, 5, ["#fad672", "#fff4e2"]);
-        } else if (reachableClimb || (nearEdge && verticalStep >= -24 && verticalStep <= 62 && Math.abs(dxGoal) > 16)) {
-          const dyClimb = Math.max(24, Math.min(62, verticalStep));
-          state.hvy = -Math.min(266, Math.max(204, Math.sqrt(2 * 540 * (dyClimb + 12))));
-          state.hvx = moveDirH * Math.min(118, Math.max(70, Math.abs(dxGoal) * 1.4));
+        } else if (reachableClimb || (nearEdge && verticalStep >= -24 && verticalStep <= 66 && Math.abs(dxGoal) > 14)) {
+          const dyClimb = Math.max(28, Math.min(68, verticalStep));
+          state.hvy = -Math.min(298, Math.max(216, Math.sqrt(2 * 540 * (dyClimb + 18))));
+          state.hvx = moveDirH * Math.min(airMaxSpeed, Math.max(82, Math.abs(dxGoal) * 1.65));
+          state.hJumpGoalX = goalX;
+          state.hJumpGoalY = goalY;
           state.hOnGround = false;
-          state.hJumpCd = 0.45;
+          state.hJumpCd = 0.36;
           pushTowerSparks(state, state.hx, state.hy, 4, ["#d9a86c", "#fff4e2"]);
         }
       }
@@ -1339,6 +1357,10 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
         state.hy = BASE_COURTYARD_Y;
         state.hvy = 0;
         state.hOnGround = true;
+      }
+      if (state.hOnGround) {
+        state.hJumpGoalX = null;
+        state.hJumpGoalY = null;
       }
       if (Math.abs(state.hvx) > 4 && state.hOnGround) {
         state.hWalkPhase = (state.hWalkPhase || 0) + (Math.abs(state.hvx) / 14.0) * dt;

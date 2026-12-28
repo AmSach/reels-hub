@@ -277,14 +277,17 @@ export function startRainDance(rd, player, heroX) {
   state.targetGlideX = 0;
   state.emoteCol = 2;
   state.emoteTimer = 1.8;
-  state.poppyLine = "Oh great, rain. Sorry, just got your shoe.";
-  state.poppyLineTimer = 1.45;
-  state.heroLine = "Shoes are already wet anyway. Come on, wait it out here with me.";
-  state.heroLineTimer = 3.1;
-  state.popupText = "UNDER ONE UMBRELLA";
+  state.introStepX = -22;
+  state.introLetterbox = 0;
+  state.introBeatStage = 0;
+  state.poppyLine = "";
+  state.poppyLineTimer = 0;
+  state.heroLine = "Rain's not letting up anytime soon.";
+  state.heroLineTimer = 2.0;
+  state.popupText = "";
   state.popupColor = "#fad672";
-  state.popupTimer = 1.5;
-  state.hudTitle = "UMBRELLA WALTZ - VERSE 1/3";
+  state.popupTimer = 0;
+  state.hudTitle = "";
   state.hudProgress = 0;
   state.signatureFired = false;
   state.effortCelebrated = false;
@@ -665,13 +668,65 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
     rd.phaseTimer = 0;
   }
 
-  // Step 4: Advance active state machine (intro -> verse <-> breather / stumble -> finale).
+  // Step 4: Advance active state machine (mood-setting intro -> verse <-> breather / stumble -> finale).
   if (rd.phase === "intro") {
-    if (rd.phaseTimer < clampedDt * 1.5) {
+    const t = rd.phaseTimer;
+    // Soft cubic letterbox bars glide in, hold across the quiet invitation, then open gracefully into Verse 1!
+    if (t < 0.7) {
+      rd.introLetterbox = 1 - Math.pow(1 - t / 0.7, 3);
+    } else if (t > 5.0) {
+      const rem = Math.max(0, (5.8 - t) / 0.8);
+      rd.introLetterbox = rem * rem * (3 - 2 * rem);
+    } else {
+      rd.introLetterbox = 1;
+    }
+
+    if (t < clampedDt * 1.5) {
       audio?.playUmbrellaOpen?.();
       audio?.playSplash?.();
+      helpers?.onZoom?.(0.08, 4.8, rd.centerX, rd.groundY - 22);
+      addPuddleRipple(rd, "center", "#fad672", 34);
     }
-    if (rd.phaseTimer >= 3.1) {
+    if (t >= 2.0 && (rd.introBeatStage || 0) < 1) {
+      rd.introBeatStage = 1;
+      rd.heroLine = "";
+      rd.heroLineTimer = 0;
+      rd.poppyLine = "Good. Means we've got time for one song.";
+      rd.poppyLineTimer = 1.9;
+      rd.emoteCol = 2;
+      rd.emoteTimer = 1.6;
+      addPuddleRipple(rd, "west", "#f8bcc8", 22);
+      addPuddleRipple(rd, "east", "#f8bcc8", 22);
+      audio?.playNoteRing?.(1);
+    }
+    if (t >= 3.9 && (rd.introBeatStage || 0) < 2) {
+      rd.introBeatStage = 2;
+      rd.poppyLine = "";
+      rd.poppyLineTimer = 0;
+      rd.heroLine = "Just try not to step on my shoes.";
+      rd.heroLineTimer = 1.9;
+      rd.emoteCol = 0;
+      rd.emoteTimer = 1.7;
+      rd.notes = rd.notes || [];
+      for (let i = 0; i < 3; i++) {
+        rd.notes.push({
+          worldX: rd.centerX + (i - 1) * 14,
+          worldY: rd.groundY - 40 - i * 4,
+          vx: (i - 1) * 8,
+          vy: -16 - i * 3,
+          life: 0,
+          maxLife: 1.4,
+          color: i % 2 === 0 ? "#fad672" : "#f8bcc8",
+        });
+      }
+      audio?.playNoteRing?.(3);
+    }
+    // Gentle sway / lead-in toward center puddles during the final second before beat 1 drops.
+    if (t >= 5.0) {
+      rd.targetGlideX = 0;
+    }
+    if (t >= 5.8) {
+      rd.introLetterbox = 0;
       rd.phase = "verse";
       rd.phaseTimer = 0;
       rd.watchdogTimer = 0;
@@ -679,6 +734,10 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
       rd.beatClock = 0;
       rd.beatResolved = false;
       rd.hudTitle = "UMBRELLA WALTZ - VERSE 1/3";
+      rd.popupText = "FOLLOW THE GLOWING PUDDLES";
+      rd.popupColor = "#fad672";
+      rd.popupTimer = 1.6;
+      audio?.playPedestal?.(0);
     }
     return;
   }
@@ -1103,8 +1162,22 @@ export function drawRainDance(
   }
   ctx.globalAlpha = 1;
 
-  // Step 5: Draw compact verse beat dots high in the open sky so they NEVER overlap the umbrella!
+  // Step 5: Draw soft cinematic letterbox bars during the mood-setting intro, or compact verse beat dots during play!
   const centerScreenX = Math.round(rd.centerX - camX);
+  if (rd.phase === "intro" && (rd.introLetterbox || 0) > 0.01) {
+    const lbH = Math.round(Math.min(1, rd.introLetterbox) * 14);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(0, 0, wVal, lbH);
+    ctx.fillRect(0, 270 - lbH, wVal, lbH);
+    if (typeof drawPixelText === "function" && lbH >= 10) {
+      const cap = "UNDER ONE UMBRELLA";
+      drawPixelText(ctx, Math.round(wVal * 0.5 - cap.length * 2), 4, cap, "#fad672", "#1b1224");
+      if (rd.phaseTimer >= 1.8) {
+        const sk = "[E] BEGIN";
+        drawPixelText(ctx, wVal - sk.length * 4 - 8, 261, sk, "#fce4bc", "#1b1224");
+      }
+    }
+  }
   if (rd.phase === "verse" && typeof drawPixelText === "function") {
     const verseSpec = VERSE_CHOREOGRAPHY[rd.verseIndex];
     const totalDots = verseSpec.steps.length;

@@ -6,7 +6,14 @@
 //   - One-shot procedural audio cues per shot and polite [E / SPACE] SKIP after 2.2s
 //   - Persisted in runtime.stats.memory.bridgesSeen so no bridge ever replays uninvited.
 
-import { groundYAt } from "./level.js";
+import {
+  CRUMBLING_BRIDGES,
+  FOREVER_PIER_X0,
+  FOREVER_PIER_X1,
+  groundYAt,
+  waterZoneAt,
+} from "./level.js";
+import { resolveSupportSurface } from "./physics_guard.js";
 import {
   createKiteEntity,
   createWindField,
@@ -14,6 +21,18 @@ import {
   stepKiteEntity,
   stepWindField,
 } from "./world_entities.js";
+
+const PIER_DECK_RANGE = { x0: FOREVER_PIER_X0, x1: FOREVER_PIER_X1, y: 192 };
+
+function getBridgeSupport(worldX, refY = 192) {
+  // Step 1: Single ground/pier/bridge/water resolver so no story bridge actor ever floats dry over water or void.
+  return resolveSupportSurface(worldX, refY, groundYAt, waterZoneAt, PIER_DECK_RANGE, CRUMBLING_BRIDGES);
+}
+
+function isDryOrPier(worldX, refY = 192) {
+  const sup = getBridgeSupport(worldX, refY);
+  return sup.kind === "ground" || sup.kind === "pier";
+}
 
 const BRIDGE_PALETTE = {
   inkDeep: "#1b1224",
@@ -159,7 +178,7 @@ export const STORY_BRIDGES = [
     bridgeGroup: "BR-02",
     title: "ROTTEN CANYON TIMBERS",
     minX: 3384,
-    maxX: 3422,
+    maxX: 3418,
     heroX: 3398,
     heroY: 192,
     heroFacing: 1,
@@ -820,42 +839,51 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
     const camXNow = typeof runtime.camX === "number" ? runtime.camX : null;
     const isOnScreen = (hx) => camXNow === null || (hx >= camXNow - 36 && hx <= camXNow + vw + 36);
     let liveHeroX = null;
+    let liveHeroY = null;
+    let liveHeroInWater = false;
+    const captureLiveHero = (hx, hy, inWaterFlag = false) => {
+      liveHeroX = hx;
+      liveHeroY = Number.isFinite(hy) ? hy : null;
+      liveHeroInWater = Boolean(inWaterFlag);
+    };
     const cRain = Array.isArray(runtime.cameos) ? runtime.cameos.find((cm) => cm.id === "c-rain" && cm.active) : null;
     if (cRain && playerX >= 7950 && playerX <= 8340 && isOnScreen(cRain.curX ?? cRain.x)) {
-      liveHeroX = cRain.curX ?? cRain.x;
+      captureLiveHero(cRain.curX ?? cRain.x, cRain.curY ?? cRain.y, false);
     } else if (runtime.companionEntity?.active && Math.abs(runtime.companionEntity.x - playerX) < 380 && isOnScreen(runtime.companionEntity.x)) {
-      liveHeroX = runtime.companionEntity.x;
+      captureLiveHero(runtime.companionEntity.x, runtime.companionEntity.y, runtime.companionEntity.inWater);
     } else if (runtime.openingHost?.active && Math.abs(runtime.openingHost.x - playerX) < 360 && isOnScreen(runtime.openingHost.x)) {
-      liveHeroX = runtime.openingHost.x;
+      captureLiveHero(runtime.openingHost.x, runtime.openingHost.y, false);
     } else {
       const activeCameo = Array.isArray(runtime.cameos)
         ? runtime.cameos.find((cm) => cm.active && Math.abs((cm.curX ?? cm.x) - playerX) < 320 && isOnScreen(cm.curX ?? cm.x))
         : null;
       if (activeCameo) {
-        liveHeroX = activeCameo.curX ?? activeCameo.x;
+        captureLiveHero(activeCameo.curX ?? activeCameo.x, activeCameo.curY ?? activeCameo.y, false);
       } else if (runtime.coopMoments?.handHold?.active && Math.abs(runtime.coopMoments.handHold.heroX - playerX) < 260 && isOnScreen(runtime.coopMoments.handHold.heroX)) {
-        liveHeroX = runtime.coopMoments.handHold.heroX;
+        captureLiveHero(runtime.coopMoments.handHold.heroX, runtime.coopMoments.handHold.heroY, false);
       } else if (runtime.coopMoments?.bridge?.done && !runtime.coopMoments.bridge.exited && Math.abs(runtime.coopMoments.bridge.heroX - playerX) < 260 && isOnScreen(runtime.coopMoments.bridge.heroX)) {
-        liveHeroX = runtime.coopMoments.bridge.heroX;
+        captureLiveHero(runtime.coopMoments.bridge.heroX, 192, false);
       } else if (runtime.coopMoments?.tea?.done && !runtime.coopMoments.tea.exited && Math.abs(runtime.coopMoments.tea.heroX - playerX) < 260 && isOnScreen(runtime.coopMoments.tea.heroX)) {
-        liveHeroX = runtime.coopMoments.tea.heroX;
+        captureLiveHero(runtime.coopMoments.tea.heroX, 192, false);
       }
     }
 
-    // If R. wasn't already visible on screen, spawn him strictly outside the nearest grounded viewport edge!
-    // (BR-04b spawns just inside the west Bamboo gate so R. walks visibly into frame in ~1.2s!)
+    // Clamp spawn/arrival strictly onto verified dry land, pier deck, or true swimming water (NEVER dry mid-air!).
     let startHeroX = liveHeroX ?? targetMeetX;
-    // Keep R. smoothly arriving from a nearby visible margin instead of starting 220px off-screen (zero dead wait!).
     if (liveHeroX !== null && Math.abs(liveHeroX - targetMeetX) > 135) {
       const sideDir = liveHeroX < targetMeetX ? -1 : 1;
       const closerX = targetMeetX + sideDir * 96;
-      startHeroX = groundYAt(closerX) !== null ? closerX : liveHeroX;
+      if (isDryOrPier(closerX, definition.heroY)) startHeroX = closerX;
     }
     const isDuetShot0 = Boolean(firstShot.duetOwnsPoppy);
     if (isDuetShot0) {
-      startHeroX = targetMeetX;
-    } else if (definition.propKind === "firefly_street_ignite" && liveHeroX === null) {
-      startHeroX = Math.max(6520, (camXNow ?? 6430) - 24);
+      startHeroX = isDryOrPier(targetMeetX, definition.heroY) ? targetMeetX : definition.heroX;
+    } else if (definition.propKind === "firefly_street_ignite" && (liveHeroX === null || !isDryOrPier(liveHeroX, definition.heroY))) {
+      // Strictly stay on Bamboo east bank (>= 6542), NEVER spawn at 6520 over Jade Pool water!
+      const rawBambooX = Math.max(6542, (camXNow ?? 6490) + 18);
+      startHeroX = isDryOrPier(rawBambooX, definition.heroY) ? rawBambooX : 6562;
+      liveHeroY = null;
+      liveHeroInWater = false;
     } else if (liveHeroX === null && camXNow !== null) {
       const leftBase = Math.round(camXNow - 28);
       const rightBase = Math.round(camXNow + vw + 28);
@@ -863,15 +891,33 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
       const findEdge = (fromRight) => {
         for (let off = 0; off <= 120; off += 12) {
           const cand = fromRight ? (rightBase + off) : Math.max(20, leftBase - off);
-          if (Math.abs(cand - targetMeetX) <= 145 && groundYAt(cand) !== null) return cand;
+          if (Math.abs(cand - targetMeetX) <= 145 && isDryOrPier(cand, definition.heroY)) return cand;
         }
         return null;
       };
       const picked = findEdge(preferRight) ?? findEdge(!preferRight);
       if (picked !== null) startHeroX = picked;
-      else startHeroX = targetMeetX;
+      else startHeroX = isDryOrPier(targetMeetX, definition.heroY) ? targetMeetX : definition.heroX;
     }
-    const groundedY = groundYAt(startHeroX) ?? definition.heroY;
+    // Check real surface underneath startHeroX so R. NEVER gets assigned heroY=192 over water or empty sky!
+    let startSupport = getBridgeSupport(startHeroX, liveHeroY ?? definition.heroY);
+    if (startSupport.kind === "void" || (startSupport.kind === "water" && liveHeroX === null)) {
+      // Find nearest verified dry bank/pier near targetMeetX.
+      let dryFallback = targetMeetX;
+      for (let off = 0; off <= 120; off += 6) {
+        if (isDryOrPier(targetMeetX + off, definition.heroY)) { dryFallback = targetMeetX + off; break; }
+        if (isDryOrPier(targetMeetX - off, definition.heroY)) { dryFallback = targetMeetX - off; break; }
+      }
+      startHeroX = dryFallback;
+      startSupport = getBridgeSupport(startHeroX, definition.heroY);
+      liveHeroY = null;
+      liveHeroInWater = false;
+    }
+    const startInWater = startSupport.kind === "water";
+    const startOnGround = !startInWater && (startSupport.y !== null) && (!Number.isFinite(liveHeroY) || liveHeroY >= startSupport.y - 2);
+    const groundedY = startInWater
+      ? (startSupport.surfaceY + 4)
+      : (startOnGround ? startSupport.y : Math.min(liveHeroY, startSupport.y ?? definition.heroY));
     // Never force R. to march off-screen and delete himself after a story bridge!
     // Hand his exact (x, y) directly back to the persistent valley companion entity instead.
     const isOutroWalkOff = false;
@@ -891,7 +937,9 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
       heroX: startHeroX,
       heroY: groundedY,
       heroVy: 0,
-      heroOnGround: true,
+      heroOnGround: startOnGround,
+      heroInWater: startInWater,
+      heroWaterSurfaceY: startInWater ? startSupport.surfaceY : null,
       heroFacing: firstShot.heroFacing ?? definition.heroFacing,
       heroFrame: firstShot.heroFrame ?? 0,
       heroWalking: false,
@@ -1113,30 +1161,80 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
     const inOutroSeparate = outroTimeLeft < 0.78;
     const wantDuet = Boolean(activeShot.duetOwnsPoppy && !inOutroSeparate && (!player || Math.abs(candidateHeroX - player.x) <= 28));
     bridgeState.duetBlend = Math.max(0, Math.min(1, (bridgeState.duetBlend || 0) + (wantDuet ? safeDelta / 0.34 : -safeDelta / 0.32)));
-    // Keep R. cleanly >= 28px clear of Poppy when NOT blending into a duet pose or sharing the red umbrella!
+    // Keep R. cleanly >= 28px clear of Poppy ONLY when the pushed spot stays on real dry ground/pier!
     if (bridgeState.propKind !== "red_umbrella_open" && !activeShot.duetOwnsPoppy && !wantDuet && (bridgeState.duetBlend || 0) < 0.1 && player && Math.abs(candidateHeroX - player.x) < 28) {
       const curSide = previousHeroX <= player.x ? -1 : 1;
-      const clampedX = curSide < 0 ? Math.min(candidateHeroX, player.x - 28) : Math.max(candidateHeroX, player.x + 28);
-      candidateHeroX = previousHeroX + Math.sign(clampedX - previousHeroX) * Math.min(Math.abs(clampedX - previousHeroX), 92 * safeDelta);
+      const clampedSameSide = curSide < 0 ? Math.min(candidateHeroX, player.x - 28) : Math.max(candidateHeroX, player.x + 28);
+      const clampedOtherSide = curSide < 0 ? Math.max(candidateHeroX, player.x + 28) : Math.min(candidateHeroX, player.x - 28);
+      let safeClamped = previousHeroX;
+      if (isDryOrPier(clampedSameSide, bridgeState.heroY)) safeClamped = clampedSameSide;
+      else if (isDryOrPier(clampedOtherSide, bridgeState.heroY)) safeClamped = clampedOtherSide;
+      else safeClamped = isDryOrPier(candidateHeroX, bridgeState.heroY) ? candidateHeroX : previousHeroX;
+      candidateHeroX = previousHeroX + Math.sign(safeClamped - previousHeroX) * Math.min(Math.abs(safeClamped - previousHeroX), 112 * safeDelta);
     }
-    const prevGy = groundYAt(previousHeroX) ?? bridgeState.heroY;
-    const candidateGroundY = groundYAt(candidateHeroX);
-    if (candidateGroundY !== null) {
+    // Real continuous ground / pier / bridge / water physics for R. (ZERO floating dry over water or void!).
+    const curSupport = getBridgeSupport(previousHeroX, bridgeState.heroY);
+    const candSupport = getBridgeSupport(candidateHeroX, bridgeState.heroY);
+    if (candSupport.kind === "ground" || candSupport.kind === "pier" || candSupport.kind === "platform") {
+      const wasInWater = Boolean(bridgeState.heroInWater);
       bridgeState.heroX = candidateHeroX;
-      if (Math.abs(candidateGroundY - prevGy) >= 6 && (bridgeState.heroOnGround ?? true)) {
-        bridgeState.heroVy = -132;
+      bridgeState.heroInWater = false;
+      bridgeState.heroWaterSurfaceY = null;
+      const prevFloor = curSupport.y ?? bridgeState.heroY;
+      if ((wasInWater || Math.abs(candSupport.y - prevFloor) >= 6) && (bridgeState.heroOnGround || wasInWater)) {
+        // Real hop/vault arc out of water or up a step onto the bank!
+        bridgeState.heroVy = wasInWater ? -168 : -132;
         bridgeState.heroOnGround = false;
       }
-      if ((bridgeState.heroY ?? candidateGroundY) < candidateGroundY - 0.5 || !(bridgeState.heroOnGround ?? true)) {
-        bridgeState.heroVy = Math.min(320, (bridgeState.heroVy || 0) + 580 * safeDelta);
-        bridgeState.heroY = (bridgeState.heroY ?? candidateGroundY) + bridgeState.heroVy * safeDelta;
-        if (bridgeState.heroY >= candidateGroundY) {
-          bridgeState.heroY = candidateGroundY;
+      if ((bridgeState.heroY ?? candSupport.y) < candSupport.y - 0.5 || !bridgeState.heroOnGround) {
+        bridgeState.heroVy = Math.min(340, (bridgeState.heroVy || 0) + 640 * safeDelta);
+        bridgeState.heroY = (bridgeState.heroY ?? candSupport.y) + bridgeState.heroVy * safeDelta;
+        if (bridgeState.heroY >= candSupport.y && (bridgeState.heroVy || 0) >= 0) {
+          bridgeState.heroY = candSupport.y;
           bridgeState.heroVy = 0;
           bridgeState.heroOnGround = true;
         }
       } else {
-        bridgeState.heroY = candidateGroundY;
+        bridgeState.heroY = candSupport.y;
+        bridgeState.heroVy = 0;
+        bridgeState.heroOnGround = true;
+      }
+    } else if (candSupport.kind === "water") {
+      // Actually swim toward the dry bank instead of freezing mid-air over water!
+      bridgeState.heroX = candidateHeroX;
+      const surfY = candSupport.surfaceY;
+      bridgeState.heroWaterSurfaceY = surfY;
+      if (bridgeState.heroY < surfY + 2) {
+        bridgeState.heroVy = Math.min(320, (bridgeState.heroVy || 0) + 640 * safeDelta);
+        bridgeState.heroY += bridgeState.heroVy * safeDelta;
+        if (bridgeState.heroY >= surfY + 4) {
+          bridgeState.heroY = surfY + 4;
+          bridgeState.heroVy = 0;
+          bridgeState.heroInWater = true;
+          bridgeState.heroOnGround = false;
+        }
+      } else {
+        bridgeState.heroInWater = true;
+        bridgeState.heroOnGround = false;
+        bridgeState.heroVy = 0;
+        bridgeState.heroY = surfY + 4 + Math.sin(bridgeState.t * 6.5 + bridgeState.heroX * 0.08) * 1.4;
+      }
+    } else if (curSupport.kind === "water") {
+      bridgeState.heroInWater = true;
+      bridgeState.heroOnGround = false;
+      bridgeState.heroWaterSurfaceY = curSupport.surfaceY;
+      bridgeState.heroY = curSupport.surfaceY + 4 + Math.sin(bridgeState.t * 6.5 + bridgeState.heroX * 0.08) * 1.4;
+    } else if (curSupport.y !== null) {
+      // Hold safely at the solid bank lip rather than walking into void.
+      if ((bridgeState.heroY ?? curSupport.y) < curSupport.y - 0.5 || !bridgeState.heroOnGround) {
+        bridgeState.heroVy = Math.min(340, (bridgeState.heroVy || 0) + 640 * safeDelta);
+        bridgeState.heroY = Math.min(curSupport.y, (bridgeState.heroY ?? curSupport.y) + bridgeState.heroVy * safeDelta);
+        if (bridgeState.heroY >= curSupport.y) {
+          bridgeState.heroVy = 0;
+          bridgeState.heroOnGround = true;
+        }
+      } else {
+        bridgeState.heroY = curSupport.y;
       }
     }
     // Single-source-of-truth velocity-locked animation: stride phase scales strictly with actual px/s moved!
@@ -1170,12 +1268,12 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
       stepKiteEntity(kite, safeDelta, bridgeState.windField, bridgeState.t);
     }
   }
-  // Step Poppy smoothly beside R. with real walking animation during BR-04b (zero frozen sliding!).
+  // Step Poppy smoothly beside R. with real walking animation during BR-04b (strictly dry Bamboo bank >= 6542!).
   if (bridgeState.propKind === "firefly_street_ignite" && player && Math.abs(player.x - bridgeState.heroX) > 26) {
-    const meetPoppyX = bridgeState.heroX + 24;
+    const meetPoppyX = Math.max(6542, bridgeState.heroX + 24);
     const dxPoppy = meetPoppyX - player.x;
-    const stepPoppy = Math.sign(dxPoppy) * Math.min(Math.abs(dxPoppy), 58 * safeDelta);
-    const nextPoppyX = player.x + stepPoppy;
+    const stepPoppy = Math.sign(dxPoppy) * Math.min(Math.abs(dxPoppy), 68 * safeDelta);
+    const nextPoppyX = Math.max(6542, player.x + stepPoppy);
     const pGy = groundYAt(nextPoppyX);
     if (pGy !== null) {
       player.x = nextPoppyX;
@@ -1741,15 +1839,23 @@ export function drawStoryBridge(
 
   if (heroScreenX > -48 && heroScreenX < virtualW + 48) {
     ctx.save();
-    ctx.fillStyle = "rgba(27, 18, 36, 0.28)";
-    ctx.fillRect(heroScreenX - 9, heroScreenY - 2, 18, 3);
+    const inWaterNow = Boolean(bridgeState.heroInWater && Number.isFinite(bridgeState.heroWaterSurfaceY));
+    if (inWaterNow) {
+      // Clip waist-deep below real water surface so R. visually swims instead of standing dry on water!
+      ctx.beginPath();
+      ctx.rect(heroScreenX - 36, 0, 72, Math.round(bridgeState.heroWaterSurfaceY));
+      ctx.clip();
+    } else if (bridgeState.heroOnGround !== false) {
+      ctx.fillStyle = "rgba(27, 18, 36, 0.28)";
+      ctx.fillRect(heroScreenX - 9, heroScreenY - 2, 18, 3);
+    }
 
-    const idleBob = bridgeState.heroWalking ? 0 : (Math.sin(time * 3.1) > 0.55 ? -1 : 0);
+    const idleBob = (bridgeState.heroWalking || inWaterNow) ? 0 : (Math.sin(time * 3.1) > 0.55 ? -1 : 0);
     ctx.translate(heroScreenX, heroScreenY + idleBob);
     ctx.scale(bridgeState.heroFacing >= 0 ? 1 : -1, 1);
 
     // Smooth physics crossfade between separate R. sprite and paired duet pose (zero 1-frame snap pop!).
-    if (showDuetNow) {
+    if (showDuetNow && !inWaterNow) {
       if (blend < 0.96 && imgs?.companion) {
         ctx.globalAlpha = heroVisibility * (1 - blend);
         const companionCol = Math.max(0, Math.min(7, Number(bridgeState.heroFrame) || 0));
@@ -1760,7 +1866,9 @@ export function drawStoryBridge(
       ctx.drawImage(imgs.coupleDuet, duetCol * 64, duetRow * 56, 64, 56, -32, -50, 64, 56);
     } else if (imgs?.companion) {
       ctx.globalAlpha = heroVisibility;
-      const companionCol = Math.max(0, Math.min(7, Number(bridgeState.heroFrame) || 0));
+      const companionCol = inWaterNow
+        ? (Math.floor(time * 5.2) % 2 === 0 ? 1 : 2)
+        : Math.max(0, Math.min(7, Number(bridgeState.heroFrame) || 0));
       ctx.drawImage(imgs.companion, companionCol * 48, 0, 48, 48, -24, -42, 48, 48);
       if (bridgeState.heroHasBandaid) {
         ctx.fillStyle = "#f2c6a0";
@@ -1776,6 +1884,13 @@ export function drawStoryBridge(
       ctx.fillRect(-6, -24, 12, 18);
     }
     ctx.restore();
+    if (inWaterNow) {
+      const rippleY = Math.round(bridgeState.heroWaterSurfaceY);
+      const rippleW = 14 + Math.round(Math.sin(time * 6) * 3);
+      ctx.fillStyle = BRIDGE_PALETTE.waterFoam;
+      ctx.fillRect(heroScreenX - Math.round(rippleW * 0.5), rippleY, rippleW, 1);
+      ctx.fillRect(heroScreenX - Math.round(rippleW * 0.35), rippleY + 2, Math.round(rippleW * 0.7), 1);
+    }
   }
 
   // Step 8d: Render story-specific physical props (cider mug, dark->lit lanterns, hidden gold card, fog wall, pink firework).
