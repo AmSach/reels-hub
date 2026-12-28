@@ -961,18 +961,21 @@ export function drawCartChapter(
 
   ctx.save();
   ctx.translate(sceneOffsetX + shakeX, shakeY);
+  const visLeftX = -sceneOffsetX - 96;
+  const visRightX = virtualW - sceneOffsetX + 96;
 
-  // Rolling painted autumn orchard parallax hills
+  // Rolling painted autumn orchard parallax hills tiled edge-to-edge across ultrawide screens!
   if (imgs?.bgOrchard) {
     const ow = imgs.bgOrchard.width;
     const oOff = -(((Math.round(state.trackX * 0.24) % ow) + ow) % ow);
-    for (let ox = oOff - ow; ox < 640; ox += ow) {
+    const oStart = Math.floor((visLeftX - oOff) / ow) * ow + oOff;
+    for (let ox = oStart; ox < visRightX + ow; ox += ow) {
       ctx.drawImage(imgs.bgOrchard, ox, BASE_GROUND_Y - 134);
     }
   } else {
     const hillScroll = (state.trackX * 0.22) % 240;
     ctx.fillStyle = "#5f7a58";
-    for (let hx = -240; hx < 720; hx += 120) {
+    for (let hx = Math.floor(visLeftX / 120) * 120 - 120; hx < visRightX + 240; hx += 120) {
       const screenHx = Math.round(hx - hillScroll);
       ctx.beginPath();
       ctx.arc(screenHx + 60, 212, 74, Math.PI, 0);
@@ -982,7 +985,7 @@ export function drawCartChapter(
 
   // Real painted apple_tree.png sprites scrolling at 0.55x parallax + cedar orchard fence rails!
   const treeScroll = (state.trackX * 0.55) % 148;
-  for (let tx = -148; tx < 620; tx += 148) {
+  for (let tx = Math.floor(visLeftX / 148) * 148 - 148; tx < visRightX + 148; tx += 148) {
     const sx = Math.round(tx - treeScroll);
     if (imgs?.appleTree) {
       ctx.drawImage(imgs.appleTree, sx - 12, BASE_GROUND_Y - 104);
@@ -996,7 +999,7 @@ export function drawCartChapter(
     }
   }
   const fenceScroll = (state.trackX * 0.85) % 48;
-  for (let fx = -48; fx < 560; fx += 48) {
+  for (let fx = Math.floor(visLeftX / 48) * 48 - 48; fx < visRightX + 48; fx += 48) {
     const sx = Math.round(fx - fenceScroll);
     ctx.fillStyle = "#1b1224";
     ctx.fillRect(sx, BASE_GROUND_Y - 16, 48, 3);
@@ -1007,10 +1010,11 @@ export function drawCartChapter(
     ctx.fillRect(sx + 2, BASE_GROUND_Y - 20, 4, 20);
   }
 
-  // Step 2: Draw Orchard Turf & Dirt Track flush beneath the cart wheels (ZERO sunk wheels underground!).
+  // Step 2: Draw Orchard Turf & Dirt Track flush beneath the cart wheels across full viewport!
   const worldToScreenX = (wx) => Math.round(140 + (wx - state.trackX));
   const roadOff = -(((Math.round(state.trackX) % 16) + 16) % 16);
-  for (let rx = roadOff - 80; rx < 560; rx += 16) {
+  const rxStart = Math.floor((visLeftX - roadOff) / 16) * 16 + roadOff;
+  for (let rx = rxStart; rx < visRightX + 16; rx += 16) {
     const tx = Math.floor((rx + state.trackX) / 16);
     const col = 1 + (Math.abs(tx * 7) % 6);
     if (imgs?.tiles) {
@@ -1028,9 +1032,9 @@ export function drawCartChapter(
     }
   }
   ctx.fillStyle = "rgba(184, 132, 92, 0.72)";
-  ctx.fillRect(-80, BASE_GROUND_Y + 1, 640, 5);
+  ctx.fillRect(visLeftX, BASE_GROUND_Y + 1, visRightX - visLeftX, 5);
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-80, BASE_GROUND_Y + 6, 640, 1);
+  ctx.fillRect(visLeftX, BASE_GROUND_Y + 6, visRightX - visLeftX, 1);
 
   // Draw Stage 2 Fork Puzzles: Wooden Signpost (crooked if wind-spun!) + TRUE White Ground-Chalk Arrow!
   for (const fork of FORK_PUZZLES) {

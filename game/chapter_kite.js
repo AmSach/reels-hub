@@ -1437,9 +1437,23 @@ export function drawKiteChapter(
 
   ctx.save();
   ctx.translate(sceneOffsetX + shakeX, shakeY);
+  const visLeftX = Math.floor((-sceneOffsetX - 32) / 16) * 16;
+  const visRightX = Math.ceil((virtualW - sceneOffsetX + 32) / 16) * 16;
+  const visSpanW = visRightX - visLeftX;
 
-  if (imgs?.horizon) ctx.drawImage(imgs.horizon, 0, 0, 480, 270);
-  if (imgs?.midHills) ctx.drawImage(imgs.midHills, 0, 0, 480, 270);
+  // Tile horizon & midHills seamlessly across full ultrawide viewport (zero floating 480px cutouts!).
+  if (imgs?.horizon) {
+    const hw = imgs.horizon.width || 480;
+    for (let hx = Math.floor(visLeftX / hw) * hw; hx < visRightX; hx += hw) {
+      ctx.drawImage(imgs.horizon, hx, 0, hw, 270);
+    }
+  }
+  if (imgs?.midHills) {
+    const mw = imgs.midHills.width || 480;
+    for (let mx = Math.floor(visLeftX / mw) * mw; mx < visRightX; mx += mw) {
+      ctx.drawImage(imgs.midHills, mx, 0, mw, 270);
+    }
+  }
 
   // Real painted windmill.png & spinning 8-frame windmill_blades_8.png inset clear of the left frame edge!
   if (imgs?.windmill) {
@@ -1478,8 +1492,8 @@ export function drawKiteChapter(
     ctx.restore();
   }
 
-  // Step 3: Ridge turf using REAL tiles_world.png Row 0 + ground_strata.png + cedar rail fence + wind-bent grass!
-  for (let rx = -48; rx < 528; rx += 16) {
+  // Step 3: Ridge turf using REAL tiles_world.png Row 0 + ground_strata.png + cedar rail fence + wind-bent grass edge-to-edge!
+  for (let rx = visLeftX; rx < visRightX; rx += 16) {
     const tx = Math.floor(rx / 16);
     const col = 1 + (Math.abs(tx * 7) % 6);
     if (imgs?.tiles) {
@@ -1496,12 +1510,12 @@ export function drawKiteChapter(
       ctx.fillRect(rx, RIDGE_GROUND_Y + 16, 16, 64);
     }
   }
-  // Cozy cedar ridge rail fence behind characters
+  // Cozy cedar ridge rail fence spanning the entire viewport width!
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(-24, RIDGE_GROUND_Y - 12, 528, 3);
+  ctx.fillRect(visLeftX, RIDGE_GROUND_Y - 12, visSpanW, 3);
   ctx.fillStyle = "#864f3b";
-  ctx.fillRect(-24, RIDGE_GROUND_Y - 11, 528, 2);
-  for (let postX = 8; postX < 480; postX += 54) {
+  ctx.fillRect(visLeftX, RIDGE_GROUND_Y - 11, visSpanW, 2);
+  for (let postX = Math.floor(visLeftX / 54) * 54 + 8; postX < visRightX; postX += 54) {
     ctx.fillStyle = "#1b1224";
     ctx.fillRect(postX - 1, RIDGE_GROUND_Y - 16, 5, 16);
     ctx.fillStyle = "#864f3b";
@@ -1509,11 +1523,11 @@ export function drawKiteChapter(
   }
 
   const grassBend = Math.round((1.5 + state.gustStrength * 4.5) * Math.sin(time * 5.2) + state.gustStrength * 3);
-  for (let gx = 12; gx < 468; gx += 16) {
+  for (let gx = visLeftX + 12; gx < visRightX - 12; gx += 16) {
     ctx.fillStyle = gx % 32 === 0 ? "#b6d86c" : "#78b853";
     ctx.fillRect(gx, RIDGE_GROUND_Y - 3, 2, 3);
     ctx.fillRect(gx + grassBend, RIDGE_GROUND_Y - 6, 2, 3);
-    if (gx % 48 === 0) {
+    if (Math.abs(gx) % 48 === 0) {
       ctx.fillStyle = "#d83e3b";
       ctx.fillRect(gx + 5, RIDGE_GROUND_Y - 4, 3, 3);
       ctx.fillStyle = "#fad672";

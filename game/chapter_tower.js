@@ -2623,12 +2623,12 @@ export function drawTowerChapter(
 
   // Sweeping angled rooftop twilight vista during stargaze & meteor wish finale!
   if (state.finalePhase === "wish_choice" || state.finalePhase === "stargaze") {
-    const skyTilt = ctx.createLinearGradient(0, 0, 480, 175);
+    const skyTilt = ctx.createLinearGradient(-sceneOffsetX, 0, virtualW - sceneOffsetX, 175);
     skyTilt.addColorStop(0, "rgba(18, 14, 42, 0.42)");
     skyTilt.addColorStop(0.55, "rgba(38, 28, 72, 0.16)");
     skyTilt.addColorStop(1, "rgba(248, 188, 200, 0.12)");
     ctx.fillStyle = skyTilt;
-    ctx.fillRect(0, 0, 480, 270);
+    ctx.fillRect(-sceneOffsetX, 0, virtualW, 270);
     // Distant angled moonlit valley lantern lights glittering far below the clocktower!
     for (let vl = 0; vl < 18; vl++) {
       const vx = 12 + ((vl * 29) % 162) + (vl >= 9 ? 304 : 0);
@@ -3038,7 +3038,7 @@ export function drawTowerChapter(
 
     if (state.fellRetry) {
       ctx.fillStyle = "rgba(20, 14, 30, 0.72)";
-      ctx.fillRect(0, 0, 480, 270);
+      ctx.fillRect(-sceneOffsetX, 0, virtualW, 270);
       const line1 = "SLIPPED! PRESS [R / E / SPACE] TO RETRY";
       const line2 = "[ESC] EXIT TO VALLEY";
       const rw = Math.max(line1.length, state.resetReason ? state.resetReason.length : 0) * 4 + 24;

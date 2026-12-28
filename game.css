@@ -1999,7 +1999,7 @@ kbd {
   color: #fad672;
 }
 
-@media (pointer: coarse), (max-width: 900px) {
+@media (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
   .topbar {
     left: 50%;
     right: auto;
