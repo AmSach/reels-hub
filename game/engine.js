@@ -337,7 +337,7 @@ const VIRTUAL_H = 270;
 const TILE = 16;
 const DOLL_SIZE = 48;
 const FIXED_DT = 1 / 120;
-const TARGET_RENDER_FPS = 24;
+const TARGET_RENDER_FPS = 60;
 const RENDER_DT = 1 / TARGET_RENDER_FPS;
 let lastTs = 0;
 let renderAccum = 0;
@@ -5530,7 +5530,7 @@ function physicsStep(rawDt) {
     }
     if (ct.phase === "enter") {
       // Smooth spring-damper deceleration preserves parkour run/dash/jump arcs into the doorway (zero snapping!).
-      const targetPx = ct.gateX - 10;
+      const targetPx = ct.gateX - 16;
       const dx = targetPx - runtime.player.x;
       const desiredVx = Math.abs(dx) > 2 ? Math.max(-108, Math.min(108, dx * 3.1)) : 0;
       const accelRate = Math.abs(runtime.player.vx) > Math.abs(desiredVx) ? 6.4 : 8.5;
@@ -5574,7 +5574,7 @@ function physicsStep(rawDt) {
       }
 
       // Walk R. physically to his mark beside the doorway (zero pop-in!).
-      const heroTargetX = ct.gateX + 18;
+      const heroTargetX = ct.gateX + 24;
       const hDx = heroTargetX - (ct.heroX ?? heroTargetX);
       if (Math.abs(hDx) > 3) {
         const hStep = Math.sign(hDx) * Math.min(Math.abs(hDx), 140 * dt);
@@ -13884,7 +13884,7 @@ function render() {
   }
 }
 
-// Step 10: Fixed-timestep 120Hz physics + 24Hz film-vibe presentation cadence.
+// Step 10: Fixed-timestep 120Hz physics + smooth native vsync (60Hz+) presentation.
 function loop(ts) {
   if (!lastTs) lastTs = ts;
   const frameDt = Math.min(0.05, (ts - lastTs) / 1000);
@@ -13896,13 +13896,12 @@ function loop(ts) {
   }
   totalRafTickCount += 1;
   renderAccum += frameDt;
-  if (forceRenderNext || renderAccum >= RENDER_DT) {
-    render();
-    renderedFrameCount += 1;
-    forceRenderNext = false;
-    if (renderAccum >= RENDER_DT) {
-      renderAccum = renderAccum % RENDER_DT;
-    }
+  // Render directly on native display vsync so scrolling never suffers 24fps 33ms/50ms judder!
+  render();
+  renderedFrameCount += 1;
+  forceRenderNext = false;
+  if (renderAccum >= RENDER_DT) {
+    renderAccum = renderAccum % RENDER_DT;
   }
   if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
     window.__hgRuntime = runtime;

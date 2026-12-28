@@ -1040,8 +1040,8 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   if (entity.isStrolling && distToGoal > 12) {
     const leadingCore = chosenAnchor && (chosenAnchor.id === "tower" || chosenAnchor.id === "ice");
     const baseSpeed = leadingCore
-      ? Math.min(204, Math.max(150, distToGoal * 1.9))
-      : distToGoal > 120 ? 196 : distToGoal > 56 ? 168 : Math.min(118, Math.max(58, distToGoal * 2.2));
+      ? Math.min(220, Math.max(156, distToGoal * 2.0))
+      : distToGoal > 120 ? 220 : distToGoal > 56 ? 174 : Math.min(120, Math.max(58, distToGoal * 2.2));
     targetVx = moveDir * baseSpeed;
   }
 
