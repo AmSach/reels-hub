@@ -251,6 +251,93 @@ export function drawChoreographedCouple({
     heroFacing = spread > 0.5 ? -1 : 1;
     poppyFacing = -heroFacing;
     armStyle = spread > 0.25 ? "free_solo" : "open_hold";
+  } else if (moveName === "promenade_arc") {
+    // Sweeping elegant promenade circle: wide extended leading arm gliding gracefully side-by-side!
+    const arc = Math.sin(leadU * Math.PI);
+    heroOffX = -17 * sideSign + arc * 6 * sideSign;
+    poppyOffX = 19 * sideSign - arc * 4 * sideSign;
+    heroOffY = -arc * 3.5;
+    poppyOffY = -Math.sin(followU * Math.PI) * 6.5;
+    heroTilt = -0.07 * sideSign;
+    poppyTilt = 0.12 * sideSign;
+    heroCol = 2;
+    poppyRow = 2;
+    poppyCol = Math.floor(followU * 7) % 8;
+    heroFacing = sideSign;
+    poppyFacing = sideSign;
+    armStyle = "open_hold";
+    umbrellaOffX = -4 * sideSign;
+    umbrellaOffY = -49 - arc * 3;
+    umbrellaRot = 0.14 * sideSign;
+  } else if (moveName === "cathedral_lift") {
+    // Radiant mid-air cradle lift! R. sweeps low bracing both arms up as Poppy arcs overhead blushing!
+    const liftArc = Math.sin(followU * Math.PI);
+    heroOffX = -11 * sideSign;
+    poppyOffX = 12 * sideSign;
+    heroOffY = liftArc * 1.5;
+    poppyOffY = -liftArc * 18;
+    heroTilt = 0.08 * sideSign;
+    poppyTilt = -0.18 * liftArc * sideSign;
+    heroCol = 3;
+    poppyRow = 5;
+    poppyCol = 7; // ecstatic sparkling leap!
+    heroFacing = sideSign;
+    poppyFacing = -sideSign;
+    poppyInFront = true;
+    armStyle = "whip_arc";
+    umbrellaOffX = -10 * sideSign;
+    umbrellaOffY = -58 - liftArc * 4;
+    umbrellaRot = -0.14 * sideSign;
+  } else if (moveName === "ribbon_release") {
+    // Breathtaking free-spin release where golden glowing silk connects their fingertips!
+    const spread = Math.sin(leadU * Math.PI);
+    heroOffX = -(14 + spread * 14);
+    poppyOffX = 14 + spread * 14;
+    heroOffY = -spread * 3;
+    poppyOffY = -Math.sin(followU * Math.PI) * 6.5;
+    heroTilt = -0.09 * spread;
+    poppyTilt = 0.12 * spread;
+    heroUseAction = true;
+    heroCol = 6;
+    poppyRow = 4;
+    poppyCol = Math.floor(followU * 4) + 1;
+    heroFacing = spread > 0.45 ? 1 : -1;
+    poppyFacing = -heroFacing;
+    armStyle = "free_solo";
+    umbrellaOffX = heroOffX * 0.65;
+    umbrellaOffY = -52;
+    umbrellaRot = -0.16 * spread;
+  } else if (moveName === "death_spiral") {
+    // Dramatic low-ice figure-skating Death Spiral! R. pivots solidly while Poppy glides almost horizontal skimming the ice!
+    const sweep = Math.sin(followU * Math.PI);
+    heroOffX = -18 * facingDir;
+    poppyOffX = (18 + sweep * 8) * facingDir;
+    heroOffY = 1;
+    poppyOffY = 3 - sweep * 1;
+    heroTilt = -0.18 * facingDir;
+    poppyTilt = -0.52 * sweep * facingDir;
+    heroUseAction = true;
+    heroCol = 12;
+    poppyRow = 4;
+    poppyCol = 1;
+    heroFacing = facingDir;
+    poppyFacing = facingDir;
+    armStyle = "whip_arc";
+  } else if (moveName === "starlight_cradle") {
+    // High radiant overhead spinning cradle glide beneath blazing aurora curtains!
+    const liftArc = Math.sin(followU * Math.PI);
+    heroOffX = -10 * facingDir;
+    poppyOffX = 10 * facingDir;
+    heroOffY = 0;
+    poppyOffY = -liftArc * 20;
+    heroTilt = Math.sin(followU * Math.PI * 2) * 0.08;
+    poppyTilt = 0.22 * liftArc * facingDir;
+    heroCol = 3;
+    poppyRow = 4;
+    poppyCol = Math.floor(followU * 4) + 1;
+    heroFacing = facingDir;
+    poppyFacing = facingDir;
+    armStyle = "overhead_arch";
   } else if (moveName === "dip" || moveName === "fig8") {
     // Romantic salsa back-dip / ice heart-carve dip! R. lunges bracing behind Poppy arching back blushing!
     const dipAmt = smoothStep(Math.min(1, followU * 1.45));
@@ -293,15 +380,28 @@ export function drawChoreographedCouple({
     drawSingleActor(ctx, poppySheet, poppyCol, poppyRow, px, py, poppyFacing, poppyTilt, 48);
   };
 
-  // Helper to paint live connecting arms right where hands naturally meet (adjusts shoulder height on kneel/crouch!).
+  // Helper to paint live connecting arms right where hands naturally meet (or glowing silk thread on free spins!).
   const drawConnectingArms = () => {
-    if (isReflection || armStyle === "free_solo") return;
+    if (isReflection) return;
     const heroIsKneeling = heroUseAction && (heroCol === 12 || heroCol === 13 || heroCol === 3);
     const hShX = hx + heroFacing * 5;
     const hShY = hy - (heroIsKneeling ? 13 : 21);
     const pShX = px + poppyFacing * 3;
     const pShY = py - 21;
     const midX = (hShX + pShX) * 0.5;
+    if (armStyle === "free_solo") {
+      // Luminous golden silk energy thread curving softly between released fingertips!
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = mode === "ice" ? "rgba(140, 224, 210, 0.72)" : "rgba(250, 214, 114, 0.78)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(hShX, hShY);
+      ctx.quadraticCurveTo(midX, Math.min(hShY, pShY) - 10 + Math.sin(time * 8) * 3, pShX, pShY);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
 
     if (armStyle === "overhead_arch") {
       // High curved salsa arch overhead so Poppy literally twirls beneath joined hands!

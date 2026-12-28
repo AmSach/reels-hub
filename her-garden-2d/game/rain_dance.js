@@ -23,6 +23,7 @@ import {
   drawOutlinedEmote15x,
 } from "./photo_reel.js";
 import { drawChoreographedCouple } from "./partner_choreo.js";
+import { renderDanceGpuAtmosphere, drawEtherealMagicVortex } from "./dance_gpu_fx.js";
 
 export const RAIN_DANCE_SPOT = {
   x: 8048,
@@ -494,7 +495,7 @@ export function onRainDanceKey(rd, code, audio, helpers) {
   rd.totalHits += 1;
   rd.poseKind = isFinalDip ? "final_dip" : expectedStep;
   rd.moveVariant = (rd.totalHits + rd.verseIndex) % 3;
-  // Dynamically pick varied salsa choreography & swap sides naturally on cross-body leads!
+  // Dynamically pick from 8 varied salsa choreography moves & swap sides naturally on cross-body leads!
   if (isFinalDip) {
     rd.activeChoreo = "dip";
   } else if (expectedStep === "west" || expectedStep === "east") {
@@ -502,12 +503,12 @@ export function onRainDanceKey(rd, code, audio, helpers) {
       rd.activeChoreo = "cross_body";
       rd.sideSign = (rd.sideSign || 1) * -1;
     } else if (rd.moveVariant === 1) {
-      rd.activeChoreo = "flick";
+      rd.activeChoreo = "promenade_arc";
     } else {
-      rd.activeChoreo = "cross_body";
+      rd.activeChoreo = "flick";
     }
   } else if (expectedStep === "crown") {
-    rd.activeChoreo = "underarm";
+    rd.activeChoreo = rd.combo >= 3 && rd.moveVariant === 1 ? "cathedral_lift" : rd.moveVariant === 2 ? "ribbon_release" : "underarm";
   } else {
     rd.activeChoreo = rd.moveVariant === 1 ? "dip" : "cuddle";
   }
@@ -519,9 +520,9 @@ export function onRainDanceKey(rd, code, audio, helpers) {
   rd.emoteCol = rd.combo >= 4 && rd.combo % 3 === 0 ? 1 : stepMeta.emoteCol;
   rd.emoteTimer = 0.9;
   const moveNames = {
-    west: rd.activeChoreo === "cross_body" ? "CROSS-BODY LEAD!" : "SALSA HEEL-FLICK!",
-    east: rd.activeChoreo === "cross_body" ? "SIDE-SWAP PASS!" : "HIP-SWAY FLICK!",
-    crown: rd.combo >= 3 ? "DOUBLE UNDERARM SPIN!" : "UNDERARM TURN!",
+    west: rd.activeChoreo === "promenade_arc" ? "PROMENADE GLIDE!" : rd.activeChoreo === "cross_body" ? "CROSS-BODY LEAD!" : "SALSA HEEL-FLICK!",
+    east: rd.activeChoreo === "promenade_arc" ? "MOONLIT PROMENADE!" : rd.activeChoreo === "cross_body" ? "SIDE-SWAP PASS!" : "HIP-SWAY FLICK!",
+    crown: rd.activeChoreo === "cathedral_lift" ? "STARLIGHT LIFT!" : rd.activeChoreo === "ribbon_release" ? "SILK FREE-SPIN!" : (rd.combo >= 3 ? "DOUBLE UNDERARM!" : "UNDERARM TURN!"),
     center: rd.activeChoreo === "dip" ? "SURPRISE BACK-DIP!" : "CUDDLE WRAP!",
   };
   rd.popupText = moveNames[expectedStep] || "STEP!";
@@ -1058,6 +1059,9 @@ function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
   if (rd.poseKind !== "idle" && rd.poseKind !== "stumble" && rd.poseTimer < 0.72 && !rd.popupText) {
     const moveLabel =
       rd.activeChoreo === "underarm" ? (rd.combo >= 3 ? "DOUBLE UNDERARM!!" : "UNDERARM TURN!") :
+      rd.activeChoreo === "cathedral_lift" ? "STARLIGHT LIFT!" :
+      rd.activeChoreo === "ribbon_release" ? "SILK FREE-SPIN!" :
+      rd.activeChoreo === "promenade_arc" ? "MOONLIT PROMENADE!" :
       rd.activeChoreo === "cuddle" ? "CUDDLE WRAP!" :
       rd.activeChoreo === "flick" ? "SALSA HEEL-FLICK!" :
       rd.activeChoreo === "dip" ? "ROMANTIC DIP!" : "CROSS-BODY LEAD!";
@@ -1089,6 +1093,32 @@ export function drawRainDance(
 ) {
   if (!rd || !rd.active) return;
 
+  // GPU volumetric god-rays, lantern bloom, dream bokeh, shockwave pulse & time-freeze prism wash!
+  const rainFocusX = Math.round(rd.centerX + rd.glideX - camX);
+  const rainIntensity = Math.min(1.35, 0.55 + rd.combo * 0.14 + (rd.phase === "finale" ? 0.55 : 0));
+  const rainPulse = rd.poseTimer < 0.72 ? Math.min(1, rd.poseTimer / 0.72) : 0;
+  renderDanceGpuAtmosphere(ctx, {
+    virtualW: virtualW || 480,
+    virtualH: 270,
+    coupleX: rainFocusX,
+    coupleY: rd.groundY - 22,
+    mode: "rain",
+    time,
+    intensity: rainIntensity,
+    pulse: rainPulse,
+    freeze: rd.phase === "finale" ? Math.min(1, rd.phaseTimer / 0.45) : 0,
+  });
+
+  // Back layer of swirling golden/sakura magic vortex & sky heart constellation!
+  drawEtherealMagicVortex(ctx, {
+    coupleX: rainFocusX,
+    groundY: rd.groundY,
+    mode: "rain",
+    time,
+    intensity: rainIntensity,
+    layer: "back",
+  });
+
   // Step 1: Draw sunbeam + 42 frozen diamond raindrops behind/around the couple during finale.
   drawSunbeamAndFrozenDrops(ctx, rd, camX, time);
 
@@ -1097,6 +1127,16 @@ export function drawRainDance(
 
   // Step 3: Draw Poppy & R. dancing under the shared red lacquer umbrella + smear arcs + 1.5x emotes.
   drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time);
+
+  // Front orbiting stardust petals & diamond light pearls passing right in front of the couple!
+  drawEtherealMagicVortex(ctx, {
+    coupleX: rainFocusX,
+    groundY: rd.groundY,
+    mode: "rain",
+    time,
+    intensity: rainIntensity,
+    layer: "front",
+  });
 
   // Step 4: Draw curved arcs of silver water_foam droplets & drifting pavilion eighth-notes.
   for (const drop of rd.droplets) {

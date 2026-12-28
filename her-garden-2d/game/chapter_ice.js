@@ -23,6 +23,7 @@ import {
 } from "./photo_reel.js";
 import { clampChapterActor, expDamp } from "./physics_guard.js";
 import { drawChoreographedCouple } from "./partner_choreo.js";
+import { renderDanceGpuAtmosphere, drawEtherealMagicVortex } from "./dance_gpu_fx.js";
 
 export const ICE_GATE = {
   id: "ch-ice",
@@ -87,7 +88,9 @@ const ICE_PENGUINS_INIT = [
 const FIGURE_DANCE_MOVES = [
   { id: "crossover", label: "CROSSOVER WEAVE!", duration: 0.92, zoom: 1.09 },
   { id: "underarm", label: "UNDERARM TURN!", duration: 0.96, zoom: 1.11 },
+  { id: "death_spiral", label: "DEATH SPIRAL!", duration: 1.05, zoom: 1.12 },
   { id: "whip", label: "SLINGSHOT THROW-LEAP!", duration: 1.02, zoom: 1.08 },
+  { id: "starlight_cradle", label: "STARLIGHT CRADLE!", duration: 1.02, zoom: 1.11 },
   { id: "arabesque", label: "LOW SPIRAL LUNGE!", duration: 0.94, zoom: 1.10 },
   { id: "mirror", label: "MIRROR FREE SPIN!", duration: 0.96, zoom: 1.09 },
   { id: "fig8", label: "HEART-CARVE DIP!", duration: 1.08, zoom: 1.12 },
@@ -1882,8 +1885,46 @@ export function drawIceChapter(
     }
   }
 
+  // GPU WebGL iridescent aurora curtains, moonlight shafts, bloom halo & shockwave pulse!
+  const iceCoupleX = Math.round(((state.px + state.hx) * 0.5) - camX);
+  const iceIntensity = Math.min(1.4, 0.52 + (state.styleCombo || 0) * 0.16 + (state.auroraBoost || 0) * 0.5 + (state.subPhase === "afterglow" ? 0.5 : 0));
+  const icePulse = state.spinTimer > 0 && state.danceDuration > 0
+    ? Math.max(0, Math.min(1, 1 - state.danceTimer / state.danceDuration))
+    : 0;
+  renderDanceGpuAtmosphere(ctx, {
+    virtualW,
+    virtualH,
+    coupleX: iceCoupleX,
+    coupleY: Math.round(state.py - 20),
+    mode: "ice",
+    time,
+    intensity: iceIntensity,
+    pulse: icePulse,
+    freeze: state.danceMove === "fig8" || state.danceMove === "starlight_cradle" || state.subPhase === "afterglow" ? 0.85 : 0,
+  });
+
+  // Back stardust silk helix & glowing constellation heart halo
+  drawEtherealMagicVortex(ctx, {
+    coupleX: iceCoupleX,
+    groundY: Math.round(state.py),
+    mode: "ice",
+    time,
+    intensity: iceIntensity,
+    layer: "back",
+  });
+
   // Step 4: Draw R. and Poppy upright above the mirror ice, plus the taut crimson-gold scarf arc!
   drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, false, { stats: null });
+
+  // Front orbiting glacial star-pearls & blossom sparkles!
+  drawEtherealMagicVortex(ctx, {
+    coupleX: iceCoupleX,
+    groundY: Math.round(state.py),
+    mode: "ice",
+    time,
+    intensity: iceIntensity,
+    layer: "front",
+  });
 
   if (state.scarfTossTimer > 0 || state.subPhase === "heave_pull" || state.subPhase === "haul_out") {
     const tossProgress = state.scarfTossTimer > 0 ? 1 - state.scarfTossTimer / 0.55 : 1;
