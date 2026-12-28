@@ -309,8 +309,7 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     stageBannerTimer: 2.2,
     resetTimer: 0,
     resetReason: "",
-    heroLine:
-      "Front door's dead to us. Stand on the chalk, let's earn the sky.",
+    heroLine: "Door's stuck shut. Stand on the chalk, I'll lift you up.",
     heroLineTimer: 5.0,
     poppyLine: "",
     poppyLineTimer: 0,
