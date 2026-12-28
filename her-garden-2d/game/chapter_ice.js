@@ -355,20 +355,22 @@ function startHaulOutTransition(state, audio) {
 
 function stepHaulOut(state, deltaSec, audio, helpers) {
   state.haulTimer += deltaSec;
-  const dur = 0.95;
+  const dur = 0.85;
   const u = Math.min(1, state.haulTimer / dur);
   const eased = u * u * (3 - 2 * u);
-  const targetHx = AFTERGLOW_BANK_X - 14;
-  const targetPx = AFTERGLOW_BANK_X + 14;
-  // R. arches cleanly up over the jagged east ice rim & slides onto solid snowbank!
+  // Pull R. straight up onto the nearest solid dry snowbank edge (zero 316px lake slide!).
+  const targetHx = ICE_SHEET_END_X + 18;
+  const targetPx = Math.max(state.haulStartPx, ICE_SHEET_END_X + 44);
   state.hx = state.haulStartHx + (targetHx - state.haulStartHx) * eased;
-  const hopArc = Math.sin(u * Math.PI) * 32;
+  const hopArc = Math.sin(u * Math.PI) * 26;
   state.hy = state.haulStartHy + (ICE_SURFACE_Y - state.haulStartHy) * eased - hopArc;
-  state.px = state.haulStartPx + (targetPx - state.haulStartPx) * eased;
+  state.px = state.haulStartPx + (targetPx - state.haulStartPx) * Math.min(1, eased * 1.1);
   state.py = ICE_SURFACE_Y;
   state.pFacing = -1;
   state.hFacing = 1;
-  if (Math.random() < 0.45 && u < 0.72) {
+  state.pvx = 0;
+  state.hvx = 0;
+  if (Math.random() < 0.4 && u < 0.72) {
     spawnIceSprayFan(state, state.hx, state.hy, 1, 2);
   }
   if (u >= 1) {
@@ -659,6 +661,14 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
 
   stepIceInteractiveProps(state, deltaSec, audio);
 
+  // Auto-trigger a joyful figure-dance flourish once per Aurora Chime Gate so players effortlessly see it!
+  if (state.beat === 1 && state.pOnGround && state.danceCooldown <= 0 && state.spinTimer <= 0) {
+    const passRing = AURORA_CHIME_RINGS.find((ring) => !state.ringsCleared[ring.index] && Math.abs(state.px - ring.x) < 18);
+    if (passRing) {
+      triggerFigureDanceMove(state, passRing, audio);
+    }
+  }
+
   const desiredHeroX = state.px - 24;
   state.hx += (desiredHeroX - state.hx) * Math.min(1, deltaSec * 12);
   state.hy = state.py;
@@ -730,22 +740,51 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
 }
 
 function stepFractureCutscene(state, deltaSec, audio, helpers) {
-  // Step 1: R. shoves Poppy east onto solid snow (px = 1860) right as hx = 1610 collapses waist-deep!
+  // Progressive 4.8s fracture buildup: slow creep & growing ice cracks -> shove -> splash -> settle!
   const previousTimer = state.cutsceneTimer;
   state.cutsceneTimer += deltaSec;
   const elapsed = state.cutsceneTimer;
 
-  if (elapsed < 1.15) {
-    const pushFrac = Math.min(1, elapsed / 1.15);
-    const easedPush = 1 - Math.pow(1 - pushFrac, 3);
-    state.px = FRACTURE_TRIGGER_X + (SAFE_EAST_BANK_X - FRACTURE_TRIGGER_X) * easedPush;
+  if (elapsed < 1.65) {
+    // Beat 1: Slow cautious creep as hairline fractures visibly spiderweb beneath their skates!
+    const creepFrac = elapsed / 1.65;
+    state.crackBuildProg = creepFrac;
+    state.px = FRACTURE_TRIGGER_X + creepFrac * 38;
+    state.hx = FRACTURE_TRIGGER_X - 24 + creepFrac * 52;
     state.py = ICE_SURFACE_Y;
+    state.hy = ICE_SURFACE_Y;
+    state.pvx = 22 * (1 - creepFrac * 0.7);
+    state.hvx = 28 * (1 - creepFrac * 0.7);
+    state.skatePhase += deltaSec * 2.2;
+    state.pFacing = 1;
+    state.hFacing = 1;
+    if (previousTimer < 0.15) {
+      state.poppyLine = "Wait... did you feel that under our skates?";
+      state.poppyLineTimer = 1.6;
+      audio?.playBridgeCrack?.();
+    } else if (previousTimer < 0.9 && elapsed >= 0.9) {
+      state.heroLine = "Hold on, it's cracking!";
+      state.heroLineTimer = 1.1;
+      state.shakeTimer = 0.22;
+      spawnIceSprayFan(state, state.hx + 8, ICE_SURFACE_Y, 1, 5);
+      audio?.playBridgeCrack?.();
+    }
+  } else if (elapsed < 2.75) {
+    // Beat 2: Cracks widen right under R.; he shoves Poppy safely east onto solid snow!
+    state.crackBuildProg = 1.0;
+    const pushFrac = (elapsed - 1.65) / 1.10;
+    const easedPush = 1 - Math.pow(1 - pushFrac, 3);
+    state.px = (FRACTURE_TRIGGER_X + 38) + (SAFE_EAST_BANK_X - (FRACTURE_TRIGGER_X + 38)) * easedPush;
+    state.py = ICE_SURFACE_Y;
+    state.pvx = 0;
     state.pFacing = -1;
-    state.hx = FRACTURE_TRIGGER_X + (HERO_HOLE_X - FRACTURE_TRIGGER_X) * Math.min(1, pushFrac * 1.2);
+    state.hx = (FRACTURE_TRIGGER_X + 28) + (HERO_HOLE_X - (FRACTURE_TRIGGER_X + 28)) * Math.min(1, pushFrac * 1.1);
     state.hy = ICE_SURFACE_Y;
     state.hFacing = 1;
+    state.shakeTimer = Math.max(state.shakeTimer || 0, 0.18);
   } else {
-    if (previousTimer < 1.15) {
+    // Beat 3: Ice collapses cleanly beneath R. in full center camera view!
+    if (previousTimer < 2.75) {
       state.hx = HERO_HOLE_X;
       state.hy = 218;
       state.shakeTimer = 0.45;
@@ -760,9 +799,11 @@ function stepFractureCutscene(state, deltaSec, audio, helpers) {
     }
     state.px = SAFE_EAST_BANK_X;
     state.pFacing = -1;
+    state.pvx = 0;
+    state.hvx = 0;
   }
 
-  if (elapsed >= 3.2) {
+  if (elapsed >= 4.8) {
     state.fractureDone = true;
     state.subPhase = "crawl_rescue";
     state.beat = 3;
@@ -912,11 +953,17 @@ function stepSnowbankAfterglow(state, deltaSec, audio, helpers) {
   }
 
   if (elapsed >= 6.4) {
-    // Step 2: Walk side-by-side eastward toward the Shrine bank lantern arch at 14756.
+    // Step 2: Walk side-by-side eastward with REAL animated footsteps (zero frozen sliding!).
     state.pFacing = 1;
     state.hFacing = 1;
-    state.px = Math.min(2160, state.px + 54 * deltaSec);
-    state.hx = state.px - 24;
+    state.pvx = 52;
+    state.hvx = 52;
+    state.skatePhase = (state.skatePhase || 0) + deltaSec * 6.8;
+    state.px = Math.min(2160, state.px + state.pvx * deltaSec);
+    state.hx = state.px - 28;
+  } else {
+    state.pvx = 0;
+    state.hvx = 0;
   }
 
   if (elapsed >= 8.5 && !state.exiting) {
@@ -1016,7 +1063,7 @@ export function stepIceChapter(state, dt, keys, audio, helpers) {
     ? Math.max(-28, Math.min(72, state.pvx * 0.52))
     : 0;
   state.camLeadX = expDamp(state.camLeadX ?? 44, desiredLead, 4.2, dt);
-  const focusTargetX = state.subPhase === "crawl_rescue" || state.subPhase === "heave_pull" || state.subPhase === "haul_out"
+  const focusTargetX = state.subPhase === "fracture_cutscene" || state.subPhase === "crawl_rescue" || state.subPhase === "heave_pull" || state.subPhase === "haul_out"
     ? (state.px + state.hx) * 0.5
     : state.px + state.camLeadX;
   const targetCamX = Math.max(0, Math.min(CHAPTER_WIDTH - 480, focusTargetX - 240));
@@ -1146,10 +1193,15 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
   if (inPairedSkate) {
     const danceProg = state.danceDuration > 0 ? Math.max(0, Math.min(1, 1 - state.danceTimer / state.danceDuration)) : 0;
     const pairScreenX = Math.round((poppyScreenX + heroScreenX) * 0.5);
-    const activeMove = (state.danceMove && state.danceMove !== "none") ? state.danceMove : "crossover";
+    const speedMag = Math.abs(state.pvx || 0);
+    // Vary gliding naturally with speed & rhythm (no single metronome loop repeating everywhere!).
+    const phrase = Math.floor(time / 4.2) % 3;
+    const autoMove = speedMag < 42 ? "arabesque" : (phrase === 2 ? "underarm" : "crossover");
+    const activeMove = (state.danceMove && state.danceMove !== "none") ? state.danceMove : autoMove;
+    const paceFactor = Math.max(0.14, Math.min(0.42, speedMag / 340));
     const effProg = (state.danceMove && state.danceMove !== "none")
       ? danceProg
-      : ((state.skatePhase * 0.22) % 1);
+      : (((state.skatePhase * paceFactor + Math.sin(time * 0.85) * 0.08) % 1) + 1) % 1;
     drawChoreographedCouple({
       ctx,
       mode: "ice",
@@ -1622,8 +1674,32 @@ export function drawIceChapter(
     ctx.stroke();
   }
 
+  // Progressive hairline crack buildup right beneath their skates during fracture_cutscene!
+  if (state.subPhase === "fracture_cutscene" && (state.crackBuildProg || 0) > 0.02 && state.cutsceneTimer < 2.75) {
+    const prog = Math.min(1, state.crackBuildProg);
+    const originX = Math.round(HERO_HOLE_X - camX);
+    const span = Math.round(14 + prog * 72);
+    ctx.save();
+    ctx.strokeStyle = prog > 0.65 ? "#fff4e2" : "#b9ccf0";
+    ctx.lineWidth = prog > 0.72 ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.moveTo(originX - span, ICE_SURFACE_Y + 2);
+    ctx.lineTo(originX - span * 0.4, ICE_SURFACE_Y + 5);
+    ctx.lineTo(originX, ICE_SURFACE_Y + 1);
+    ctx.lineTo(originX + span * 0.45, ICE_SURFACE_Y + 6);
+    ctx.lineTo(originX + span, ICE_SURFACE_Y + 2);
+    if (prog > 0.35) {
+      ctx.moveTo(originX - 8, ICE_SURFACE_Y + 2);
+      ctx.lineTo(originX - 18, ICE_SURFACE_Y + 11 * prog);
+      ctx.moveTo(originX + 10, ICE_SURFACE_Y + 3);
+      ctx.lineTo(originX + 20, ICE_SURFACE_Y + 12 * prog);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Act B groaning thin-ice sheet veins (1645..1830) and shattered water hole around hx = 1610
-  if (state.subPhase !== "skating") {
+  if (state.subPhase !== "skating" && state.subPhase !== "fracture_cutscene") {
     const holeScreenX = Math.round(HERO_HOLE_X - camX);
     ctx.strokeStyle = "rgba(220, 234, 255, 0.55)";
     ctx.beginPath();
@@ -1875,10 +1951,23 @@ export function drawIceChapter(
     }
   }
 
+  // Also show shattered hole during final collapse beat of fracture_cutscene (t >= 2.75s)!
+  if (state.subPhase === "fracture_cutscene" && state.cutsceneTimer >= 2.75) {
+    const holeScreenX = Math.round(HERO_HOLE_X - camX);
+    ctx.fillStyle = "#101b36";
+    ctx.beginPath();
+    ctx.ellipse(holeScreenX, ICE_SURFACE_Y + 4, 27, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#dceafa";
+    for (const [dx, dy, w, h] of [[-29, 0, 9, 4], [-21, 5, 11, 3], [-8, 7, 14, 3], [8, 6, 12, 3], [21, 1, 9, 4]]) {
+      ctx.fillRect(holeScreenX + dx, ICE_SURFACE_Y + dy, w, h);
+    }
+  }
+
   // Soft radial stage dimming during active figure-dance moves & snowbank afterglow so silhouettes pop!
   const iceCoupleX = Math.round(((state.px + state.hx) * 0.5) - camX);
-  const danceActiveNow = (state.danceMove && state.danceMove !== "none") || state.subPhase === "afterglow";
-  if (danceActiveNow) {
+  const showDanceFx = (state.subPhase === "skating" && state.danceMove && state.danceMove !== "none") || state.subPhase === "afterglow";
+  if (showDanceFx) {
     ctx.save();
     const dimGrad = ctx.createRadialGradient(iceCoupleX, state.py - 28, 36, iceCoupleX, state.py - 28, 175);
     dimGrad.addColorStop(0, "rgba(12, 18, 38, 0.0)");
@@ -1889,8 +1978,10 @@ export function drawIceChapter(
     ctx.restore();
   }
 
-  // GPU WebGL iridescent aurora curtains, moonlight shafts, bloom halo & shockwave pulse!
-  const iceIntensity = Math.min(1.15, 0.40 + (state.styleCombo || 0) * 0.12 + (state.auroraBoost || 0) * 0.40 + (state.subPhase === "afterglow" ? 0.35 : 0));
+  // GPU WebGL iridescent aurora curtains, moonlight shafts, bloom halo & shockwave pulse (restrained during rescue)!
+  const iceIntensity = showDanceFx
+    ? Math.min(1.15, 0.40 + (state.styleCombo || 0) * 0.12 + (state.auroraBoost || 0) * 0.40 + (state.subPhase === "afterglow" ? 0.35 : 0))
+    : 0.28;
   const icePulse = state.spinTimer > 0 && state.danceDuration > 0
     ? Math.max(0, Math.min(1, 1 - state.danceTimer / state.danceDuration))
     : 0;
@@ -1903,31 +1994,35 @@ export function drawIceChapter(
     time,
     intensity: iceIntensity,
     pulse: icePulse,
-    freeze: state.danceMove === "fig8" || state.danceMove === "starlight_cradle" || state.subPhase === "afterglow" ? 0.85 : 0,
+    freeze: state.danceMove === "fig8" || state.danceMove === "starlight_cradle" || state.subPhase === "afterglow" ? 0.72 : 0,
   });
 
-  // Back stardust silk helix & glowing constellation heart halo
-  drawEtherealMagicVortex(ctx, {
-    coupleX: iceCoupleX,
-    groundY: Math.round(state.py),
-    mode: "ice",
-    time,
-    intensity: iceIntensity,
-    layer: "back",
-  });
+  // Back stardust silk helix ONLY during active skating dance moves or snowbank afterglow (ZERO swirls during rescue!).
+  if (showDanceFx) {
+    drawEtherealMagicVortex(ctx, {
+      coupleX: iceCoupleX,
+      groundY: Math.round(state.py),
+      mode: "ice",
+      time,
+      intensity: iceIntensity,
+      layer: "back",
+    });
+  }
 
   // Step 4: Draw R. and Poppy upright above the mirror ice, plus the taut crimson-gold scarf arc!
   drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, false, { stats: null });
 
-  // Front orbiting glacial star-pearls & blossom sparkles!
-  drawEtherealMagicVortex(ctx, {
-    coupleX: iceCoupleX,
-    groundY: Math.round(state.py),
-    mode: "ice",
-    time,
-    intensity: iceIntensity,
-    layer: "front",
-  });
+  // Front orbiting glacial star-pearls ONLY during active skating dance moves or snowbank afterglow!
+  if (showDanceFx) {
+    drawEtherealMagicVortex(ctx, {
+      coupleX: iceCoupleX,
+      groundY: Math.round(state.py),
+      mode: "ice",
+      time,
+      intensity: iceIntensity,
+      layer: "front",
+    });
+  }
 
   if (state.scarfTossTimer > 0 || state.subPhase === "heave_pull" || state.subPhase === "haul_out") {
     const tossProgress = state.scarfTossTimer > 0 ? 1 - state.scarfTossTimer / 0.55 : 1;

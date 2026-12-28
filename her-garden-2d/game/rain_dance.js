@@ -28,7 +28,7 @@ import { renderDanceGpuAtmosphere, drawEtherealMagicVortex } from "./dance_gpu_f
 export const RAIN_DANCE_SPOT = {
   x: 8048,
   y: 192,
-  prompt: "E SHARE UMBRELLA",
+  prompt: "E RAIN DANCE",
 };
 
 // Three escalating energetic waltz verses of 5 / 6 / 7 beats = 18 choreographed steps ending on a romantic [S] dip.

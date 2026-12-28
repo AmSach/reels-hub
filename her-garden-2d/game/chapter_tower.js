@@ -158,13 +158,12 @@ const WISH_OPTIONS = [
 ];
 
 function findSupportingTowerLedge(x, y) {
-  // Step 1: Locate the exact static stone ledge supporting an actor at elevation y so R. NEVER floats off platform edges!
+  // Strict horizontal + vertical containment check (never matches distant ledges or floats off edges!).
   let best = null;
   let bestDist = Infinity;
   for (const ledge of STATIC_LEDGES) {
-    if (Math.abs(ledge.y - y) <= 12) {
-      const clampedX = Math.max(ledge.x, Math.min(ledge.x + ledge.w, x));
-      const dist = Math.abs(x - clampedX) + Math.abs(ledge.y - y);
+    if (x >= ledge.x - 4 && x <= ledge.x + ledge.w + 4 && Math.abs(ledge.y - y) <= 12) {
+      const dist = Math.abs(ledge.y - y);
       if (dist < bestDist) {
         bestDist = dist;
         best = ledge;
@@ -177,7 +176,7 @@ function findSupportingTowerLedge(x, y) {
 function clampHeroToTowerLedge(targetX, currentY) {
   const ledge = findSupportingTowerLedge(targetX, currentY);
   if (!ledge) return { x: Math.max(52, Math.min(428, targetX)), y: currentY };
-  const margin = Math.min(14, Math.floor(ledge.w * 0.25));
+  const margin = Math.min(12, Math.floor(ledge.w * 0.2));
   return {
     x: Math.max(ledge.x + margin, Math.min(ledge.x + ledge.w - margin, targetX)),
     y: ledge.y,
@@ -223,11 +222,24 @@ export function createTowerChapter(returnX = TOWER_GATE.x, returnY = TOWER_GATE.
     pWalkPhase: 0,
     jumpsLeft: 2,
     jumpLatch: false,
+    dashTimer: 0,
+    dashCd: 0,
+    dashDir: 1,
+    fellRetry: false,
+    fellTimer: 0,
     ridingHand: false,
 
-    hx: start.x - 24,
+    // Real independent second-player physics state for R. (zero teleports, zero magnet gluing!)
+    hx: start.x - 42,
     hy: start.y,
     hvx: 0,
+    hvy: 0,
+    hOnGround: true,
+    hJumpsLeft: 2,
+    hJumpCd: 0,
+    hRidingLift: false,
+    hSide: -1,
+    hStrolling: false,
     hFacing: 1,
     hWalkPhase: 0,
     rope1Dropped: start.beat >= 2,
@@ -365,6 +377,10 @@ function lockWishChoice(state, wishIdx, audio, helpers) {
 
 export function interactTowerChapter(state, audio, helpers) {
   if (!state || state.exiting) return false;
+  if (state.fellRetry) {
+    retryFromTowerFall(state, audio);
+    return true;
+  }
 
   // Step 1: Summit balcony Great Festival Bell ring, wish selection & exit handoff.
   if (state.finalePhase === "bell_ring") {
@@ -521,21 +537,46 @@ export function interactTowerChapter(state, audio, helpers) {
   return false;
 }
 
-function triggerTowerSlipReset(state, reasonText, audio, helpers) {
-  const statsObj = helpers?.stats || state._localStats;
-  state.fails = recordMissionFail(statsObj, "tower");
+function retryFromTowerFall(state, audio) {
   const cp = checkpointForSavedBeat(state.beat);
   state.px = cp.x;
   state.py = cp.y;
   state.pvx = 0;
   state.pvy = 0;
   state.pOnGround = true;
+  state.jumpsLeft = 2;
+  state.dashTimer = 0;
+  state.dashCd = 0;
   state.ridingHand = false;
-  state.hx = cp.x - 22;
+  state.ridingLift = false;
+  state.ridingPendulum = false;
+  state.hx = Math.max(56, cp.x - 40);
   state.hy = cp.y;
+  state.hvx = 0;
+  state.hvy = 0;
+  state.hOnGround = true;
+  state.hRidingLift = false;
+  state.heroClimb = null;
+  state.fellRetry = false;
+  state.fellTimer = 0;
+  state.resetTimer = 0;
+  state.resetReason = "";
+  audio?.playNoteRing?.(1);
+}
+
+function triggerTowerSlipReset(state, reasonText, audio, helpers) {
+  const statsObj = helpers?.stats || state._localStats;
+  state.fails = recordMissionFail(statsObj, "tower");
+  state.fellRetry = true;
+  state.fellTimer = 0;
+  state.pvx = 0;
+  state.pvy = 0;
+  state.ridingHand = false;
+  state.ridingLift = false;
+  state.ridingPendulum = false;
   state.resetReason = reasonText;
-  state.resetTimer = 1.1;
-  state.shakeTimer = 0.22;
+  state.resetTimer = 99;
+  state.shakeTimer = 0.24;
   audio?.playThud?.();
 }
 
@@ -581,13 +622,27 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
     return;
   }
-  // NaN / shaft-bounds anti-softlock watchdog for the 1240px vertical Clocktower climb.
+  // Honest fall-and-retry pause: NEVER magically teleports Poppy straight back up!
+  if (state.fellRetry) {
+    state.fellTimer = (state.fellTimer || 0) + dt;
+    if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+    const retryPressed = Boolean(state.retryQueued) || keys?.has?.("KeyR") || keys?.has?.("KeyE") || keys?.has?.("Enter") || (state.fellTimer > 0.35 && keys?.has?.("Space"));
+    if (retryPressed) {
+      state.retryQueued = false;
+      retryFromTowerFall(state, audio);
+    }
+    return;
+  }
+  if (state.py > SHAFT_HEIGHT + 16) {
+    triggerTowerSlipReset(state, "Slipped off the ledge! Try again.", audio, helpers);
+    return;
+  }
+  // NaN / horizontal shaft-bounds anti-softlock watchdog for the 1240px vertical Clocktower climb.
   if (
     !Number.isFinite(state.px) ||
     !Number.isFinite(state.py) ||
     !Number.isFinite(state.pvx) ||
     !Number.isFinite(state.pvy) ||
-    state.py > SHAFT_HEIGHT + 40 ||
     state.py < -60 ||
     state.px < -24 ||
     state.px > 504
@@ -662,14 +717,17 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     }
 
     if (state.finalePhase === "wrist_catch") {
-      if (state.finaleTimer >= 1.45) {
+      // Smoothly ease Poppy & R. onto the summit stone marks (ZERO hard teleport cuts!).
+      state.px += (264 - state.px) * Math.min(1, dt * 4.5);
+      state.py += (BALCONY_SUMMIT_Y - state.py) * Math.min(1, dt * 6.0);
+      state.hx += (234 - state.hx) * Math.min(1, dt * 4.5);
+      state.hy += (BALCONY_SUMMIT_Y - state.hy) * Math.min(1, dt * 6.0);
+      state.pFacing = -1;
+      state.hFacing = 1;
+      if (state.finaleTimer >= 1.55) {
         state.finalePhase = "bell_ring";
         state.finaleTimer = 0;
         state.bellRung = false;
-        state.px = 266;
-        state.py = BALCONY_SUMMIT_Y;
-        state.hx = 244;
-        state.hy = BALCONY_SUMMIT_Y;
         state.heroLine = "Made it. Wanna ring the bell?";
         state.heroLineTimer = 4.2;
       }
@@ -875,8 +933,27 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
 
   const moveDir = state.ropeDropAnimTimer > 0 ? 0 : (rightHeld ? 1 : 0) - (leftHeld ? 1 : 0);
   if (moveDir !== 0 && !state.grippingIvy) state.pFacing = moveDir;
-  const targetVx = state.grippingIvy || state.ropeDropAnimTimer > 0 ? 0 : moveDir * 116;
-  state.pvx += (targetVx - state.pvx) * Math.min(1, dt * 12);
+
+  // Responsive Clocktower Petal Dash on [ShiftLeft / ShiftRight] (latches quick 1-frame taps!).
+  const dashPressed = Boolean(state.dashQueued) || keys?.has?.("ShiftLeft") || keys?.has?.("ShiftRight");
+  state.dashQueued = false;
+  state.dashCd = Math.max(0, (state.dashCd || 0) - dt);
+  if (dashPressed && state.dashCd <= 0 && !state.grippingIvy && state.ropeDropAnimTimer <= 0) {
+    state.dashTimer = 0.16;
+    state.dashCd = 0.58;
+    state.dashDir = moveDir !== 0 ? moveDir : (state.pFacing || 1);
+    state.pFacing = state.dashDir;
+    state.pvy = Math.min(state.pvy, 0);
+    pushTowerSparks(state, state.px, state.py - 18, 8, ["#f8bcc8", "#fad672", "#fff4e2"]);
+    audio?.playDash?.();
+  }
+  if ((state.dashTimer || 0) > 0) {
+    state.dashTimer = Math.max(0, state.dashTimer - dt);
+    state.pvx = (state.dashDir || state.pFacing || 1) * 248;
+  } else {
+    const targetVx = state.grippingIvy || state.ropeDropAnimTimer > 0 ? 0 : moveDir * 116;
+    state.pvx += (targetVx - state.pvx) * Math.min(1, dt * 12);
+  }
   if (Math.abs(state.pvx) > 4 && state.pOnGround) {
     state.pWalkPhase = (state.pWalkPhase || 0) + (Math.abs(state.pvx) / 14.0) * dt;
   }
@@ -927,7 +1004,8 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     }
   } else {
     state.px = Math.max(48, Math.min(432, state.px + state.pvx * dt));
-    state.pvy = Math.min(340, state.pvy + 540 * dt);
+    const dashGravity = (state.dashTimer || 0) > 0 ? 0.18 : 1.0;
+    state.pvy = Math.min(340, state.pvy + 540 * dashGravity * dt);
     state.py += state.pvy * dt;
     state.pOnGround = false;
 
@@ -1007,60 +1085,165 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
     return;
   }
 
-  // Step 6: R. Honest Grounded Co-Op Traversal (climbs ropes/ladders hand-over-hand, clamps strictly inside stone ledges, velocity-locked walk!).
+  // Step 6: R. TRUE Second-Player Physics (real gravity, swept ledges/gears/lift, real jumps, independent personal space!).
   const prevHx = state.hx;
+  const prevHy = state.hy;
+  state.hJumpCd = Math.max(0, (state.hJumpCd || 0) - dt);
   if (state.heroClimb) {
     state.heroClimb.t += dt;
     const u = Math.min(1, state.heroClimb.t / state.heroClimb.duration);
     state.hx = state.heroClimb.ropeX + Math.sin(u * Math.PI * 3) * 1.2;
     state.hy = state.heroClimb.fromY + (state.heroClimb.toY - state.heroClimb.fromY) * u;
     state.hvx = 0;
+    state.hvy = 0;
+    state.hOnGround = false;
+    state.hRidingLift = false;
     if (u >= 1) {
-      const landed = clampHeroToTowerLedge(state.heroClimb.ropeX, state.heroClimb.toY);
-      state.hx = landed.x;
-      state.hy = landed.y;
+      state.hx = state.heroClimb.ropeX;
+      state.hy = state.heroClimb.toY;
+      state.hOnGround = true;
       state.heroClimb = null;
       state.highFiveTimer = 0.34;
       audio?.playHighFiveClap?.();
     }
+  } else if (state.hRidingLift) {
+    // Ride visibly WITH Poppy atop the Brass Chain Elevator Gondola straight to Floor 4!
+    const liftSlotX = Math.max(FLOOR3_LIFT_RAIL.x - 18, Math.min(FLOOR3_LIFT_RAIL.x + 18, state.ridingLift ? state.px - 18 * (state.pFacing || 1) : FLOOR3_LIFT_RAIL.x - 8));
+    state.hx += (liftSlotX - state.hx) * Math.min(1, dt * 6.0);
+    state.hy = state.liftY;
+    state.hvx = dt > 0 ? (state.hx - prevHx) / dt : 0;
+    state.hvy = 0;
+    state.hOnGround = true;
+    state.hFacing = state.px >= state.hx ? 1 : -1;
+    // Step cleanly off onto Floor 4 deck once the gondola pauses at the top!
+    if (state.liftY <= FLOOR4_BELFRY_DECK_Y + 3 && !state.ridingLift && state.py <= FLOOR4_BELFRY_DECK_Y + 24) {
+      state.hRidingLift = false;
+      state.hx = Math.max(state.hx, 192);
+      state.hy = FLOOR4_BELFRY_DECK_Y;
+      state.hOnGround = true;
+      state.hvx = 48;
+      pushTowerSparks(state, state.hx, state.hy, 5, ["#fad672", "#d9a86c"]);
+    }
+    // Step back off onto Floor 3 if Poppy decides not to ride up!
+    if (!state.ridingLift && state.py > FLOOR3_CLOCK_DECK_Y - 24 && state.liftY >= FLOOR3_CLOCK_DECK_Y - 4) {
+      state.hRidingLift = false;
+      state.hy = FLOOR3_CLOCK_DECK_Y;
+      state.hOnGround = true;
+    }
   } else {
-    // Check honest vertical ladder/step transitions between stone decks so R. NEVER floats across gaps or walls!
-    if (!state.rope1Dropped && state.py < 1000) {
-      // Wait on Ledge (204..320, y=1076) waving up at Rope Spool #1!
-      state.hy = 1076;
-    } else if (state.rope1Dropped && state.hy > 940 && state.py <= FLOOR2_DECK_Y + 8) {
-      // Step down/across onto Floor 2 Deck (y=910) once Poppy reaches Floor 2
-      const hop = clampHeroToTowerLedge(state.px - 24, FLOOR2_DECK_Y);
-      state.hy = hop.y;
-    } else if (state.beat >= 2 && state.hy > 780 && state.py <= 752) {
-      // Climb side clockwork iron rungs onto the Boost #2 ledge (y=744)
-      state.heroClimb = { ropeX: 96, fromY: state.hy, toY: 744, t: 0, duration: 0.78 };
-    } else if (state.rope2Dropped && state.hy > 420 && state.py <= FLOOR4_BELFRY_DECK_Y + 12) {
-      // Climb east belfry iron ladder up to Floor 4 Belfry Deck (y=368) once Poppy rides the Minute Hand up!
-      state.heroClimb = { ropeX: 382, fromY: state.hy, toY: FLOOR4_BELFRY_DECK_Y, t: 0, duration: 1.05 };
-    } else if (state.hy > 220 && state.py <= 218) {
-      // Climb upper belfry iron ladder to Summit Balcony (y=152) in time to catch Poppy's wrist!
-      state.heroClimb = { ropeX: 374, fromY: state.hy, toY: BALCONY_SUMMIT_Y, t: 0, duration: 0.86 };
-    } else if (state.pOnGround && !state.ridingHand && Math.abs(state.py - state.hy) <= 64) {
-      const sameFloorLedge = findSupportingTowerLedge(state.px, state.py);
-      if (sameFloorLedge && Math.abs(sameFloorLedge.y - state.hy) <= 64) {
-        state.hy = sameFloorLedge.y;
+    // Choose a natural independent goal X (never whips behind Poppy's back like a magnet!).
+    if (Math.abs(state.hx - state.px) > 16) {
+      state.hSide = state.hx >= state.px ? 1 : -1;
+    }
+    const wantBoostSpot1 = !state.rope1Dropped && state.py < 1090 && state.hy > 1020 && state.hy < 1100;
+    const wantBoostSpot2 = state.rope1Dropped && !state.rope2Dropped && state.py < 760 && state.hy > 700 && state.hy < 770;
+    const wantElevator = (state.ridingLift || (state.py < FLOOR3_CLOCK_DECK_Y - 30 && state.py >= FLOOR4_BELFRY_DECK_Y - 12)) && state.hy >= FLOOR3_CLOCK_DECK_Y - 24 && state.hy <= FLOOR3_CLOCK_DECK_Y + 20;
+
+    let goalX = state.hx;
+    let goalY = state.hy;
+    if (wantElevator) {
+      goalX = FLOOR3_LIFT_RAIL.x;
+      goalY = state.liftY;
+    } else if (wantBoostSpot1) {
+      goalX = 276;
+      goalY = 1076;
+    } else if (wantBoostSpot2) {
+      goalX = 120;
+      goalY = 744;
+    } else {
+      // Relaxed human hysteresis: stay put calmly unless Poppy drifts > 74px away or climbs > 30px above/below!
+      const rawDistX = Math.abs(state.px - state.hx);
+      const rawDistY = Math.abs(state.py - state.hy);
+      if (rawDistX > 74 || rawDistY > 28) state.hStrolling = true;
+      else if (rawDistX <= 46 && rawDistY <= 18) state.hStrolling = false;
+
+      if (state.hStrolling) {
+        goalX = Math.max(54, Math.min(426, state.px + (state.hSide || -1) * 44));
+        goalY = state.py;
       }
     }
 
-    let desiredHx = state.px - 34 * (state.pFacing || 1);
-    if (!state.rope1Dropped && state.py < 1000) desiredHx = 276;
-    else if (state.rope1Dropped && !state.rope2Dropped && state.py < 660) desiredHx = 120;
-    const clamped = clampHeroToTowerLedge(desiredHx, state.hy);
-    const dxHero = clamped.x - state.hx;
-    const maxStep = 104 * dt;
-    state.hx += Math.abs(dxHero) <= maxStep ? dxHero : Math.sign(dxHero) * maxStep;
-    state.hy = clamped.y;
-    state.hvx = dt > 0 ? (state.hx - prevHx) / dt : 0;
-    if (Math.abs(state.hvx) > 4) {
-      state.hWalkPhase = (state.hWalkPhase || 0) + (Math.abs(state.hvx) / 14.0) * dt;
+    // Trigger real climbing rungs ONLY when Poppy is solidly far above on the next floor with no direct jump!
+    if (state.rope2Dropped && state.hy > 420 && state.py <= FLOOR4_BELFRY_DECK_Y + 12 && !wantElevator) {
+      state.heroClimb = { ropeX: 382, fromY: state.hy, toY: FLOOR4_BELFRY_DECK_Y, t: 0, duration: 1.05 };
+    } else if (state.hy > 220 && state.py <= 218) {
+      state.heroClimb = { ropeX: 374, fromY: state.hy, toY: BALCONY_SUMMIT_Y, t: 0, duration: 0.86 };
+    } else {
+      const dxGoal = goalX - state.hx;
+      const moveDirH = dxGoal >= 0 ? 1 : -1;
+      const desiredHvx = Math.abs(dxGoal) > 8 ? moveDirH * Math.min(110, Math.max(56, Math.abs(dxGoal) * 1.9)) : 0;
+      state.hvx += (desiredHvx - (state.hvx || 0)) * Math.min(1, dt * (state.hOnGround ? 10 : 4));
+      if (Math.abs(state.hvx) < 2 && desiredHvx === 0) state.hvx = 0;
+
+      // Real platforming jump planning: jump UP visibly to reachable higher stone ledges OR across gaps!
+      if (state.hOnGround && state.hJumpCd <= 0) {
+        const curLedge = findSupportingTowerLedge(state.hx, state.hy);
+        const nearEdge = curLedge && ((moveDirH > 0 && state.hx >= curLedge.x + curLedge.w - 16) || (moveDirH < 0 && state.hx <= curLedge.x + 16));
+        const targetIsHigher = goalY < state.hy - 18 && Math.abs(goalX - state.hx) < 160;
+        const shouldHopLift = wantElevator && Math.abs(state.hx - FLOOR3_LIFT_RAIL.x) < 42 && Math.abs(state.liftY - state.hy) < 38;
+        if (shouldHopLift) {
+          state.hRidingLift = true;
+          state.hy = state.liftY;
+          state.hvy = 0;
+          state.hOnGround = true;
+          pushTowerSparks(state, state.hx, state.hy, 5, ["#fad672", "#fff4e2"]);
+        } else if ((targetIsHigher && Math.abs(dxGoal) < 140) || (nearEdge && Math.abs(dxGoal) > 16)) {
+          // Real upward parabolic jump impulse (NEVER teleports vertically!)
+          const dyClimb = Math.max(24, Math.min(82, state.hy - goalY));
+          state.hvy = -Math.max(216, Math.sqrt(2 * 540 * (dyClimb + 16)));
+          state.hvx = moveDirH * Math.min(126, Math.max(76, Math.abs(dxGoal) * 1.6));
+          state.hOnGround = false;
+          state.hJumpCd = 0.42;
+          pushTowerSparks(state, state.hx, state.hy, 4, ["#d9a86c", "#fff4e2"]);
+        }
+      }
+
+      // Apply real gravity & horizontal integration with swept landing collision on ALL ledges + gears + lift!
+      state.hx = Math.max(48, Math.min(432, state.hx + state.hvx * dt));
+      state.hvy = Math.min(340, (state.hvy || 0) + 540 * dt);
+      state.hy += state.hvy * dt;
+      state.hOnGround = false;
+
+      if (state.hvy >= 0) {
+        if (Math.abs(state.hx - FLOOR3_LIFT_RAIL.x) <= FLOOR3_LIFT_RAIL.w * 0.5 + 4 && sweepCrossedY(prevHy, state.hy, state.liftY, 10, 8)) {
+          state.hRidingLift = true;
+          state.hy = state.liftY;
+          state.hvy = 0;
+          state.hOnGround = true;
+        }
+        if (!state.hRidingLift) {
+          for (const ledge of STATIC_LEDGES) {
+            if (state.hx >= ledge.x - 4 && state.hx <= ledge.x + ledge.w + 4 && sweepCrossedY(prevHy, state.hy, ledge.y, 10, 4)) {
+              state.hy = ledge.y;
+              state.hvy = 0;
+              state.hOnGround = true;
+              break;
+            }
+          }
+        }
+        if (!state.hOnGround) {
+          for (const gear of ROTATING_GEARS) {
+            const topY = gear.cy - 6;
+            if (Math.abs(state.hx - gear.cx) <= gear.platW * 0.5 && sweepCrossedY(prevHy, state.hy, topY, 10, 4)) {
+              state.hy = topY;
+              state.hvy = 0;
+              state.hOnGround = true;
+              break;
+            }
+          }
+        }
+      }
+      // Floor safety catch strictly at courtyard base so R. never falls out of the world.
+      if (state.hy > BASE_COURTYARD_Y) {
+        state.hy = BASE_COURTYARD_Y;
+        state.hvy = 0;
+        state.hOnGround = true;
+      }
+      if (Math.abs(state.hvx) > 4 && state.hOnGround) {
+        state.hWalkPhase = (state.hWalkPhase || 0) + (Math.abs(state.hvx) / 14.0) * dt;
+      }
+      state.hFacing = Math.abs(state.hvx) > 8 ? (state.hvx > 0 ? 1 : -1) : (state.px >= state.hx ? 1 : -1);
     }
-    state.hFacing = Math.abs(state.hvx) > 8 ? (state.hvx > 0 ? 1 : -1) : state.px >= state.hx ? 1 : -1;
   }
 
   // Step 7: Floor Progression & Summit Parapet Wrist-Catch Trigger!
@@ -1073,17 +1256,17 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   }
 
   if (state.py <= BALCONY_SUMMIT_Y + 6 && state.px >= 200) {
-    // Near-Fail -> Signature Moment: coping stone chips, R. lunges and catches Poppy's wrist!
+    // Smooth summit arrival: keep exact player/R. coordinates and ease gracefully into the catch (NO hard cuts!).
     state.finalePhase = "wrist_catch";
     state.finaleTimer = 0;
-    state.px = 236;
-    state.py = BALCONY_SUMMIT_Y;
-    state.hx = 248;
-    state.hy = BALCONY_SUMMIT_Y;
-    state.hitstopTimer = 0.065;
-    state.shakeTimer = 0.25;
+    state.pvx = 0;
+    state.pvy = 0;
+    state.hvx = 0;
+    state.hvy = 0;
+    state.hitstopTimer = 0.05;
+    state.shakeTimer = 0.20;
     audio?.playBridgeCrack?.();
-    pushTowerSparks(state, 236, BALCONY_SUMMIT_Y + 4, 16, ["#a6a5ba", "#fad672", "#fff4e2"]);
+    pushTowerSparks(state, state.px, BALCONY_SUMMIT_Y + 4, 14, ["#a6a5ba", "#fad672", "#fff4e2"]);
     state.heroLine = "Got you, ledge broke. Pull up.";
     state.heroLineTimer = 2.0;
     return;
@@ -2641,7 +2824,7 @@ export function drawTowerChapter(
       drawPixelText(ctx, dx + 7, 224, descTxt, "#fad672", "#1b1224");
     } else {
       const isTouch = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
-      const ctrlText = isTouch ? "D-PAD MOVE  UP x2  A BOOST/ROPE  DOWN IVY" : "[A/D] MOVE  [W] x2  [E] BOOST/ROPE  [S] IVY";
+      const ctrlText = isTouch ? "D-PAD MOVE  UP x2  R DASH  A BOOST/ROPE" : "[A/D] MOVE  [W] x2  [SHIFT] DASH  [E] BOOST/ROPE  [S] IVY";
       const cw = ctrlText.length * 4 + 12;
       const cx0 = Math.round(240 - cw * 0.5);
       ctx.fillStyle = "rgba(27, 18, 36, 0.84)";
@@ -2660,13 +2843,29 @@ export function drawTowerChapter(
       const bw = state.stageBanner.length * 4 + 16;
       const bx = Math.round(240 - bw * 0.5);
       ctx.fillStyle = "rgba(27, 18, 36, 0.92)";
-      ctx.fillRect(bx, 34, bw, 13);
+      ctx.fillRect(bx, 42, bw, 13);
       ctx.strokeStyle = "#fad672";
-      ctx.strokeRect(bx + 0.5, 34.5, bw - 1, 12);
-      drawPixelText(ctx, bx + 8, 38, state.stageBanner, "#fad672", "#1b1224");
+      ctx.strokeRect(bx + 0.5, 42.5, bw - 1, 12);
+      drawPixelText(ctx, bx + 8, 46, state.stageBanner, "#fad672", "#1b1224");
     }
 
-    if (state.resetTimer > 0 && state.resetReason) {
+    if (state.fellRetry) {
+      ctx.fillStyle = "rgba(20, 14, 30, 0.72)";
+      ctx.fillRect(0, 0, 480, 270);
+      const line1 = "SLIPPED! PRESS [R / E / SPACE] TO RETRY";
+      const line2 = "[ESC] EXIT TO VALLEY";
+      const rw = Math.max(line1.length, state.resetReason ? state.resetReason.length : 0) * 4 + 24;
+      const rx = Math.round(240 - rw * 0.5);
+      ctx.fillStyle = "rgba(44, 27, 51, 0.96)";
+      ctx.fillRect(rx, 102, rw, 42);
+      ctx.strokeStyle = "#f26b4a";
+      ctx.strokeRect(rx + 0.5, 102.5, rw - 1, 41);
+      if (state.resetReason) {
+        drawPixelText(ctx, Math.round(240 - state.resetReason.length * 2), 111, state.resetReason, "#f8bcc8", "#1b1224");
+      }
+      drawPixelText(ctx, Math.round(240 - line1.length * 2), 124, line1, "#fad672", "#1b1224");
+      drawPixelText(ctx, Math.round(240 - line2.length * 2), 134, line2, "#dde8ff", "#1b1224");
+    } else if (state.resetTimer > 0 && state.resetReason) {
       const rw = Math.min(454, state.resetReason.length * 4 + 14);
       const rx = Math.round(240 - rw * 0.5);
       ctx.fillStyle = "rgba(44, 27, 51, 0.95)";

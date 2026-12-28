@@ -473,16 +473,20 @@ export function igniteNearbyBrazier(dog, player, audio, helpers, radius = 32) {
   return ignited;
 }
 
-export function befriendBarkus(dog, audio, helpers) {
+export function befriendBarkus(dog, player, audio, helpers) {
   if (!dog || !dog.defeated || dog.befriended) return false;
   dog.befriended = true;
-  dog.treatAnimT = 2.6;
-  dog.heroLine = "Wait, is he wagging his tail? He totally smells the snacks.";
+  dog.treatAnimT = 3.8;
+  dog.treatTossFromX = player ? player.x : (dog.heroX || 15460);
+  dog.treatTossFromY = (player ? player.y : DOG_ARENA.groundY) - 18;
+  dog.heroLine = "He actually caught it! Okay yeah, we're keeping him.";
   audio?.playPet?.();
   audio?.playTaskUnlock?.();
   helpers?.buzz?.([14, 20, 26]);
   helpers?.onBefriendBarkus?.();
-  helpers?.triggerMagicCleanse?.(dog.mercifulDogX || 15506, DOG_ARENA.groundY, "BARKUS BEFRIENDED!", true);
+  addShockRing(dog, dog.mercifulDogX || 15510, DOG_ARENA.groundY - 20, 28, "#fad672");
+  spawnSnowBurst(dog, dog.mercifulDogX || 15510, DOG_ARENA.groundY - 22, 10, true, "gold");
+  helpers?.triggerMagicCleanse?.(dog.mercifulDogX || 15510, DOG_ARENA.groundY, "BARKUS BEFRIENDED!", true);
   return true;
 }
 
@@ -674,26 +678,50 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       dog.injuryTimer += dt;
       if (dog.injuryTimer >= 2.3 && !dog.bandaidGiven) {
         dog.bandaidGiven = true;
-        dog.heroLine = "Thanks. Kept the last note dry inside my jacket.";
+        dog.heroLine = "Thanks, that actually helped a lot.";
         audio.playTaskUnlock?.();
         helpers.onRBandaid?.();
         helpers.triggerMagicCleanse(dog.heroX, DOG_ARENA.groundY, "R. PATCHED UP!", true);
+        // Visible happy healed sparkle & shockwave burst right around R.!
+        addShockRing(dog, dog.heroX, DOG_ARENA.groundY - 22, 34, "#fad672");
+        spawnSnowBurst(dog, dog.heroX, DOG_ARENA.groundY - 24, 12, true, "gold");
       }
       if (dog.injuryTimer >= 4.4) {
         dog.injuryState = "resting";
-        dog.celebrateTimer = 3.0;
-        dog.mercifulDogX = 15506;
-        dog.heroLine = "Look at him sulking over there. Want to give him a macaron?";
-        if (!dog.letter12Handed && helpers.onHandFinalLetter12?.(dog.heroX, DOG_ARENA.groundY)) {
-          dog.letter12Handed = true;
-        }
+        dog.celebrateTimer = 3.2;
+        dog.restStartT = 0;
+        // Start Barkus OFF-SCREEN east where he bolted so he visibly trots cautiously back!
+        dog.mercifulDogX = 15820;
+        dog.heroLine = "Wait... is he sneaking back over here? Wanna toss him a macaron?";
       }
     } else if (dog.injuryState === "resting") {
-      if ((dog.treatAnimT || 0) > 0) dog.treatAnimT = Math.max(0, dog.treatAnimT - dt);
-      if (dog.befriended && (dog.mercifulDogX || 15506) < 16142) {
-        dog.mercifulDogX = Math.min(16142, (dog.mercifulDogX || 15506) + 74 * dt);
+      dog.restStartT = (dog.restStartT || 0) + dt;
+      const prevDogX = dog.mercifulDogX || 15820;
+      dog.mercyDogMoving = false;
+      if ((dog.treatAnimT || 0) > 0) {
+        dog.treatAnimT = Math.max(0, dog.treatAnimT - dt);
+        dog.mercyPayoffPhase = dog.treatAnimT;
       }
-      if (!dog.letter12Handed && helpers.onHandFinalLetter12?.(dog.heroX, DOG_ARENA.groundY)) {
+      if (!dog.befriended && prevDogX > 15510) {
+        dog.mercifulDogX = Math.max(15510, prevDogX - 60 * dt);
+        dog.mercyDogMoving = true;
+        dog.mercyDogFacing = -1;
+        dog.mercyTrotPhase = (dog.mercyTrotPhase || 0) + dt * 9.0;
+      } else if (!dog.befriended) {
+        dog.mercyDogFacing = player && player.x > prevDogX ? 1 : -1;
+        dog.mercyTrotPhase = (dog.mercyTrotPhase || 0) + dt * (player && Math.abs(player.x - prevDogX) < 64 ? 5.2 : 2.1);
+      } else if ((dog.treatAnimT || 0) <= 0.9 && prevDogX < 16010) {
+        // After macaron catch + happy play-bow + look-back, Barkus trots joyfully east off-camera to the Wishing Tree!
+        dog.mercifulDogX = Math.min(16010, prevDogX + 82 * dt);
+        dog.mercyDogMoving = true;
+        dog.mercyDogFacing = 1;
+        dog.mercyTrotPhase = (dog.mercyTrotPhase || 0) + dt * 10.5;
+      } else if (dog.befriended) {
+        dog.mercyDogFacing = (dog.treatAnimT || 0) > 1.3 ? -1 : 1;
+        dog.mercyTrotPhase = (dog.mercyTrotPhase || 0) + dt * 5.8;
+      }
+      // Strictly hand over Letter 12 ONLY AFTER Poppy finished patching R. up + 1.1s breath!
+      if (dog.bandaidGiven && dog.restStartT >= 1.1 && !dog.letter12Handed && helpers.onHandFinalLetter12?.(dog.heroX, DOG_ARENA.groundY)) {
         dog.letter12Handed = true;
       }
       dog.celebrateTimer = Math.max(0, dog.celebrateTimer - dt);
@@ -704,10 +732,18 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
       } else {
         dog.heroMoving = false;
       }
-      if (Math.abs(player.x - dog.heroX) < 72) {
-        dog.heroLine = dog.celebrateTimer > 0
-          ? "I'll stay right here for a bit. Go up to the tree."
-          : "Hand still stings a little, worth it though. Go ahead.";
+      if (Math.abs(player.x - dog.heroX) < 76) {
+        if (dog.befriended && (dog.treatAnimT || 0) > 2.2) {
+          dog.heroLine = "He actually caught it! Okay yeah, we're keeping him.";
+        } else if (dog.befriended && (dog.treatAnimT || 0) > 0.2) {
+          dog.heroLine = "Go on ahead, boy. See you up by the tree.";
+        } else if (!dog.befriended && prevDogX <= 15516) {
+          dog.heroLine = "He remembers we spared him. Toss him a macaron?";
+        } else {
+          dog.heroLine = dog.celebrateTimer > 0
+            ? "I'll stay right here for a bit. Wait, is he coming back?"
+            : "Hand still stings a little, worth it though. Go ahead.";
+        }
       } else {
         dog.heroLine = "";
       }
@@ -721,9 +757,9 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
   dog.heroStumble = Math.max(0, dog.heroStumble - dt * 2.8);
   dog.exposedWindow = Math.max(0, dog.exposedWindow - dt);
 
-  // Trigger Walking-Together Ambush once Poppy meets waiting R. on the Moonlit Shrine road!
-  const inArena = player.x >= DOG_ARENA.x0 && player.x <= DOG_ARENA.x1;
-  if (!dog.active && inArena && player.x >= DOG_ARENA.x0 + 62) {
+  // Trigger Barkus ambush reliably once Poppy reaches the arena road (cannot be skipped by dashing past!).
+  if (!dog.active && !dog.defeated && player.x >= DOG_ARENA.x0 + 62) {
+    if (player.x > DOG_ARENA.x1 - 28) player.x = DOG_ARENA.x1 - 28;
     dog.active = true;
     dog.dogState = "ambush";
     dog.ambushT = 0;
@@ -737,7 +773,11 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     return;
   }
   if (!dog.active) return;
-  if (player.x < DOG_ARENA.x0 - 120 || player.x > DOG_ARENA.x1 + 120) {
+  if (!dog.defeated && player.x > DOG_ARENA.x1 - 24) {
+    player.x = DOG_ARENA.x1 - 24;
+    player.vx = Math.min(0, player.vx);
+  }
+  if (player.x < DOG_ARENA.x0 - 120) {
     resetDogBossRound(dog);
     dog.active = false;
     dog.dogState = "idle";
@@ -2218,16 +2258,71 @@ export function drawDogBoss(ctx, dog, imgs, camX, time, virtualW, drawWorldPromp
     ctx.fillRect(0, 0, virtualW, 270);
     ctx.restore();
   }
-  // Friendly Mercy Barkus waiting sheepishly by the snowbank for a macaron treat (and trotting to the Wishing Tree!)
-  if (dog.defeated && dog.injuryState === "resting" && imgs.coupleDuet) {
-    const bWorldX = dog.mercifulDogX || 15506;
+  // Friendly Mercy Barkus: animated trot in, cautious wag, heartfelt macaron catch/bow payoff, single-dog handoff!
+  const bWorldX = dog.mercifulDogX || 15820;
+  const shouldDrawMercyDog = Boolean(
+    dog.defeated
+    && dog.injuryState === "resting"
+    && bWorldX < 15980
+    && (!player || player.x < 15960)
+    && (imgs.barkusPier || imgs.coupleDuet)
+  );
+  if (shouldDrawMercyDog) {
     const bx = Math.round(bWorldX - camX);
     if (bx > -48 && bx < virtualW + 48) {
-      const bCol = !dog.befriended
-        ? (player && Math.abs(player.x - bWorldX) < 52 ? 7 : 6)
-        : 8;
-      ctx.drawImage(imgs.coupleDuet, bCol * 64, 5 * 56, 64, 56, bx - 32, DOG_ARENA.groundY - 50, 64, 56);
-      if (!dog.befriended && player && Math.abs(player.x - bWorldX) < 56) {
+      const faceDir = dog.mercyDogFacing ?? -1;
+      const payoffElapsed = dog.befriended ? Math.max(0, 3.8 - (dog.treatAnimT || 0)) : -1;
+      let hopY = 0;
+      if (imgs.barkusPier) {
+        let pCol = 0;
+        if (dog.mercyDogMoving) {
+          pCol = Math.floor(dog.mercyTrotPhase || 0) % 2 === 0 ? 5 : 6;
+          hopY = -Math.round(Math.abs(Math.sin((dog.mercyTrotPhase || 0) * Math.PI * 0.5)) * 2);
+        } else if (dog.befriended && payoffElapsed >= 0.25 && payoffElapsed < 1.15) {
+          pCol = 4; // Joyful macaron leap-catch!
+          hopY = -Math.round(Math.sin(((payoffElapsed - 0.25) / 0.9) * Math.PI) * 10);
+        } else if (dog.befriended && payoffElapsed >= 1.15 && payoffElapsed < 2.25) {
+          pCol = 2; // Grateful play-bow!
+        } else if (player && Math.abs(player.x - bWorldX) < 62) {
+          pCol = Math.floor(dog.mercyTrotPhase || 0) % 2; // Friendly happy wag!
+        } else {
+          pCol = 0;
+        }
+        ctx.save();
+        ctx.translate(bx, DOG_ARENA.groundY + hopY);
+        ctx.scale(faceDir, 1);
+        ctx.drawImage(imgs.barkusPier, pCol * 64, 0, 64, 56, -32, -50, 64, 56);
+        ctx.restore();
+      } else {
+        const bCol = !dog.befriended ? (player && Math.abs(player.x - bWorldX) < 52 ? 7 : 6) : 8;
+        ctx.save();
+        ctx.translate(bx, DOG_ARENA.groundY);
+        ctx.scale(faceDir, 1);
+        ctx.drawImage(imgs.coupleDuet, bCol * 64, 5 * 56, 64, 56, -32, -50, 64, 56);
+        ctx.restore();
+      }
+      // Curved tossed macaron arc right into Barkus's jaws!
+      if (dog.befriended && payoffElapsed >= 0 && payoffElapsed < 0.65) {
+        const arcU = payoffElapsed / 0.65;
+        const fromX = (dog.treatTossFromX || bWorldX - 24) - camX;
+        const mx = Math.round(fromX + (bx + faceDir * 8 - fromX) * arcU);
+        const my = Math.round(DOG_ARENA.groundY - 22 - Math.sin(arcU * Math.PI) * 32);
+        ctx.fillStyle = "#1b1224"; ctx.fillRect(mx - 3, my - 3, 7, 6);
+        ctx.fillStyle = "#fad672"; ctx.fillRect(mx - 2, my - 2, 5, 4);
+        ctx.fillStyle = "#f8bcc8"; ctx.fillRect(mx - 2, my, 5, 1);
+      }
+      // Warm floating hearts right above Barkus during his happy play-bow!
+      if (dog.befriended && payoffElapsed >= 0.7 && payoffElapsed < 2.8) {
+        const hu = (payoffElapsed - 0.7) / 2.1;
+        for (let hi = 0; hi < 3; hi++) {
+          const hxP = Math.round(bx + Math.sin(hu * Math.PI * 2 + hi * 2.1) * 10);
+          const hyP = Math.round(DOG_ARENA.groundY - 40 - hu * 18 - hi * 5);
+          ctx.fillStyle = "#1b1224"; ctx.fillRect(hxP - 2, hyP - 1, 5, 4);
+          ctx.fillStyle = "#f8bcc8"; ctx.fillRect(hxP - 1, hyP, 1, 1); ctx.fillRect(hxP + 1, hyP, 1, 1);
+          ctx.fillRect(hxP - 1, hyP + 1, 3, 1); ctx.fillRect(hxP, hyP + 2, 1, 1);
+        }
+      }
+      if (!dog.befriended && !dog.mercyDogMoving && player && Math.abs(player.x - bWorldX) < 58) {
         drawWorldPrompt(bWorldX, DOG_ARENA.groundY - 46, "E OFFER TREAT", 5);
       }
     }

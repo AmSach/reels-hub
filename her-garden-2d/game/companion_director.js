@@ -191,10 +191,24 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
     c.phase = "stay";
     c.isWalking = false;
 
-    // Award required gift charm reliably once Poppy approaches close (generous 78px range!).
-    if (c.giftItem && !c.gifted && Math.abs(p.x - c.curX) < 78) {
-      c.gifted = true;
-      helpers?.onGiftItem?.(c);
+    // Shelter & comfort Poppy first under c-rain's umbrella (3.2s together) BEFORE handing over the spare!
+    if (c.giftItem && !c.gifted) {
+      const closeDist = Math.abs(p.x - c.curX);
+      if (c.pose === "rain_umbrella") {
+        if (closeDist < 62) {
+          c.comfortTimer = (c.comfortTimer || 0) + dt;
+          if (c.comfortTimer >= 3.2) {
+            c.gifted = true;
+            c.whisper = "Here, keep the spare one for the walk ahead.";
+            helpers?.onGiftItem?.(c);
+          } else {
+            c.whisper = "Come in close till the rain lets up.";
+          }
+        }
+      } else if (closeDist < 78) {
+        c.gifted = true;
+        helpers?.onGiftItem?.(c);
+      }
     }
 
     // While Poppy is anywhere inside his stay zone, STAY WITH HER warmly (NO random stopwatch exit!).

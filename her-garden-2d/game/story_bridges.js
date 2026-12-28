@@ -317,7 +317,7 @@ export const STORY_BRIDGES = [
         sfx: "bell",
         bellNote: 1,
         speaker: "hero",
-        line: "Hear those three iron bells? Ring them once.",
+        line: "Yeah, whole lane went dark. Ring those three bells over there, it wakes the lanterns up.",
       },
     ],
   },
@@ -456,7 +456,7 @@ export const STORY_BRIDGES = [
         heroFacing: 1,
         heroFrame: 6,
         speaker: "hero",
-        line: "First scoop, watch.",
+        line: "Hey, I'm only grabbing the good stuff.",
       },
       {
         from: 6.0,
@@ -468,7 +468,7 @@ export const STORY_BRIDGES = [
         heroFrame: 3,
         sfx: "lantern",
         speaker: "poppy",
-        line: "Sure. Come on.",
+        line: "Sure you are. Come on.",
       },
     ],
   },
@@ -506,7 +506,7 @@ export const STORY_BRIDGES = [
         heroFacing: 1,
         heroFrame: 0,
         speaker: "hero",
-        line: "Side door's dead. Ivy holds though.",
+        line: "Front door's jammed shut. Looks like we're going up.",
       },
       {
         from: 6.3,
@@ -558,7 +558,7 @@ export const STORY_BRIDGES = [
         heroFacing: -1,
         heroFrame: 0,
         speaker: "poppy",
-        line: "Did that just creak?",
+        line: "Whoa, is that actually thick enough to walk on?",
       },
       {
         from: 6.0,
@@ -569,7 +569,7 @@ export const STORY_BRIDGES = [
         heroFacing: -1,
         heroFrame: 3,
         speaker: "hero",
-        line: "Ice looks thick enough by the bank. Go slow and take my hand.",
+        line: "Close to the bank, yeah. Take my hand and go slow.",
       },
     ],
   },
@@ -1303,17 +1303,12 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
   }
 
   if (propKind === "red_umbrella_open") {
-    // Red lacquer umbrella canopy raised above Poppy & R. with dark ink handle connecting to R.'s hand!
-    const canopyX = heroScreenX - 10;
-    const canopyY = heroScreenY - 48;
-    // Wooden handle shaft anchored solidly down into R.'s hand so umbrella never floats over their eyes!
-    ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
-    ctx.fillRect(heroScreenX - 3, canopyY + 12, 3, 24);
-    ctx.fillStyle = BRIDGE_PALETTE.woodMid;
-    ctx.fillRect(heroScreenX - 2, canopyY + 12, 1, 22);
+    // Use umbrella_sheet.png's single built-in wooden handle cleanly between Poppy & R. (zero pole slicing R.'s face!).
+    const canopyX = heroScreenX - 8;
+    const canopyY = heroScreenY - 46;
     if (imgs?.umbrellaSheet) {
       const openFrame = Math.min(5, Math.floor(Math.min(1, elapsed / 0.55) * 5));
-      ctx.drawImage(imgs.umbrellaSheet, openFrame * 48, 0, 48, 40, canopyX - 24, canopyY - 12, 48, 40);
+      ctx.drawImage(imgs.umbrellaSheet, openFrame * 48, 0, 48, 40, canopyX - 24, canopyY - 14, 48, 40);
     } else {
       ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
       ctx.fillRect(canopyX - 17, canopyY - 5, 34, 9);
@@ -1322,14 +1317,18 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
       ctx.fillStyle = BRIDGE_PALETTE.goldGlow;
       ctx.fillRect(canopyX - 1, canopyY - 7, 2, 18);
     }
-    ctx.fillStyle = BRIDGE_PALETTE.waterFoam;
+    // Delicate translucent 1px raindrops rolling softly off the OUTER left & right curved canopy rims!
+    ctx.save();
     for (let beadIndex = 0; beadIndex < 6; beadIndex++) {
       const side = beadIndex % 2 === 0 ? -1 : 1;
-      const beadAge = (time * 3.2 + beadIndex * 0.35) % 1;
-      const bx = Math.round(canopyX + side * (16 + beadAge * 8));
-      const by = Math.round(canopyY + 2 + beadAge * 10);
-      ctx.fillRect(bx, by, 2, 1);
+      const beadAge = (time * 2.6 + beadIndex * 0.37) % 1;
+      const bx = Math.round(canopyX + side * (19 + beadAge * 4));
+      const by = Math.round(canopyY + 1 + beadAge * beadAge * 16);
+      ctx.globalAlpha = Math.max(0, 0.72 * (1 - beadAge));
+      ctx.fillStyle = BRIDGE_PALETTE.waterFoam;
+      ctx.fillRect(bx, by, 1, 2);
     }
+    ctx.restore();
     return;
   }
 

@@ -43,11 +43,14 @@ function expFollow(current, target, rate, dt) {
 }
 
 function selectKeyPoseColumn(moveName, moveProgress, time) {
-  // Step 1: Loop idle closed-step / paired skating glides smoothly across all 5 frames.
+  // Step 1: Organic non-metronome idle cadence (quick push -> long glide hold -> soft settle -> breath).
   if (moveName === "idle" || moveName === "closed_step") {
-    const cycle = [0, 1, 2, 3, 4, 3, 2, 1];
-    const idx = Math.floor(((time * 3.4) % cycle.length + cycle.length) % cycle.length);
-    return { col: cycle[idx], isFrameStop: false, isSmear: false };
+    const cyclePhase = (((time * 0.92 + Math.sin(time * 0.45) * 0.12) % 1) + 1) % 1;
+    if (cyclePhase < 0.14) return { col: 0, isFrameStop: false, isSmear: false };
+    if (cyclePhase < 0.25) return { col: 1, isFrameStop: false, isSmear: false };
+    if (cyclePhase < 0.54) return { col: 2, isFrameStop: false, isSmear: false };
+    if (cyclePhase < 0.74) return { col: 3, isFrameStop: false, isSmear: false };
+    return { col: 4, isFrameStop: false, isSmear: false };
   }
   // Step 2: True pose-to-pose sakuga timing inside active moves:
   // short anticipation -> snappy smear -> bold held apex frame-stop -> cushion -> recover.
@@ -118,8 +121,8 @@ export function drawChoreographedCouple({
     ? (facingDir < 0 ? -1 : 1)
     : (sideSign < 0 ? -1 : 1);
 
-  // Step 2: Compute subtle horizontal weight glide so moves breathe without sliding wildly.
-  let targetOffsetX = 0;
+  // Step 2: Subtle organic weight & breathing drift so no two strides sit at the exact same pixel.
+  let targetOffsetX = Math.sin(time * 1.15) * 3.5;
   if (moveName === "cross_body" || moveName === "promenade_arc") {
     targetOffsetX = (col === 1 ? 3 : col === 2 ? 6 : col === 3 ? 4 : 0) * flipSign;
   } else if (moveName === "whip") {

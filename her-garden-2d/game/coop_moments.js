@@ -464,8 +464,10 @@ export function interactCoopMoments(cm, player, audio, helpers) {
     player.vx = 0;
     // Face Poppy warmly toward R. across the lantern between them!
     player.facing = -1;
-    lt.heroLine = "Hold the bottom rim with me for a sec while the candle catches.";
-    lt.heroLineTimer = 2.4;
+    lt.heroLine = "Wait, look at the lanterns waiting by the water. Wanna light one together?";
+    lt.heroLineTimer = 3.1;
+    lt.poppyLine = "";
+    lt.poppyLineTimer = 0;
     addRing(lt.rings, LANTERN_TOSS.spotX - 2, LANTERN_TOSS.groundY - 26, 30, "#fad672");
     audio?.playBell?.(2);
     helpers?.onZoom?.(0.075, 1.4, LANTERN_TOSS.spotX - 2, LANTERN_TOSS.groundY - 28);
@@ -553,17 +555,28 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
           hh.zone = "pier";
           hh.heroY = pz.y;
           const livePierX = helpers?.getLiveHeroX?.(player.x);
-          hh.heroX = livePierX !== null && livePierX !== undefined
-            ? livePierX
-            : (camX !== null ? Math.round(camX - 28) : keepHeroClearOfPoppy(16540, player.x, 36, pz.anchorMin, pz.anchorMax));
+          const fallbackBehind = Math.max(pz.anchorMin, Math.min(pz.anchorMax, player.x - (player.facing || 1) * 28));
+          hh.heroX = livePierX !== null && livePierX !== undefined ? livePierX : fallbackBehind;
           hh.heroInitialized = true;
+          hh.heroMoving = false;
         } else {
-          const desired = keepHeroClearOfPoppy(hh.heroX, player.x, 34, pz.anchorMin, pz.anchorMax);
-          const dxPier = desired - hh.heroX;
-          hh.heroX += Math.sign(dxPier) * Math.min(Math.abs(dxPier), 120 * dt);
+          // Natural trailing stroll on Forever Pier (NEVER pushes R. awkwardly ahead of Poppy's nose!).
+          const prevPierHeroX = hh.heroX;
+          const walkFace = Math.abs(player.vx) > 6 ? Math.sign(player.vx) : (player.facing || 1);
+          const followSpot = Math.max(pz.anchorMin, Math.min(pz.anchorMax, player.x - walkFace * 28));
+          const gapToSpot = followSpot - hh.heroX;
+          const absGap = Math.abs(gapToSpot);
+          const startThreshold = Math.abs(player.vx) > 10 ? 18 : 44;
+          if (absGap > startThreshold) {
+            const chaseSpeed = Math.min(96, Math.max(38, absGap * 1.9));
+            hh.heroX += Math.sign(gapToSpot) * Math.min(absGap, chaseSpeed * dt);
+            hh.heroMoving = Math.abs(hh.heroX - prevPierHeroX) > 0.15;
+            hh.heroDir = gapToSpot >= 0 ? 1 : -1;
+          } else {
+            hh.heroMoving = false;
+            hh.heroDir = player.x >= hh.heroX ? 1 : -1;
+          }
         }
-        hh.heroMoving = Math.abs(keepHeroClearOfPoppy(hh.heroX, player.x, 34, pz.anchorMin, pz.anchorMax) - hh.heroX) > 2;
-        hh.heroDir = player.x >= hh.heroX ? 1 : -1;
       } else if (inShore) {
         if (hh.zone !== "shore" || !hh.heroInitialized) {
           hh.zone = "shore";
@@ -650,22 +663,22 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
         const prev = hh.heroX;
         if (walking) {
           const side = player.facing >= 0 ? -1 : 1;
-          const targetX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + side * 19));
+          const targetX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + side * 20));
           const dxWalk = targetX - hh.heroX;
-          hh.heroX += Math.sign(dxWalk) * Math.min(Math.abs(dxWalk), 145 * dt);
+          hh.heroX += Math.sign(dxWalk) * Math.min(Math.abs(dxWalk), 118 * dt);
           hh.heroDir = player.facing >= 0 ? 1 : -1;
         } else {
           const gap = player.x - hh.heroX;
-          if (Math.abs(gap) > 21 || Math.abs(gap) < 16) {
-            const desiredX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + (gap >= 0 ? -19 : 19)));
+          if (Math.abs(gap) > 22 || Math.abs(gap) < 16) {
+            const desiredX = Math.max(z.anchorMin, Math.min(z.anchorMax, player.x + (gap >= 0 ? -20 : 20)));
             const dxGap = desiredX - hh.heroX;
-            hh.heroX += Math.sign(dxGap) * Math.min(Math.abs(dxGap), 115 * dt);
+            hh.heroX += Math.sign(dxGap) * Math.min(Math.abs(dxGap), 92 * dt);
           }
           hh.heroDir = player.x >= hh.heroX ? 1 : -1;
           player.facing = hh.heroX >= player.x ? 1 : -1;
         }
         hh.heroY = z.y;
-        hh.heroMoving = Math.abs(hh.heroX - prev) > 0.25 && walking;
+        hh.heroMoving = Math.abs(hh.heroX - prev) > 0.18;
         if (Math.abs(player.vx) > 108) player.vx *= 0.86;
         hh.heartCd -= dt;
         if (hh.heroMoving && hh.heartCd <= 0) {
@@ -1170,6 +1183,7 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
   // === 3. RHYTHM LANTERN TOSS ===
   const lt = cm.lantern;
   if (lt.heroLineTimer > 0) lt.heroLineTimer = Math.max(0, lt.heroLineTimer - dt);
+  if (lt.poppyLineTimer > 0) lt.poppyLineTimer = Math.max(0, lt.poppyLineTimer - dt);
   if (lt.tossAnimT > 0) lt.tossAnimT = Math.max(0, lt.tossAnimT - dt);
   stepEffects(lt, dt, 40);
   for (let i = lt.floatingLanterns.length - 1; i >= 0; i--) {
@@ -1197,27 +1211,33 @@ export function stepCoopMoments(cm, dt, player, audio, helpers, camX = null, vir
     lt.heroX += ((LANTERN_TOSS.spotX - 24) - lt.heroX) * Math.min(1, dt * 6.0);
     player.x += ((lt.poppyTargetX ?? LANTERN_TOSS.spotX + 20) - player.x) * Math.min(1, dt * 6.0);
     lt.seqT = (lt.seqT || 0) + dt;
-    // Stage 0 -> 1: unhurried lantern wick ignition & wish ribbons (plenty of time to savor!).
-    if (lt.stage === 0 && lt.seqT >= 3.0) {
+    // Gentle 4-beat buildup: invite -> Poppy reacts & warms the paper -> make a wish -> count & release!
+    if (lt.stage === 0 && lt.seqT >= 3.2 && lt.seqT < 5.8 && !lt.poppyReplied) {
+      lt.poppyReplied = true;
+      lt.poppyLine = "Okay, hold the bottom steady while the wick catches.";
+      lt.poppyLineTimer = 2.5;
+      audio?.playNoteRing?.(2);
+    } else if (lt.stage === 0 && lt.seqT >= 5.8) {
       lt.stage = 1;
+      lt.poppyLine = "";
       lt.heroLine = "Make a wish. No, I'm not telling mine.";
       lt.heroLineTimer = 3.0;
       audio?.playNoteRing?.(3);
       addRing(lt.rings, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 28, 28, "#f8bcc8", 0.55);
       addParticles(lt.bursts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 28, 12, "#f8bcc8", "spark");
     } else if (lt.stage === 1) {
-      if (!lt.wishStamped && lt.seqT >= 4.4) {
+      if (!lt.wishStamped && lt.seqT >= 7.4) {
         lt.wishStamped = true;
         audio?.playNoteRing?.(5);
         addHeart(lt.hearts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 36, "#e85c6e");
         addParticles(lt.bursts, (lt.heroX + player.x) * 0.5, LANTERN_TOSS.groundY - 30, 14, "#fad672", "spark");
       }
-      if (lt.seqT >= 6.0) {
+      if (lt.seqT >= 9.2) {
         lt.stage = 2;
         lt.heroLine = "Okay, one, two, let go.";
         lt.heroLineTimer = 3.0;
       }
-    } else if (lt.stage === 2 && !lt.released && lt.seqT >= 9.0) {
+    } else if (lt.stage === 2 && !lt.released && lt.seqT >= 12.6) {
       // Gentle auto-release if she simply watches the cutscene unfold!
       triggerLanternReleaseTogether(lt, player, audio, helpers);
     } else if (lt.stage === 3) {
@@ -1963,7 +1983,9 @@ export function drawCoopMoments(ctx, cm, imgs, camX, time, virtualW, drawWorldPr
       if (!lt.active && !lt.done && Math.abs(player.x - LANTERN_TOSS.spotX) < 64) {
         drawWorldPrompt(LANTERN_TOSS.spotX, LANTERN_TOSS.groundY - 56, "E LIGHT LANTERNS", 4);
       }
-      if (activeBubbles && lt.heroLine && lt.heroLineTimer > 0) {
+      if (activeBubbles && lt.poppyLine && lt.poppyLineTimer > 0) {
+        activeBubbles.push({ name: "Poppy", text: lt.poppyLine, screenX: Math.round(player.x - camX), headY: LANTERN_TOSS.groundY - 62, dist: 0, priority: -2 });
+      } else if (activeBubbles && lt.heroLine && lt.heroLineTimer > 0) {
         activeBubbles.push({ name: heroName || "R.", text: lt.heroLine, screenX: hx, headY: LANTERN_TOSS.groundY - 62, dist: 0, priority: -2 });
       }
     }

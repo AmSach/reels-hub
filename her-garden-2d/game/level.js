@@ -318,7 +318,7 @@ export const BARKUS_POST_DEFEAT_RANGE_X = 14500;
 export const QUIET_SNOW_WALK_X0 = 15880;
 export const WISHING_TREE_X = 16188;
 export const WISHING_TREE_CENTER_X = 16268;
-export const WISHING_BARKUS_X = 16296;
+export const WISHING_BARKUS_X = 16322;
 export const WISHING_TREE_SPECTATORS = [
   { x: 15928, row: 0, col: 0, facing: 1 },
   { x: 16036, row: 0, col: 2, chatTurn: true },
@@ -456,7 +456,7 @@ export const TASK_ITEMS = [
 
 // Companion NPC stops (persistent valley R. handles travel, spike-vaulting & mission-gate waiting; c-rain shelters Poppy under the Lotus willow!).
 export const COMPANION_CAMEOS = [
-  { id: "c-rain", triggerX: 7420, x: 8078, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "Brought a spare umbrella so you don't get drenched." },
+  { id: "c-rain", triggerX: 7420, x: 8078, y: 192, duration: 7.5, pose: "rain_umbrella", exitDir: 1, giftItem: "umbrella_charm", whisper: "You're getting soaked, come under here." },
   { id: "c-ruins", triggerX: 12760, x: 12936, y: 208, duration: 6.8, pose: "nervous_rub", exitDir: 1, giftItem: "wishing_ribbon", whisper: "Almost at the tree now. Kept this dry for you." },
 ];
 

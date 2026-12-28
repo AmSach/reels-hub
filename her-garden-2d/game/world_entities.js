@@ -857,14 +857,14 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
     }
   }
 
-  // Keep R. consistently on whichever side of Poppy he ALREADY occupies! Never dash across her when she simply turns around.
-  if (Math.abs(entity.x - player.x) > 10) {
+  // Keep R. independent on whichever side he already occupies (never whip behind Poppy like a magnet!).
+  if (Math.abs(entity.x - player.x) > 16) {
     entity.side = entity.x >= player.x ? 1 : -1;
   } else if (entity.side !== -1 && entity.side !== 1) {
     entity.side = -1;
   }
-  // Human comfort-gap drift (33..43px) so R. never locks to a robotic fixed pixel offset.
-  const comfortGap = 38 + Math.round(Math.sin((time || 0) * 0.43) * 5);
+  // Relaxed human comfort gap (48..62px) so R. feels like a separate person walking WITH her!
+  const comfortGap = 54 + Math.round(Math.sin((time || 0) * 0.37) * 7);
   let goalX = player.x + entity.side * comfortGap;
   // Never pin R. right against a cliff/water lip behind Poppy: flip calmly to the open dry side!
   if (groundYAtFn(goalX) === null) {
@@ -955,10 +955,15 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   const moveDir = dx >= 0 ? 1 : -1;
   entity.waitingAtEdge = false;
 
-  // Step 2: Desired horizontal velocity proportional to distance (natural jog, sprint catch-up, smooth brake!).
+  // Step 2: Natural human hysteresis (stay relaxed when close; only stroll once Poppy drifts > 76px away!).
+  if (rawDistToPlayer > 76 || (chosenAnchor && Math.abs(goalX - entity.x) > 36)) {
+    entity.isStrolling = true;
+  } else if (Math.abs(dx) <= 18 && rawDistToPlayer <= 64) {
+    entity.isStrolling = false;
+  }
   let targetVx = 0;
-  if (distToGoal > 12) {
-    const baseSpeed = distToGoal > 135 ? 148 : distToGoal > 64 ? 116 : Math.min(92, Math.max(48, distToGoal * 2.1));
+  if (entity.isStrolling && distToGoal > 14) {
+    const baseSpeed = distToGoal > 145 ? 142 : distToGoal > 72 ? 108 : Math.min(86, Math.max(44, distToGoal * 1.9));
     targetVx = moveDir * baseSpeed;
   }
 

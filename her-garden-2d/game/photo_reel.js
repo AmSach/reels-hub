@@ -146,17 +146,17 @@ export function drawFestivalBackLantern(targetCtx, lightCount, crouch, time) {
 }
 
 export function drawActorBacklightRim(ctx, screenX, footY, strength = 1.0) {
-  // Step 1: Soft warm backlight halo so 16-bit dark outlines pop effortlessly against dark pine/ruin nights.
+  // Step 1: Subtle warm rim halo so 16-bit dark outlines pop cleanly without milky face washout.
   if (strength <= 0.02) return;
-  const r = 28;
-  const g = ctx.createRadialGradient(screenX, footY - 22, 3, screenX, footY - 22, r);
-  g.addColorStop(0, `rgba(250, 214, 114, ${(0.26 * strength).toFixed(2)})`);
-  g.addColorStop(0.65, `rgba(248, 188, 200, ${(0.11 * strength).toFixed(2)})`);
+  const r = 24;
+  const g = ctx.createRadialGradient(screenX, footY - 18, 2, screenX, footY - 18, r);
+  g.addColorStop(0, `rgba(250, 214, 114, ${(0.12 * strength).toFixed(2)})`);
+  g.addColorStop(0.6, `rgba(248, 188, 200, ${(0.05 * strength).toFixed(2)})`);
   g.addColorStop(1, "rgba(250, 214, 114, 0)");
   ctx.save();
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(screenX, footY - 22, r, 0, Math.PI * 2);
+  ctx.arc(screenX, footY - 18, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }

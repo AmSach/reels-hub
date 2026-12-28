@@ -261,23 +261,29 @@ export function collectVisibleLights(runtime, camX, virtualW, defs) {
       pushLight(arch.x + 64, arch.y - 44, 94, [244, 148, 108], 0.72 + flickerA * 0.5);
     }
   }
-  // Glasshouse warm panes, Wishing Tree shrine canopy, and Forever Pier lamps.
-  pushLight(9304, 152, 92, [246, 202, 144], 0.65);
-  pushLight(10284, 138, 92, [246, 202, 144], 0.65);
-  pushLight(16280, 122, 144, [250, 208, 162], 0.94 + flickerA * 0.6);
+  // Glasshouse warm panes, Wishing Tree shrine canopy (soft warm key, zero whiteout!), and Forever Pier lamps.
+  pushLight(9304, 152, 82, [246, 202, 144], 0.50);
+  pushLight(10284, 138, 82, [246, 202, 144], 0.50);
+  pushLight(16280, 132, 86, [248, 206, 160], 0.34 + flickerA * 0.25);
   for (const pierLampX of [16368, 16528, 16688]) {
-    pushLight(pierLampX + 16, 180, 96, [252, 214, 126], 0.88 + flickerA);
+    pushLight(pierLampX + 16, 180, 58, [252, 214, 126], 0.38 + flickerA * 0.45);
   }
   for (const cameo of runtime.cameos || []) {
     if (cameo.active && cameo.id === "c-ruins") {
-      pushLight(cameo.curX + (cameo.facing || 1) * 14, (cameo.curY ?? cameo.y) - 22, 76, [250, 214, 114], 0.82 + flickerA);
+      pushLight(cameo.curX + (cameo.facing || 1) * 14, (cameo.curY ?? cameo.y) - 22, 68, [250, 214, 114], 0.62 + flickerA);
     }
   }
+  // Cap floating sky-lantern glow pools to nearest 6 visible so dozens never stack into whiteout!
+  let skyLanternLights = 0;
   for (const skyLantern of runtime.skyLanterns || []) {
-    pushLight(skyLantern.x, skyLantern.y, 44, [252, 202, 116], 0.45);
+    if (skyLanternLights >= 6) break;
+    const lx = skyLantern.x - camX;
+    if (lx < -32 || lx > virtualW + 32) continue;
+    pushLight(skyLantern.x, skyLantern.y, 26, [252, 202, 116], 0.16);
+    skyLanternLights += 1;
   }
   if ((runtime.stats?.memory?.festivalLights?.length || 0) > 0 && runtime.player) {
-    pushLight(runtime.player.x - (runtime.player.facing || 1) * 6, runtime.player.y - 20, 48, [250, 216, 124], 0.52 + flickerA * 0.5);
+    pushLight(runtime.player.x - (runtime.player.facing || 1) * 6, runtime.player.y - 20, 36, [250, 216, 124], 0.28 + flickerA * 0.3);
   }
   if (runtime.boss?.active && !runtime.boss.defeated) {
     const warmed = (runtime.boss.step || 0) >= 1;
@@ -477,16 +483,16 @@ export function drawIblAtmospherePass(ctx, virtualW, virtualH, iblState, visible
     ctx.fillRect(anchorX - bloomRadius, anchorY - bloomRadius, bloomRadius * 2, bloomRadius * 2);
   }
 
-  // Step 3: Warm colored additive spill pools from lit lanterns, stalls, glasshouse, tree & stars!
-  const poolBaseScale = 0.18 + iblState.nightFactor * 0.24;
-  ctx.globalCompositeOperation = "lighter";
+  // Step 3: Soft self-clamping "screen" light pools from lanterns/stalls/tree (prevents additive whiteout!).
+  const poolBaseScale = 0.10 + iblState.nightFactor * 0.12;
+  ctx.globalCompositeOperation = "screen";
   for (const light of visibleLights || []) {
     const [lr, lg, lb] = light.colorRgb;
-    const poolAlpha = Math.min(0.32, light.intensity * poolBaseScale);
-    if (poolAlpha <= 0.02) continue;
+    const poolAlpha = Math.min(0.18, light.intensity * poolBaseScale);
+    if (poolAlpha <= 0.015) continue;
     const poolGrad = ctx.createRadialGradient(light.screenX, light.worldY, 2, light.screenX, light.worldY, light.radius);
     poolGrad.addColorStop(0.0, `rgba(${lr}, ${lg}, ${lb}, ${poolAlpha.toFixed(3)})`);
-    poolGrad.addColorStop(0.42, `rgba(${lr}, ${lg}, ${lb}, ${(poolAlpha * 0.40).toFixed(3)})`);
+    poolGrad.addColorStop(0.45, `rgba(${lr}, ${lg}, ${lb}, ${(poolAlpha * 0.36).toFixed(3)})`);
     poolGrad.addColorStop(1.0, `rgba(${lr}, ${lg}, ${lb}, 0)`);
     ctx.fillStyle = poolGrad;
     ctx.fillRect(light.screenX - light.radius, light.worldY - light.radius, light.radius * 2, light.radius * 2);
