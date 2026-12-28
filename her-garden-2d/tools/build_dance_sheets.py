@@ -520,7 +520,7 @@ def render_poppy_articulated(
     skirt_flare_l: int = 9,
     skirt_flare_r: int = 9,
     skirt_sway_x: int = 0,
-    skirt_drop: int = 6,
+    skirt_drop: int = 10,
     face: str = "soft_smile",
     skate: bool = False,
     back_view: bool = False,
@@ -549,12 +549,19 @@ def render_poppy_articulated(
     draw_limb_two_bone(d, (px_hip + facing * 1, py_hip + 1), r_knee, r_foot, "sky_peach", 3)
     draw_shoe(d, (round(r_foot[0]), round(r_foot[1])), facing, "poppy_red", "sakura_lit", blade=skate)
 
-    # Flowing cream pleated dress with genuine bell flare, pleat shadow folds & sakura hem!
+    # Flowing cream pleated dress matching canonical ankle-grazing length (ONLY 2-3px dainty ankle peeks out!).
     t_l = rot_pt(px_hip, py_hip, -5, -11, torso_deg)
     t_r = rot_pt(px_hip, py_hip, 5, -11, torso_deg)
-    hem_l = rot_pt(px_hip, py_hip, -skirt_flare_l + skirt_sway_x, skirt_drop, torso_deg * 0.45)
-    hem_r = rot_pt(px_hip, py_hip, skirt_flare_r + skirt_sway_x, skirt_drop, torso_deg * 0.45)
-    hem_mid = (round((hem_l[0] + hem_r[0]) * 0.5), round((hem_l[1] + hem_r[1]) * 0.5 + 1))
+    # Clamp upward hem rotation so swaying/spinning NEVER hikes the skirt up into a mini-skirt!
+    # Keep Ice hem 1px shorter so red skating boots & steel blades stay crisp and legible.
+    eff_drop = skirt_drop - (1 if skate else 0)
+    hem_rot_deg = max(-14.0, min(14.0, torso_deg * 0.25))
+    raw_hem_l = rot_pt(px_hip, py_hip, -skirt_flare_l + skirt_sway_x, eff_drop, hem_rot_deg)
+    raw_hem_r = rot_pt(px_hip, py_hip, skirt_flare_r + skirt_sway_x, eff_drop, hem_rot_deg)
+    min_hem_y = round(py_hip + max(7 if skate else 8, eff_drop - 1))
+    hem_l = (raw_hem_l[0], max(min_hem_y, raw_hem_l[1]))
+    hem_r = (raw_hem_r[0], max(min_hem_y, raw_hem_r[1]))
+    hem_mid = (round((hem_l[0] + hem_r[0]) * 0.5), round(max(hem_l[1], hem_r[1]) + 1))
 
     d.polygon([t_l, t_r, hem_r, hem_mid, hem_l], fill=rgba("cream_paper"))
     # Soft cloud_mid shadow fold panel
@@ -572,8 +579,8 @@ def render_poppy_articulated(
         d.line([lerp_pt(waist_p, hem_p, 0.32), hem_p], fill=rgba("cloud_mid"), width=1)
 
     # Signature sakura pink bottom hem band following the flared curve!
-    hl1 = lerp_pt(hem_l, t_l, 0.14)
-    hr1 = lerp_pt(hem_r, t_r, 0.14)
+    hl1 = lerp_pt(hem_l, t_l, 0.11)
+    hr1 = lerp_pt(hem_r, t_r, 0.11)
     hm1 = (hem_mid[0], hem_mid[1] - 2)
     d.line([hl1, hm1, hr1], fill=rgba("sakura_mid"), width=2)
 
@@ -980,7 +987,7 @@ def build_rain_cell(row: int, col: int) -> Tuple[Image.Image, Image.Image]:
                 skirt_flare_l=11,
                 skirt_flare_r=15 if col == 2 else 12,
                 skirt_sway_x=2,
-                skirt_drop=6,
+                skirt_drop=10,
                 face="happy" if col == 2 else "sparkle",
                 hair_sway_x=-4,
                 hair_sway_y=2,
@@ -1356,7 +1363,7 @@ def build_ice_cell(row: int, col: int) -> Tuple[Image.Image, Image.Image]:
                 skirt_flare_l=15,
                 skirt_flare_r=13,
                 skirt_sway_x=-4,
-                skirt_drop=6,
+                skirt_drop=9,
                 face="happy" if col == 2 else "sparkle",
                 skate=True,
                 hair_sway_x=-5,
