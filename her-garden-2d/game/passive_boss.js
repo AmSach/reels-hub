@@ -10,10 +10,10 @@ import { groundYAt, THORNS } from "./level.js";
 export const BOSS_ARENA = {
   x0: 12140,
   x1: 12660,
-  centerX: 12380,
+  centerX: 12356,
   groundY: 192,
-  poppySpotX: 12358,
-  heroSpotX: 12314,
+  heroSpotX: 12334,
+  poppySpotX: 12378,
 };
 
 export const LANTERN_STEPS = [
@@ -92,8 +92,8 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
     boss.step = 0;
     boss.warmth = 0;
     boss.phaseTimer = 0;
-    boss.x = BOSS_ARENA.centerX;
-    boss.y = 108;
+    boss.x = boss.heroX + 18;
+    boss.y = 148;
     boss.entryBlend = 0;
     boss.lanternAlpha = 0;
     boss.poppyGlide = false;
@@ -166,12 +166,13 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
     if (player.x < BOSS_ARENA.x0 + 48) player.x = BOSS_ARENA.x0 + 48;
     if (player.x > BOSS_ARENA.x1 - 36) player.x = BOSS_ARENA.x1 - 36;
 
-    // Lantern floats lower into reach as it warms up between them!
+    // Smoothly bring the lantern right beside R. as he jogs in, floating straight between them!
+    const targetX = boss.heroArrived ? BOSS_ARENA.centerX : (boss.heroX + 18);
     const targetY = boss.step === 0 ? 150 : boss.step === 1 ? 142 : 136;
-    boss.x += (BOSS_ARENA.centerX - boss.x) * Math.min(1, dt * 4.0);
+    boss.x += (targetX - boss.x) * Math.min(1, dt * 4.5);
     boss.y += (targetY - boss.y) * Math.min(1, dt * 3.0);
     if (boss.step >= 1 && Math.random() < 0.22) {
-      addLanternSparks(boss, (BOSS_ARENA.heroSpotX + BOSS_ARENA.poppySpotX) * 0.5 + 10, boss.y + 12, 1, boss.step >= 2 ? "#f8bcc8" : "#fad672");
+      addLanternSparks(boss, BOSS_ARENA.centerX, boss.y + 12, 1, boss.step >= 2 ? "#f8bcc8" : "#fad672");
     }
   } else if (boss.phase === 4) {
     // Smoothly fade letterbox & spotlight out as the glowing lantern drifts upward gently!
@@ -244,9 +245,11 @@ export function stepPassiveBoss(boss, dt, player, audio, helpers, camX = null, v
 export function comfortPassiveBoss(boss, player, audio, helpers) {
   if (!boss || boss.defeated || !boss.active || boss.phase !== 1) return false;
   if ((boss.heroEntryT || 0) < 0.25 || (boss.stepCd || 0) > 0) return false;
-  boss.heroArrived = true;
-  boss.heroX = BOSS_ARENA.heroSpotX;
-  boss.heroY = BOSS_ARENA.groundY;
+  if (!boss.heroArrived) {
+    // Let R. finish walking naturally to heroSpotX instead of snapping him across the terrace!
+    boss.stepCd = 0.2;
+    return false;
+  }
   boss.stepCd = 0.24;
 
   // Smoothly glide Poppy beside him instead of snapping when she presses E to cup hands!
@@ -479,10 +482,10 @@ export function drawPassiveBoss(ctx, boss, camX, time, virtualW, drawWorldPrompt
   ctx.fillRect(cx + 3 - sway, by + 17, 3, 9);
   ctx.restore();
 
-  // Crisp floating [E] action prompt directly over the lantern so players never feel stuck!
+  // Crisp floating [E] action prompt centered directly over the lantern between R. & Poppy!
   if (boss.active && boss.phase === 1 && drawWorldPrompt) {
     const meta = LANTERN_STEPS[Math.min(boss.step, LANTERN_STEPS.length - 1)];
-    drawWorldPrompt(boss.x + 14, by - 30, meta.prompt, 5);
+    drawWorldPrompt(boss.x, by - 32, meta.prompt, 5);
   }
 
   for (const sp of boss.sparks) {

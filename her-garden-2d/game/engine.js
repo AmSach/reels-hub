@@ -202,6 +202,7 @@ import {
   checkStoryBridgeTrigger,
   drawStoryBridge,
   drawStoryBridgeBackProps,
+  drawBambooStreetLanternRack,
   skipStoryBridge,
   stepStoryBridge,
 } from "./story_bridges.js";
@@ -605,6 +606,7 @@ const ASSET_MANIFEST = {
   coupleRainDanceMask: "./assets/world/couple_rain_dance_poppy_mask.png?v=20261228g",
   coupleIceSkate: "./assets/world/couple_ice_skate_sheet.png?v=20261228g",
   coupleIceSkateMask: "./assets/world/couple_ice_skate_poppy_mask.png?v=20261228g",
+  towerSummitDuet: "./assets/world/tower_summit_duet.png?v=20261228k",
   festivalActors: "./assets/world/festival_actors_sheet.png",
   interactExt: "./assets/world/poppy_interact_ext_sheet.png?v=20261227g",
 };
@@ -5484,6 +5486,7 @@ function physicsStep(rawDt) {
     runtime.player.skidTimer = 0;
     runtime.player.dashTimer = 0;
     runtime.player.twirlTimer = 0;
+    if (runtime.afterimages?.length) runtime.afterimages.length = 0;
     const entry = getChapterSpec(ct.kind);
     if (!entry) {
       runtime.chapterTransition = null;
@@ -5506,7 +5509,8 @@ function physicsStep(rawDt) {
       if (ct.t >= ct.duration) {
         runtime.player.vx = 0;
         const currentIous = (runtime.stats.items?.pond_charm || 0) > 0 ? 3 : 2;
-        const chState = entry.create(ct.returnX, ct.returnY, ct.savedBeat, currentIous);
+        const startBeat = entry.kind === "tower" ? 1 : ct.savedBeat;
+        const chState = entry.create(ct.returnX, ct.returnY, startBeat, currentIous);
         // Preserve exact pre-entry Poppy & R. coordinates so exit returns RIGHT where they stood!
         if (chState && typeof chState === "object") {
           chState.returnX = ct.returnX;
@@ -5680,6 +5684,15 @@ function physicsStep(rawDt) {
         syncLotusRainCameoAt(bx);
       } else if (Number.isFinite(bx) && runtime.player.x > 520) {
         adoptCompanionAt(runtime.companionEntity, bx, groundYAt(bx) ?? by ?? runtime.player.y, bf);
+      }
+      if (doneBridgeId === "BR-04b") {
+        // Real joyful payoff after lighting Bamboo Street!
+        runtime.player.hearts = maxHeartsFor(runtime.stats);
+        runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 40.0);
+        spawnBurstPetals(6668 - runtime.camX, 146, 18);
+        spawnRing(6668, 178, PAL.goldGlow, 34);
+        audio.playTaskUnlock?.();
+        showToast("Bamboo Street lit! Hearts restored and warm speed boost on.", 3.2);
       }
       runtime.storyBridge = null;
       saveProgress();
@@ -6043,14 +6056,24 @@ function physicsStep(rawDt) {
     runtime.player.manualUmbrella = false;
   }
   const cRainCheck = runtime.cameos.find((cm) => cm.id === "c-rain");
-  const hasUmbrella = Boolean(runtime.stats.items?.umbrella_charm || runtime.stats.secretsFound?.has?.("rainy-bench"));
-  const underHeroUmbrella = Boolean(cRainCheck?.active && cRainCheck.umbrellaProg > 0.2 && Math.abs(runtime.player.x - cRainCheck.curX) < 62);
+  const br05aSeen = Boolean(runtime.stats.memory?.bridgesSeen?.includes?.("BR-05a"));
+  const cRainHandedOff = Boolean(
+    (runtime.stats.items?.umbrella_charm && (br05aSeen || cRainCheck?.done || (cRainCheck?.gifted && (cRainCheck?.giftHandoffTimer || 0) >= 0.22) || runtime.player.x >= 8080))
+    || runtime.player.manualUmbrella
+  );
+  const underHeroUmbrella = Boolean(
+    cRainCheck?.active
+    && cRainCheck.umbrellaProg > 0.2
+    && !(cRainCheck.gifted && (cRainCheck.giftHandoffTimer || 0) >= 0.22)
+    && Math.abs(runtime.player.x - cRainCheck.curX) < 62
+  );
   if (underHeroUmbrella) {
     runtime.player.wetness = Math.max(0, runtime.player.wetness - dt * 1.8);
   }
-  // Keep Poppy's own umbrella closed while R. shelters her under his so they NEVER hold duplicate umbrellas!
+  // Keep Poppy's own umbrella strictly closed BEFORE R. shelters her and hands over the spare umbrella!
   const inBridgeUmbrella = runtime.storyBridge?.propKind === "red_umbrella_open";
-  const wantUmbrella = hasUmbrella && (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella && !runtime.rainMoment && !inBridgeUmbrella && !runtime.stoneDuel?.active;
+  const waitingForGift = Boolean(cRainCheck?.active && cRainCheck.gifted && (cRainCheck.giftHandoffTimer || 0) < 0.22);
+  const wantUmbrella = cRainHandedOff && (runtime.rainAlpha > 0.28 || runtime.player.manualUmbrella) && !runtime.player.inWater && !runtime.player.crouch && !runtime.cutscene && !underHeroUmbrella && !waitingForGift && !runtime.rainMoment && !inBridgeUmbrella && !runtime.stoneDuel?.active;
   const rp = runtime.player;
   if (wantUmbrella && !rp.umbrellaOpen) {
     rp.umbrellaOpen = true;
@@ -11331,7 +11354,6 @@ function render() {
       ctx.drawImage(imgs.giantCat, cf * 48, 0, 48, 48, catX, runtime.cat.y - 44, 48, 48);
     }
     if (!runtime.cat.awake) drawPixelText(ctx, catX + 18, runtime.cat.y - 42 - Math.round(Math.sin(runtime.time * 2) * 2), "ZZZ", PAL.skyCream, PAL.inkPlum);
-    else if (!runtime.stats.bonusCatRead && !runtime.storyBridge) drawPixelText(ctx, catX + 16, runtime.cat.y - 46, "E", PAL.goldGlow, PAL.inkPlum);
   }
 
   const thornFrame = Math.floor(runtime.time * 3.5) % 2;
@@ -12710,7 +12732,7 @@ function render() {
   }
 
   const activeBridgeShot = runtime.storyBridge?.activeShot || runtime.storyBridge?.shots?.[0] || null;
-  const bridgeOwnsPoppy = Boolean(activeBridgeShot?.duetOwnsPoppy && imgs.coupleDuet);
+  const bridgeOwnsPoppy = Boolean(activeBridgeShot?.duetOwnsPoppy && imgs.coupleDuet && (runtime.storyBridge?.duetBlend ?? 0) >= 0.55);
   const bridgeHidesPoppyUmbrella = Boolean(runtime.storyBridge?.propKind === "red_umbrella_open");
   const poppyNearlyStill = Math.abs(runtime.player?.vx || 0) < 28;
   const microOwnsPoppy = Boolean(
@@ -12736,9 +12758,12 @@ function render() {
     || ctOwnsPoppy
     || (runtime.cutscene && runtime.cutscene.arrived && runtime.cutscene.kneelT >= 0.4 && imgs.coupleDuet)
   );
-  // Draw architectural hanging lantern cords behind Poppy & R. during BR-04b (zero washed-out faces!).
-  if (runtime.storyBridge) {
+  // Permanent grounded Bamboo Street cedar lantern rack (dark before BR-04b, ignites sequentially, stays lit forever!).
+  if (runtime.storyBridge?.propKind === "firefly_street_ignite") {
     drawStoryBridgeBackProps(ctx, runtime.storyBridge, camX, runtime.time);
+  } else if (camX + VIRTUAL_W >= 6560 && camX <= 6780) {
+    const br04bDone = Boolean(runtime.stats?.memory?.bridgesSeen?.includes?.("BR-04b"));
+    drawBambooStreetLanternRack(ctx, camX, runtime.time, br04bDone ? "lit" : "unlit", br04bDone ? 99 : 0);
   }
   if (!runtime.specialCutscene && !hidePoppyForDuet) drawPoppy(ctx, camX, true, !bridgeHidesPoppyUmbrella);
 
@@ -12892,7 +12917,21 @@ function render() {
     if (useDuetPose) {
       const [dRow, dCol] = ct.phase === "enter" ? sceneMeta.enterDuet : sceneMeta.exitDuet;
       const midX = Math.round(((runtime.player.x + (ct.heroX ?? ct.gateX + 18)) * 0.5) - camX);
+      const duetIn = Math.min(1, Math.max(0, (ct.t - 0.72) / 0.28));
+      const duetOut = Math.min(1, Math.max(0, (2.15 - ct.t) / 0.28));
+      const duetAlpha = Math.min(duetIn, duetOut);
+      if (duetAlpha < 0.96 && imgs.companion) {
+        ctx.save();
+        ctx.globalAlpha = 1 - duetAlpha;
+        ctx.translate(hx, hy);
+        ctx.scale(runtime.player.x >= (ct.heroX ?? ct.gateX + 18) ? 1 : -1, 1);
+        ctx.drawImage(imgs.companion, 0, 0, 48, 48, -24, -42, 48, 48);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.globalAlpha = duetAlpha;
       ctx.drawImage(styledImgs.coupleDuet, dCol * 64, dRow * 56, 64, 56, midX - 32, hy - 50, 64, 56);
+      ctx.restore();
     } else {
       const hWalk = Boolean(ct.heroWalking);
       const hCol = hWalk ? 1 + (Math.floor(runtime.time * 6) % 2) : (ct.phase === "enter" ? 3 : 4);

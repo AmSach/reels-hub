@@ -199,6 +199,7 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
           c.comfortTimer = (c.comfortTimer || 0) + dt;
           if (c.comfortTimer >= 3.2) {
             c.gifted = true;
+            c.giftHandoffTimer = 0.001;
             c.whisper = "Here, keep the spare one for the walk ahead.";
             helpers?.onGiftItem?.(c);
           } else {
@@ -209,6 +210,9 @@ export function stepUnifiedCameo(c, dt, player, camX, virtualW, groundYAtFn, hel
         c.gifted = true;
         helpers?.onGiftItem?.(c);
       }
+    }
+    if ((c.giftHandoffTimer || 0) > 0 && c.giftHandoffTimer < 1.2) {
+      c.giftHandoffTimer += dt;
     }
 
     // While Poppy is anywhere inside his stay zone, STAY WITH HER warmly (NO random stopwatch exit!).

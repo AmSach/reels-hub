@@ -327,19 +327,20 @@ export const STORY_BRIDGES = [
     title: "BAMBOO STREET LIGHTS",
     minX: 6560,
     maxX: 6692,
-    heroX: 6628,
+    heroX: 6624,
     heroY: 192,
-    heroFacing: -1,
+    heroFacing: 1,
     propKind: "firefly_street_ignite",
-    duration: 10.8,
+    duration: 7.4,
+    skippableAfter: 0.9,
     checkPrecondition: (runtime) => isFireflySwarmWon(runtime),
     shots: [
       {
         from: 0.0,
-        to: 3.6,
-        focusX: 6634,
-        heroX0: 6628,
-        heroX1: 6628,
+        to: 2.8,
+        focusX: 6648,
+        heroX0: 6620,
+        heroX1: 6624,
         heroFacing: 1,
         heroFrame: 0,
         sfx: "lantern",
@@ -347,11 +348,11 @@ export const STORY_BRIDGES = [
         line: "Look up. One by one.",
       },
       {
-        from: 3.6,
-        to: 7.4,
-        focusX: 6636,
-        heroX0: 6632,
-        heroX1: 6632,
+        from: 2.8,
+        to: 5.4,
+        focusX: 6648,
+        heroX0: 6624,
+        heroX1: 6624,
         heroFacing: 1,
         heroFrame: 0,
         duetCell: [4, 2],
@@ -362,15 +363,15 @@ export const STORY_BRIDGES = [
         line: "Hold still a sec, bamboo leaf in your hair.",
       },
       {
-        from: 7.4,
-        to: 10.8,
-        focusX: 6636,
-        heroX0: 6632,
-        heroX1: 6628,
+        from: 5.4,
+        to: 7.4,
+        focusX: 6648,
+        heroX0: 6624,
+        heroX1: 6624,
         heroFacing: 1,
-        heroFrame: 6,
+        heroFrame: 3,
         speaker: "hero",
-        line: "...Got it. Think I just felt rain.",
+        line: "Whole street's glowing now. Catch your breath and go on ahead.",
       },
     ],
   },
@@ -584,7 +585,13 @@ export const STORY_BRIDGES = [
     heroFacing: -1,
     propKind: "barkus_macaron_truce",
     duration: 10.2,
-    checkPrecondition: (runtime) => Boolean(runtime?.stats?.memory?.barkusBefriended),
+    checkPrecondition: (runtime) => Boolean(
+      runtime?.dogBoss?.defeated
+      && runtime?.dogBoss?.befriended
+      && (runtime?.dogBoss?.treatAnimT || 0) <= 0.1
+      && runtime?.stats?.memory?.barkusBefriended
+      && !runtime?.dogBoss?.active
+    ),
     shots: [
       {
         from: 0.0,
@@ -836,13 +843,13 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
     }
 
     // If R. wasn't already visible on screen, spawn him strictly outside the nearest grounded viewport edge!
+    // (BR-04b spawns just inside the west Bamboo gate so R. walks visibly into frame in ~1.2s!)
     let startHeroX = liveHeroX ?? targetMeetX;
     const isDuetShot0 = Boolean(firstShot.duetOwnsPoppy);
-    if (definition.propKind === "firefly_street_ignite") {
-      // Anchor R. cleanly beside Poppy at the Tea House porch even if companion drifted far off-screen east.
+    if (isDuetShot0) {
       startHeroX = targetMeetX;
-    } else if (isDuetShot0) {
-      startHeroX = targetMeetX;
+    } else if (definition.propKind === "firefly_street_ignite" && liveHeroX === null) {
+      startHeroX = Math.max(6520, (camXNow ?? 6430) - 24);
     } else if (liveHeroX === null && camXNow !== null) {
       const leftBase = Math.round(camXNow - 28);
       const rightBase = Math.round(camXNow + vw + 28);
@@ -884,6 +891,7 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
       heroWalkPhase: 0,
       propKind: definition.propKind,
       skippableAfter: typeof definition.skippableAfter === "number" ? definition.skippableAfter : 1.4,
+      duetBlend: isDuetShot0 ? 1 : 0,
       triggeredShotIdx: -1,
       outroWalkOff: isOutroWalkOff,
       exitingWalk: false,
@@ -1052,33 +1060,39 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
     helpers?.onPanCamera?.(bridgeState.camTargetX);
 
     const previousHeroX = bridgeState.heroX;
-    const startX = activeShot.duetOwnsPoppy
-      ? (activeShot.heroX1 ?? activeShot.heroX0 ?? bridgeState.heroX)
-      : (typeof bridgeState.shotStartHeroX === "number"
-        ? bridgeState.shotStartHeroX
-        : (activeShot.heroX0 ?? bridgeState.heroX));
+    // Always move smoothly from R.'s live physical position (zero snap teleports on shot changes!).
+    const startX = typeof bridgeState.shotStartHeroX === "number"
+      ? bridgeState.shotStartHeroX
+      : (activeShot.heroX0 ?? bridgeState.heroX);
     const isShot0WalkIn = activeShotIndex === 0 && Math.abs((activeShot.heroX1 ?? startX) - startX) >= 18;
     const endX = (activeShot.duetOwnsPoppy || activeShot.walkTogether || isShot0WalkIn || Math.abs((activeShot.heroX1 ?? startX) - startX) < 18)
       ? (activeShot.heroX1 ?? startX)
       : startX + Math.sign((activeShot.heroX1 ?? startX) - startX) * Math.min(48, Math.abs((activeShot.heroX1 ?? startX) - startX));
-    let candidateHeroX = startX + (endX - startX) * easedMove;
+    const maxWalkStep = bridgeState.propKind === "firefly_street_ignite" ? 132 * safeDelta : 94 * safeDelta;
+    const rawTargetX = startX + (endX - startX) * easedMove;
+    let candidateHeroX = previousHeroX + Math.sign(rawTargetX - previousHeroX) * Math.min(Math.abs(rawTargetX - previousHeroX), maxWalkStep);
     if (activeShot.walkTogether && player && Number.isFinite(candidateHeroX)) {
       const targetPoppyX = candidateHeroX - 24;
       const poppyGy = groundYAt(targetPoppyX);
       if (poppyGy !== null) {
-        player.x = targetPoppyX;
+        const prevPx = player.x;
+        player.x = prevPx + Math.sign(targetPoppyX - prevPx) * Math.min(Math.abs(targetPoppyX - prevPx), 72 * safeDelta);
         player.y = poppyGy;
         player.facing = 1;
         player.onGround = true;
-        player.animTime += safeDelta * 0.7;
+        if (Math.abs(player.x - prevPx) > 0.1) player.animTime += safeDelta * 0.9;
       }
     }
-    // Keep R. cleanly >= 32px clear of Poppy without ever teleporting across her in 1 frame!
-    if (!activeShot.duetOwnsPoppy && player && Math.abs(candidateHeroX - player.x) < 32) {
+    // Smooth duet blending: walk close first, ease INTO duet pose, and ease OUT over the final 0.75s!
+    const outroTimeLeft = Math.max(0, bridgeState.duration - bridgeState.t);
+    const inOutroSeparate = outroTimeLeft < 0.78;
+    const wantDuet = Boolean(activeShot.duetOwnsPoppy && !inOutroSeparate && (!player || Math.abs(candidateHeroX - player.x) <= 28));
+    bridgeState.duetBlend = Math.max(0, Math.min(1, (bridgeState.duetBlend || 0) + (wantDuet ? safeDelta / 0.34 : -safeDelta / 0.32)));
+    // Keep R. cleanly >= 28px clear of Poppy when NOT blending into a duet pose!
+    if (!activeShot.duetOwnsPoppy && !wantDuet && (bridgeState.duetBlend || 0) < 0.1 && player && Math.abs(candidateHeroX - player.x) < 28) {
       const curSide = previousHeroX <= player.x ? -1 : 1;
-      const clampedX = curSide < 0 ? Math.min(candidateHeroX, player.x - 32) : Math.max(candidateHeroX, player.x + 32);
-      const maxStep = 130 * safeDelta;
-      candidateHeroX = previousHeroX + Math.sign(clampedX - previousHeroX) * Math.min(Math.abs(clampedX - previousHeroX), maxStep);
+      const clampedX = curSide < 0 ? Math.min(candidateHeroX, player.x - 28) : Math.max(candidateHeroX, player.x + 28);
+      candidateHeroX = previousHeroX + Math.sign(clampedX - previousHeroX) * Math.min(Math.abs(clampedX - previousHeroX), 92 * safeDelta);
     }
     const prevGy = groundYAt(previousHeroX) ?? bridgeState.heroY;
     const candidateGroundY = groundYAt(candidateHeroX);
@@ -1131,18 +1145,22 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
       stepKiteEntity(kite, safeDelta, bridgeState.windField, bridgeState.t);
     }
   }
-  // Keep Poppy close beside R. during BR-04b firefly heart so the heart frames both of them (and stays clear of Giant Cat!).
-  if (bridgeState.propKind === "firefly_street_ignite" && player && Math.abs(player.x - bridgeState.heroX) > 30) {
-    const meetPoppyX = bridgeState.heroX + 26;
+  // Step Poppy smoothly beside R. with real walking animation during BR-04b (zero frozen sliding!).
+  if (bridgeState.propKind === "firefly_street_ignite" && player && Math.abs(player.x - bridgeState.heroX) > 26) {
+    const meetPoppyX = bridgeState.heroX + 24;
     const dxPoppy = meetPoppyX - player.x;
-    const stepPoppy = Math.sign(dxPoppy) * Math.min(Math.abs(dxPoppy), 54 * safeDelta);
+    const stepPoppy = Math.sign(dxPoppy) * Math.min(Math.abs(dxPoppy), 58 * safeDelta);
     const nextPoppyX = player.x + stepPoppy;
     const pGy = groundYAt(nextPoppyX);
     if (pGy !== null) {
       player.x = nextPoppyX;
       player.y = pGy;
+      player.vx = safeDelta > 0 ? stepPoppy / safeDelta : 0;
+      player.animTime += safeDelta * 0.95;
       player.facing = nextPoppyX >= bridgeState.heroX ? -1 : 1;
     }
+  } else if (bridgeState.propKind === "firefly_street_ignite" && player) {
+    player.vx = 0;
   }
 
   if (bridgeState.t >= bridgeState.duration) {
@@ -1537,22 +1555,22 @@ function drawStoryBridgeProps(ctx, bridgeState, imgs, heroScreenX, heroScreenY, 
 }
 
 // Step 8: Render warm spotlight vignette, R. / coupleDuet pose, bridge props, 14px letterbox, skip hint, and active bubble.
-export function drawStoryBridgeBackProps(ctx, bridgeState, camX, time) {
-  // Draw architectural hanging cords, lanterns & ground light pools strictly BEHIND Poppy and R.!
-  if (!ctx || !bridgeState || bridgeState.done || bridgeState.propKind !== "firefly_street_ignite") return;
-  const elapsed = bridgeState.t;
-  const heroScreenX = Math.round(bridgeState.heroX - camX);
-  const heroScreenY = Math.round(bridgeState.heroY);
-  const cordY = heroScreenY - 88;
-  // Anchor poles strictly outside Giant Cat (6534..6582) and Bamboo Tea House (6606..6734).
-  const cordStartX = heroScreenX - 32;
-  const cordEndX = heroScreenX + 112;
+export function drawBambooStreetLanternRack(ctx, camX, time, mode = "lit", elapsed = 99) {
+  // Permanent grounded cedar-pole lantern rack anchored strictly between Giant Cat (6534..6582)
+  // and Bamboo Tea House (6606..6734). Unlit before BR-04b, lights sequentially during BR-04b,
+  // and stays permanently glowing across the Bamboo courtyard afterward!
+  if (!ctx) return;
+  const groundY = 192;
+  const cordY = groundY - 88;
+  const cordStartX = Math.round(6596 - camX);
+  const cordEndX = Math.round(6740 - camX);
+  if (cordEndX < -32 || cordStartX > 640) return;
 
   for (const [postX, postTopY] of [[cordStartX, cordY], [cordEndX, cordY - 2]]) {
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(postX - 2, postTopY - 4, 4, heroScreenY - postTopY + 5);
+    ctx.fillRect(postX - 2, postTopY - 4, 4, groundY - postTopY + 5);
     ctx.fillStyle = "#6e4622";
-    ctx.fillRect(postX - 1, postTopY - 3, 2, heroScreenY - postTopY + 4);
+    ctx.fillRect(postX - 1, postTopY - 3, 2, groundY - postTopY + 4);
     ctx.fillStyle = "#1b1224";
     ctx.fillRect(postX - 4, postTopY - 5, 8, 3);
     ctx.fillStyle = "#d9a86c";
@@ -1580,30 +1598,30 @@ export function drawStoryBridgeBackProps(ctx, bridgeState, camX, time) {
     const sag = Math.round(Math.sin(u * Math.PI) * 9);
     const sway = Math.round(Math.sin(time * 2.4 + lampIndex * 1.1) * 1.6);
     const ly = cordY + sag + 7;
-    const igniteAt = 0.35 + lampIndex * 0.38;
-    const isLit = elapsed >= igniteAt;
-    const ignitePop = isLit ? Math.max(0, 1 - (elapsed - igniteAt) * 2.0) : 0;
+    const igniteAt = 0.25 + lampIndex * 0.34;
+    const isLit = mode === "lit" ? true : mode === "igniting" ? elapsed >= igniteAt : false;
+    const ignitePop = mode === "igniting" && isLit ? Math.max(0, 1 - (elapsed - igniteAt) * 2.0) : 0;
     const pal = lanternColors[lampIndex % lanternColors.length];
 
     ctx.fillStyle = "#1b1224";
     ctx.fillRect(lx, cordY + sag, 1, 6);
 
     if (isLit) {
-      const glowR = 22 + ignitePop * 14 + Math.sin(time * 4 + lampIndex) * 1.5;
+      const glowR = 18 + ignitePop * 12 + Math.sin(time * 4 + lampIndex) * 1.5;
       const glow = ctx.createRadialGradient(lx + sway, ly + 6, 2, lx + sway, ly + 6, glowR);
-      glow.addColorStop(0, "rgba(255, 244, 226, 0.52)");
-      glow.addColorStop(0.5, "rgba(250, 214, 114, 0.24)");
+      glow.addColorStop(0, "rgba(255, 244, 226, 0.34)");
+      glow.addColorStop(0.55, "rgba(250, 214, 114, 0.16)");
       glow.addColorStop(1, "rgba(250, 214, 114, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(lx + sway, ly + 6, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      const pool = ctx.createRadialGradient(lx + sway, heroScreenY + 2, 1, lx + sway, heroScreenY + 2, 20);
-      pool.addColorStop(0, "rgba(250, 214, 114, 0.16)");
+      const pool = ctx.createRadialGradient(lx + sway, groundY + 2, 1, lx + sway, groundY + 2, 18);
+      pool.addColorStop(0, "rgba(250, 214, 114, 0.12)");
       pool.addColorStop(1, "rgba(250, 214, 114, 0)");
       ctx.fillStyle = pool;
-      ctx.fillRect(lx + sway - 20, heroScreenY - 10, 40, 20);
+      ctx.fillRect(lx + sway - 18, groundY - 9, 36, 18);
     }
 
     const gx = lx + sway;
@@ -1625,6 +1643,12 @@ export function drawStoryBridgeBackProps(ctx, bridgeState, camX, time) {
     ctx.fillStyle = isLit ? "#d83e3b" : "#2b283c";
     ctx.fillRect(gx + Math.round(Math.sin(time * 4.2 + lampIndex) * 1.2), ly + 19, 2, 4);
   }
+}
+
+export function drawStoryBridgeBackProps(ctx, bridgeState, camX, time) {
+  // Draw architectural hanging cords, lanterns & ground light pools strictly BEHIND Poppy and R.!
+  if (!ctx || !bridgeState || bridgeState.done || bridgeState.propKind !== "firefly_street_ignite") return;
+  drawBambooStreetLanternRack(ctx, camX, time, "igniting", bridgeState.t);
 }
 
 export function drawStoryBridge(
@@ -1686,11 +1710,12 @@ export function drawStoryBridge(
   }
   const activeShot = bridgeState.activeShot || (bridgeState.shots && bridgeState.shots[0]) || null;
   const duetCell = activeShot?.duetCell;
+  const blend = Math.max(0, Math.min(1, bridgeState.duetBlend ?? 0));
   const hasDuetPose = Array.isArray(duetCell) && imgs?.coupleDuet && bridgeState.propKind !== "barkus_macaron_truce";
+  const showDuetNow = hasDuetPose && blend > 0.04;
 
   if (heroScreenX > -48 && heroScreenX < virtualW + 48) {
     ctx.save();
-    ctx.globalAlpha = heroVisibility;
     ctx.fillStyle = "rgba(27, 18, 36, 0.28)";
     ctx.fillRect(heroScreenX - 9, heroScreenY - 2, 18, 3);
 
@@ -1698,20 +1723,28 @@ export function drawStoryBridge(
     ctx.translate(heroScreenX, heroScreenY + idleBob);
     ctx.scale(bridgeState.heroFacing >= 0 ? 1 : -1, 1);
 
-    if (hasDuetPose) {
+    // Smooth physics crossfade between separate R. sprite and paired duet pose (zero 1-frame snap pop!).
+    if (showDuetNow) {
+      if (blend < 0.96 && imgs?.companion) {
+        ctx.globalAlpha = heroVisibility * (1 - blend);
+        const companionCol = Math.max(0, Math.min(7, Number(bridgeState.heroFrame) || 0));
+        ctx.drawImage(imgs.companion, companionCol * 48, 0, 48, 48, -24, -42, 48, 48);
+      }
+      ctx.globalAlpha = heroVisibility * blend;
       const [duetRow, duetCol] = duetCell;
       ctx.drawImage(imgs.coupleDuet, duetCol * 64, duetRow * 56, 64, 56, -32, -50, 64, 56);
     } else if (imgs?.companion) {
+      ctx.globalAlpha = heroVisibility;
       const companionCol = Math.max(0, Math.min(7, Number(bridgeState.heroFrame) || 0));
       ctx.drawImage(imgs.companion, companionCol * 48, 0, 48, 48, -24, -42, 48, 48);
       if (bridgeState.heroHasBandaid) {
-        // Consistent scraped-hand band-aid souvenir after Barkus!
         ctx.fillStyle = "#f2c6a0";
         ctx.fillRect(5, -16, 4, 2);
         ctx.fillStyle = "#d83e3b";
         ctx.fillRect(6, -15, 1, 1);
       }
     } else {
+      ctx.globalAlpha = heroVisibility;
       ctx.fillStyle = BRIDGE_PALETTE.inkDeep;
       ctx.fillRect(-7, -34, 14, 34);
       ctx.fillStyle = "#2e5c5c";
