@@ -845,6 +845,12 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
     // If R. wasn't already visible on screen, spawn him strictly outside the nearest grounded viewport edge!
     // (BR-04b spawns just inside the west Bamboo gate so R. walks visibly into frame in ~1.2s!)
     let startHeroX = liveHeroX ?? targetMeetX;
+    // Keep R. smoothly arriving from a nearby visible margin instead of starting 220px off-screen (zero dead wait!).
+    if (liveHeroX !== null && Math.abs(liveHeroX - targetMeetX) > 135) {
+      const sideDir = liveHeroX < targetMeetX ? -1 : 1;
+      const closerX = targetMeetX + sideDir * 96;
+      startHeroX = groundYAt(closerX) !== null ? closerX : liveHeroX;
+    }
     const isDuetShot0 = Boolean(firstShot.duetOwnsPoppy);
     if (isDuetShot0) {
       startHeroX = targetMeetX;
@@ -857,12 +863,13 @@ const SKIP_LOW_WEIGHT_BRIDGE_IDS = new Set([
       const findEdge = (fromRight) => {
         for (let off = 0; off <= 120; off += 12) {
           const cand = fromRight ? (rightBase + off) : Math.max(20, leftBase - off);
-          if (groundYAt(cand) !== null) return cand;
+          if (Math.abs(cand - targetMeetX) <= 145 && groundYAt(cand) !== null) return cand;
         }
         return null;
       };
       const picked = findEdge(preferRight) ?? findEdge(!preferRight);
       if (picked !== null) startHeroX = picked;
+      else startHeroX = targetMeetX;
     }
     const groundedY = groundYAt(startHeroX) ?? definition.heroY;
     // Never force R. to march off-screen and delete himself after a story bridge!
@@ -1053,7 +1060,9 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
   if (activeShot) {
     const shotSpan = Math.max(0.1, activeShot.to - activeShot.from);
     const shotProgress = Math.max(0, Math.min(1, (bridgeState.t - activeShot.from) / shotSpan));
-    const easedMove = shotProgress * shotProgress * (3 - 2 * shotProgress);
+    const easedMove = activeShotIndex === 0 && Math.abs((activeShot.heroX1 ?? bridgeState.heroX) - (bridgeState.shotStartHeroX ?? bridgeState.heroX)) > 24
+      ? 1 - Math.pow(1 - Math.min(1, shotProgress * 2.2), 3)
+      : shotProgress * shotProgress * (3 - 2 * shotProgress);
 
     const targetFocusX = activeShot.focusX ?? bridgeState.heroX;
     bridgeState.camTargetX += (targetFocusX - bridgeState.camTargetX) * Math.min(1, safeDelta * 3.6);
@@ -1065,12 +1074,28 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
       ? bridgeState.shotStartHeroX
       : (activeShot.heroX0 ?? bridgeState.heroX);
     const isShot0WalkIn = activeShotIndex === 0 && Math.abs((activeShot.heroX1 ?? startX) - startX) >= 18;
-    const endX = (activeShot.duetOwnsPoppy || activeShot.walkTogether || isShot0WalkIn || Math.abs((activeShot.heroX1 ?? startX) - startX) < 18)
-      ? (activeShot.heroX1 ?? startX)
-      : startX + Math.sign((activeShot.heroX1 ?? startX) - startX) * Math.min(48, Math.abs((activeShot.heroX1 ?? startX) - startX));
-    const maxWalkStep = bridgeState.propKind === "firefly_street_ignite" ? 132 * safeDelta : 94 * safeDelta;
+    // Zero-wait framing: let R. jog smoothly all the way to his exact mark during the 0.62s letterbox ease-in!
+    const endX = activeShot.heroX1 ?? startX;
+    const distToMark = Math.abs(endX - previousHeroX);
+    const maxWalkStep = (bridgeState.propKind === "firefly_street_ignite" || distToMark > 56) ? 210 * safeDelta : 132 * safeDelta;
     const rawTargetX = startX + (endX - startX) * easedMove;
     let candidateHeroX = previousHeroX + Math.sign(rawTargetX - previousHeroX) * Math.min(Math.abs(rawTargetX - previousHeroX), maxWalkStep);
+    if (bridgeState.propKind === "red_umbrella_open" && player && Number.isFinite(candidateHeroX)) {
+      // Pull Poppy gently right under R.'s open red umbrella simultaneously (zero dead wait, actually standing dry together!).
+      const shelteredPoppyX = candidateHeroX - 12;
+      const shelterGy = groundYAt(shelteredPoppyX);
+      if (shelterGy !== null && Math.abs(player.x - shelteredPoppyX) > 2) {
+        const prevPx = player.x;
+        player.x = prevPx + Math.sign(shelteredPoppyX - prevPx) * Math.min(Math.abs(shelteredPoppyX - prevPx), 92 * safeDelta);
+        player.y = shelterGy;
+        player.facing = 1;
+        player.onGround = true;
+        player.animTime += safeDelta * 0.9;
+      }
+    }
+    if (bridgeState.propKind === "firefly_street_ignite" && player) {
+      player.facing = 1;
+    }
     if (activeShot.walkTogether && player && Number.isFinite(candidateHeroX)) {
       const targetPoppyX = candidateHeroX - 24;
       const poppyGy = groundYAt(targetPoppyX);
@@ -1088,8 +1113,8 @@ export function stepStoryBridge(bridgeState, deltaSeconds, player, audio, helper
     const inOutroSeparate = outroTimeLeft < 0.78;
     const wantDuet = Boolean(activeShot.duetOwnsPoppy && !inOutroSeparate && (!player || Math.abs(candidateHeroX - player.x) <= 28));
     bridgeState.duetBlend = Math.max(0, Math.min(1, (bridgeState.duetBlend || 0) + (wantDuet ? safeDelta / 0.34 : -safeDelta / 0.32)));
-    // Keep R. cleanly >= 28px clear of Poppy when NOT blending into a duet pose!
-    if (!activeShot.duetOwnsPoppy && !wantDuet && (bridgeState.duetBlend || 0) < 0.1 && player && Math.abs(candidateHeroX - player.x) < 28) {
+    // Keep R. cleanly >= 28px clear of Poppy when NOT blending into a duet pose or sharing the red umbrella!
+    if (bridgeState.propKind !== "red_umbrella_open" && !activeShot.duetOwnsPoppy && !wantDuet && (bridgeState.duetBlend || 0) < 0.1 && player && Math.abs(candidateHeroX - player.x) < 28) {
       const curSide = previousHeroX <= player.x ? -1 : 1;
       const clampedX = curSide < 0 ? Math.min(candidateHeroX, player.x - 28) : Math.max(candidateHeroX, player.x + 28);
       candidateHeroX = previousHeroX + Math.sign(clampedX - previousHeroX) * Math.min(Math.abs(clampedX - previousHeroX), 92 * safeDelta);

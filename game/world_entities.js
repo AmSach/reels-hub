@@ -444,11 +444,11 @@ export function stepWindLetterEntity(letter, dt, windField, groundYAtFn, player,
     if (!airCatch && letter.teasesLeft > 0 && letter.dodgeCd <= 0 && Math.hypot(player.x - letter.x, player.y - 16 - letter.y) < 44) {
       letter.teasesLeft -= 1;
       letter.dodgeCd = randomBetween(0.95, 1.35);
-      const escapeDir = letter.x > 345 ? -1 : 1;
+      const escapeDir = letter.x > 392 ? 1 : 1;
       letter.vx += escapeDir * randomBetween(92, 128);
       letter.vy = randomBetween(-108, -74);
       letter.rotVel = escapeDir * randomBetween(4.2, 6.8);
-      letter.driftGoalX = clampValue(letter.x + escapeDir * randomBetween(52, 86), 192, 396);
+      letter.driftGoalX = clampValue(Math.max(player.x + 28, letter.x + randomBetween(52, 82)), 208, 412);
       letter.driftGoalY = randomBetween(114, 150);
       hooks.onDodge?.(letter);
     }
@@ -462,7 +462,9 @@ export function stepWindLetterEntity(letter, dt, windField, groundYAtFn, player,
 
     letter.vx += (localWind.windX * 0.85 + toGoalX * 1.15 - letter.vx * 1.9) * stepDt;
     letter.vy += (localWind.windY * 0.65 + toGoalY * 1.45 + liftFromSpeed + flutterAccelY + gravityPaper - letter.vy * 2.15) * stepDt;
-    letter.x = clampValue(letter.x + letter.vx * stepDt, 162, 428);
+    // Keep Note 01 ahead of Poppy during Stage 1 so running east always feels like chasing it, never backtracking!
+    const stage1MinX = Math.max(162, Math.min(392, player.x + 18));
+    letter.x = clampValue(letter.x + letter.vx * stepDt, stage1MinX, 428);
     letter.y += letter.vy * stepDt;
 
     const floorY = Math.min(168, (groundYAtFn(letter.x) ?? 208) - 24);
@@ -1038,14 +1040,14 @@ export function stepCompanionEntity(entity, dt, player, groundYAtFn, thorns, win
   if (entity.isStrolling && distToGoal > 12) {
     const leadingCore = chosenAnchor && (chosenAnchor.id === "tower" || chosenAnchor.id === "ice");
     const baseSpeed = leadingCore
-      ? Math.min(176, Math.max(122, distToGoal * 1.6))
-      : distToGoal > 130 ? 168 : distToGoal > 64 ? 124 : Math.min(92, Math.max(46, distToGoal * 2.0));
+      ? Math.min(204, Math.max(150, distToGoal * 1.9))
+      : distToGoal > 120 ? 196 : distToGoal > 56 ? 168 : Math.min(118, Math.max(58, distToGoal * 2.2));
     targetVx = moveDir * baseSpeed;
   }
 
   // Step 3: Swimming physics when crossing real ponds/lakes instead of freezing at shorelines!
   if (entity.inWater && waterUnderEntity) {
-    const swimSpeed = Math.min(128, Math.max(76, distToGoal * 1.4));
+    const swimSpeed = Math.min(152, Math.max(96, distToGoal * 1.7));
     targetVx = distToGoal > 10 ? moveDir * swimSpeed : 0;
     entity.vx += (targetVx - entity.vx) * Math.min(1, stepDt * 6.0);
     entity.x = Math.max(36, Math.min(16764, entity.x + entity.vx * stepDt));

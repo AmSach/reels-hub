@@ -2600,6 +2600,10 @@ function computeNextGoalText() {
   const x = runtime.player.x;
   if (runtime.noteEscape?.active) return "Goal: Catch the wind-blown Note 01 east";
   if (x < 420 && st.foundIds.size === 0 && !st.foundIds.has(LETTERS[0].id)) return "Goal: Catch the wind-blown Note 01 east";
+  if (x < 1800 && !st.foundIds.has(LETTERS[1].id)) {
+    const poppyCount = Number(st.items?.poppies || 0);
+    return poppyCount < 3 ? `Goal: Gather wild poppies (${poppyCount}/3) for Note 02` : "Goal: Open Note 02 by Poppy Brook";
+  }
   if (x < 1800) return "Goal: Walk east toward Windmill Ridge";
   if (x < 3660 && !runtime.coopMoments?.bridge?.done) return "Goal: Fly kites & cross Canyon Bridge";
   if (x < 5400 && !st.memory?.festivalLights?.includes("cart")) return "Goal: Ride the Orchard Cider Cart";
@@ -4998,7 +5002,7 @@ function dismissTitleOverlay() {
   const ov = document.getElementById("titleOverlay");
   if (ov) {
     ov.classList.add("gone");
-    window.setTimeout(() => { ov.hidden = true; }, 440);
+    window.setTimeout(() => { ov.hidden = true; }, 165);
   }
   if (!runtime.stats.openingSeen) {
     startOpeningConversation();
@@ -5777,6 +5781,9 @@ function physicsStep(rawDt) {
       runtime.whisperTimer = 0;
       document.getElementById("toast")?.classList.remove("on");
       document.getElementById("whisperBar")?.classList.remove("on");
+      if (runtime.storyBridge.propKind === "firefly_street_ignite") {
+        runtime.player.facing = 1;
+      }
     }
     stepStoryBridge(runtime.storyBridge, dt, runtime.player, audio, {
       stats: runtime.stats,
@@ -8371,16 +8378,16 @@ function physicsStep(rawDt) {
     const prevHostX = oh.x;
     if (oh.phase !== "exit") {
       oh.facing = runtime.player.x >= oh.x ? 1 : -1;
-      if (runtime.player.x > 360) {
-        // Hand seamlessly to persistent companionEntity BEFORE Poppy Brook so R. NEVER glides across water!
+      if (runtime.player.x > 225) {
+        // Hand seamlessly to persistent companionEntity right as Poppy starts moving east (never leaves R. behind!).
         oh.phase = "exit";
-      } else if (runtime.player.x > 290 && oh.lineTimer <= 0 && oh.waveTimer <= 0) {
-        oh.waveTimer = 2.4;
+      } else if (runtime.player.x > 205 && oh.lineTimer <= 0 && oh.waveTimer <= 0) {
+        oh.waveTimer = 2.0;
         oh.line = "Come on, it blew east. I'll be right behind you.";
-        oh.lineTimer = 2.8;
+        oh.lineTimer = 2.4;
       }
     } else {
-      const nextHostX = oh.x + 72 * dt;
+      const nextHostX = oh.x + 168 * dt;
       const hitWaterEdge = groundYAt(nextHostX) === null || groundYAt(nextHostX + 12) === null;
       if (hitWaterEdge || runtime.player.x > 400 || oh.x > 398) {
         const handoffX = hitWaterEdge ? oh.x : Math.min(398, oh.x);
@@ -8857,6 +8864,19 @@ function physicsStep(rawDt) {
       const gx = coreEntry.gate.x;
       if (p.x >= gx - 34 && p.x <= gx + 140) {
         beginChapterEntryTransition(coreEntry);
+        return;
+      }
+    }
+    // Gentle first-time pull into Kite Ridge right before the 2440 chasm so players never blindly fall off!
+    if (
+      !runtime.stats.memory?.festivalLights?.includes("kite")
+      && !runtime.stats.memory?.kiteAutoEntered
+      && p.x >= 2348 && p.x <= 2410
+    ) {
+      const kiteEntry = getChapterSpec("kite");
+      if (kiteEntry) {
+        runtime.stats.memory.kiteAutoEntered = true;
+        beginChapterEntryTransition(kiteEntry);
         return;
       }
     }
@@ -13766,7 +13786,8 @@ function render() {
   const goalEl = document.getElementById("goalTracker");
   if (goalEl) {
     const chaseHudVisible = Boolean(document.getElementById("chaseHud") && !document.getElementById("chaseHud").hidden);
-    const showGoal = !runtime.titleOpen && !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.storyBridge && !runtime.indoor && !runtime.spyglassView && !chaseHudVisible;
+    const miniCardVisible = Boolean(document.getElementById("miniCard") && !document.getElementById("miniCard").hidden);
+    const showGoal = !runtime.titleOpen && !runtime.cutscene && !runtime.opening && !runtime.specialCutscene && !runtime.storyBridge && !runtime.indoor && !runtime.spyglassView && !chaseHudVisible && !miniCardVisible;
     goalEl.hidden = !showGoal;
     goalEl.classList.toggle("glitch", false);
     if (showGoal) {

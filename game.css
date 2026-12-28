@@ -1568,7 +1568,7 @@ kbd {
   padding: 18px;
   background: radial-gradient(circle at 50% 45%, rgba(27, 18, 36, 0.14) 0%, rgba(16, 10, 22, 0.44) 100%);
   opacity: 1;
-  transition: opacity 420ms ease, transform 420ms ease;
+  transition: opacity 150ms ease, transform 150ms ease;
 }
 
 .title-overlay[hidden] {
