@@ -5612,6 +5612,8 @@ function physicsStep(rawDt) {
           kind: entry.kind,
           state: chState,
         };
+        const staleBubble = document.getElementById("speechBubble");
+        if (staleBubble) staleBubble.hidden = true;
         runtime.chapterTransition = null;
       }
       return;

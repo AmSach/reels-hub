@@ -444,8 +444,10 @@ export function stepCartChapter(state, dt, keys, audio, helpers) {
     ft.y -= 26 * dt;
     if (ft.life >= 0.85) state.floatingTexts.splice(fIdx, 1);
   }
-  if (state.heroLineTimer > 0) state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
-  if (state.poppyLineTimer > 0) state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  if ((state.fade || 0) <= 0.18) {
+    if (state.heroLineTimer > 0) state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
+    if (state.poppyLineTimer > 0) state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  }
   if (state.emoteTimer > 0) state.emoteTimer = Math.max(0, state.emoteTimer - dt);
 
   // Step spark pool & live falling orchard/spilled apples across ALL stages (1..4)!
@@ -1806,7 +1808,7 @@ export function drawCartChapter(
 
   ctx.restore();
 
-  if (activeBubbles) {
+  if (activeBubbles && (state.fade || 0) <= 0.18) {
     if (state.poppyLine && state.poppyLineTimer > 0) {
       activeBubbles.push({
         name: herName || "Poppy",

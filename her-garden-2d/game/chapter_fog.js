@@ -514,8 +514,10 @@ export function stepFogChapter(state, dt, keys, audio, helpers) {
   }
 
   // Decay speech, emote, hug-pose, call-ring, whistle-arc & step-recoil timers.
-  if (state.heroLineTimer > 0) state.heroLineTimer = Math.max(0, state.heroLineTimer - clampedDt);
-  if (state.poppyLineTimer > 0) state.poppyLineTimer = Math.max(0, state.poppyLineTimer - clampedDt);
+  if ((state.fade || 0) <= 0.18) {
+    if (state.heroLineTimer > 0) state.heroLineTimer = Math.max(0, state.heroLineTimer - clampedDt);
+    if (state.poppyLineTimer > 0) state.poppyLineTimer = Math.max(0, state.poppyLineTimer - clampedDt);
+  }
   if (state.emoteTimer > 0) state.emoteTimer = Math.max(0, state.emoteTimer - clampedDt);
   if (state.heroEmoteTimer > 0) state.heroEmoteTimer = Math.max(0, state.heroEmoteTimer - clampedDt);
   if (state.hugPoseTimer > 0) state.hugPoseTimer = Math.max(0, state.hugPoseTimer - clampedDt);
@@ -1468,7 +1470,7 @@ export function drawFogChapter(
   }
 
   // Step 5: Push active speech bubbles for Poppy & R.
-  if (Array.isArray(activeBubbles)) {
+  if (Array.isArray(activeBubbles) && (state.fade || 0) <= 0.18) {
     const pScreenX = Math.max(44, Math.min(virtualW - 44, Math.round(state.px - state.camX)));
     const hScreenX = Math.max(44, Math.min(virtualW - 44, Math.round(state.hx - state.camX)));
 

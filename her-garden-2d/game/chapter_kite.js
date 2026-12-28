@@ -501,8 +501,10 @@ export function stepKiteChapter(state, dt, keys, audio, helpers) {
   state.animTime += dt;
   state.launchWalkTimer = Math.max(0, (state.launchWalkTimer || 0) - dt);
   state.introTimer = Math.max(0, state.introTimer - dt);
-  state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
-  state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  if ((state.fade || 0) <= 0.18) {
+    state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
+    state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  }
   state.stageBannerTimer = Math.max(0, state.stageBannerTimer - dt);
   state.tugSmearTimer = Math.max(0, state.tugSmearTimer - dt);
   state.highFiveTimer = Math.max(0, state.highFiveTimer - dt);
@@ -1455,7 +1457,7 @@ export function drawKiteChapter(
     }
   }
 
-  if (activeBubbles) {
+  if (activeBubbles && (state.fade || 0) <= 0.18) {
     if (state.poppyLine && state.poppyLineTimer > 0) {
       activeBubbles.push({
         name: herName || "Poppy",

@@ -784,8 +784,10 @@ export function stepMarketChapter(state, dt, keys, audio, helpers) {
   state.animTime += dt;
   state.beatTimer += dt;
   state.flashAlpha = Math.max(0, state.flashAlpha - dt * 2.4);
-  state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
-  state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  if ((state.fade || 0) <= 0.18) {
+    state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
+    state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  }
   state.popupTimer = Math.max(0, state.popupTimer - dt);
 
   for (let idx = state.floatingHearts.length - 1; idx >= 0; idx--) {
@@ -1679,7 +1681,7 @@ export function drawMarketChapter(
     (state.activeStop === "goldfish" && (state.goldfishGame?.tearResetTimer || 0) <= 0)
     || (state.activeStop === "ring_toss" && !state.ringGame?.caughtBlushing)
     || state.activeStop === "photo_booth";
-  if (Array.isArray(activeBubbles) && !hideOverlayBubble) {
+  if (Array.isArray(activeBubbles) && !hideOverlayBubble && (state.fade || 0) <= 0.18) {
     if (state.heroLine && state.heroLineTimer > 0) {
       activeBubbles.push({
         name: yourName || "R.",

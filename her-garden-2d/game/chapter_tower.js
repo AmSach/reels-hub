@@ -690,8 +690,10 @@ export function stepTowerChapter(state, dt, keys, audio, helpers) {
   if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   if (state.stageBannerTimer > 0) state.stageBannerTimer = Math.max(0, state.stageBannerTimer - dt);
   if (state.resetTimer > 0) state.resetTimer = Math.max(0, state.resetTimer - dt);
-  if (state.heroLineTimer > 0) state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
-  if (state.poppyLineTimer > 0) state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  if ((state.fade || 0) <= 0.18) {
+    if (state.heroLineTimer > 0) state.heroLineTimer = Math.max(0, state.heroLineTimer - dt);
+    if (state.poppyLineTimer > 0) state.poppyLineTimer = Math.max(0, state.poppyLineTimer - dt);
+  }
   if (state.emoteTimer > 0) state.emoteTimer = Math.max(0, state.emoteTimer - dt);
 
   for (let i = state.sparks.length - 1; i >= 0; i--) {
@@ -3043,7 +3045,7 @@ export function drawTowerChapter(
 
   ctx.restore();
 
-  if (activeBubbles) {
+  if (activeBubbles && (state.fade || 0) <= 0.18) {
     if (state.poppyLine && state.poppyLineTimer > 0) {
       activeBubbles.push({
         name: herName || "Poppy",
