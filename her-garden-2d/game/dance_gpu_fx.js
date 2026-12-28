@@ -230,7 +230,7 @@ export function renderDanceGpuAtmosphere(ctx, options) {
 
     ctx.save();
     ctx.globalCompositeOperation = "screen";
-    ctx.globalAlpha = Math.max(0.28, Math.min(0.95, 0.58 + intensity * 0.24));
+    ctx.globalAlpha = Math.max(0.18, Math.min(0.62, 0.36 + intensity * 0.14));
     ctx.drawImage(gpuState.canvas, 0, 0, virtualW, virtualH);
     ctx.restore();
     return;
@@ -316,7 +316,7 @@ export function drawEtherealMagicVortex(ctx, options) {
     const glowR = 3 + (i % 3) * 1.4;
     const col = colors[i % colors.length];
 
-    ctx.globalAlpha = layer === "front" ? 0.56 : 0.72;
+    ctx.globalAlpha = layer === "front" ? 0.30 : 0.42;
     const g = ctx.createRadialGradient(ox, oy, 0.5, ox, oy, glowR * 1.9);
     g.addColorStop(0, col);
     g.addColorStop(1, "rgba(0,0,0,0)");

@@ -22,7 +22,7 @@ import {
   awardFestivalLight,
 } from "./photo_reel.js";
 import { clampChapterActor, expDamp } from "./physics_guard.js";
-import { drawChoreographedCouple } from "./partner_choreo.js";
+import { drawChoreographedCouple, createPartnerMotionState } from "./partner_choreo.js";
 import { renderDanceGpuAtmosphere, drawEtherealMagicVortex } from "./dance_gpu_fx.js";
 
 export const ICE_GATE = {
@@ -161,6 +161,7 @@ export function createIceChapter(returnX = ICE_GATE.x, returnY = ICE_GATE.y, sav
     camFocusY: ICE_SURFACE_Y - 36,
     camLeadX: 44,
     sideSign: 1,
+    motionState: createPartnerMotionState(),
     danceMove: "none",
     danceTimer: 0,
     danceDuration: 0,
@@ -1176,6 +1177,7 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
       imgs,
       styledPoppyImg,
       isReflection,
+      motionState: isReflection ? null : (state.motionState || (state.motionState = createPartnerMotionState())),
     });
     return;
   }

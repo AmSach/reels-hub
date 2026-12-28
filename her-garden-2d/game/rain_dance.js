@@ -22,7 +22,7 @@ import {
   drawActorBacklightRim,
   drawOutlinedEmote15x,
 } from "./photo_reel.js";
-import { drawChoreographedCouple } from "./partner_choreo.js";
+import { drawChoreographedCouple, createPartnerMotionState } from "./partner_choreo.js";
 import { renderDanceGpuAtmosphere, drawEtherealMagicVortex } from "./dance_gpu_fx.js";
 
 export const RAIN_DANCE_SPOT = {
@@ -208,6 +208,7 @@ export function createRainDance() {
     moveVariant: 0,
     sideSign: 1,
     activeChoreo: "idle",
+    motionState: createPartnerMotionState(),
     umbrellaTilt: 0,
     hopY: 0,
     leanAngle: 0,
@@ -1035,6 +1036,7 @@ function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
     styledPoppyImg,
     isReflection: false,
     umbrellaTiltLag: rd.umbrellaTilt || 0,
+    motionState: rd.motionState || (rd.motionState = createPartnerMotionState()),
   });
 
   // Step 3: Bold curved #fff4e2 / #fad672 / #f8bcc8 motion smear crescent on step impact!
