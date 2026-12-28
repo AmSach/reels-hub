@@ -438,7 +438,7 @@ export function interactTowerChapter(state, audio, helpers) {
     state.poppyLine = "";
     if (state.brakeActive && !state.brakeCommented) {
       state.brakeCommented = true;
-      state.heroLine = "Smooth move. Big wheel's half asleep now.";
+      state.heroLine = "Smooth. Big wheel's finally quiet.";
       state.heroLineTimer = 2.0;
     }
     return true;
@@ -606,7 +606,7 @@ function advanceTowerFloor(state, nextBeat, audio, helpers) {
       "Wait till the brass arm levels off, then steal the ride.";
     state.heroLineTimer = 4.8;
   } else if (nextBeat === 4) {
-    state.heroLine = "Belfry wind's rude tonight. Hold the ivy when that flag snaps.";
+    state.heroLine = "Wind's fierce. Hold the ivy when it gusts.";
     state.heroLineTimer = 4.8;
   }
 }

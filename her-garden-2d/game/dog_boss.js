@@ -692,7 +692,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
         dog.restStartT = 0;
         // Start Barkus OFF-SCREEN east where he bolted so he visibly trots cautiously back!
         dog.mercifulDogX = 15820;
-        dog.heroLine = "Wait... is he sneaking back over here? Wanna toss him a macaron?";
+        dog.heroLine = "He's back. Toss him a macaron?";
       }
     } else if (dog.injuryState === "resting") {
       dog.restStartT = (dog.restStartT || 0) + dt;
@@ -1001,7 +1001,7 @@ export function stepDogBoss(dog, dt, player, audio, helpers) {
     if (Math.abs(player.x - dog.heroX) < 22 && dog.heroWindedTimer < 2.85) {
       dog.heroWindedTimer = 0;
       dog.heroGuard = DOG_ARENA.maxGuard;
-      dog.heroLine = "Okay I'm good, thanks. Hit him.";
+      dog.heroLine = "I'm fine. Hit him.";
       addShockRing(dog, dog.heroX, DOG_ARENA.groundY - 20, 28, "#fad672");
       addPopup(dog, dog.heroX, DOG_ARENA.groundY - 40, "RALLIED!", "#fad672");
       audio.playTaskUnlock?.();

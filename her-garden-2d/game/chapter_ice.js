@@ -46,7 +46,7 @@ const AFTERGLOW_BANK_X = 1940;
 
 const AURORA_CHIME_RINGS = [
   { index: 0, x: 230, line: "Zero falls so far. I'm impressed." },
-  { index: 1, x: 385, line: "Drop me now and I'm haunting you." },
+  { index: 1, x: 385, line: "Drop me and we're both going under." },
   { index: 2, x: 540, line: "Look down. Whole sky's trapped under our boots." },
   { index: 3, x: 695, line: "Cracks ahead. Stick with me on the jump." },
 ];
@@ -440,7 +440,7 @@ function beginSnowbankAfterglow(state, audio, helpers, arrivedSmoothly = false) 
   state.shakeTimer = arrivedSmoothly ? 0.12 : 0.2;
   state.hudTitle = "STAGE 4/4: ON THE BANK";
   state.hudProgress = 1.0;
-  state.heroLine = "Okay, freezing, slightly dramatic. Thanks for saving me.";
+  state.heroLine = "Freezing. Worth it, thanks for the save.";
   state.heroLineTimer = 3.6;
   state.poppyLine = "";
   setChapterPopup(state, "PULLED HIM OUT!", 1.9);
@@ -708,7 +708,7 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
         if (state.hintTier >= 3) {
           state.pvy = -188;
           state.pOnGround = false;
-          state.heroLine = "Got you. Hop that crack.";
+          state.heroLine = "Got you. Jump the crack together.";
           state.heroLineTimer = 2.2;
           audio?.playJump?.();
           break;

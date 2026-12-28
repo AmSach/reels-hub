@@ -694,7 +694,7 @@ export const STORY_BRIDGES = [
         heroFacing: -1,
         heroFrame: 7,
         speaker: "hero",
-        line: "Every pixel of it. Come here.",
+        line: "Every bit of it. Come here.",
       },
     ],
   },

@@ -12962,7 +12962,7 @@ function render() {
         enterDuet: [3, 0],
         exitDuet: [4, 2],
         enterBeats: [
-          { who: "R.", text: "Front door's out. Step up, I've got your weight." },
+          { who: "R.", text: "Door's jammed. Step up, I've got you." },
           { who: "Poppy", text: "Don't drop me." },
         ],
         exitBeats: [
@@ -12974,7 +12974,7 @@ function render() {
         enterDuet: [2, 0],
         exitDuet: [2, 8],
         enterBeats: [
-          { who: "R.", text: "Mirror ice looks unreal. Hand first, slow steps." },
+          { who: "R.", text: "Clear ice tonight. Take my hand." },
           { who: "Poppy", text: "Go slow. If it cracks I'm blaming you." },
         ],
         exitBeats: [
