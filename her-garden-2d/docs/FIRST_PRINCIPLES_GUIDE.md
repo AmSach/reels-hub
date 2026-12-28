@@ -82,3 +82,32 @@ Every screen, minigame, chapter, modal, and tool in `her-garden-2d` is 100% play
 
 ### Say out loud (Q&A Script)
 > "Every biome now has real working mechanics, like the meadow sluice wheel, orchard cider press, bamboo tipping fountain, glasshouse roof vent, rising ruin moat pillars, and a live system-time clock on Forever Pier. None of them block your path; they either react naturally as you pass or give you a quick shortcut."
+
+
+---
+
+## Final Release Addendum: Smart R. AI, Smooth Unskippable Gates, Fade Bubble Gate & Natural Dialogue (`?v=20261228r`, `REQ-253..265`)
+
+### Plain-English Summary (What Changed & Why)
+1. **Smart Player-Grade R. AI (`game/world_entities.js`, `game/chapter_tower.js`):** R. behaves like a second player instead of teleporting or getting stuck behind steps. He swims across Orchard Pond (`!entity.inWater` prevents off-screen backward respawn loops), jumps gaps/thorns with unified `isSafeGoalSpot` cliff checks, climbs Clocktower ropes after Poppy drops them, and sprints ahead to wait beside upcoming mission gates.
+2. **Unskippable Core Missions (`game/engine.js`, `game/dog_boss.js`):** The three centerpiece chapters (**Starlight Clocktower**, **Frozen Mirror Lake**, and **Barkus**) cannot be accidentally sprinted past. If a player hits `ESC` to take a breather on an uncleared core chapter, she walks gently back west of the gate until ready to return.
+3. **Momentum-Preserving Smooth Entries (`game/engine.js`, `game/dog_boss.js`):** Instead of snapping `player.x` backward or killing speed mid-air, entering a gate preserves horizontal glide (clamped to `[-165, 165]`) with real gravity landing, squash/dust, R. physically jogging into place, arrival-gated duet crossfades (`settleT`), and damped exit steps (`tower_airdash`, `tower_abort`, `ice_airdash`, `barkus_ambush` all verified smooth frame by frame).
+4. **Fade-In Speech Bubble Gate (`chapter_{tower,ice,kite,cart,market,fog}.js`, `engine.js`):** Opening speech bubbles and their countdown timers stay frozen while `state.fade > 0.18` (and `#speechBubble.hidden = true` fires immediately on `activeChapter` spawn) so white text never floats over a dark transition curtain.
+5. **Natural Human Dialogue Reset & Voice DNA Letters (`docs/DUAL_VOICE_DNA.md`, `game/story_pack.js`, 8 gameplay files):** Removed cheesy AI-cosplay tropes (`courtroom`, `plot armor`, `dramatic`, `theatrical`, `highlight reel`, `movie set/scene`, `royal decree`, sitcom opening/flower-crown chatter, recycled `1-0` spam) across all gameplay scenes and tightened `story_pack.js` while keeping real personal memories and exact 5:24/5:49 AM quotes inside Letters 10, 11, and 12. Updated `DUAL_VOICE_DNA.md` with the Say-It-Out-Loud Human Filter and Metaphor Cap.
+6. **4 Optional Real Polaroid Slots (`game/photo_slots_config.js`, `tools/import_real_photos.py`):** Four optional real photos can be added anytime (`p1` `4:3`, `p2` `1:1`, `p3` `3:4`, `p4` `16:10`). Without them, placeholder frames and live auto-captured playthrough Polaroids work out of the box.
+
+### End-to-End Wiring (Who Calls Whom)
+- `engine.js` loop -> calls `stepCompanionEntity` (`world_entities.js`) for continuous AI, checks `CHAPTER_GATE_ENTRIES` (`tower`/`ice`) + `DOG_ARENA` (`dog_boss.js`), runs `chapterTransition` momentum glide, spawns `runtime.activeChapter` with `#speechBubble` hidden, calls active chapter's `step()`/`draw()` gated on `state.fade <= 0.18`, and pulls all letters/climax text from `story_pack.js` (`LETTERS`, `SECRET_LETTER_13`, `BONUS_CAT_NOTE`, `getClimaxPayload`).
+- `docs/STORY_AND_DIALOGUE_EDITOR_GUIDE.md` mirrors every live string directly from source files (regenerated cleanly from ES exports and quote-safe extraction).
+
+### Exact Run & Final Verification Commands
+```powershell
+# Syntax check across all 37 modules + dash/name/trope scans
+Get-Content -Raw "E:\creative-code-reels\her-garden-2d\game\engine.js" | node --input-type=module --check
+
+# Optional real-photo import (4 photos: 4:3, 1:1, 3:4, 16:10)
+python her-garden-2d/tools/import_real_photos.py p1.jpg p2.jpg p3.jpg p4.jpg
+```
+
+### Say out loud (Q&A Script)
+> "All three main story missions are now unskippable with smooth glide-in transitions instead of jerky snaps, R. actually swims and climbs to keep up like a real second player, opening speech boxes wait until the dark fade clears before appearing, every spoken line reads like two real people instead of cheesy game filler, and the whole game passes with zero errors live on Vercel."

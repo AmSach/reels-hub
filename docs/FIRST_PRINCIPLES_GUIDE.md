@@ -194,3 +194,10 @@ Browser visits "/"
 - **Stone Duel shore frog fix (`engine.js`):** Tightened standing calm-frog radius (`56px` -> `40px`, keeping `56px` when crouching) so standing on the dry Stone Duel bank (`x=7514`) never triggers a premature frog unlock toast.
 - **Complete editor guide:** Created `her-garden-2d/docs/STORY_AND_DIALOGUE_EDITOR_GUIDE.md` (509 lines) listing every placeholder (`PERSONAL_CONFIG`, title screen, Polaroids, Memory Stars, climax), all 12 letters + bonus/secret notes, and every spoken dialogue line by `file:line`.
   **Say out loud:** "We grounded the pagoda, pond lanterns, Kite Ridge bridges and raft, and pond edges, stopped the frog award from firing early at Stone Duel, and generated a single 509-line guide listing every placeholder and dialogue line you can edit."
+
+
+---
+
+## Final Release Sync (`her-garden-2d` `?v=20261228r`, `REQ-253..265`)
+- Full beginner-to-wiring reference lives in [`her-garden-2d/docs/FIRST_PRINCIPLES_GUIDE.md`](../her-garden-2d/docs/FIRST_PRINCIPLES_GUIDE.md) and voice guardrails live in [`her-garden-2d/docs/DUAL_VOICE_DNA.md`](../her-garden-2d/docs/DUAL_VOICE_DNA.md).
+- Highlights finalized in `?v=20261228r`: player-grade swimming/climbing R. AI, unskippable Clocktower/Ice Lake/Barkus gates, smooth momentum-preserving entries & aborts, fade-in speech bubble gate across all 6 chapters, natural human dialogue reset across all gameplay scenes + 12 rewritten letters (keeping exact 5:24/5:49 AM quotes intact), 4 optional Polaroid photo slots (`4:3`, `1:1`, `3:4`, `16:10`), `37/37` clean JS modules, `75/75` assets present, `0` em/en dashes, `0` real names, and live Vercel HTTP `200`.

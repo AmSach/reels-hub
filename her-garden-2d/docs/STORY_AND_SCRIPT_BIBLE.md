@@ -1,5 +1,7 @@
 # Story and Script Bible: Her Garden - Poppy's Walk
 
+> **Archive Notice (`2026-12-28`, `?v=20261228r`):** Original Dec 23 design bible kept for history. For the live synced letters, placeholders, 4 optional photo slots, and every spoken dialogue line, use `STORY_AND_DIALOGUE_EDITOR_GUIDE.md`, `DUAL_VOICE_DNA.md`, and `FIRST_PRINCIPLES_GUIDE.md`.
+
 > **Status:** `isSampleStory: true` (Complete Sample / Template Narrative Package)
 > **Project Root:** `E:\creative-code-reels\her-garden-2d`
 > **Target Data File:** `game/story_pack.js` (zero edits required in `game/engine.js` or `game/level.js` to swap in real story copy)
