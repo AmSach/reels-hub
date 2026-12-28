@@ -3427,7 +3427,18 @@ function handleInteract(worldX = null, worldY = null) {
       return;
     }
   }
-  if (interactValleyMechanics(runtime.valleyMechanics, runtime, rx, ry, allow, audio, { spawnRing, buzz, maxHeartsFor, showToast })) {
+  if (interactValleyMechanics(runtime.valleyMechanics, runtime, rx, ry, allow, audio, {
+    spawnRing,
+    spawnSplash,
+    spawnDust,
+    setPoppyMood,
+    buzz,
+    maxHeartsFor,
+    showToast,
+    triggerCamPeek: (worldX, duration = 1.25) => {
+      runtime.camPeek = { x: worldX, timer: duration };
+    },
+  })) {
     return;
   }
   // 4) Wishing Well -> strictly 3 special wishes (with 1.6s pause) so coins & lanterns stay magical!
@@ -8536,17 +8547,22 @@ function physicsStep(rawDt) {
   }
   const desiredLead = p.facing * (24 + runtime.sprintCam * 28);
   runtime.camLeadX = (runtime.camLeadX || 0) + (desiredLead - (runtime.camLeadX || 0)) * (1 - Math.exp(-dt * 4.2));
+  if (runtime.camPeek && runtime.camPeek.timer > 0) {
+    runtime.camPeek.timer = Math.max(0, runtime.camPeek.timer - dt);
+    if (Math.abs(p.vx) > 95) runtime.camPeek.timer = 0;
+  }
+  const peekCamX = runtime.camPeek && runtime.camPeek.timer > 0 ? runtime.camPeek.x : null;
   const escCamX = runtime.noteEscape?.active && (runtime.noteEscape.t < 5.3 || (runtime.noteEscape.stage === 2 && (runtime.noteEscape.s2T || 0) < 2.6))
     ? runtime.noteEscape.x
     : runtime.chase.active
       ? (p.x * 0.65 + runtime.chase.x * 0.35)
-      : null;
+      : peekCamX;
   // Automatic bezel-safe camera bias when spanning 2 side-by-side monitors (keeps Poppy off the physical center seam!).
   const dualMonitor = document.body?.dataset?.dualMonitor === "1";
   const camBias = dualMonitor ? 0.30 : 0.40;
-  const focusX = escCamX !== null ? (p.x * 0.48 + escCamX * 0.52) : p.x;
+  const focusX = escCamX !== null ? (p.x * 0.42 + escCamX * 0.58) : p.x;
   const targetCam = Math.max(0, Math.min(WORLD_WIDTH - VIRTUAL_W, focusX - VIRTUAL_W * camBias + runtime.camLeadX));
-  runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * (escCamX !== null ? 3.2 : 6.8 + runtime.sprintCam * 2.2)));
+  runtime.camX += (targetCam - runtime.camX) * (1 - Math.exp(-dt * (escCamX !== null ? 3.8 : 6.8 + runtime.sprintCam * 2.2)));
 
   // Autonomous Bunny AI Brains (rest, graze, groom, wander, curious toward crouched Poppy, startled flee, friendly follow + real hop gravity!)
   for (const b of runtime.bunnies) {

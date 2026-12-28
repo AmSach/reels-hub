@@ -41,6 +41,8 @@ export function createValleyMechanicsState() {
   return {
     sluiceOpen: false,
     sluiceAnim: 0,
+    sluiceRushTimer: 0,
+    sluiceDrops: [],
     mailboxFlagAngle: 0,
     mailboxFlagVel: 0,
     weathervaneAngle: 0,
@@ -133,8 +135,30 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
 
   if (allow("E SLUICE") && Math.abs(rx - BROOK_SLUICE_POS.x) < 38 && Math.abs(ry - (BROOK_SLUICE_POS.y - 14)) < 42) {
     mech.sluiceOpen = !mech.sluiceOpen;
+    mech.sluiceRushTimer = 1.4;
+    // Step 1: Burst visible foam drops pouring east from the sluice gate toward the mossy stepping stone!
+    for (let idx = 0; idx < 12; idx++) {
+      mech.sluiceDrops.push({
+        x: BROOK_SLUICE_POS.x + 10 + Math.random() * 14,
+        y: BROOK_SLUICE_POS.y - 12 + Math.random() * 10,
+        vx: (mech.sluiceOpen ? 76 : 36) + Math.random() * 52,
+        vy: -36 - Math.random() * 44,
+        life: 0,
+      });
+    }
     audio?.playStoneClack?.(mech.sluiceOpen ? 0 : 1);
-    helpers?.spawnRing?.(BROOK_SLUICE_POS.x, BROOK_SLUICE_POS.y - 16, WATER_FOAM, 22);
+    audio?.playSwimKick?.();
+    helpers?.spawnRing?.(BROOK_SLUICE_POS.x + 10, BROOK_SLUICE_POS.y - 12, WATER_FOAM, 26);
+    helpers?.spawnRing?.(BROOK_SLUICE_POS.dryStoneX, 212, WATER_FOAM, 28);
+    helpers?.spawnSplash?.(BROOK_SLUICE_POS.dryStoneX, 210, 10);
+    helpers?.setPoppyMood?.("happy", 0, 1.3);
+    helpers?.triggerCamPeek?.(BROOK_SLUICE_POS.dryStoneX - 18, 1.35);
+    helpers?.showToast?.(
+      mech.sluiceOpen
+        ? "Sluice open: brook lowered and stepping stone rose ahead."
+        : "Sluice closed: brook rose back over the stone.",
+      2.8
+    );
     helpers?.buzz?.(12);
     return true;
   }
@@ -144,31 +168,52 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     runtime.wellBlessTimer = Math.max(runtime.wellBlessTimer || 0, 35.0);
     if (helpers?.maxHeartsFor) player.hearts = helpers.maxHeartsFor(runtime.stats);
     audio?.playWellPlop?.();
-    helpers?.spawnRing?.(CIDER_PRESS_POS.x, CIDER_PRESS_POS.y - 14, GOLD_BRIGHT, 24);
+    helpers?.spawnRing?.(CIDER_PRESS_POS.x, CIDER_PRESS_POS.y - 14, GOLD_BRIGHT, 28);
+    helpers?.spawnDust?.(CIDER_PRESS_POS.x, CIDER_PRESS_POS.y - 18, 10, GOLD_BRIGHT, "spark", 2);
+    helpers?.setPoppyMood?.("happy", 0, 1.6);
+    helpers?.showToast?.("Fresh apple cider: hearts restored and speed boost active.", 2.6);
     helpers?.buzz?.(12);
     return true;
   }
 
   if (allow("E BUCKET") && (runtime.wellWishCount || 0) >= 3 && Math.abs(rx - 4256) < 54 && Math.abs(ry - 172) < 44) {
     mech.wellBucketOffset = 1.0;
-    mech.wellSplashTimer = 0.65;
+    mech.wellSplashTimer = 0.85;
     player.dirt = 0;
     if (runtime.companionEntity) runtime.companionEntity.dirt = 0;
     audio?.playWellPlop?.();
-    helpers?.spawnRing?.(4256, 184, WATER_FOAM, 26);
+    audio?.playSwimKick?.();
+    helpers?.spawnRing?.(4256, 184, WATER_FOAM, 30);
+    helpers?.spawnSplash?.(player.x, player.y - 12, 10);
+    helpers?.setPoppyMood?.("happy", 0, 1.5);
+    helpers?.showToast?.("Cool well splash: mud washed clean off both of you.", 2.5);
     helpers?.buzz?.(10);
     return true;
   }
 
   if (allow("E TIP") && Math.abs(rx - SHISHI_ODOSHI_POS.x) < 36 && Math.abs(ry - (SHISHI_ODOSHI_POS.y - 12)) < 38) {
     mech.shishiFill = 1.0;
+    helpers?.spawnRing?.(SHISHI_ODOSHI_POS.x, SHISHI_ODOSHI_POS.y - 14, WATER_FOAM, 22);
+    helpers?.spawnSplash?.(SHISHI_ODOSHI_POS.x + 8, SHISHI_ODOSHI_POS.y - 4, 8);
+    helpers?.setPoppyMood?.("happy", 0, 1.2);
+    helpers?.showToast?.("Bamboo spout tipped: wait for the clack.", 2.2);
+    helpers?.buzz?.(10);
     return true;
   }
 
   if (allow("E VENT") && Math.abs(rx - GLASSHOUSE_VENT_POS.x) < 40 && Math.abs(ry - (GLASSHOUSE_VENT_POS.y - 14)) < 42) {
     mech.ventOpen = !mech.ventOpen;
     audio?.playStoneClack?.(mech.ventOpen ? 1 : 2);
-    helpers?.spawnRing?.(GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y - 16, GOLD_BRIGHT, 24);
+    helpers?.spawnRing?.(GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y - 16, GOLD_BRIGHT, 28);
+    helpers?.spawnDust?.(GLASSHOUSE_THERMAL_ZONE.x + 18, GLASSHOUSE_THERMAL_ZONE.baseY - 22, 12, GOLD_BRIGHT, "spark", 2);
+    helpers?.triggerCamPeek?.(GLASSHOUSE_THERMAL_ZONE.x + 18, 1.15);
+    helpers?.setPoppyMood?.("happy", 0, 1.3);
+    helpers?.showToast?.(
+      mech.ventOpen
+        ? "Vent open: warm firefly updraft lifts you higher ahead."
+        : "Vent closed: warm updraft paused.",
+      2.6
+    );
     helpers?.buzz?.(12);
     return true;
   }
@@ -176,8 +221,20 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
   if (allow("E RAISE") && Math.abs(rx - RUIN_MOAT_LEVER_POS.x) < 40 && Math.abs(ry - (RUIN_MOAT_LEVER_POS.y - 14)) < 42) {
     mech.moatLeverPulled = !mech.moatLeverPulled;
     audio?.playStoneClack?.(0);
-    helpers?.spawnRing?.(RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y - 16, WATER_FOAM, 24);
-    helpers?.showToast?.(mech.moatLeverPulled ? "Moat pillars raised!" : "Moat pillars lowered.", 2.2);
+    audio?.playSwimKick?.();
+    helpers?.spawnRing?.(RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y - 16, WATER_FOAM, 26);
+    for (const pillar of RUIN_MOAT_PILLARS) {
+      helpers?.spawnRing?.(pillar.x, 212, WATER_FOAM, 22);
+      helpers?.spawnSplash?.(pillar.x, 210, 6);
+    }
+    helpers?.triggerCamPeek?.(RUIN_MOAT_PILLARS[1].x, 1.4);
+    helpers?.setPoppyMood?.("happy", 0, 1.3);
+    helpers?.showToast?.(
+      mech.moatLeverPulled
+        ? "Moat pillars raised: hop straight across ahead."
+        : "Moat pillars lowered back into the water.",
+      2.6
+    );
     helpers?.buzz?.(14);
     return true;
   }
@@ -189,6 +246,16 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
     barkus.trickIndex = (barkus.trickIndex + 1) % tricks.length;
     barkus.timer = 0;
     barkus.facing = player.x >= barkus.x ? 1 : -1;
+    const trickLines = {
+      hop_spin: "Barkus did a happy hop spin.",
+      belly_rub: "Belly rubs for Barkus.",
+      macaron_catch: "Barkus jumped for a macaron.",
+      sleep: "Barkus curled up for a quick nap.",
+    };
+    helpers?.spawnRing?.(barkus.x, barkus.y - 16, GOLD_BRIGHT, 22);
+    helpers?.spawnDust?.(barkus.x, barkus.y - 24, 6, SAKURA_PINK, "spark", 2);
+    helpers?.setPoppyMood?.("happy", 0, 1.3);
+    helpers?.showToast?.(trickLines[barkus.mode] || "Good boy, Barkus.", 2.1);
     if (barkus.mode === "belly_rub") audio?.playPurr?.();
     else audio?.playPet?.();
     helpers?.buzz?.(10);
@@ -198,7 +265,21 @@ export function interactValleyMechanics(mech, runtime, rx, ry, allow, audio, hel
   if (allow("E WARM") && Math.abs(rx - PIER_BRAZIER_POS.x) < 34 && Math.abs(ry - (PIER_BRAZIER_POS.y - 12)) < 38) {
     mech.brazierLit = !mech.brazierLit;
     audio?.playLantern?.(mech.brazierLit);
-    helpers?.spawnRing?.(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 14, GOLD_BRIGHT, 20);
+    helpers?.spawnRing?.(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 14, mech.brazierLit ? GOLD_BRIGHT : WATER_FOAM, 24);
+    helpers?.spawnDust?.(
+      PIER_BRAZIER_POS.x,
+      PIER_BRAZIER_POS.y - 18,
+      9,
+      mech.brazierLit ? GOLD_BRIGHT : CREAM_LIGHT,
+      mech.brazierLit ? "spark" : "puff",
+      2
+    );
+    helpers?.setPoppyMood?.(mech.brazierLit ? "happy" : "calm", 0, 1.2);
+    helpers?.showToast?.(
+      mech.brazierLit ? "Pier brazier lit: warm glow by the water." : "Pier brazier banked for the night.",
+      2.2
+    );
+    helpers?.buzz?.(10);
     return true;
   }
 
@@ -214,7 +295,7 @@ export function drawValleyMechanicsPrompts(pxNow, mech, runtime, drawWorldPrompt
   if (Math.abs(pxNow - GLASSHOUSE_VENT_POS.x) < 38) drawWorldPrompt(GLASSHOUSE_VENT_POS.x, GLASSHOUSE_VENT_POS.y - 34, "E VENT", 3);
   if (Math.abs(pxNow - RUIN_MOAT_LEVER_POS.x) < 38) drawWorldPrompt(RUIN_MOAT_LEVER_POS.x, RUIN_MOAT_LEVER_POS.y - 30, "E RAISE", 3);
   if ((runtime.stats?.memory?.barkusBefriended || runtime.dogBoss?.defeated) && pxNow >= 16340 && Math.abs(pxNow - mech.pierBarkus.x) < 38) {
-    drawWorldPrompt(mech.pierBarkus.x, 150, "E PLAY", 3);
+    drawWorldPrompt(mech.pierBarkus.x, 150, "E PLAY", 5);
   }
   if (Math.abs(pxNow - PIER_BRAZIER_POS.x) < 32) drawWorldPrompt(PIER_BRAZIER_POS.x, PIER_BRAZIER_POS.y - 28, "E WARM", 2);
 }
@@ -226,9 +307,23 @@ export function stepValleyMechanics(mech, runtime, dt, audio, helpers) {
   const player = runtime.player;
   const gustStrength = runtime.gust?.strength || 0;
 
-  // Step 1: Act I Sluice & Mailbox Flag spring physics.
+  // Step 1: Act I Sluice & Mailbox Flag spring physics + animated brook water-rush drops.
   const targetSluice = mech.sluiceOpen ? 1 : 0;
   mech.sluiceAnim = expDamp(mech.sluiceAnim, targetSluice, 6.5, dt);
+  mech.sluiceRushTimer = Math.max(0, (mech.sluiceRushTimer || 0) - dt);
+  if (Array.isArray(mech.sluiceDrops)) {
+    for (let idx = mech.sluiceDrops.length - 1; idx >= 0; idx--) {
+      const drop = mech.sluiceDrops[idx];
+      drop.life += dt;
+      drop.vy += 195 * dt;
+      drop.x += drop.vx * dt;
+      drop.y += drop.vy * dt;
+      if (drop.y >= 214 || drop.life > 0.9) {
+        if (drop.y >= 214) helpers?.spawnRing?.(drop.x, 214, WATER_FOAM, 10);
+        mech.sluiceDrops.splice(idx, 1);
+      }
+    }
+  }
 
   const hasTrailNotes = (runtime.stats?.pickedSideIds?.size || 0) > 0 || runtime.stats?.sidequestsDone?.has("sq-postcards");
   const targetFlagAngle = hasTrailNotes ? -Math.PI * 0.48 : 0;
@@ -381,14 +476,33 @@ export function drawValleyMechanicsBack(ctx, mech, runtime, camX, virtualW, imgs
     ctx.drawImage(sheet, col * 64, row * 64, 64, 64, sx, Math.round(wy - 60), 64, 64);
   };
 
-  // Act I: Brook Sluice (col 0) + Rounded Mossy Cobble (x=528)
+  // Act I: Brook Sluice (col 0) + visible rushing foam & Rounded Mossy Cobble (x=528)
   drawCell(0, mech.sluiceOpen ? 1 : 0, BROOK_SLUICE_POS.x, BROOK_SLUICE_POS.y);
+  if (mech.sluiceOpen || (mech.sluiceRushTimer || 0) > 0) {
+    const rushX = Math.round(BROOK_SLUICE_POS.x + 12 - camX);
+    if (rushX > -40 && rushX < virtualW + 40) {
+      for (let idx = 0; idx < 4; idx++) {
+        const prog = ((time * 2.4) + idx * 0.25) % 1;
+        ctx.fillStyle = idx % 2 === 0 ? WATER_FOAM : "#9be1f2";
+        ctx.fillRect(rushX + Math.round(prog * 28), 206 + (idx % 2) * 3, 5, 2);
+      }
+    }
+  }
+  for (const drop of mech.sluiceDrops || []) {
+    ctx.fillStyle = WATER_FOAM;
+    ctx.fillRect(Math.round(drop.x - camX), Math.round(drop.y), 2, 2);
+  }
   if (mech.sluiceAnim > 0.25) {
     const stoneX = Math.round(BROOK_SLUICE_POS.dryStoneX - camX);
     if (stoneX > -24 && stoneX < virtualW + 24) {
       const stoneY = Math.round(215 - mech.sluiceAnim * 6);
       if (imgs?.worldProps) {
         ctx.drawImage(imgs.worldProps, 5 * 32, 32, 32, 32, stoneX - 8, stoneY - 22, 32, 32);
+      }
+      if ((mech.sluiceRushTimer || 0) > 0) {
+        ctx.fillStyle = WATER_FOAM;
+        ctx.fillRect(stoneX - 10, 211, 4, 2);
+        ctx.fillRect(stoneX + 18, 211, 4, 2);
       }
     }
   }
