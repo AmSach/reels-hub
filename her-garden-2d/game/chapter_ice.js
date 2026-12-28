@@ -84,10 +84,10 @@ const ICE_PENGUINS_INIT = [
 ];
 
 const FIGURE_DANCE_MOVES = [
-  { id: "spiral", label: "SPIRAL SPIN!", duration: 0.78, zoom: 1.13 },
-  { id: "lift", label: "STARLIGHT LIFT!", duration: 0.96, zoom: 1.11 },
-  { id: "fig8", label: "FIGURE-8 CARVE!", duration: 1.04, zoom: 1.08 },
-  { id: "arabesque", label: "EDGE ARABESQUE!", duration: 0.84, zoom: 1.12 },
+  { id: "spiral", label: "SPIRAL SPIN!", duration: 0.78, zoom: 1.11 },
+  { id: "swoop", label: "PAIR SWOOP LEAP!", duration: 0.88, zoom: 1.09 },
+  { id: "fig8", label: "FIGURE-8 HEART!", duration: 1.04, zoom: 1.08 },
+  { id: "arabesque", label: "EDGE ARABESQUE!", duration: 0.84, zoom: 1.10 },
 ];
 
 const THIN_ICE_CRACKS = [
@@ -577,17 +577,18 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
     return;
   }
 
-  // Step 2: Compute responsive ice-skate inertia, braking spray fans, and West Arch breather exit.
+  // Step 2: Responsive ice-skate momentum with Flow speed boosts & crisp snow-spray hockey stops!
   const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
   const jumpPressed = keys.has("Space") || keys.has("KeyW") || keys.has("ArrowUp");
 
-  const targetSpeed = moveRight ? 124 : (moveLeft ? (state.px < 220 ? -84 : 26) : 78);
+  const flowMult = 1 + Math.min(0.48, (state.styleCombo || 0) * 0.11);
+  const targetSpeed = moveRight ? Math.round(132 * flowMult) : (moveLeft ? (state.px < 220 ? -84 : 26) : Math.round(80 * Math.min(1.22, flowMult)));
   const previousVx = state.pvx;
-  state.pvx += (targetSpeed - state.pvx) * Math.min(1, deltaSec * 5.2);
+  state.pvx += (targetSpeed - state.pvx) * Math.min(1, deltaSec * 5.6);
 
-  if (moveLeft && previousVx > 56 && Math.random() < 0.35) {
-    spawnIceSprayFan(state, state.px + 4, state.py, 1, 5);
+  if (moveLeft && previousVx > 56 && Math.random() < 0.45) {
+    spawnIceSprayFan(state, state.px + 6, state.py, 1, 6);
     audio?.playSkid?.("snow");
   }
 
@@ -629,7 +630,16 @@ function stepActASkating(state, deltaSec, keys, audio, helpers) {
       state.pvy = 0;
       state.pOnGround = true;
       state.airSpinAngle = 0;
-      spawnIceSprayFan(state, state.px, state.py, 1, 7);
+      const hadAirSpin = state.spinTimer > 0.05;
+      if (hadAirSpin) {
+        bumpStyleCombo(state, 1);
+        state.pvx = Math.min(198, Math.max(state.pvx, 152));
+        setChapterPopup(state, "CLEAN LANDING! +FLOW", 0.95);
+        spawnIceSprayFan(state, state.px, state.py, 1, 10);
+        spawnIceSprayFan(state, state.px, state.py, -1, 8);
+      } else {
+        spawnIceSprayFan(state, state.px, state.py, 1, 7);
+      }
       audio?.playLand?.("snow", 0.5);
     }
   } else {
@@ -1015,7 +1025,7 @@ export function stepIceChapter(state, dt, keys, audio, helpers) {
   state.camZoom = expDamp(state.camZoom ?? 1.0, desiredZoom, 4.5, dt);
   const desiredFocusY = !state.pOnGround
     ? Math.max(ICE_SURFACE_Y - 62, Math.min(ICE_SURFACE_Y - 30, state.py - 30))
-    : (state.danceMove === "lift" ? ICE_SURFACE_Y - 48 : ICE_SURFACE_Y - 34);
+    : (state.danceMove === "swoop" ? ICE_SURFACE_Y - 44 : ICE_SURFACE_Y - 34);
   state.camFocusY = expDamp(state.camFocusY ?? (ICE_SURFACE_Y - 34), desiredFocusY, 4.8, dt);
   clampChapterActor(state, "px", "py", "pvx", "pvy", { minX: 24, maxX: CHAPTER_WIDTH - 24, minY: ICE_SURFACE_Y - 130, maxY: ICE_SURFACE_Y + 26 }, 96, ICE_SURFACE_Y);
   clampChapterActor(state, "hx", "hy", "hvx", null, { minX: 16, maxX: CHAPTER_WIDTH - 16, minY: ICE_SURFACE_Y - 130, maxY: ICE_SURFACE_Y + 34 }, 72, ICE_SURFACE_Y);
@@ -1121,7 +1131,7 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
   }
 
   // Case 1: Synchronized hand-in-hand couple sheet frame (4 dynamic figure-dancing moves or snowbank wrap!).
-  const inPairedSkate = state.subPhase === "skating" && state.pOnGround && state.highFiveTimer <= 0 && state.danceMove !== "lift";
+  const inPairedSkate = state.subPhase === "skating" && state.pOnGround && state.highFiveTimer <= 0 && state.danceMove !== "swoop";
   const inSnowbankDuet = state.subPhase === "afterglow" && state.afterglowTimer < 6.4;
   if (imgs?.coupleDuet && (inPairedSkate || inSnowbankDuet)) {
     const danceProg = state.danceDuration > 0 ? 1 - state.danceTimer / state.danceDuration : 0;
@@ -1200,7 +1210,8 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
     // R. soaring cleanly up out of the hole over the jagged ice lip onto solid snow!
     ctx.rotate(-0.28);
     ctx.drawImage(imgs.companionAction, 3 * 48, 0, 48, 48, -24, -42, 48, 48);
-  } else if (state.danceMove === "lift" && imgs?.companion) {
+  } else if (state.danceMove === "swoop" && imgs?.companion) {
+    ctx.rotate(0.14);
     ctx.drawImage(imgs.companion, 3 * 48, 0, 48, 48, -24, -42, 48, 48);
   } else if (imgs?.companion) {
       ctx.drawImage(imgs.companion, 4 * 48, 0, 48, 48, -24 + shiverOffset, -46, 48, 48);
@@ -1213,7 +1224,8 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
     // R. soaring cleanly up out of the hole over the jagged ice lip onto solid snow!
     ctx.rotate(-0.28);
     ctx.drawImage(imgs.companionAction, 3 * 48, 0, 48, 48, -24, -42, 48, 48);
-  } else if (state.danceMove === "lift" && imgs?.companion) {
+  } else if (state.danceMove === "swoop" && imgs?.companion) {
+    ctx.rotate(0.14);
     ctx.drawImage(imgs.companion, 3 * 48, 0, 48, 48, -24, -42, 48, 48);
   } else if (imgs?.companion) {
     const compCol = Math.abs(state.pvx) > 12 ? (1 + (Math.floor(state.skatePhase) % 2)) : 0;
@@ -1224,13 +1236,16 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
 
   // Case 3: Draw Poppy individually (belly-crawl, two-handed 25-deg scarf heave, skate leap, or fallback duet).
   ctx.save();
-  const liftProg = state.danceMove === "lift" && state.danceDuration > 0
-    ? Math.sin((1 - state.danceTimer / state.danceDuration) * Math.PI)
+  // Graceful forward curved throw-leap swoop (Poppy arcs cleanly ahead of R., never stacked on his head!).
+  const swoopFrac = state.danceMove === "swoop" && state.danceDuration > 0
+    ? 1 - state.danceTimer / state.danceDuration
     : 0;
+  const swoopArc = state.danceMove === "swoop" ? Math.sin(swoopFrac * Math.PI) : 0;
+  const swoopOffsetX = state.danceMove === "swoop" ? Math.round(14 + swoopArc * 12) * state.pFacing : 0;
   const poppyDrawY = isReflection
     ? ICE_SURFACE_Y + (ICE_SURFACE_Y - state.py) + 2
-    : Math.round(state.py - liftProg * 24);
-  ctx.translate(state.danceMove === "lift" ? heroScreenX : poppyScreenX, poppyDrawY);
+    : Math.round(state.py - swoopArc * 18);
+  ctx.translate((state.danceMove === "swoop" ? heroScreenX + swoopOffsetX : poppyScreenX), poppyDrawY);
   if (isReflection) {
     ctx.scale(state.pFacing, -0.74);
     ctx.globalAlpha = 0.32;
@@ -1262,14 +1277,22 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
       ctx.arc(-4, -22, 16, 0.2, 2.2);
       ctx.stroke();
     }
-  } else if (state.danceMove === "lift" && poppySheet) {
-    // Graceful lifted figure-skating pose high above R.'s shoulders with trailing sparkles!
+  } else if (state.danceMove === "swoop" && poppySheet) {
+    // Graceful forward curved ice-skating leap ahead of R. with trailing golden petal arc!
+    ctx.rotate(0.26);
     ctx.drawImage(poppySheet, 2 * 48, 3 * 48, 48, 48, -24, -42, 48, 48);
     if (!isReflection) {
-      ctx.strokeStyle = "#fad672";
+      ctx.strokeStyle = "rgba(250, 214, 114, 0.78)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, -10, 14, 0.3, 2.8);
+      ctx.moveTo(-26, -4);
+      ctx.quadraticCurveTo(-12, 8, 2, -2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(248, 188, 200, 0.68)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-30, -8);
+      ctx.quadraticCurveTo(-16, 4, -2, -6);
       ctx.stroke();
     }
   } else if (state.highFiveTimer > 0 && imgs?.interactExt) {
@@ -1359,18 +1382,61 @@ export function drawIceChapter(
   drawAuroraRibbons(ctx, time, virtualW, false, state.auroraBoost || 0);
   drawSnowPines(ctx, imgs, camX, virtualW, false);
 
-  // Step 2: Render the starlit mirror-ice surface + inverted reflections of aurora, bg_winter pines, Poppy, and R.!
+  // Rich crystalline glacial frozen lake depth + diagonal moonlight sheen shafts (zero boring flat horizontal stripes!)
   const iceGrad = ctx.createLinearGradient(0, ICE_SURFACE_Y, 0, virtualH);
-  iceGrad.addColorStop(0, "#4c6b96");
-  iceGrad.addColorStop(0.45, "#2f466e");
-  iceGrad.addColorStop(1, "#18233e");
+  iceGrad.addColorStop(0.0, "#7abbd6");
+  iceGrad.addColorStop(0.08, "#4c84ad");
+  iceGrad.addColorStop(0.36, "#284d78");
+  iceGrad.addColorStop(0.75, "#152a4a");
+  iceGrad.addColorStop(1.0, "#0b162a");
   ctx.fillStyle = iceGrad;
   ctx.fillRect(0, ICE_SURFACE_Y, virtualW, virtualH - ICE_SURFACE_Y);
-  // Crisp snow-ice horizon rim matching original pixel outlines
+  // Frosted crystalline ice-lip highlight
   ctx.fillStyle = "#1b1224";
-  ctx.fillRect(0, ICE_SURFACE_Y - 1, virtualW, 2);
-  ctx.fillStyle = "#b9d4f2";
-  ctx.fillRect(0, ICE_SURFACE_Y, virtualW, 1);
+  ctx.fillRect(0, ICE_SURFACE_Y - 1, virtualW, 1);
+  ctx.fillStyle = "#e8f4ff";
+  ctx.fillRect(0, ICE_SURFACE_Y, virtualW, 2);
+  ctx.fillStyle = "rgba(182, 232, 250, 0.52)";
+  ctx.fillRect(0, ICE_SURFACE_Y + 2, virtualW, 2);
+
+  // Diagonal glossy moonlight sheen bands drifting across the frozen surface
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(Math.max(0, ICE_SHEET_START_X - camX), ICE_SURFACE_Y + 2, ICE_SHEET_END_X - ICE_SHEET_START_X, virtualH - ICE_SURFACE_Y);
+  ctx.clip();
+  for (let shIdx = 0; shIdx < 9; shIdx++) {
+    const sxBase = ((shIdx * 112 - camX * 0.72) % (virtualW + 180) + (virtualW + 180)) % (virtualW + 180) - 90;
+    ctx.fillStyle = shIdx % 2 === 0 ? "rgba(218, 240, 255, 0.085)" : "rgba(140, 224, 210, 0.055)";
+    ctx.beginPath();
+    ctx.moveTo(sxBase, ICE_SURFACE_Y);
+    ctx.lineTo(sxBase + 28, ICE_SURFACE_Y);
+    ctx.lineTo(sxBase - 22, virtualH);
+    ctx.lineTo(sxBase - 50, virtualH);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Trapped frozen underwater air-bubbles & delicate branching deep frost-veins scrolling with the ice sheet!
+  for (let bi = 0; bi < 42; bi++) {
+    const wx = ICE_SHEET_START_X + 24 + bi * 42;
+    const bx = Math.round(wx - camX);
+    if (bx < -16 || bx > virtualW + 16) continue;
+    const by = ICE_SURFACE_Y + 9 + ((bi * 17) % 44);
+    const br = (bi % 5 === 0) ? 3 : (bi % 2 === 0 ? 2 : 1);
+    ctx.fillStyle = "rgba(220, 242, 255, 0.24)";
+    ctx.fillRect(bx, by, br, br);
+    if (bi % 4 === 0) {
+      ctx.strokeStyle = "rgba(196, 232, 255, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(bx - 6, by + 2);
+      ctx.lineTo(bx + 2, by + 6);
+      ctx.lineTo(bx + 12, by + 3);
+      ctx.moveTo(bx + 2, by + 6);
+      ctx.lineTo(bx + 7, by + 13);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 
   ctx.save();
   ctx.beginPath();
@@ -1402,16 +1468,13 @@ export function drawIceChapter(
     ctx.restore();
   }
 
-  // Shimmering horizontal mirror sheen lines & curved skate-blade etchings
-  ctx.fillStyle = "rgba(255, 244, 226, 0.14)";
-  for (let sheenY = ICE_SURFACE_Y + 5; sheenY < virtualH; sheenY += 9) {
-    ctx.fillRect(0, sheenY, virtualW, 1);
-  }
+  // Crisp sweeping curved skate-blade etchings (zero boring horizontal bar stripes!)
   for (const trail of state.skateTrails) {
-    const alpha = Math.max(0, 0.52 * (1 - trail.life / 1.7));
-    ctx.fillStyle = `rgba(255, 244, 226, ${alpha.toFixed(2)})`;
-    ctx.fillRect(Math.round(trail.x - camX), Math.round(ICE_SURFACE_Y + 1 + trail.sway), 5, 1);
-    ctx.fillRect(Math.round(trail.hX - camX), Math.round(ICE_SURFACE_Y + 3 - trail.sway), 5, 1);
+    const alpha = Math.max(0, 0.65 * (1 - trail.life / 1.7));
+    ctx.fillStyle = `rgba(240, 248, 255, ${alpha.toFixed(2)})`;
+    ctx.fillRect(Math.round(trail.x - camX), Math.round(ICE_SURFACE_Y + 2 + trail.sway * 0.6), 7, 1);
+    ctx.fillStyle = `rgba(140, 224, 210, ${(alpha * 0.72).toFixed(2)})`;
+    ctx.fillRect(Math.round(trail.hX - camX), Math.round(ICE_SURFACE_Y + 4 - trail.sway * 0.6), 7, 1);
   }
   ctx.restore();
 
@@ -1465,33 +1528,76 @@ export function drawIceChapter(
     ctx.fill();
   }
 
-  // Step 3: Draw Beat 1 golden aurora chime rings, Beat 2 thin-ice spiderwebs & snow ramps, and fracture hole.
+  // Step 3: Handcrafted Aurora Chime Gates (shimmering frosted light curtains + snow-rimmed pads, zero flat yellow ovals!)
   for (const ring of AURORA_CHIME_RINGS) {
     const rx = Math.round(ring.x - camX);
-    if (rx < -40 || rx > virtualW + 40) continue;
+    if (rx < -44 || rx > virtualW + 44) continue;
     const cleared = state.ringsCleared[ring.index];
     ctx.save();
-    ctx.strokeStyle = cleared ? "rgba(140, 224, 210, 0.45)" : "#fad672";
-    ctx.lineWidth = cleared ? 1 : 2;
-    ctx.beginPath();
-    ctx.ellipse(rx, ICE_SURFACE_Y + 2, 22 + Math.sin(time * 4 + ring.index) * 2, 6, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    // Vertical translucent northern-lights curtain ribbon rising from the ice pad
+    const curtainH = cleared ? 26 : 56 + Math.sin(time * 3.5 + ring.index) * 5;
+    const curGrad = ctx.createLinearGradient(0, ICE_SURFACE_Y - curtainH, 0, ICE_SURFACE_Y);
+    if (cleared) {
+      curGrad.addColorStop(0, "rgba(140, 224, 210, 0)");
+      curGrad.addColorStop(1, "rgba(140, 224, 210, 0.22)");
+    } else {
+      curGrad.addColorStop(0, "rgba(250, 214, 114, 0)");
+      curGrad.addColorStop(0.45, "rgba(140, 224, 210, 0.24)");
+      curGrad.addColorStop(1, "rgba(250, 214, 114, 0.42)");
+    }
+    ctx.fillStyle = curGrad;
+    ctx.fillRect(rx - 18, ICE_SURFACE_Y - curtainH, 36, curtainH);
+    // Frosted glowing crystalline chime rune posts flanking the ice pad
+    for (const sideOff of [-20, 18]) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(rx + sideOff - 2, ICE_SURFACE_Y - 12, 6, 13);
+      ctx.fillStyle = cleared ? "#8ce0d2" : "#fad672";
+      ctx.fillRect(rx + sideOff - 1, ICE_SURFACE_Y - 11, 4, 9);
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(rx + sideOff, ICE_SURFACE_Y - 10, 2, 4);
+    }
+    // Crisp scalloped ice-shimmer pad flush on the lake surface
+    ctx.fillStyle = cleared ? "rgba(140, 224, 210, 0.45)" : "rgba(250, 214, 114, 0.72)";
+    ctx.fillRect(rx - 18, ICE_SURFACE_Y, 36, 2);
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(rx - 12, ICE_SURFACE_Y + 1, 24, 1);
     if (!cleared && Math.abs(state.px - ring.x) < 62 && drawPixelText) {
-      drawPixelText(ctx, rx - 18, ICE_SURFACE_Y - 56, "SPACE SPIN", "#fad672", "#1b1224");
+      drawPixelText(ctx, rx - 14, ICE_SURFACE_Y - 62, "E DANCE", "#fad672", "#1b1224");
     }
     ctx.restore();
   }
 
+  // Sculpted powdery snow-drift jump ramps (shaded blue underside, bright moonlit lip, pine sprigs & dotted arc!)
   for (const ramp of SNOW_DRIFT_RAMPS) {
     const rampX = Math.round(ramp.x - camX);
-    if (rampX < -40 || rampX > virtualW + 40) continue;
-    ctx.fillStyle = "#eef4ff";
+    if (rampX < -52 || rampX > virtualW + 52) continue;
+    ctx.fillStyle = "#1b1224";
     ctx.beginPath();
-    ctx.moveTo(rampX - 18, ICE_SURFACE_Y + 1);
-    ctx.lineTo(rampX + 14, ICE_SURFACE_Y - 9);
+    ctx.moveTo(rampX - 24, ICE_SURFACE_Y + 2);
+    ctx.quadraticCurveTo(rampX - 2, ICE_SURFACE_Y - 2, rampX + 16, ICE_SURFACE_Y - 14);
+    ctx.lineTo(rampX + 20, ICE_SURFACE_Y + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#9ab8dc";
+    ctx.beginPath();
+    ctx.moveTo(rampX - 22, ICE_SURFACE_Y + 1);
+    ctx.quadraticCurveTo(rampX - 2, ICE_SURFACE_Y - 1, rampX + 15, ICE_SURFACE_Y - 12);
     ctx.lineTo(rampX + 18, ICE_SURFACE_Y + 1);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = "#f2f8ff";
+    ctx.beginPath();
+    ctx.moveTo(rampX - 22, ICE_SURFACE_Y + 1);
+    ctx.quadraticCurveTo(rampX - 3, ICE_SURFACE_Y - 2, rampX + 15, ICE_SURFACE_Y - 12);
+    ctx.lineTo(rampX + 12, ICE_SURFACE_Y - 4);
+    ctx.lineTo(rampX - 18, ICE_SURFACE_Y + 1);
+    ctx.closePath();
+    ctx.fill();
+    // Little twinkling guide dots arcing up toward the ramp flight crystal
+    ctx.fillStyle = "rgba(250, 214, 114, 0.72)";
+    for (let di = 1; di <= 3; di++) {
+      ctx.fillRect(rampX + 16 + di * 9, ICE_SURFACE_Y - 16 - Math.round(Math.sin(di * 0.8) * 14), 2, 2);
+    }
   }
 
   for (const crackPatch of THIN_ICE_CRACKS) {
@@ -1566,100 +1672,202 @@ export function drawIceChapter(
     }
   }
 
-  // Fun interactive lake props: hanging arch wind-bells, slalom flags, aurora stars, snowman & tuxedo penguins!
+  // Cozy handcrafted winter festival props: detailed snowman, tapered slalom pennants, cedar lantern arches, real frost crystals & animated penguins!
   const snowmanX = Math.round(760 - camX);
-  if (snowmanX > -24 && snowmanX < virtualW + 24) {
+  if (snowmanX > -28 && snowmanX < virtualW + 28) {
+    // Grounded snow base pile + twig arms + coal smile + earmuffs/scarf + glowing lantern!
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(snowmanX - 8, ICE_SURFACE_Y - 12, 16, 12);
-    ctx.fillRect(snowmanX - 6, ICE_SURFACE_Y - 22, 12, 11);
-    ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(snowmanX - 7, ICE_SURFACE_Y - 11, 14, 10);
-    ctx.fillRect(snowmanX - 5, ICE_SURFACE_Y - 21, 10, 9);
+    ctx.fillRect(snowmanX - 12, ICE_SURFACE_Y - 2, 24, 4);
+    ctx.fillRect(snowmanX - 9, ICE_SURFACE_Y - 14, 18, 13);
+    ctx.fillRect(snowmanX - 7, ICE_SURFACE_Y - 25, 14, 12);
+    ctx.fillStyle = "#d4e4f7";
+    ctx.fillRect(snowmanX - 8, ICE_SURFACE_Y - 13, 16, 11);
+    ctx.fillRect(snowmanX - 6, ICE_SURFACE_Y - 24, 12, 10);
+    ctx.fillStyle = "#fff8ee";
+    ctx.fillRect(snowmanX - 7, ICE_SURFACE_Y - 13, 11, 8);
+    ctx.fillRect(snowmanX - 5, ICE_SURFACE_Y - 24, 9, 7);
+    // Cozy crimson scarf & top-hat band
     ctx.fillStyle = "#d83e3b";
-    ctx.fillRect(snowmanX - 6, ICE_SURFACE_Y - 12, 12, 2);
-    ctx.fillRect(snowmanX + 3, ICE_SURFACE_Y - 11, 3, 6);
+    ctx.fillRect(snowmanX - 7, ICE_SURFACE_Y - 14, 14, 3);
+    ctx.fillRect(snowmanX + 3, ICE_SURFACE_Y - 12, 4, 7);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(snowmanX + 4, ICE_SURFACE_Y - 6, 2, 1);
+    ctx.fillStyle = "#2b2540";
+    ctx.fillRect(snowmanX - 8, ICE_SURFACE_Y - 26, 16, 3);
+    ctx.fillRect(snowmanX - 5, ICE_SURFACE_Y - 33, 10, 7);
+    ctx.fillStyle = "#d83e3b";
+    ctx.fillRect(snowmanX - 5, ICE_SURFACE_Y - 28, 10, 2);
+    // Coal eyes, buttons, carrot nose & twig arm holding warm amber lantern
     ctx.fillStyle = "#f26b4a";
-    ctx.fillRect(snowmanX - 1, ICE_SURFACE_Y - 17, 4, 2);
+    ctx.fillRect(snowmanX - 1, ICE_SURFACE_Y - 19, 5, 2);
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(snowmanX - 3, ICE_SURFACE_Y - 19, 1, 2);
-    ctx.fillRect(snowmanX + 2, ICE_SURFACE_Y - 19, 1, 2);
+    ctx.fillRect(snowmanX - 4, ICE_SURFACE_Y - 22, 2, 2);
+    ctx.fillRect(snowmanX + 1, ICE_SURFACE_Y - 22, 2, 2);
+    ctx.fillRect(snowmanX - 1, ICE_SURFACE_Y - 9, 2, 2);
+    ctx.fillRect(snowmanX - 1, ICE_SURFACE_Y - 5, 2, 2);
+    ctx.fillRect(snowmanX - 14, ICE_SURFACE_Y - 14, 6, 2);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(snowmanX - 16, ICE_SURFACE_Y - 11, 4, 5);
+    const smGlow = ctx.createRadialGradient(snowmanX - 14, ICE_SURFACE_Y - 9, 1, snowmanX - 14, ICE_SURFACE_Y - 9, 16);
+    smGlow.addColorStop(0, "rgba(250, 214, 114, 0.34)");
+    smGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+    ctx.fillStyle = smGlow;
+    ctx.beginPath(); ctx.arc(snowmanX - 14, ICE_SURFACE_Y - 9, 16, 0, Math.PI * 2); ctx.fill();
   }
   for (const flag of state.slalomFlags || []) {
     const fx = Math.round(flag.x - camX);
-    if (fx < -20 || fx > virtualW + 20) continue;
-    const tilt = Math.round(Math.sin(time * 8 + flag.x) * (2 + flag.whip * 5));
+    if (fx < -26 || fx > virtualW + 26) continue;
+    const wave = Math.sin(time * 7 + flag.x * 0.1) * (2.5 + flag.whip * 6);
+    // Snowy mound base + banded cedar pole + waving tapered swallow-tail cloth pennant!
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(fx - 1, ICE_SURFACE_Y - 24, 3, 24);
+    ctx.fillRect(fx - 5, ICE_SURFACE_Y - 2, 11, 4);
+    ctx.fillStyle = "#eef6ff";
+    ctx.fillRect(fx - 4, ICE_SURFACE_Y - 1, 9, 2);
+    ctx.fillStyle = "#1b1224";
+    ctx.fillRect(fx - 2, ICE_SURFACE_Y - 28, 4, 27);
     ctx.fillStyle = "#864f3b";
-    ctx.fillRect(fx, ICE_SURFACE_Y - 23, 1, 23);
+    ctx.fillRect(fx - 1, ICE_SURFACE_Y - 27, 2, 26);
+    ctx.fillStyle = "#fad672";
+    ctx.fillRect(fx - 2, ICE_SURFACE_Y - 30, 4, 3);
+    // Tapered waving pennant cloth with 1px dark outline & cream stripe
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(fx + 1, ICE_SURFACE_Y - 24, 11 + Math.abs(tilt), 8);
+    ctx.beginPath();
+    ctx.moveTo(fx + 1, ICE_SURFACE_Y - 27);
+    ctx.lineTo(fx + 19, ICE_SURFACE_Y - 24 + wave * 0.4);
+    ctx.lineTo(fx + 13, ICE_SURFACE_Y - 21 + wave * 0.25);
+    ctx.lineTo(fx + 19, ICE_SURFACE_Y - 17 + wave * 0.5);
+    ctx.lineTo(fx + 1, ICE_SURFACE_Y - 16);
+    ctx.closePath();
+    ctx.fill();
     ctx.fillStyle = flag.color;
-    ctx.fillRect(fx + 1, ICE_SURFACE_Y - 23, 10 + Math.abs(tilt), 6);
+    ctx.beginPath();
+    ctx.moveTo(fx + 1, ICE_SURFACE_Y - 26);
+    ctx.lineTo(fx + 17, ICE_SURFACE_Y - 23 + wave * 0.4);
+    ctx.lineTo(fx + 11, ICE_SURFACE_Y - 21 + wave * 0.25);
+    ctx.lineTo(fx + 17, ICE_SURFACE_Y - 18 + wave * 0.5);
+    ctx.lineTo(fx + 1, ICE_SURFACE_Y - 17);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#fff4e2";
+    ctx.fillRect(fx + 2, ICE_SURFACE_Y - 22, 6, 1);
   }
   for (const bell of state.archBells || []) {
     const bx = Math.round(bell.x - camX);
-    if (bx < -40 || bx > virtualW + 40) continue;
+    if (bx < -56 || bx > virtualW + 56) continue;
+    const archTop = bell.y - 38;
+    // Heavy handcrafted snow-capped winter cedar festival arch anchored into carved stone plinths!
+    for (const side of [-26, 20]) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(bx + side - 1, ICE_SURFACE_Y - 10, 10, 12);
+      ctx.fillStyle = "#4d5268";
+      ctx.fillRect(bx + side, ICE_SURFACE_Y - 9, 8, 10);
+      ctx.fillStyle = "#eef6ff";
+      ctx.fillRect(bx + side - 1, ICE_SURFACE_Y - 11, 10, 3);
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(bx + side + 1, archTop + 2, 6, ICE_SURFACE_Y - archTop - 10);
+      ctx.fillStyle = "#7a3b34";
+      ctx.fillRect(bx + side + 2, archTop + 3, 4, ICE_SURFACE_Y - archTop - 12);
+      ctx.fillStyle = "#a85446";
+      ctx.fillRect(bx + side + 2, archTop + 3, 1, ICE_SURFACE_Y - archTop - 12);
+    }
+    // Sweeping double-beam cedar eave topped with fresh glistening snow cap!
     ctx.fillStyle = "#1b1224";
-    ctx.fillRect(bx - 18, bell.y - 34, 3, ICE_SURFACE_Y - (bell.y - 34));
-    ctx.fillRect(bx + 15, bell.y - 34, 3, ICE_SURFACE_Y - (bell.y - 34));
-    ctx.fillRect(bx - 18, bell.y - 34, 36, 4);
-    ctx.fillStyle = "#5c3c2e";
-    ctx.fillRect(bx - 17, bell.y - 33, 1, ICE_SURFACE_Y - (bell.y - 33));
-    ctx.fillRect(bx + 16, bell.y - 33, 1, ICE_SURFACE_Y - (bell.y - 33));
-    ctx.fillRect(bx - 17, bell.y - 33, 34, 2);
+    ctx.fillRect(bx - 32, archTop, 64, 7);
+    ctx.fillRect(bx - 28, archTop + 9, 56, 4);
+    ctx.fillStyle = "#7a3b34";
+    ctx.fillRect(bx - 31, archTop + 1, 62, 5);
+    ctx.fillRect(bx - 27, archTop + 10, 54, 2);
+    ctx.fillStyle = "#f2f8ff";
+    ctx.fillRect(bx - 33, archTop - 2, 66, 3);
+    ctx.fillStyle = "#c8dff5";
+    ctx.fillRect(bx - 32, archTop + 1, 64, 1);
+    // Twin warm paper eaves lanterns reflecting softly into the mirror lake below!
+    for (const lxOff of [-22, 22]) {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(bx + lxOff - 3, archTop + 11, 7, 9);
+      ctx.fillStyle = "#f2a65a";
+      ctx.fillRect(bx + lxOff - 2, archTop + 12, 5, 7);
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(bx + lxOff - 1, archTop + 13, 3, 4);
+      const lGlow = ctx.createRadialGradient(bx + lxOff, archTop + 16, 1, bx + lxOff, archTop + 16, 16);
+      lGlow.addColorStop(0, "rgba(250, 214, 114, 0.34)");
+      lGlow.addColorStop(1, "rgba(250, 214, 114, 0)");
+      ctx.fillStyle = lGlow;
+      ctx.beginPath(); ctx.arc(bx + lxOff, archTop + 16, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(250, 214, 114, 0.14)";
+      ctx.fillRect(bx + lxOff - 4, ICE_SURFACE_Y + 2, 8, 22);
+    }
+    // Swaying real wind_bell.png sprite (or brass bell fallback) hanging from the center beam!
     ctx.save();
-    ctx.translate(bx, bell.y - 30);
+    ctx.translate(bx, archTop + 11);
     ctx.rotate(bell.sway * 0.25);
-    ctx.fillStyle = "#1b1224";
-    ctx.fillRect(0, 0, 1, 26);
-    ctx.fillRect(-5, 24, 10, 10);
-    ctx.fillStyle = bell.rung ? "#fad672" : "#e59638";
-    ctx.fillRect(-4, 25, 8, 8);
-    ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(-2, 26, 2, 5);
+    if (imgs?.windBell) {
+      const bf = bell.rung ? (Math.floor(time * 8) % 2) : 0;
+      ctx.drawImage(imgs.windBell, bf * 16, 0, 16, 24, -8, 2, 16, 24);
+    } else {
+      ctx.fillStyle = "#1b1224";
+      ctx.fillRect(-1, 0, 2, 18);
+      ctx.fillRect(-6, 17, 12, 10);
+      ctx.fillStyle = bell.rung ? "#fad672" : "#e59638";
+      ctx.fillRect(-5, 18, 10, 8);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(-1, 27, 2, 6);
+    }
     ctx.restore();
   }
   for (const star of state.iceStars || []) {
     if (star.collected) continue;
     const sx = Math.round(star.x - camX);
-    if (sx < -16 || sx > virtualW + 16) continue;
-    const sy = Math.round(star.y + Math.sin(time * 4.5 + star.x * 0.08) * 3);
-    ctx.fillStyle = "rgba(250, 214, 114, 0.28)";
-    ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#1b1224";
-    ctx.fillRect(sx - 4, sy - 1, 9, 3);
-    ctx.fillRect(sx - 1, sy - 4, 3, 9);
-    ctx.fillStyle = "#fad672";
-    ctx.fillRect(sx - 3, sy, 7, 1);
-    ctx.fillRect(sx, sy - 3, 1, 7);
-    ctx.fillStyle = "#fff4e2";
-    ctx.fillRect(sx, sy, 1, 1);
+    if (sx < -20 || sx > virtualW + 20) continue;
+    const sy = Math.round(star.y + Math.sin(time * 4.2 + star.x * 0.08) * 3);
+    const cGlow = ctx.createRadialGradient(sx, sy, 1, sx, sy, 12);
+    cGlow.addColorStop(0, "rgba(182, 232, 250, 0.48)");
+    cGlow.addColorStop(1, "rgba(182, 232, 250, 0)");
+    ctx.fillStyle = cGlow;
+    ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
+    if (imgs?.collectCrystal) {
+      ctx.drawImage(imgs.collectCrystal, sx - 10, sy - 12);
+    } else {
+      ctx.fillStyle = "#1b1224";
+      ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 5, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 5, sy); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#8ce0d2";
+      ctx.beginPath(); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx + 3, sy); ctx.lineTo(sx, sy + 4); ctx.lineTo(sx - 3, sy); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#fff4e2";
+      ctx.fillRect(sx - 1, sy - 2, 2, 2);
+    }
   }
   for (const pg of state.icePenguins || []) {
     const px = Math.round(pg.x - camX);
-    if (px < -20 || px > virtualW + 20) continue;
+    if (px < -24 || px > virtualW + 24) continue;
     const sliding = pg.slideTimer > 0;
+    const flap = Math.round(Math.sin(time * 10 + pg.x) * 1.5);
     ctx.fillStyle = "#1b1224";
     if (sliding) {
-      ctx.fillRect(px - 7, ICE_SURFACE_Y - 6, 14, 6);
+      ctx.fillRect(px - 8, ICE_SURFACE_Y - 7, 16, 7);
       ctx.fillStyle = "#2b3248";
-      ctx.fillRect(px - 6, ICE_SURFACE_Y - 5, 12, 4);
+      ctx.fillRect(px - 7, ICE_SURFACE_Y - 6, 14, 5);
       ctx.fillStyle = "#fff4e2";
-      ctx.fillRect(px - 4, ICE_SURFACE_Y - 2, 8, 2);
+      ctx.fillRect(px - 5, ICE_SURFACE_Y - 3, 10, 2);
       ctx.fillStyle = "#f26b4a";
-      ctx.fillRect(px + 6, ICE_SURFACE_Y - 4, 3, 2);
+      ctx.fillRect(px + 7, ICE_SURFACE_Y - 5, 4, 2);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(px - 1, ICE_SURFACE_Y - 6, 3, 2);
     } else {
-      const bob = Math.round(Math.abs(Math.sin(time * 4 + pg.x)) * 1);
-      ctx.fillRect(px - 4, ICE_SURFACE_Y - 12 - bob, 8, 12);
+      const bob = Math.round(Math.abs(Math.sin(time * 4.5 + pg.x)) * 1);
+      ctx.fillRect(px - 5, ICE_SURFACE_Y - 14 - bob, 10, 14);
       ctx.fillStyle = "#2b3248";
-      ctx.fillRect(px - 3, ICE_SURFACE_Y - 11 - bob, 6, 10);
-      ctx.fillStyle = "#fff4e2";
-      ctx.fillRect(px - 2, ICE_SURFACE_Y - 7 - bob, 4, 6);
+      ctx.fillRect(px - 4, ICE_SURFACE_Y - 13 - bob, 8, 12);
+      ctx.fillStyle = "#fff8ee";
+      ctx.fillRect(px - 3, ICE_SURFACE_Y - 9 - bob, 6, 7);
+      ctx.fillStyle = "#2b3248";
+      ctx.fillRect(px - 6, ICE_SURFACE_Y - 9 - bob + flap, 2, 5);
+      ctx.fillRect(px + 4, ICE_SURFACE_Y - 9 - bob - flap, 2, 5);
       ctx.fillStyle = "#f26b4a";
-      ctx.fillRect(px - 1, ICE_SURFACE_Y - 9 - bob, 2, 2);
-      ctx.fillRect(px - 3, ICE_SURFACE_Y - 1, 2, 1);
-      ctx.fillRect(px + 1, ICE_SURFACE_Y - 1, 2, 1);
+      ctx.fillRect(px - 1, ICE_SURFACE_Y - 11 - bob, 3, 2);
+      ctx.fillRect(px - 3, ICE_SURFACE_Y - 2, 3, 2);
+      ctx.fillRect(px + 1, ICE_SURFACE_Y - 2, 3, 2);
+      ctx.fillStyle = "#d83e3b";
+      ctx.fillRect(px - 4, ICE_SURFACE_Y - 9 - bob, 8, 2);
     }
   }
 
@@ -1728,6 +1936,13 @@ export function drawIceChapter(
     ctx.fillStyle = crystal.color;
     ctx.fillRect(Math.round(crystal.x - camX), Math.round(crystal.y), crystal.size, crystal.size);
   }
+  // Gentle drifting snowfall reacting subtly to skating speed!
+  for (let fi = 0; fi < 28; fi++) {
+    const fx = (((fi * 73 - camX * (0.35 + (fi % 3) * 0.2) - time * (12 + (fi % 4) * 5)) % virtualW) + virtualW) % virtualW;
+    const fy = (((fi * 41 + time * (18 + (fi % 3) * 9)) % virtualH) + virtualH) % virtualH;
+    ctx.fillStyle = fi % 3 === 0 ? "rgba(255, 248, 238, 0.72)" : "rgba(206, 228, 255, 0.45)";
+    ctx.fillRect(Math.round(fx), Math.round(fy), fi % 4 === 0 ? 2 : 1, fi % 4 === 0 ? 2 : 1);
+  }
   ctx.globalAlpha = 1;
   ctx.restore(); // Close zoomed world transform so HUD pills, legends & bubbles render razor-sharp at 1:1!
 
@@ -1777,10 +1992,19 @@ export function drawIceChapter(
       drawPixelText(ctx, popX, 26, state.popupBanner, "#fad672", "#1b1224");
     }
     if (state.subPhase === "skating") {
+      if ((state.styleCombo || 0) >= 2) {
+        const flowTxt = `FLOW x${Math.min(5, state.styleCombo)}`;
+        const fw = flowTxt.length * 4 + 12;
+        ctx.fillStyle = "rgba(24, 16, 34, 0.9)";
+        ctx.fillRect(virtualW - fw - 10, 8, fw, 12);
+        ctx.strokeStyle = "#8ce0d2";
+        ctx.strokeRect(virtualW - fw - 9.5, 8.5, fw - 1, 11);
+        drawPixelText(ctx, virtualW - fw - 4, 12, flowTxt, "#8ce0d2", "#1b1224");
+      }
       const isTouch = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
       const skateHint = isTouch
         ? "D-PAD CARVE   A FIGURE DANCE   UP AXEL"
-        : "[A/D] CARVE   [SPACE] AXEL   [E] FIGURE DANCE";
+        : "[A/D] CARVE   [SPACE] AXEL   [E] DANCE / AIR SPIN";
       drawPixelText(ctx, Math.round((virtualW - skateHint.length * 4) * 0.5), virtualH - 12, skateHint, "#dde8ff", "#1b1224");
     }
   }

@@ -599,8 +599,8 @@ const ASSET_MANIFEST = {
   wardrobeMirror: "./assets/world/wardrobe_mirror.png",
   groundStrata: "./assets/world/ground_strata.png",
   groundStrataStone: "./assets/world/ground_strata_stone.png",
-  coupleDuet: "./assets/world/couple_duet_sheet.png?v=20261227ad",
-  coupleDuetMask: "./assets/world/couple_duet_poppy_mask.png?v=20261227ad",
+  coupleDuet: "./assets/world/couple_duet_sheet.png?v=20261228b",
+  coupleDuetMask: "./assets/world/couple_duet_poppy_mask.png?v=20261228b",
   festivalActors: "./assets/world/festival_actors_sheet.png",
   interactExt: "./assets/world/poppy_interact_ext_sheet.png?v=20261227g",
 };

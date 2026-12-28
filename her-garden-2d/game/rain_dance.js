@@ -29,21 +29,21 @@ export const RAIN_DANCE_SPOT = {
   prompt: "E SHARE UMBRELLA",
 };
 
-// Three escalating waltz verses of 5 / 6 / 7 beats = 18 choreographed steps ending on a final [S] dip.
+// Three escalating energetic waltz verses of 5 / 6 / 7 beats = 18 choreographed steps ending on a romantic [S] dip.
 const VERSE_CHOREOGRAPHY = [
   {
     verseNumber: 1,
-    beatIntervalSec: 1.52,
+    beatIntervalSec: 1.36,
     steps: ["west", "east", "west", "crown", "east"],
   },
   {
     verseNumber: 2,
-    beatIntervalSec: 1.34,
+    beatIntervalSec: 1.18,
     steps: ["east", "west", "center", "crown", "west", "east"],
   },
   {
     verseNumber: 3,
-    beatIntervalSec: 1.18,
+    beatIntervalSec: 1.04,
     steps: ["west", "crown", "east", "center", "west", "crown", "center"],
   },
 ];
@@ -523,9 +523,24 @@ export function onRainDanceKey(rd, code, audio, helpers) {
 
   spawnFoamSplashArc(rd, expectedStep, expectedStep === "crown" ? 14 : 10);
   addPuddleRipple(rd, expectedStep, "#fad672", 24);
+  if (rd.combo >= 2) {
+    addPuddleRipple(rd, "center", "#f8bcc8", 28);
+  }
   audio?.playPedestal?.(globalStepIdx % 5);
-  if (rd.combo % 4 === 0) {
-    helpers?.onHitstop?.(0.045);
+  if (rd.combo % 3 === 0) {
+    helpers?.onHitstop?.(0.04);
+    helpers?.onZoom?.(0.05, 0.36, rd.centerX + rd.glideX, rd.groundY - 22);
+    for (let bonus = 0; bonus < 2; bonus++) {
+      rd.notes.push({
+        worldX: rd.centerX + rd.glideX + (bonus === 0 ? -18 : 18),
+        worldY: rd.groundY - 38,
+        vx: bonus === 0 ? -18 : 18,
+        vy: -30,
+        life: 0,
+        maxLife: 1.1,
+        color: "#8ce0d2",
+      });
+    }
   }
 
   if (isFinalDip) {
@@ -874,9 +889,10 @@ function drawMonsoonPuddles(ctx, rd, camX, time, drawPixelText) {
       ctx.ellipse(px, py, ringRadiusX, ringRadiusY, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Tier 2 Teamwork Assist: float subtle gold step callout words right over the gleaming puddle!
-      if (rd.hintTier >= 2 && typeof drawPixelText === "function") {
-        const label = meta.tier2Label;
+      // Show crisp diegetic key badge right beside the active target puddle so the dance feels immediately playable & joyful!
+      if (typeof drawPixelText === "function") {
+        const keyBadge = kind === "west" ? "[A]" : kind === "east" ? "[D]" : kind === "crown" ? "[SPC]" : "[S]";
+        const label = rd.hintTier >= 2 ? meta.tier2Label : keyBadge;
         const textX = Math.round(px - (label.length * 4) * 0.5);
         const textY = kind === "crown" ? py - 15 : py + 7;
         drawPixelText(ctx, textX, textY, label, "#fad672", "#1b1224");

@@ -597,28 +597,84 @@ def build_couple_duet_sheet() -> Image.Image:
             fy = 50
 
             if row == 0:
-                # Row 0: Rain Dance Waltz Under ONE Shared Ribbed Red Umbrella (clean spacing!)
-                shift = -2 if col == 0 else (2 if col == 1 else 0)
-                dip = 3 if col >= 8 else 0
-                h_pose = render_hero_orig(
-                    face="blush" if col >= 6 else "care",
-                    arm_pose="up" if 2 <= col <= 5 else "hold_hand",
-                    coat_flare=3,
-                    scarf_len=9,
-                    left_foot=(19 + shift, 43),
-                    right_foot=(27 + shift, 43),
-                )
-                p_pose = render_poppy_orig(
-                    face="blush" if col >= 6 else "happy",
-                    arm_pose="wide" if 2 <= col <= 5 else "hold_hand",
-                    skirt_flare=5 if 2 <= col <= 5 else 2,
-                    crouch=dip,
-                    scarf_len=9,
-                    spin_back=(col in (3, 5)),
-                )
-                paste_sprite(cell, h_pose, 19 + shift, fy, facing=1)
-                paste_sprite(cell, p_pose, 45 + shift - (3 if col >= 8 else 0), fy, facing=-1, is_poppy=True)
-                draw_red_umbrella_canopy(cell, 32 + shift, 8 + dip // 2, tilt=-2 if col >= 8 else 0)
+                # Row 0: Expressive Monsoon Rain Dance Waltz, Twirl, Leap & TRUE Romantic Dip!
+                shift = -3 if col == 0 else (3 if col == 1 else 0)
+                if col <= 1:
+                    # Sweeping stepped waltz lunges left/right under tilted umbrella!
+                    tilt_dir = -7 if col == 0 else 7
+                    h_pose = render_hero_orig(
+                        face="care",
+                        arm_pose="hold_hand",
+                        coat_flare=5,
+                        scarf_len=10,
+                        lean=1 if col == 1 else -1,
+                        left_foot=(17 + shift, 43),
+                        right_foot=(29 + shift, 41 if col == 0 else 43),
+                    )
+                    p_pose = render_poppy_orig(
+                        face="happy",
+                        arm_pose="hold_hand",
+                        skirt_flare=6,
+                        scarf_len=10,
+                        left_leg=-5 if col == 0 else -1,
+                        right_leg=2 if col == 0 else 6,
+                        left_lift=3 if col == 1 else 0,
+                        right_lift=3 if col == 0 else 0,
+                    )
+                    paste_sprite(cell, h_pose, 18 + shift, fy, facing=1, rotate_deg=tilt_dir * 0.8)
+                    paste_sprite(cell, p_pose, 45 + shift, fy - 1, facing=-1, rotate_deg=tilt_dir, is_poppy=True)
+                    draw_red_umbrella_canopy(cell, 32 + shift, 8, tilt=-3 if col == 0 else 3)
+                elif col <= 5:
+                    # Joyful swirling umbrella twirl with kicked heel & wide flaring skirt!
+                    lift = 2 if col in (3, 4) else 0
+                    h_pose = render_hero_orig(face="blush" if col >= 4 else "care", arm_pose="up", coat_flare=5, scarf_len=10, lean=1)
+                    p_pose = render_poppy_orig(
+                        face="sparkle" if col in (2, 4) else "happy",
+                        arm_pose="wide",
+                        skirt_flare=8,
+                        scarf_len=11,
+                        left_leg=-4 if col % 2 == 0 else -2,
+                        right_leg=5 if col % 2 == 0 else 2,
+                        right_lift=4 if col in (3, 4) else 1,
+                        spin_back=(col in (3, 5)),
+                    )
+                    paste_sprite(cell, h_pose, 18, fy, facing=1, rotate_deg=-4 if col % 2 == 0 else 4)
+                    paste_sprite(cell, p_pose, 46, fy - lift, facing=-1, rotate_deg=6 if col % 2 == 0 else -6, is_poppy=True)
+                    draw_red_umbrella_canopy(cell, 32, 7 + (0 if col % 2 == 0 else 1), tilt=-2 if col % 2 == 0 else 2)
+                elif col <= 7:
+                    # Bouncy joyful puddle-hop together!
+                    hop = 3 if col == 6 else 1
+                    h_pose = render_hero_orig(face="blush", arm_pose="hold_hand", coat_flare=5, scarf_len=10, left_foot=(19, 41), right_foot=(27, 42))
+                    p_pose = render_poppy_orig(face="sparkle", arm_pose="up_both" if col == 6 else "hold_hand", skirt_flare=7, scarf_len=10, left_leg=-3, right_leg=4, right_lift=4 if col == 6 else 2)
+                    paste_sprite(cell, h_pose, 19, fy - hop + 1, facing=1, rotate_deg=5)
+                    paste_sprite(cell, p_pose, 45, fy - hop, facing=-1, rotate_deg=-5, is_poppy=True)
+                    draw_red_umbrella_canopy(cell, 32, 7, tilt=1)
+                else:
+                    # TRUE ROMANTIC WALTZ DIP (kept fully inside 64x56 cell so hem & shoes never clip!):
+                    dip_deg = -18 if col == 8 else -24
+                    dip_y = fy - 3 if col == 8 else fy - 4
+                    h_pose = render_hero_orig(
+                        face="blush",
+                        arm_pose="offer_both",
+                        coat_flare=6,
+                        scarf_len=10,
+                        lean=2,
+                        left_foot=(16, 43),
+                        right_foot=(30, 42),
+                    )
+                    p_pose = render_poppy_orig(
+                        face="blush",
+                        arm_pose="up_both" if col == 9 else "reach",
+                        skirt_flare=8,
+                        scarf_len=10,
+                        crouch=2,
+                        left_leg=-4,
+                        right_leg=5,
+                        left_lift=3,
+                    )
+                    paste_sprite(cell, h_pose, 19, fy - 1, facing=1, rotate_deg=9)
+                    paste_sprite(cell, p_pose, 41, dip_y, facing=-1, rotate_deg=dip_deg, pivot=(24, 30), is_poppy=True)
+                    draw_red_umbrella_canopy(cell, 30, 7, tilt=-3)
 
             elif row == 1:
                 # Row 1: Fog Forest Reunion Run-Into-Hug, 360 Lift-Spin & Scarf Wrap!
@@ -658,34 +714,92 @@ def build_couple_duet_sheet() -> Image.Image:
             elif row == 2:
                 # Row 2: Frozen Mirror Lake Hand-in-Hand Skate Duet & Prone Belly-Crawl Rescue!
                 if col <= 3:
-                    glide = (col % 2) * 2
+                    # Expressive paired figure-skating: cross-over glides, back-leg arabesque spiral & outward spin!
                     d = ImageDraw.Draw(cell)
-                    # Clean wide separation: R. at 17, Poppy at 46, hands gently linked!
-                    h_skate = render_hero_orig(
-                        face="care",
-                        arm_pose="hold_hand",
-                        coat_flare=3,
-                        scarf_len=8,
-                        left_foot=(20, 42),
-                        right_foot=(28, 43),
-                    )
-                    p_skate = render_poppy_orig(
-                        face="happy",
-                        arm_pose="wide" if col >= 2 else "hold_hand",
-                        skirt_flare=4 if col >= 2 else 2,
-                        scarf_len=8,
-                        left_leg=-4 if col % 2 == 0 else -1,
-                        right_leg=3 if col % 2 == 0 else 5,
-                        right_lift=2 if col >= 2 else 0,
-                    )
-                    paste_sprite(cell, h_skate, 17 + glide, fy - 1, facing=1)
-                    paste_sprite(cell, p_skate, 45 + glide, fy - (3 if col >= 2 else 1), facing=1, is_poppy=True)
-                    if col < 2:
-                        # Subtle clasped hands + warm gold sparkle between them (no stuck-out stick arm!).
-                        d.line([(26 + glide, 34), (37 + glide, 34)], fill=rgba("sky_peach"), width=2)
-                        d.point((31 + glide, 33), fill=rgba("gold_glow"))
-                    d.line([(12, fy + 1), (24, fy + 1)], fill=rgba("water_foam"), width=1)
-                    d.line([(39, fy + 1), (52, fy + 1)], fill=rgba("water_foam"), width=1)
+                    if col <= 1:
+                        glide = col * 2
+                        h_lean = 8 if col == 0 else -5
+                        p_lean = 10 if col == 0 else -6
+                        h_skate = render_hero_orig(
+                            face="care",
+                            arm_pose="hold_hand",
+                            coat_flare=5,
+                            scarf_len=10,
+                            lean=1,
+                            left_foot=(16, 41 if col == 1 else 43),
+                            right_foot=(29, 43 if col == 1 else 41),
+                        )
+                        p_skate = render_poppy_orig(
+                            face="sparkle" if col == 1 else "happy",
+                            arm_pose="hold_hand",
+                            skirt_flare=6,
+                            scarf_len=10,
+                            left_leg=-7 if col == 0 else -3,
+                            right_leg=3 if col == 0 else 7,
+                            left_lift=4 if col == 0 else 0,
+                            right_lift=0 if col == 0 else 4,
+                        )
+                        paste_sprite(cell, h_skate, 17 + glide, fy - 1, facing=1, rotate_deg=h_lean)
+                        paste_sprite(cell, p_skate, 45 + glide, fy - 1, facing=1, rotate_deg=p_lean, is_poppy=True)
+                        d.line([(25 + glide, 33), (38 + glide, 33)], fill=rgba("sky_peach"), width=2)
+                        d.point((31 + glide, 32), fill=rgba("gold_glow"))
+                    elif col == 2:
+                        # TRUE PAIRED ARABESQUE SPIRAL: R. glides low & braced while Poppy leans forward with rear skate kicked back!
+                        h_skate = render_hero_orig(
+                            face="blush",
+                            arm_pose="offer",
+                            coat_flare=5,
+                            scarf_len=10,
+                            crouch=0,
+                            left_foot=(15, 43),
+                            right_foot=(28, 43),
+                        ) if False else render_hero_orig(
+                            face="blush",
+                            arm_pose="offer",
+                            coat_flare=5,
+                            scarf_len=10,
+                            kneel_mode="hero_kneel",
+                        )
+                        p_skate = render_poppy_orig(
+                            face="sparkle",
+                            arm_pose="wide",
+                            skirt_flare=8,
+                            scarf_len=11,
+                            left_leg=-10,
+                            left_lift=10,
+                            right_leg=2,
+                        )
+                        paste_sprite(cell, h_skate, 16, fy, facing=1, rotate_deg=4)
+                        paste_sprite(cell, p_skate, 45, fy - 3, facing=1, rotate_deg=20, is_poppy=True)
+                        d.line([(26, 30), (38, 28)], fill=rgba("sky_peach"), width=2)
+                        d.point((32, 27), fill=rgba("gold_glow"))
+                    else:
+                        # SYNCHRONIZED OUTWARD HAND-HOLD SPIN: leaning apart at full arm span with flared skirt/coat!
+                        h_skate = render_hero_orig(
+                            face="blush",
+                            arm_pose="reach" if False else "offer",
+                            coat_flare=6,
+                            scarf_len=11,
+                            left_foot=(18, 43),
+                            right_foot=(27, 42),
+                        )
+                        p_skate = render_poppy_orig(
+                            face="blush",
+                            arm_pose="reach",
+                            skirt_flare=9,
+                            scarf_len=11,
+                            left_leg=-4,
+                            right_leg=6,
+                            right_lift=4,
+                        )
+                        paste_sprite(cell, h_skate, 14, fy - 1, facing=1, rotate_deg=-10)
+                        paste_sprite(cell, p_skate, 49, fy - 1, facing=-1, rotate_deg=12, is_poppy=True)
+                        d.line([(23, 31), (40, 31)], fill=rgba("sky_peach"), width=2)
+                        d.point((31, 30), fill=rgba("gold_glow"))
+                    d.line([(9, fy + 1), (25, fy + 1)], fill=rgba("water_foam"), width=1)
+                    d.line([(36, fy + 1), (54, fy + 1)], fill=rgba("water_foam"), width=1)
+                    d.line([(13, fy + 3), (22, fy + 3)], fill=rgba("gold_glow"), width=1)
+                    d.line([(40, fy + 3), (50, fy + 3)], fill=rgba("gold_glow"), width=1)
                 elif col in (4, 5):
                     cell = draw_poppy_prone_crawl(col)
                     solid_crawl = cell.getchannel("A").point(lambda val: 255 if val >= 128 else 0)
