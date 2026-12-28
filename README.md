@@ -2,7 +2,7 @@
 
 Interactive 8-biome 16-bit side-scrolling love-story game, promoted to the primary root application.
 
-- **Live:** https://reels-hub-two.vercel.app/ (old `/her-garden-2d/` bookmarks redirect permanently to `/`)
+- **Live:** https://poppysgarden.vercel.app/ (old `reels-hub-two.vercel.app` and `/her-garden-2d/` bookmarks redirect permanently to `https://poppysgarden.vercel.app/`)
 - **Modes:** default Prom-posal (`/`), Proposal (`/?mode=proposal`)
 
 ## Structure

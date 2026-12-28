@@ -3,6 +3,17 @@
   "outputDirectory": ".",
   "redirects": [
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "reels-hub-two.vercel.app"
+        }
+      ],
+      "destination": "https://poppysgarden.vercel.app/:path*",
+      "permanent": true
+    },
+    {
       "source": "/her-garden-2d",
       "destination": "/",
       "permanent": true
