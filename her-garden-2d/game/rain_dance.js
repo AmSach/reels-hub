@@ -22,6 +22,7 @@ import {
   drawActorBacklightRim,
   drawOutlinedEmote15x,
 } from "./photo_reel.js";
+import { drawChoreographedCouple } from "./partner_choreo.js";
 
 export const RAIN_DANCE_SPOT = {
   x: 8048,
@@ -204,6 +205,9 @@ export function createRainDance() {
     sunbeamAlpha: 0,
     poseKind: "idle", // idle | west | east | crown | center | final_dip | stumble | breather
     moveVariant: 0,
+    sideSign: 1,
+    activeChoreo: "idle",
+    umbrellaTilt: 0,
     hopY: 0,
     leanAngle: 0,
     introStepX: 0,
@@ -489,19 +493,36 @@ export function onRainDanceKey(rd, code, audio, helpers) {
   rd.combo += 1;
   rd.totalHits += 1;
   rd.poseKind = isFinalDip ? "final_dip" : expectedStep;
-  rd.moveVariant = (rd.totalHits + rd.verseIndex) % 2;
+  rd.moveVariant = (rd.totalHits + rd.verseIndex) % 3;
+  // Dynamically pick varied salsa choreography & swap sides naturally on cross-body leads!
+  if (isFinalDip) {
+    rd.activeChoreo = "dip";
+  } else if (expectedStep === "west" || expectedStep === "east") {
+    if (rd.moveVariant === 0) {
+      rd.activeChoreo = "cross_body";
+      rd.sideSign = (rd.sideSign || 1) * -1;
+    } else if (rd.moveVariant === 1) {
+      rd.activeChoreo = "flick";
+    } else {
+      rd.activeChoreo = "cross_body";
+    }
+  } else if (expectedStep === "crown") {
+    rd.activeChoreo = "underarm";
+  } else {
+    rd.activeChoreo = rd.moveVariant === 1 ? "dip" : "cuddle";
+  }
   rd.poseTimer = 0;
-  rd.poseDuration = expectedStep === "crown" ? 0.84 : 0.76;
+  rd.poseDuration = expectedStep === "crown" ? 0.88 : 0.80;
   rd.smearDir = expectedStep === "west" ? -1 : 1;
   rd.smearTimer = 0.18;
   rd.targetGlideX = stepMeta.glideShiftX * (rd.moveVariant === 1 ? 1.35 : 1.0);
   rd.emoteCol = rd.combo >= 4 && rd.combo % 3 === 0 ? 1 : stepMeta.emoteCol;
   rd.emoteTimer = 0.9;
   const moveNames = {
-    west: rd.moveVariant === 1 ? "HEEL-CLICK GLIDE!" : "LEFT WALTZ GLIDE!",
-    east: rd.moveVariant === 1 ? "UMBRELLA PASS!" : "RIGHT WALTZ GLIDE!",
-    crown: rd.combo >= 3 ? "DOUBLE PIROUETTE!" : "CANOPY TWIRL!",
-    center: rd.moveVariant === 1 ? "WAIST-SWAY DIP!" : "TWIN BOOT HOP!",
+    west: rd.activeChoreo === "cross_body" ? "CROSS-BODY LEAD!" : "SALSA HEEL-FLICK!",
+    east: rd.activeChoreo === "cross_body" ? "SIDE-SWAP PASS!" : "HIP-SWAY FLICK!",
+    crown: rd.combo >= 3 ? "DOUBLE UNDERARM SPIN!" : "UNDERARM TURN!",
+    center: rd.activeChoreo === "dip" ? "SURPRISE BACK-DIP!" : "CUDDLE WRAP!",
   };
   rd.popupText = moveNames[expectedStep] || "STEP!";
   rd.popupColor = "#fad672";
@@ -567,7 +588,8 @@ export function stepRainDance(rd, dt, player, audio, helpers) {
   if (rd.poppyLineTimer > 0) rd.poppyLineTimer = Math.max(0, rd.poppyLineTimer - clampedDt);
   if (rd.popupTimer > 0) rd.popupTimer = Math.max(0, rd.popupTimer - clampedDt);
 
-  rd.glideX = expDamp(rd.glideX || 0, rd.targetGlideX || 0, 10.5, clampedDt);
+  rd.glideX = expDamp(rd.glideX || 0, rd.targetGlideX || 0, 9.2, clampedDt);
+  rd.umbrellaTilt = expDamp(rd.umbrellaTilt || 0, ((rd.targetGlideX || 0) - (rd.glideX || 0)) * 0.015, 6.5, clampedDt);
   rd.introStepX = (rd.introStepX || 0) * Math.exp(-clampedDt * 5.2);
 
   // Expressive vertical hop & sway curves for varied dance moves!
@@ -988,92 +1010,35 @@ function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
     squashY = 1.08;
   }
 
-  // Step 2: Render Sheet A imgs.coupleDuet Row 0 (64x56 frames 0..9) + playful floating toss umbrella on crown spins!
-  const duetSheet = imgs?.coupleDuet;
-  const hasDuet = Boolean(duetSheet && (duetSheet.width >= 640 || duetSheet.naturalWidth >= 640));
+  // Step 2: Live TWO-BODY asynchronous salsa choreography (separate R. & Poppy, dynamic side-swaps, articulated hands, tilting umbrella!).
+  const moveName = rd.phase === "finale"
+    ? "dip"
+    : (rd.poseKind === "idle" || rd.poseKind === "stumble" || rd.poseKind === "breather")
+      ? "idle"
+      : (rd.activeChoreo || "cross_body");
+  const moveProg = rd.phase === "finale"
+    ? Math.min(1, rd.phaseTimer / 0.85)
+    : Math.max(0, Math.min(1, rd.poseTimer / Math.max(0.2, rd.poseDuration || 0.8)));
 
-  ctx.save();
-  ctx.translate(Math.round(coupleX + dynamicX), Math.round(footY + dynamicY));
-  // Step 2: Keep pure integer 16-bit pixel outlines (zero fractional scale or tilt distortion!).
-
-  if (hasDuet) {
-    let duetCol = 6;
-    if (rd.phase === "intro") {
-      duetCol = rd.phaseTimer < 1.1 ? 0 : rd.phaseTimer < 2.2 ? 7 : 6;
-    } else if (rd.poseKind === "west") {
-      duetCol = rd.moveVariant === 1 && rd.poseTimer < 0.34 ? 2 : 0;
-    } else if (rd.poseKind === "east") {
-      duetCol = rd.moveVariant === 1 && rd.poseTimer < 0.34 ? 3 : 1;
-    } else if (rd.poseKind === "crown") {
-      const spinRate = rd.combo >= 3 ? 18 : 13;
-      duetCol = 2 + (Math.floor(rd.poseTimer * spinRate) % 4);
-    } else if (rd.poseKind === "center") {
-      duetCol = rd.moveVariant === 1 ? (rd.poseTimer < 0.42 ? 8 : 7) : (rd.poseTimer < 0.32 ? 7 : 6);
-    } else if (rd.poseKind === "breather") {
-      duetCol = 7;
-    } else if (rd.poseKind === "final_dip") {
-      duetCol = rd.phaseTimer > 3.35 ? (2 + (Math.floor(rd.phaseTimer * 8) % 4)) : rd.phaseTimer < 0.45 ? 8 : 9;
-    } else if (rd.poseKind === "stumble") {
-      duetCol = 6;
-    } else {
-      const swayPhase = Math.floor(time * 3.4) % 4;
-      duetCol = swayPhase === 0 ? 0 : swayPhase === 2 ? 1 : 6;
-    }
-    ctx.drawImage(duetSheet, duetCol * 64, 0, 64, 56, -32, -50, 64, 56);
-  } else {
-    // Graceful fallback: imgs.poppy twirl (row 4 col 1..4) + imgs.companion rain_umbrella (col 5) + umbrellaSheet!
-    const poppySheet = styledPoppyImg || imgs?.poppy;
-    const heroOffsetX = rd.poseKind === "final_dip" ? 5 : 9;
-    const poppyOffsetX = rd.poseKind === "final_dip" ? -4 : -8;
-
-    if (imgs?.umbrellaSheet) {
-      const umbTilt = rd.poseKind === "west" ? -3 : rd.poseKind === "east" ? 3 : 0;
-      ctx.drawImage(imgs.umbrellaSheet, 5 * 48, 0, 48, 40, -24 + umbTilt, -54, 48, 40);
-    }
-
-    if (imgs?.companion) {
-      const heroCol = rd.poseKind === "stumble" ? 6 : 5;
-      ctx.save();
-      ctx.translate(heroOffsetX, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(imgs.companion, heroCol * 48, 0, 48, 48, -24, -42, 48, 48);
-      ctx.restore();
-    }
-
-    if (poppySheet) {
-      let poppyRow = 0;
-      let poppyCol = 2;
-      let poppyTilt = 0;
-      if (rd.poseKind === "crown") {
-        poppyRow = 4;
-        poppyCol = 1 + (Math.floor(rd.poseTimer * 12) % 4);
-      } else if (rd.poseKind === "west" || rd.poseKind === "east") {
-        poppyRow = 1;
-        poppyCol = Math.floor(time * 9) % 6;
-      } else if (rd.poseKind === "center") {
-        poppyRow = 5;
-        poppyCol = 1;
-        poppyTilt = -0.18;
-      } else if (rd.poseKind === "final_dip") {
-        poppyRow = 5;
-        poppyCol = 1;
-        poppyTilt = -0.32;
-      } else if (rd.poseKind === "stumble") {
-        poppyRow = 5;
-        poppyCol = 4;
-      } else if (rd.poseKind === "breather") {
-        poppyRow = 5;
-        poppyCol = 0;
-      }
-      ctx.save();
-      ctx.translate(poppyOffsetX, 0);
-      if (poppyTilt) ctx.rotate(poppyTilt);
-      ctx.drawImage(poppySheet, poppyCol * 48, poppyRow * 48, 48, 48, -24, -42, 48, 48);
-      ctx.restore();
-    }
-  }
+  drawChoreographedCouple({
+    ctx,
+    mode: "rain",
+    moveName,
+    moveProgress: moveProg,
+    time,
+    anchorX: coupleX + dynamicX * 0.45,
+    groundY: Math.round(rd.groundY),
+    sideSign: rd.sideSign || 1,
+    facingDir: 1,
+    imgs,
+    styledPoppyImg,
+    isReflection: false,
+    umbrellaTiltLag: rd.umbrellaTilt || 0,
+  });
 
   // Step 3: Bold curved #fff4e2 / #fad672 / #f8bcc8 motion smear crescent on step impact!
+  ctx.save();
+  ctx.translate(Math.round(coupleX + dynamicX * 0.45), Math.round(footY + dynamicY * 0.45));
   if (rd.smearTimer > 0) {
     ctx.strokeStyle = rd.poseKind === "crown" ? "#f8bcc8" : (rd.smearTimer > 0.07 ? "#fff4e2" : "#fad672");
     ctx.lineWidth = 2.5;
@@ -1089,24 +1054,21 @@ function drawDanceCouple(ctx, rd, imgs, styledPoppyImg, camX, time) {
   }
   ctx.restore();
 
-  // Floating playful move callout & crisp reaction icon lifted high above heads!
-  if (rd.poseKind !== "idle" && rd.poseKind !== "stumble" && rd.poseTimer < 0.72) {
+  // Floating playful move callout lifted well above the beat-dot bar & umbrella crown!
+  if (rd.poseKind !== "idle" && rd.poseKind !== "stumble" && rd.poseTimer < 0.72 && !rd.popupText) {
     const moveLabel =
-      rd.poseKind === "crown" ? (rd.combo >= 3 ? "DOUBLE TWIRL!!" : "TWIRL!") :
-      rd.poseKind === "west" ? "SWEEP LEFT!" :
-      rd.poseKind === "east" ? "SWEEP RIGHT!" :
-      rd.poseKind === "center" ? "LEAP & CATCH!" :
-      rd.poseKind === "final_dip" ? "GRAND WALTZ DIP!" : "";
-    if (moveLabel) {
-      ctx.save();
-      ctx.font = "bold 7px monospace";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#1b1224";
-      ctx.fillText(moveLabel, coupleX + 1, Math.round(rd.groundY - 82));
-      ctx.fillStyle = rd.combo >= 3 ? "#f8bcc8" : "#fad672";
-      ctx.fillText(moveLabel, coupleX, Math.round(rd.groundY - 83));
-      ctx.restore();
-    }
+      rd.activeChoreo === "underarm" ? (rd.combo >= 3 ? "DOUBLE UNDERARM!!" : "UNDERARM TURN!") :
+      rd.activeChoreo === "cuddle" ? "CUDDLE WRAP!" :
+      rd.activeChoreo === "flick" ? "SALSA HEEL-FLICK!" :
+      rd.activeChoreo === "dip" ? "ROMANTIC DIP!" : "CROSS-BODY LEAD!";
+    ctx.save();
+    ctx.font = "bold 7px monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#1b1224";
+    ctx.fillText(moveLabel, coupleX + 1, Math.round(rd.groundY - 90));
+    ctx.fillStyle = rd.combo >= 3 ? "#f8bcc8" : "#fad672";
+    ctx.fillText(moveLabel, coupleX, Math.round(rd.groundY - 91));
+    ctx.restore();
   }
   if (rd.emoteTimer > 0 && rd.emoteCol >= 0 && imgs?.emotes) {
     drawOutlinedEmote15x(ctx, imgs.emotes, rd.emoteCol, coupleX + 18, Math.round(footY + dynamicY - 78));

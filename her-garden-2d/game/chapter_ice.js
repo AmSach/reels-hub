@@ -22,6 +22,7 @@ import {
   awardFestivalLight,
 } from "./photo_reel.js";
 import { clampChapterActor, expDamp } from "./physics_guard.js";
+import { drawChoreographedCouple } from "./partner_choreo.js";
 
 export const ICE_GATE = {
   id: "ch-ice",
@@ -84,10 +85,12 @@ const ICE_PENGUINS_INIT = [
 ];
 
 const FIGURE_DANCE_MOVES = [
-  { id: "spiral", label: "SPIRAL SPIN!", duration: 0.78, zoom: 1.11 },
-  { id: "swoop", label: "PAIR SWOOP LEAP!", duration: 0.88, zoom: 1.09 },
-  { id: "fig8", label: "FIGURE-8 HEART!", duration: 1.04, zoom: 1.08 },
-  { id: "arabesque", label: "EDGE ARABESQUE!", duration: 0.84, zoom: 1.10 },
+  { id: "crossover", label: "CROSSOVER WEAVE!", duration: 0.92, zoom: 1.09 },
+  { id: "underarm", label: "UNDERARM TURN!", duration: 0.96, zoom: 1.11 },
+  { id: "whip", label: "SLINGSHOT THROW-LEAP!", duration: 1.02, zoom: 1.08 },
+  { id: "arabesque", label: "LOW SPIRAL LUNGE!", duration: 0.94, zoom: 1.10 },
+  { id: "mirror", label: "MIRROR FREE SPIN!", duration: 0.96, zoom: 1.09 },
+  { id: "fig8", label: "HEART-CARVE DIP!", duration: 1.08, zoom: 1.12 },
 ];
 
 const THIN_ICE_CRACKS = [
@@ -154,6 +157,7 @@ export function createIceChapter(returnX = ICE_GATE.x, returnY = ICE_GATE.y, sav
     camZoomTarget: 1.0,
     camFocusY: ICE_SURFACE_Y - 36,
     camLeadX: 44,
+    sideSign: 1,
     danceMove: "none",
     danceTimer: 0,
     danceDuration: 0,
@@ -303,6 +307,9 @@ function triggerFigureDanceMove(state, ring, audio) {
     audio?.playNoteRing?.(state.danceCount % 6);
   }
 
+  if (move.id === "crossover" || move.id === "underarm") {
+    state.sideSign = (state.sideSign || 1) * -1;
+  }
   // Etch luminous heart / figure-8 directly into the mirror ice during figure-8 carve!
   if (move.id === "fig8" && state.carvedShapes.length < 16) {
     state.carvedShapes.push({
@@ -1130,55 +1137,59 @@ function drawIceActors(ctx, state, imgs, styledPoppyImg, time, camX, isReflectio
     drawActorBacklightRim(ctx, heroScreenX, state.hy, 0.95);
   }
 
-  // Case 1: Synchronized hand-in-hand couple sheet frame (4 dynamic figure-dancing moves or snowbank wrap!).
-  const inPairedSkate = state.subPhase === "skating" && state.pOnGround && state.highFiveTimer <= 0 && state.danceMove !== "swoop";
-  const inSnowbankDuet = state.subPhase === "afterglow" && state.afterglowTimer < 6.4;
-  if (imgs?.coupleDuet && (inPairedSkate || inSnowbankDuet)) {
-    const danceProg = state.danceDuration > 0 ? 1 - state.danceTimer / state.danceDuration : 0;
-    const fig8SwayX = inPairedSkate && state.danceMove === "fig8" ? Math.sin(danceProg * Math.PI * 2) * 8 : 0;
-    const pairScreenX = Math.round((poppyScreenX + heroScreenX) * 0.5 + fig8SwayX);
-    const pairFootY = Math.round(state.py);
-    let duetCol = Math.floor(state.skatePhase) % 2;
-    let tilt = 0;
-    if (inPairedSkate && state.danceMove === "spiral") {
-      duetCol = Math.floor(danceProg * 8) % 2 === 0 ? 2 : 3;
-      tilt = Math.sin(danceProg * Math.PI * 2) * 0.07;
-    } else if (inPairedSkate && state.danceMove === "arabesque") {
-      duetCol = 2;
-      tilt = 0.14;
-    } else if (inPairedSkate && state.danceMove === "fig8") {
-      duetCol = Math.floor(danceProg * 6) % 2;
-      tilt = Math.cos(danceProg * Math.PI * 2) * 0.09;
-    } else if (inPairedSkate && state.spinTimer > 0) {
-      duetCol = state.spinTimer > 0.34 ? 2 : 3;
-    } else if (inSnowbankDuet) {
-      duetCol = state.afterglowTimer < 3.3 ? 8 : 9;
-    }
-    // Always keep R. on the WEST/water side and Poppy on the EAST/snowbank side during snowbank afterglow!
-    const drawScaleX = inSnowbankDuet ? 1 : state.pFacing;
-    ctx.save();
-    ctx.translate(pairScreenX, isReflection ? ICE_SURFACE_Y + (ICE_SURFACE_Y - pairFootY) + 2 : pairFootY);
-    if (isReflection) {
-      ctx.scale(drawScaleX, -0.74);
-      ctx.globalAlpha = 0.32;
-    } else {
-      ctx.scale(drawScaleX, 1);
-      if (tilt) ctx.rotate(tilt);
-    }
-    ctx.drawImage(imgs.coupleDuet, duetCol * 64, 2 * 56, 64, 56, -32, -50, 64, 56);
-    if (!isReflection && state.spinTimer > 0.12) {
-      // Swirling dual aurora ribbon arcs during figure dancing!
-      ctx.strokeStyle = state.danceMove === "arabesque" ? "#8ce0d2" : "#fad672";
+  // Case 1: Live TWO-BODY asynchronous figure-skating choreography (separate R. & Poppy, dynamic side-swaps, articulated arms!).
+  const inPairedSkate = state.subPhase === "skating" && state.pOnGround && state.highFiveTimer <= 0;
+  if (inPairedSkate) {
+    const danceProg = state.danceDuration > 0 ? Math.max(0, Math.min(1, 1 - state.danceTimer / state.danceDuration)) : 0;
+    const pairScreenX = Math.round((poppyScreenX + heroScreenX) * 0.5);
+    const activeMove = (state.danceMove && state.danceMove !== "none") ? state.danceMove : "crossover";
+    const effProg = (state.danceMove && state.danceMove !== "none")
+      ? danceProg
+      : ((state.skatePhase * 0.22) % 1);
+    if (!isReflection && state.spinTimer > 0.1) {
+      ctx.save();
+      ctx.strokeStyle = activeMove === "arabesque" || activeMove === "mirror" ? "#8ce0d2" : "#fad672";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, -24, 19, danceProg * Math.PI * 2 - 0.8, danceProg * Math.PI * 2 + 1.5);
+      ctx.arc(pairScreenX, Math.round(state.py - 22), 21, danceProg * Math.PI * 2 - 0.8, danceProg * Math.PI * 2 + 1.5);
       ctx.stroke();
       ctx.strokeStyle = "#f8bcc8";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(0, -20, 23, danceProg * Math.PI * 2 + 1.2, danceProg * Math.PI * 2 + 3.0);
+      ctx.arc(pairScreenX, Math.round(state.py - 18), 25, danceProg * Math.PI * 2 + 1.2, danceProg * Math.PI * 2 + 3.0);
       ctx.stroke();
+      ctx.restore();
     }
+    drawChoreographedCouple({
+      ctx,
+      mode: "ice",
+      moveName: activeMove,
+      moveProgress: effProg,
+      time,
+      anchorX: pairScreenX,
+      groundY: Math.round(state.py),
+      sideSign: state.sideSign || 1,
+      facingDir: state.pFacing || 1,
+      imgs,
+      styledPoppyImg,
+      isReflection,
+    });
+    return;
+  }
+
+  // Case 1b: Snowbank scarf-wrap afterglow (using rebuilt couple_duet Row 2 col 8..9!)
+  const inSnowbankDuet = state.subPhase === "afterglow" && state.afterglowTimer < 6.4;
+  if (imgs?.coupleDuet && inSnowbankDuet) {
+    const pairScreenX = Math.round((poppyScreenX + heroScreenX) * 0.5);
+    const pairFootY = Math.round(state.py);
+    const duetCol = state.afterglowTimer < 3.3 ? 8 : 9;
+    ctx.save();
+    ctx.translate(pairScreenX, isReflection ? ICE_SURFACE_Y + (ICE_SURFACE_Y - pairFootY) + 2 : pairFootY);
+    if (isReflection) {
+      ctx.scale(1, -0.74);
+      ctx.globalAlpha = 0.32;
+    }
+    ctx.drawImage(imgs.coupleDuet, duetCol * 64, 2 * 56, 64, 56, -32, -50, 64, 56);
     ctx.restore();
     return;
   }
